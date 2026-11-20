@@ -205,6 +205,16 @@ python tools/kof2003/import_slot/svc_solo_slice.py descriptor $gameC $newGameC -
   --pair 6 --files guile-svc.c13 guile-svc.c14
 ```
 
+`name_plate.py` (run after `svc_solo_slice.py`) gives `$30` its own in-fight name plate,
+spelt with letters cut out of the original plates (Guile: G of GATO, U of DUOLON, I of
+YURI, L and E of LEONA). The plates are fix-layer tile runs in two pages: `$B00` (Player 1,
+name 6 px from the left) and `$C00` (Player 2, 6 px from the right), in fix banks 0 and 3.
+The tool writes the new tiles at codes `$B6` up in both pages, gives `$30` name code `$4E`
+in `$6E9D0`, routes the string read (`$1ED50`) and the position read (`$1F8AC`) through
+two routines at `$53500`, and stops the plate lookup at `$53180` from mapping `$30` to its
+source fighter. Needs a native rebuild. The victory-screen plates are drawn elsewhere and
+are not handled.
+
 `pvc_byte_writes.py` is a runtime patch, not a program-image step. The NEO-PVC
 chip's colour pack and unpack run only on 16-bit writes in the pinned runtime,
 but the game fills those inputs with byte writes, so every palette fade it
@@ -505,6 +515,16 @@ entrada é conferido), e o `descriptor` troca um par do descritor de 128 MiB por
 (par 6 para o Guile: os tiles `$42B6F`-`$45148` passam a ser lidos como
 `$C2B6F`-`$C5148`). Depois, recompile o nativo. As caixas ainda são as do lutador
 de origem e ainda não há arquivo de correções.
+
+O `name_plate.py` (depois do `svc_solo_slice.py`) dá ao `$30` placa de nome própria na luta,
+soletrada com letras recortadas das placas originais (Guile: G de GATO, U de DUOLON, I de
+YURI, L e E de LEONA). As placas são sequências de tiles da camada fixa em duas páginas:
+`$B00` (jogador 1, nome a 6 px da esquerda) e `$C00` (jogador 2, a 6 px da direita), nos
+bancos 0 e 3. A ferramenta grava os tiles novos a partir do código `$B6` nas duas páginas,
+dá ao `$30` o código de nome `$4E` em `$6E9D0`, desvia a leitura do texto (`$1ED50`) e da
+posição (`$1F8AC`) para duas rotinas em `$53500` e faz a busca da placa em `$53180` parar de
+mapear o `$30` para o lutador de origem. Exige recompilar o nativo. As placas da tela de
+vitória são desenhadas em outro lugar e não são tratadas.
 
 O `pvc_byte_writes.py` é um ajuste do runtime, não um passo da imagem do
 programa. No runtime fixado, o pack e o unpack de cor do chip NEO-PVC só rodam
