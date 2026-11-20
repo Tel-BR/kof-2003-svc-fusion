@@ -5,7 +5,12 @@ are found in the decrypted program instead: sweep the 68000 code, list every ins
 touches the ID fields of a fighter object, and follow the loaded ID forward to the tables it
 indexes.
 
-    py -3 -m match.svc_id_static PROGRAM OUT_DIR [--end 0x80000]
+    py -3 -m match.svc_id_static PROGRAM OUT_DIR [--end 0x80000] [--also OFFSETS]
+        [--through POINTERS] [--lookup ROUTINES] [--range START:END]
+
+--also follows more object offsets, --through follows a pointer (the data block at +$1A6, or a team
+slot named a5:0x2c24) to every use of what it points to, and --lookup lists the calls to routines
+that pick a row by ID for their caller (the frame pointer at $25C70).
 
 PROGRAM is the decrypted main CPU file (word-swapped as MAME exports it, or already in 68000
 order). OUT_DIR must be under private/: the two TSV files it gets carry disassembly text, which is
@@ -156,6 +161,13 @@ def _constant(text):
     return None
 
 
+def _target(text):
+    """Address a jsr/bsr/jmp/bra operand names: absolute, pc-relative, or a plain address (what a
+    relative branch prints as)."""
+    plain = re.match(r"^\$([0-9a-f]+)$", text)
+    return int(plain.group(1), 16) if plain else _constant(text)
+
+
 def _sets_base(insn):
     if insn.mnemonic in ("lea", "movea") and len(insn.operands) == 2 and insn.operands[1].startswith("a"):
         value = _constant(insn.operands[0])
@@ -251,6 +263,108 @@ def table_reads(insns, uses, window=30):
     return reads
 
 
+class PointerUse(NamedTuple):
+    load: int           # the instruction that loaded the pointer from the object
+    address: int        # the instruction that used it
+    displacement: int   # offset from the pointer's target (the load's own offset is not added)
+    role: str           # read, write, test, address (formed from it with lea), or call (made while it is held)
+    indexed: bool       # an index was added to the pointer or used in the operand, so the offset is a base
+    width: str
+    callee: Optional[int] = None   # for a call: the routine, which may read what the register points to
+
+
+def pointer_uses(insns, fields, window=60):
+    """Uses of the data a fighter object points to. An object holds a pointer at each offset in
+    `fields` (+$1A6 is its data block, which creation fills with one row per ID); this follows the
+    address register the pointer is loaded into and lists every operand that reaches through it,
+    also through an address made from it with lea or copied to another register. Tracking ends at
+    a return or jump, when a register is loaded with something else, or after `window` instructions."""
+    uses = []
+    for k, load in enumerate(insns):
+        if load.mnemonic not in ("movea", "lea") or len(load.operands) != 2 or not load.operands[1].startswith("a"):
+            continue
+        found = _field_operand(load.operands[0])
+        if not found or found[1]:
+            continue
+        # a pointer stored in the object is loaded with movea (+$1A6); the address of a slot in
+        # the work RAM base is formed with lea and named with its register (("a5", 0x2C24))
+        if load.mnemonic == "movea" and found[0] not in fields:
+            continue
+        if load.mnemonic == "lea" and (found[2], found[0]) not in fields:
+            continue
+        aliases = {load.operands[1]: (0, False)}
+        for insn in insns[k + 1:k + 1 + window]:
+            ops = insn.operands
+            for position, text in enumerate(ops):
+                match = _MEM.match(text)
+                if not match or match.group(3) not in aliases:
+                    continue
+                bias, indexed = aliases[match.group(3)]
+                if match.group(1):
+                    continue
+                displacement = bias + int(match.group(2) or "0", 16)
+                if insn.mnemonic == "lea":
+                    role = "address"
+                elif insn.mnemonic in _TESTS:
+                    role = "test"
+                else:
+                    role = "write" if position == len(ops) - 1 else "read"
+                uses.append(PointerUse(load.address, insn.address, displacement, role,
+                                       indexed or match.group(4) is not None, insn.width))
+                if insn.mnemonic == "lea" and ops[-1].startswith("a"):
+                    aliases[ops[-1]] = (displacement, indexed)
+            if insn.mnemonic in ("jsr", "bsr") and ops:
+                for bias, indexed in aliases.values():
+                    uses.append(PointerUse(load.address, insn.address, bias, "call", indexed, insn.width,
+                                           _target(ops[0])))
+            if insn.mnemonic == "movea" and len(ops) == 2 and ops[0] in aliases:
+                aliases[ops[1]] = aliases[ops[0]]
+            elif insn.mnemonic in ("adda", "add", "addq") and len(ops) == 2 and ops[1] in aliases:
+                bias, indexed = aliases[ops[1]]
+                if _IMM.match(ops[0]):
+                    aliases[ops[1]] = (bias + int(ops[0][2:], 16), indexed)
+                else:
+                    aliases[ops[1]] = (bias, True)
+            elif insn.mnemonic in ("movea", "lea", "move") and ops and ops[-1] in aliases \
+                    and not (insn.mnemonic == "lea" and _MEM.match(ops[0]) and _MEM.match(ops[0]).group(3) in aliases):
+                del aliases[ops[-1]]
+            if insn.mnemonic in _ENDS_ROUTINE or not aliases:
+                break
+    return uses
+
+
+class LookupCall(NamedTuple):
+    address: int            # the call
+    callee: int
+    base: Optional[int]     # the table passed in the base register, when set just before
+    size: Optional[int]     # the row size passed in the size register, when set just before
+
+
+def lookup_calls(insns, callees, base_reg="a0", size_reg="d0", reach=8):
+    """Calls to routines that pick a row for the caller (the routine at $25C70 sets the frame
+    pointer to `table + mapped ID * row size`), with the table and row size the caller loaded
+    into the registers just before. One call per action means one table per action, so the
+    list is the directory of what is looked up by ID. The search back stops at a return or jump."""
+    calls = []
+    for k, insn in enumerate(insns):
+        if insn.mnemonic not in ("jsr", "bsr", "jmp", "bra") or not insn.operands:
+            continue
+        callee = _target(insn.operands[0])
+        if callee not in callees:
+            continue
+        base = size = None
+        for before in reversed(insns[max(0, k - reach):k]):
+            if before.mnemonic in _ENDS_ROUTINE:
+                break
+            if base is None and before.mnemonic == "lea" and before.operands[-1] == base_reg:
+                base = _constant(before.operands[0])
+            loaded = _small_constant(before)
+            if size is None and loaded and loaded[0] == size_reg:
+                size = loaded[1]
+        calls.append(LookupCall(insn.address, callee, base, size))
+    return calls
+
+
 def routine_start(insns, address):
     """First instruction after the last rts/rte/jmp/bra before `address` (a heuristic)."""
     start = insns[0].address
@@ -279,6 +393,26 @@ def _write_reports(insns, uses, reads, out_dir):
                       f"{read.scale:X}\t{read.width}\t{fmt(read.immediate)}\t{fmt(read.callee)}\t{fmt(read.argument)}\n")
 
 
+def _write_through(insns, through, out_dir):
+    by_address = {insn.address: insn for insn in insns}
+    with open(out_dir / "through.tsv", "w") as out:
+        out.write("address\tload\tdisplacement\trole\tindexed\twidth\tcallee\troutine\ttext\n")
+        for use in through:
+            insn = by_address[use.address]
+            callee = "" if use.callee is None else f"{use.callee:X}"
+            out.write(f"{use.address:06X}\t{use.load:06X}\t{use.displacement:X}\t{use.role}\t{int(use.indexed)}\t"
+                      f"{use.width}\t{callee}\t{routine_start(insns, use.address):06X}\t{insn.mnemonic}.{insn.width} {','.join(insn.operands)}\n")
+
+
+def _write_lookups(insns, calls, out_dir):
+    fmt = lambda value: "" if value is None else f"{value:X}"  # noqa: E731
+    with open(out_dir / "lookups.tsv", "w") as out:
+        out.write("call\tcallee\tbase\tsize\troutine\n")
+        for call in calls:
+            out.write(f"{call.address:06X}\t{call.callee:X}\t{fmt(call.base)}\t{fmt(call.size)}\t"
+                      f"{routine_start(insns, call.address):06X}\n")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("program", type=Path)
@@ -288,6 +422,14 @@ def main(argv=None):
     parser.add_argument("--also", default="", help="more offsets to follow, comma separated; BASE:OFFSET limits one to a register, e.g. 0x70,a5:0x2c34")
     parser.add_argument("--range", dest="span", default="",
                         help="keep only uses in START:END (hex or decimal), e.g. 0x17C00:0x17F00")
+    parser.add_argument("--through", default="",
+                        help="pointers to follow, comma separated; writes through.tsv with every use through them. "
+                             "OFFSET is a pointer stored in the fighter object (0x1a6: the data block creation fills); "
+                             "BASE:OFFSET is the address of a slot in the work RAM base, e.g. a5:0x2c24 (team slot)")
+    parser.add_argument("--lookup", default="",
+                        help="addresses of routines that pick a row by ID for their caller, comma separated "
+                             "(0x25c70,0x25c86: the frame pointer); writes lookups.tsv with each call, the table "
+                             "and the row size passed (a0 and d0)")
     args = parser.parse_args(argv)
     if "private" not in args.out_dir.resolve().parts:
         parser.error("OUT_DIR must be under private/: the reports carry game disassembly")
@@ -304,6 +446,22 @@ def main(argv=None):
     reads = table_reads(insns, uses)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     _write_reports(insns, uses, reads, args.out_dir)
+    if args.through:
+        pointers = set()
+        for item in filter(None, args.through.split(",")):
+            base, _, offset = item.rpartition(":")
+            pointers.add((base, int(offset, 0)) if base else int(offset, 0))
+        through = pointer_uses(insns, pointers)
+        if args.span:
+            through = [use for use in through if low <= use.address < high]
+        _write_through(insns, through, args.out_dir)
+        print(f"{len(through)} uses through the pointer at "
+              f"{', '.join(sorted(f'{p[0]}:+${p[1]:X}' if isinstance(p, tuple) else f'+${p:X}' for p in pointers))}, "
+              f"in {len({routine_start(insns, use.address) for use in through})} routines")
+    if args.lookup:
+        calls = lookup_calls(insns, {int(item, 0) for item in args.lookup.split(",") if item})
+        _write_lookups(insns, calls, args.out_dir)
+        print(f"{len(calls)} calls to the lookup routines, {len({call.base for call in calls if call.base})} distinct tables")
     print(f"{len(insns)} instructions swept, {len(uses)} uses, {len(reads)} followed reads")
     for (field, role), count in sorted(summarise(uses).items()):
         print(f"  +${field:X} {role}: {count}")

@@ -67,3 +67,37 @@ _PT-BR: **Feito.** Escrita e leitores do ID de lutador inventariados, pela rota 
 _**Correções à primeira nota.** Nada no código lê um ID de volta em `+$77` (os pontos nele tratam entrada de controle e ele é salvo junto com `+$71` num bloco de 16 bytes), então a "cópia em `+$77`" fica não confirmada, não refutada; o "ID dobrado em `+$181`" é o byte baixo da word `+$180`. O arquivo do programa guarda cada word de 16 bits com os bytes trocados e o código termina em `$07FFFF`._
 
 _**Ainda em aberto (o ticket continua aberto).** Quem lê as linhas copiadas e o que são os blocos de `$15D2E`; listas de comandos e comando → ação (não localizadas); quadros e paletas por ID; som por ID (as pesquisas 26 e 30 têm a tabela, não o leitor); as leituras da vaga da equipe pelas telas de seleção, intro e vitória. Confirmar em execução não dá com os taps do MAME; o player nativo do SVC a partir do `svc-port` daria._
+
+## Progress, 2026-11-20 (readers of the copied rows, frames, sound, team slot)
+
+Took the five items the last note left open, with the same tool (`svc_id_static.py`, now with `--through` to follow a pointer to its uses, `--lookup` to list row-picking calls, and `--also` for more offsets). Sections 2.4–2.8 of the [research note](../../../specs/first-svc-character-import/research-svc-id-readers.md) hold the addresses; only addresses, sizes and counts are recorded.
+
+**The copied rows.** They sit in a data block whose address is in the fighter object at `+$1A6` (`$10CE60` P1, `$10D024` P2). Following it from the 111 loads finds 136 uses in 106 routines; 31 of them, in 4 routines, reach the rows: two rescale or refresh the first four rows (`$01CD58`, `$01CE00`), one reads a value per attack index from the **opponent's** block (`$019FD4`), and three small groups use the recovery step and interval of two gauges (`$01A21C`–`$01A2A0`). The other 105 are flags kept in the block, not data by ID. Three rows (`$00C`, `$010`, `$128`) were not found read. The 4 KiB blocks at `$201000` are decision data for the computer opponent.
+
+**Frames and palettes.** Two routines (`$025C70`, `$025C86`) pick a frame record from a table by the mapped ID (or the opponent's); 197 calls name **195 tables of 36 rows**, one per action, so Guile's record in each is `table + $13 × size` (list in `private/`). What a record holds was not read. The palette number is `ID × $80 + colour × $10` plus a mode offset, passed to the copy routines `$003D6C`/`$0040BA`; where those get the colours was not traced.
+
+**Sound.** Four readers pick a sound number by a per-fighter word (`$01C81C`, `$01C828`, `$0298BA`, `$026D46`); all choose shared numbers from the global table, so nothing is a reader by `$13`.
+
+**Selection, intro, victory.** Only creation (`$017E44`) reads the team slot's ID, colour and member index; the selection flow reads the phase byte and counters. Intro and victory use the fighter object's ID (an inference from the code reached statically, not a run).
+
+**Commands.** No table indexed by the fighter ID holds command lists or maps a command to an action. Command evaluation is probably shared code; that is also an inference.
+
+**Corrections.** The first note's row for `$01C81C` and `$0298CC`–`$0298E8` ("tables not resolved") is now explained: they are sound tables (2.6). The purpose of the `$15D2E` blocks, left open before, is the computer opponent's decision data. Every number comes from the Windows capstone build (110,134 instructions); the Linux build decodes the same file differently and was not used.
+
+**Still open (so the ticket stays open).** Run-time confirmation of the two inferences (MAME cannot; the SVC native player from `svc-port` could); the three unread rows; what the frame records and the palette source hold; the callees of the team slot's address that were not read.
+
+_PT-BR: peguei os cinco itens que a última nota deixou em aberto, com a mesma ferramenta (`svc_id_static.py`, agora com `--through` para seguir um ponteiro até os usos, `--lookup` para listar as chamadas que escolhem linha e `--also` para mais deslocamentos). As seções 2.4–2.8 da nota de pesquisa guardam os endereços; só endereços, tamanhos e contagens são registrados._
+
+_**As linhas copiadas.** Ficam num bloco de dados cujo endereço está no objeto do lutador em `+$1A6` (`$10CE60` no J1, `$10D024` no J2). Seguir o ponteiro a partir das 111 cargas acha 136 usos em 106 rotinas; 31 deles, em 4 rotinas, chegam às linhas: duas reescalam ou renovam as quatro primeiras linhas (`$01CD58`, `$01CE00`), uma lê um valor por índice de ataque do bloco do **adversário** (`$019FD4`) e três grupos pequenos usam o passo e o intervalo de recuperação de dois medidores (`$01A21C`–`$01A2A0`). Os outros 105 são marcas guardadas no bloco, não dado por ID. Três linhas (`$00C`, `$010`, `$128`) não se mostraram lidas. Os blocos de 4 KiB em `$201000` são dados de decisão do adversário controlado pelo computador._
+
+_**Quadros e paletas.** Duas rotinas (`$025C70`, `$025C86`) escolhem um registro de quadro numa tabela pelo ID mapeado (ou o do adversário); 197 chamadas citam **195 tabelas de 36 linhas**, uma por ação, então o registro do Guile em cada uma é `tabela + $13 × tamanho` (lista em `private/`). O que um registro guarda não foi lido. O número da paleta é `ID × $80 + cor × $10` mais um deslocamento de modo, passado às rotinas de cópia `$003D6C`/`$0040BA`; de onde elas tiram as cores não foi rastreado._
+
+_**Som.** Quatro leitores escolhem um número de som por uma word por lutador (`$01C81C`, `$01C828`, `$0298BA`, `$026D46`); todos escolhem números compartilhados da tabela global, então nenhum é leitor pelo `$13`._
+
+_**Seleção, intro e vitória.** Só a criação (`$017E44`) lê ID, cor e índice de membro da vaga da equipe; o fluxo da seleção lê o byte de fase e contadores. Intro e vitória usam o ID do objeto do lutador (inferência do código alcançado estaticamente, não uma execução)._
+
+_**Comandos.** Nenhuma tabela indexada pelo ID do lutador guarda listas de comandos ou liga comando a ação. A avaliação de comandos provavelmente é código compartilhado; isso também é inferência._
+
+_**Correções.** A linha de `$01C81C` e `$0298CC`–`$0298E8` da primeira nota ("tabelas não resolvidas") agora está explicada: são tabelas de som (2.6). A finalidade dos blocos de `$15D2E`, deixada em aberto antes, é dado de decisão do adversário controlado pelo computador. Todo número vem do capstone do Windows (110.134 instruções); a versão Linux decodifica o mesmo arquivo de outro jeito e não foi usada._
+
+_**Ainda em aberto (o ticket continua aberto).** Confirmar em execução as duas inferências (o MAME não faz; o player nativo do SVC a partir do `svc-port` poderia); as três linhas não lidas; o que os registros de quadro e a origem das paletas guardam; os destinos de chamada com o endereço da vaga da equipe que não foram lidos._
