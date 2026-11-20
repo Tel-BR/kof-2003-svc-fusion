@@ -7,6 +7,8 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+Phase 3 claimed by Claude on 2026-11-20, on branch `impl/04-phase3-guile-solo` (a separate worktree). / _Fase 3 assumida pelo Claude em 20/11/2026, na branch `impl/04-phase3-guile-solo` (worktree separada)._
+
 ## What to build
 
 Bring Guile in as a new Imported Character at ID `$30` in native KOF 2003. Validate the route first through a development-only lone-fighter shortcut, then select Guile through the normal flow and finish a scripted MVS team match against original fighters with a small, working set of combat actions.
