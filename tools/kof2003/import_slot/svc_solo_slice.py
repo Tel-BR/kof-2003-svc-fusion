@@ -20,9 +20,11 @@ writes a new private image in which ID $30 draws the SVC fighter:
   does not state (active-box mask, flag bytes, boxes, command, sound) taken from the
   source fighter's step at the same relative position. Walking speed is set from the
   measured SVC travel. Every value and the rule that produced it is written to a log.
-* **Palettes.** $30's four 16-slot palette blocks receive the SVC fighter's two colour
-  sets (A/C and B/D, colours 1-15; colour 0 keeps the block's value). Only slot $10 is
-  referenced by the converted frames; the upper slots stay subject to phase 4's gate.
+* **Palettes.** Slots 0-7 ($10-$17) of $30's four 16-slot palette blocks receive the SVC
+  fighter's two colour sets (A/C and B/D, colours 1-15; colour 0 keeps the block's value):
+  research 05 measured SVC entries 0-7 filling those slots. Slots 8-15 are not written,
+  and a converted action whose pose uses a palette offset outside $10-$17 is refused, so
+  nothing in the slice depends on the upper-slot mapping that phase 4's gate still holds.
 
 Nothing in this module carries game data: it holds addresses, sizes, counts and timings
 of the slice and reads every byte from the user's own files under private/.
@@ -46,6 +48,8 @@ STEP_DIRECTORIES = 0x380000           # table of long offsets by ID (file = tabl
 BANK_TABLE = relocate_frames.TABLE    # per-ID frame bank values written by relocate_frames
 PALETTE_TABLES = (0x6090A, 0x6098A, 0x60A0A, 0x60A8A)
 PALETTE_BANK, PALETTE_SIZE, PALETTE_SLOTS = 0x100000, 32, 16
+VERIFIED_SLOTS = 8                    # SVC entries 0-7 fill fighter slots $10-$17 (research 05)
+FIRST_SLOT_OFFSET = 0x10              # palette offset of slot 0 in a frame header
 STEP_WINDOW = 0x1FFFE                 # scripts must start within this of their directory
 FRAME_ENTRIES = 1024
 BLANK_FRAME = bytes.fromhex('1001 0101 0000 0000 00 00')  # format 1, one column, no tile drawn
@@ -56,6 +60,7 @@ SVC_TABLE_LIST = 0x0A172C             # 42 pose-table pointers by table id (rese
 SVC_WINDOW_OFFSET = 0x100000          # pose tables and frame records: file = CPU + this
 SVC_RECORD_OFFSET = 0x300000          # animation records: file = CPU + this (research 05)
 SVC_PAIR_TILES = 0x20000              # tiles per graphics pair (two 8 MiB chips)
+SVC_PALETTES = 0x562538               # palette number N is read at this + 32 x N (ticket 28, 2.9)
 ADDED_SPACE_SHIFT = 0x80000           # bit 19 of a tile number
 
 # Operand bytes of each step command (research 20, table $010EBC); others take none.
@@ -68,6 +73,9 @@ COMMAND_OPERANDS = {
 }
 SET_VELOCITY = 0x06
 END_RESTART, END_HOLD, LOOP_POINT = 0x40, 0x80, 0x20
+
+# Whether SVC has separate close and far standing A is open (ticket 28); both use one sequence.
+STANDING_A = [(0x2311FA, 2), (0x231200, 3), (0x231206, 7)]
 
 # Guile, SVC table 19, in KOF 2003's issue 04 phase 3 slice. Records are SVC CPU addresses;
 # durations were measured in MAME (research 05; standing A from the ticket 03 capture
@@ -83,10 +91,8 @@ GUILE = {
         0x3C: dict(name='standing guard', records=[(0x230ED0, 4), (0x230EE2, 16)], end=END_HOLD),
         0x3D: dict(name='standing guard release', records=[(0x230EE8, 3), (0x230EEE, 3), (0x230EF4, 3)],
                    end=END_HOLD),
-        0x70: dict(name='standing A (far)', records=[(0x2311FA, 2), (0x231200, 3), (0x231206, 7)],
-                   end=END_HOLD),
-        0x71: dict(name='standing A (close)', records=[(0x2311FA, 2), (0x231200, 3), (0x231206, 7)],
-                   end=END_HOLD),
+        0x70: dict(name='standing A (far)', records=STANDING_A, end=END_HOLD),
+        0x71: dict(name='standing A (close)', records=STANDING_A, end=END_HOLD),
     },
 }
 
@@ -195,7 +201,7 @@ def velocity(travel):
     return value.to_bytes(2, 'big', signed=True) + b'\x00\x00'
 
 
-def convert_action(action, spec, template, svc, log):
+def convert_action(action, spec, template, svc, log, palette_of=None):
     """KOF steps for one action: SVC records for pose, offset and duration; template for the rest."""
     records = spec['records']
     steps, used = [], set()
@@ -203,6 +209,10 @@ def convert_action(action, spec, template, svc, log):
         x, y, pose_word = svc_record(svc, address)
         if pose_word & 0xFC00:
             raise ValueError(f'SVC record 0x{address:X} carries flags the converter does not map')
+        if palette_of is not None:
+            offset = palette_of(pose_word)
+            if not FIRST_SLOT_OFFSET <= offset < FIRST_SLOT_OFFSET + VERIFIED_SLOTS:
+                raise ValueError(f'pose {pose_word} uses palette offset 0x{offset:X}, outside the verified slots')
         j = min(index * len(template) // len(records), len(template) - 1)
         source = template[j]
         first_use = j not in used
@@ -358,7 +368,7 @@ def build_frame_directory(svc, table_id):
 # ---------------------------------------------------------------- the whole slice
 
 def find_free(data, start, length, end=PROGRAM_SIZE):
-    """First even offset at or after start where `length` bytes are unused ($FF)."""
+    """First 4 KiB-aligned offset at or after start where `length` bytes are unused ($FF)."""
     at = start
     while at + length <= end:
         if data[at:at + length] == b'\xff' * length:
@@ -377,7 +387,7 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
 
     # Frames: replace the rehearsal copy in $30's own bank.
     bank = long(data, BANK_TABLE + 4 * IMPORTED_ID)
-    if bank == relocate_frames.FRAME_BANK_VALUE or bank < relocate_frames.FRAME_BANK_VALUE:
+    if bank <= relocate_frames.FRAME_BANK_VALUE:
         raise ValueError('ID $30 has no frame bank of its own; run relocate_frames.py first')
     frames_at = bank + 0x100000
     old_length = (long(data, FRAME_DIRECTORIES + 4 * (source_id + 1)) -
@@ -404,7 +414,11 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
     scripts = {start: decode_script(data, start) for start in set(entries)}
     span = max(steps[-1]['end'] for steps in scripts.values()) - source_base
     templates = {action: decode_script(data, entries[action]) for action in spec['actions']}
-    converted = {action: convert_action(action, action_spec, templates[action], svc, log)
+    _, pose_records, _ = svc_pose_table(svc, spec['table'])
+    upper = sum(1 for p in pose_records if not FIRST_SLOT_OFFSET <= svc[p] < FIRST_SLOT_OFFSET + VERIFIED_SLOTS)
+    log.append(f'frames: {upper} poses use palette offsets outside $10-$17; no converted action references them')
+    converted = {action: convert_action(action, action_spec, templates[action], svc, log,
+                                        lambda pose: svc[pose_records[pose]])
                  for action, action_spec in spec['actions'].items()}
     total = span + sum(len(block) for block in converted.values()) + 2
     if step_offset is None:
@@ -438,19 +452,19 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
             raise ValueError('ID $30 still shares its source fighter\'s palettes; run rehearsal_palettes.py first')
         target = PALETTE_BANK + index * PALETTE_SIZE
         colours = sets[variant % 2]
-        for slot in range(PALETTE_SLOTS):
+        for slot in range(VERIFIED_SLOTS):
             at = target + slot * PALETTE_SIZE
             result[at + 2:at + PALETTE_SIZE] = colours[slot * PALETTE_SIZE + 2:(slot + 1) * PALETTE_SIZE]
-        log.append(f'palettes: block {variant} (index 0x{index:X}) <- SVC set {"AB"[variant % 2]}, colours 1-15 of 16 slots')
+        log.append(f'palettes: block {variant} (index 0x{index:X}) <- SVC set {"AB"[variant % 2]}, colours 1-15 of slots 0-7')
     return bytes(result), log
 
 
 def svc_colour_sets(svc, spec):
-    """The fighter's two SVC colour sets: palette number ID x $80 + colour x $10 at $562538 + 32 x number."""
+    """The fighter's two SVC colour sets: palette number ID x $80 + colour x $10 + $100, read at SVC_PALETTES + 32 x number."""
     sets = []
     for colour in (0, 1):
         number = spec['table'] * 0x80 + colour * 0x10 + 0x100
-        start = 0x562538 + number * PALETTE_SIZE
+        start = SVC_PALETTES + number * PALETTE_SIZE
         block = svc[start:start + PALETTE_SLOTS * PALETTE_SIZE]
         if any(word(block, slot * PALETTE_SIZE) != number + slot for slot in range(PALETTE_SLOTS)):
             raise ValueError('SVC palette headers do not match their numbers')
@@ -482,8 +496,10 @@ PAIR = re.compile(rb'\{\s*"[^"]+"\s*,\s*"[^"]+"\s*\}')
 
 def replace_descriptor_pair(text, index, odd_name, even_name):
     """Swap graphics pair `index` of a 128 MiB descriptor (eight pairs) for the given files."""
-    if b'0x8000000' not in text:
+    if not re.search(rb'\.crom_size\s*=\s*0[xX]8000000\b', text):
         raise ValueError('expected a 128 MiB descriptor')
+    if not 0 <= index < 8:
+        raise ValueError('graphics pair index must be 0 through 7')
     lists = list(PAIRS.finditer(text))
     if len(lists) != 1:
         raise ValueError('expected one graphics-pair list')
@@ -509,7 +525,9 @@ def _inside_private(*paths):
 
 
 def prepare(source, destination, expected_hash, svc_program, svc_hash, source_id, log_path=None):
-    _inside_private(source, destination, svc_program)
+    _inside_private(source, destination, svc_program, *([log_path] if log_path is not None else []))
+    if log_path is not None and log_path.exists():
+        raise ValueError('the log file already exists')
     data = source.read_bytes()
     if len(data) != PROGRAM_SIZE or hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('program size or SHA-256 does not match the supplied identity')
@@ -520,19 +538,24 @@ def prepare(source, destination, expected_hash, svc_program, svc_hash, source_id
     with destination.open('xb') as output:
         output.write(result)
     if log_path is not None:
-        _inside_private(log_path)
         with log_path.open('x', encoding='utf-8') as output:
             output.write('\n'.join(log) + '\n')
     return hashlib.sha256(result).hexdigest(), log
 
 
-def prepare_graphics(svc_odd, svc_even, out_odd, out_even, svc_program, svc_hash, table_id=GUILE['table']):
+def _read_checked(path, expected_hash, what):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_hash.lower():
+        raise ValueError(f'{what} SHA-256 does not match the supplied identity')
+    return data
+
+
+def prepare_graphics(svc_odd, svc_even, out_odd, out_even, svc_program, svc_hash, odd_hash, even_hash):
     _inside_private(svc_odd, svc_even, out_odd, out_even, svc_program)
-    raw = svc_program.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != svc_hash.lower():
-        raise ValueError('SVC program SHA-256 does not match the supplied identity')
-    _, _, (first, last) = build_frame_directory(unswap(raw), table_id)
-    images = write_tile_pair(svc_odd.read_bytes(), svc_even.read_bytes(), first, last)
+    raw = _read_checked(svc_program, svc_hash, 'SVC program')
+    odd, even = _read_checked(svc_odd, odd_hash, 'graphics chip'), _read_checked(svc_even, even_hash, 'graphics chip')
+    _, _, (first, last) = build_frame_directory(unswap(raw), GUILE['table'])
+    images = write_tile_pair(odd, even, first, last)
     for path, image in zip((out_odd, out_even), images):
         with path.open('xb') as output:
             output.write(image)
@@ -569,6 +592,8 @@ def main():
     g.add_argument('out_even', type=Path)
     g.add_argument('--svc-program', required=True, type=Path)
     g.add_argument('--svc-sha256', required=True)
+    g.add_argument('--odd-sha256', required=True)
+    g.add_argument('--even-sha256', required=True)
     d = sub.add_parser('descriptor', help='swap one graphics pair of a 128 MiB descriptor')
     d.add_argument('source', type=Path)
     d.add_argument('destination', type=Path)
@@ -583,7 +608,7 @@ def main():
             print(f'Installed the solo slice at ID $30 ({len(log)} log lines); SHA-256 {digest}. Rebuild native code.')
         elif args.command == 'graphics':
             first, last = prepare_graphics(args.svc_odd, args.svc_even, args.out_odd, args.out_even,
-                                           args.svc_program, args.svc_sha256)
+                                           args.svc_program, args.svc_sha256, args.odd_sha256, args.even_sha256)
             print(f'Wrote the graphics pair with tiles 0x{first:X}-0x{last:X}.')
         else:
             digest = prepare_descriptor(args.source, args.destination, args.sha256, args.pair, *args.files)

@@ -150,6 +150,8 @@ def test_slice_replaces_frames_steps_and_palettes_of_id_30_only():
     for variant in range(4):
         at = S.PALETTE_BANK + (0x2D00 + 16 * variant) * 32
         assert result[at + 2:at + 4] == bytes([variant % 2 + 1, 0])
+        upper = at + 8 * 32  # slots 8-15 wait for phase 4's gate
+        assert result[upper:upper + 256] == data[upper:upper + 256]
         src = S.PALETTE_BANK + (0x880 + 16 * variant) * 32
         assert result[src:src + 512] == data[src:src + 512]
     assert any(line.startswith('action 0x070') for line in log)
@@ -169,12 +171,13 @@ def test_descriptor_swaps_one_pair_and_refuses_paths():
     out = S.replace_descriptor_pair(text, 6, 'g-odd.c1', 'g-even.c2')
     assert b'{"g-odd.c1", "g-even.c2"}' in out and b'{"c6", "d6"}' not in out
     assert out.count(b'{"c0", "d0"}') == 1 and out.count(b'{"c7", "d7"}') == 1
-    try:
-        S.replace_descriptor_pair(text, 6, '../x', 'y')
-    except ValueError:
-        pass
-    else:
-        raise AssertionError('a path was accepted as a file name')
+    for index, odd in ((6, '../x'), (8, 'x'), (-1, 'x')):
+        try:
+            S.replace_descriptor_pair(text, index, odd, 'y')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'pair {index} / {odd} was accepted')
 
 
 def test_command_refuses_a_wrong_hash_and_leaves_no_output():
@@ -186,3 +189,32 @@ def test_command_refuses_a_wrong_hash_and_leaves_no_output():
                               '--svc-program', str(svc), '--svc-sha256', hashlib.sha256(b'\0' * 16).hexdigest(),
                               '--source-id', '0x1e'], capture_output=True, text=True)
         assert run.returncode == 1 and 'SHA-256' in run.stderr and not out.exists()
+
+
+def test_a_converted_pose_outside_the_verified_palette_slots_is_refused():
+    svc, records = svc_with_poses()
+    svc[records + 10] = 0x18  # pose 0 now uses an upper palette offset
+    at = 0x2311FA + S.SVC_RECORD_OFFSET
+    svc[at:at + 6] = bytes(6)
+    spec = dict(table=19, actions={0x70: dict(name='A', records=[(0x2311FA, 2)], end=S.END_HOLD)})
+    data, _ = kof_image()
+    try:
+        S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
+    except ValueError as error:
+        assert 'palette offset 0x18' in str(error)
+    else:
+        raise AssertionError('an unverified palette reference was accepted')
+
+
+def test_command_writes_nothing_when_the_log_path_is_not_allowed():
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        source, svc, out = Path(temp) / 'in.bin', Path(temp) / 'svc.bin', Path(temp) / 'out.bin'
+        log = Path(temp) / 'existing.log'
+        log.write_text('kept')
+        source.write_bytes(b'\0' * 16)
+        svc.write_bytes(b'\0' * 16)
+        run = subprocess.run([sys.executable, str(TOOL), 'program', str(source), str(out),
+                              '--sha256', hashlib.sha256(b'\0' * 16).hexdigest(), '--svc-program', str(svc),
+                              '--svc-sha256', hashlib.sha256(b'\0' * 16).hexdigest(), '--source-id', '0x1e',
+                              '--log', str(log)], capture_output=True, text=True)
+        assert run.returncode == 1 and not out.exists() and log.read_text() == 'kept'
