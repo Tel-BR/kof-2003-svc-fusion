@@ -55,6 +55,30 @@ The completed Graphics Set growth is a prerequisite, not a Guile phase. The seco
 
 ## Comments
 
+### 2026-11-20 — Two fronts in parallel (owner decision)
+
+The owner chose to run two conversations at once: one builds phase 3, the other keeps closing
+[wayfinder ticket 28](../../../wayfinder/guile-adelheid-slot/tickets/28-guile-svc-reader-inventory.md).
+The split that keeps them from colliding: the ticket 28 conversation edits only that ticket, the research note
+`research-svc-id-readers.md` and `tools/kof2003/match/svc_id_static.py` with its tests; the phase 3 conversation works on its
+own branch cut from the current commit and edits only `tools/kof2003/import_slot` and candidates under `private/`. Phase 3
+still opens only after the consolidated rehearsal run described in the next comment, so that run is its first step; it can
+be done by a scripted replay or by the owner playing the shortcut, and the owner is asked which when it is reached. What
+ticket 28 has established for the converter so far (palette source and format, what the frame rows hold) is in section 2.9
+of the research note; the routine that runs the frame scripts is not found yet, so phase 3 reads the frame data as it is
+and records what it needs from ticket 28 here.
+
+_PT-BR — **Duas frentes em paralelo (decisão do dono).** O dono escolheu rodar duas conversas ao mesmo tempo: uma constrói a
+fase 3 e a outra continua fechando o [ticket 28](../../../wayfinder/guile-adelheid-slot/tickets/28-guile-svc-reader-inventory.md).
+A divisão que evita colisão: a conversa do ticket 28 edita só esse ticket, a nota `research-svc-id-readers.md` e
+`tools/kof2003/match/svc_id_static.py` com os testes; a conversa da fase 3 trabalha numa branch própria, cortada do commit
+atual, e edita só `tools/kof2003/import_slot` e candidatos em `private/`. A fase 3 continua abrindo só depois da execução
+consolidada do ensaio descrita no comentário seguinte, então essa execução é o primeiro passo dela; pode ser feita por
+repetição em script ou pelo dono jogando o atalho, e o dono é perguntado qual quando chegar a hora. O que o ticket 28
+estabeleceu até agora para o conversor (origem e formato das paletas, o que as linhas de quadro guardam) está na seção 2.9
+da nota de pesquisa; a rotina que roda os scripts de quadro ainda não foi achada, então a fase 3 lê os dados de quadro como
+estão e registra aqui o que precisar do ticket 28._
+
 ### 2026-11-20 — What is left of the Kyo rehearsal
 
 Every ticket of the rehearsal (13, 14, 15, 16, 17, 19, 20) now has all its acceptance criteria met; ticket 19's one open criterion is Guile's phase 4 work, not the rehearsal's. The five defects the rehearsal was there to find are fixed: the routine dispatchers that indexed a 37-entry table with the imported ID, the per-opponent rows that needed a proxy, the frames that needed a per-ID bank, the hit-box kind set that had to come from the source fighter, and the selection presentation. Two cosmetic residuals were accepted by owner decision (the clone's intro flame, the generic win quote against a losing `$30`), and on 2026-11-20 the owner closed the search for the intro flame's cause as not worth pursuing.
