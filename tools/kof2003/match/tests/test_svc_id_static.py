@@ -7,7 +7,9 @@ import pytest
 pytest.importorskip("capstone")
 
 from match.svc_id_static import (  # noqa: E402
-    Insn, field_uses, lookup_calls, normalise_program, pointer_uses, summarise, sweep, table_reads)
+    Insn, LookupCall, _write_records, classify_frame_table, fighter_palette_number, field_uses, lookup_calls, normalise_program,
+    palette_block, palette_file_offset, pointer_uses, portrait_palette_number, read_palette,
+    script_units, summarise, sweep, table_reads, window_file_offset)
 
 # moveq #0,d0 / move.b $1d6(a4),d0 / lea $1e(pc),a0 / add.w d0,d0 / move.w (a0,d0.w),d0 / rts
 JUMP_TABLE = bytes.fromhex("7000" "102c01d6" "41fa0016" "d040" "30300000" "4e75")
@@ -197,3 +199,116 @@ def test_a_relative_call_is_reported_with_its_target_address():
     # move.w #$10,d0 / bsr.w $100
     (found,) = lookup_calls(sweep(bytes.fromhex("303c0010" "610000fa")), {0x100})
     assert (found.callee, found.size) == (0x100, 0x10)
+
+
+# --- the banked window, the palettes and the frame records (ticket 28, research 2.9) ------------------
+
+def test_the_banked_window_maps_to_the_file_by_the_bank_selector_the_code_writes():
+    # the palette routines write (n + 1) ror 4 & $7000 to $2FFFF2: n = 3 reads the window from file $500000,
+    # n = 2 (what they restore) from $400000
+    assert window_file_offset(0x262538, selector=3) == 0x562538
+    assert window_file_offset(0x262538) == 0x462538
+    assert window_file_offset(0x200000, selector=2) == 0x400000
+
+
+def test_the_palette_number_is_built_the_way_the_routine_at_0034f6_builds_it():
+    assert fighter_palette_number(0x13, colour=0) == 0xA80      # ID * $80 + colour * $10 + $100
+    assert fighter_palette_number(0x13, colour=1) == 0xA90
+    assert fighter_palette_number(0x13, colour=1, mode=0x60) == 0xAF0
+    assert portrait_palette_number(0x13) == 0x17C0              # ID * $40 + $1300, the routine at 0034DC
+
+
+def test_a_palette_number_names_32_bytes_in_the_bank_after_the_default_one():
+    assert palette_file_offset(0xA80) == 0x577538               # research 05: Guile's first colour set
+    assert palette_file_offset(0xA90) == 0x577738
+    assert palette_file_offset(0xA81) - palette_file_offset(0xA80) == 0x20
+
+
+def _program_with_palette(number, header, colours):
+    code = bytearray(0x600000)
+    at = palette_file_offset(number)
+    code[at:at + 2] = header.to_bytes(2, "big")
+    for k, colour in enumerate(colours):
+        code[at + 2 + 2 * k:at + 4 + 2 * k] = colour.to_bytes(2, "big")
+    return bytes(code)
+
+
+def test_a_palette_is_a_header_word_then_fifteen_colours():
+    code = _program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F)))
+    header, colours = read_palette(code, 0xA80)
+    assert header == 0xA80
+    assert colours == tuple(range(0x100, 0x10F))
+
+
+def test_a_palette_block_marks_the_palettes_whose_colours_are_all_the_same():
+    code = bytearray(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))))
+    same = palette_file_offset(0xA81)
+    code[same:same + 2] = (0xA81).to_bytes(2, "big")
+    for k in range(15):
+        code[same + 2 + 2 * k:same + 4 + 2 * k] = (0x1234).to_bytes(2, "big")
+    rows = palette_block(bytes(code), fighter=0x13, colours=1, palettes=2)
+    assert [(row.number, row.offset, row.header_ok, row.uniform) for row in rows] == [
+        (0xA80, 0x577538, True, False), (0xA81, 0x577558, True, True)]
+
+
+def test_a_script_is_sprite_entries_boxes_and_markers_of_known_sizes():
+    stream = bytes.fromhex("0102077a0400" "fe00" "fd0701020304" "fb0900050000" "ff00")
+    units, end, clean = script_units(stream, 0, len(stream))
+    assert units == [0, 6, 8, 14, 20] and end == len(stream) and clean
+
+
+def test_a_script_stops_at_a_byte_it_does_not_know():
+    stream = bytes.fromhex("0102077a0400" "9a9a9a9a9a9a")
+    units, end, clean = script_units(stream, 0, len(stream))
+    assert units == [0] and end == 6 and not clean
+
+
+def _table(rows):
+    return b"".join(rows)
+
+
+def test_rows_of_pointers_into_the_window_are_told_from_rows_of_script():
+    rows = [(0x260000 + 8 * k).to_bytes(4, "big") + (0x260008).to_bytes(4, "big") for k in range(36)]
+    program = bytearray(0x500000)
+    start = window_file_offset(0x250000)
+    program[start:start + 36 * 8] = _table(rows)
+    summary = classify_frame_table(bytes(program), 0x250000, 8)
+    assert summary.pointer_rows == 36 and summary.kind == "pointers"
+
+
+def test_rows_that_each_end_where_the_next_begins_are_self_contained_records():
+    row = bytes.fromhex("0102077a0400") + bytes.fromhex("ff00")
+    program = bytearray(0x500000)
+    start = window_file_offset(0x250000)
+    program[start:start + 36 * 8] = _table([row] * 36)
+    summary = classify_frame_table(bytes(program), 0x250000, 8)
+    assert summary.self_contained_rows == 36 and summary.kind == "records"
+
+
+def test_rows_cut_through_the_middle_of_entries_are_windows_into_one_stream():
+    stream = bytes.fromhex("0102077a0400") * 240            # 1440 bytes; a 40-byte row never ends on an entry
+    program = bytearray(0x500000)
+    start = window_file_offset(0x250000)
+    program[start:start + len(stream)] = stream
+    summary = classify_frame_table(bytes(program), 0x250000, 40)
+    assert summary.kind == "windows" and summary.self_contained_rows < 36
+
+
+def test_the_records_report_lists_the_fighters_palettes_and_the_start_of_his_row_in_each_table(tmp_path):
+    code = bytearray(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))))
+    start = window_file_offset(0x250000)
+    code[start:start + 36 * 8] = bytes.fromhex("0102077a0400" "ff00") * 36
+    calls = [LookupCall(0x100, 0x25C70, 0x250000, 8), LookupCall(0x200, 0x25C70, 0x250000, 8)]
+    sets, summaries = _write_records(bytes(code), 0x13, calls, tmp_path)
+    palettes = (tmp_path / "palettes.tsv").read_text().splitlines()
+    assert palettes[0] == "set\tnumber\toffset\theader_ok\tuniform"
+    assert palettes[1] == "colour 0\tA80\t577538\t1\t0"
+    assert len(palettes) == 1 + 9 * 8                      # eight colour sets and the portrait set, eight each
+    tables = (tmp_path / "frame-tables.tsv").read_text().splitlines()
+    assert tables[1] == f"250000\t8\trecords\t0\t36\t{window_file_offset(0x250000 + 0x13 * 8):X}\t2"
+    assert [item.kind for item in summaries] == ["records"]
+
+
+def test_the_records_report_writes_no_frame_tables_without_lookup_calls(tmp_path):
+    _write_records(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))), 0x13, [], tmp_path)
+    assert (tmp_path / "palettes.tsv").exists() and not (tmp_path / "frame-tables.tsv").exists()

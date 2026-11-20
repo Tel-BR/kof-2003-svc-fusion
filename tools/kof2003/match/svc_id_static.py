@@ -6,18 +6,21 @@ touches the ID fields of a fighter object, and follow the loaded ID forward to t
 indexes.
 
     py -3 -m match.svc_id_static PROGRAM OUT_DIR [--end 0x80000] [--also OFFSETS]
-        [--through POINTERS] [--lookup ROUTINES] [--range START:END]
+        [--through POINTERS] [--lookup ROUTINES] [--records FIGHTER] [--range START:END]
 
 --also follows more object offsets, --through follows a pointer (the data block at +$1A6, or a team
 slot named a5:0x2c24) to every use of what it points to, and --lookup lists the calls to routines
-that pick a row by ID for their caller (the frame pointer at $25C70).
+that pick a row by ID for their caller (the frame pointer at $25C70), and --records reads what the
+program holds for one fighter: his palettes (palettes.tsv) and, with --lookup, what the rows of each
+frame table are (frame-tables.tsv).
 
 PROGRAM is the decrypted main CPU file (word-swapped as MAME exports it, or already in 68000
-order). OUT_DIR must be under private/: the two TSV files it gets carry disassembly text, which is
-game data. Needs `pip install capstone`. What goes into docs is only addresses, sizes and counts.
+order). OUT_DIR must be under private/: the TSV files it gets carry disassembly text, bytes and
+palette contents, which are game data. Needs `pip install capstone`. What goes into docs is only addresses, sizes and counts.
 """
 import argparse
 import re
+import struct
 import sys
 from collections import Counter
 from pathlib import Path
@@ -365,6 +368,131 @@ def lookup_calls(insns, callees, base_reg="a0", size_reg="d0", reach=8):
     return calls
 
 
+# --- the banked window, the palettes and the frame records (ticket 28, research 2.9) ------------
+# The cartridge maps $200000-$2FFFFF onto one megabyte of the program file chosen by two registers.
+# The palette copy routines ($003D6C, $0040BA) select a bank with `(n + 1) ror 4 & $7000` into the
+# word at $2FFFF2 and a zero byte into $2FFFF0, then restore n = 2 (the state the rest of the game runs
+# in); the file offset of the window is then (n + 2) megabytes, which puts the palette header word of
+# every fighter on its own number.
+WINDOW = 0x200000
+WINDOW_END = 0x300000
+POINTER_TABLE_MIN_ROWS = 8     # rows of window pointers that make a table a pointer table
+RECORD_TABLE_MIN_ROWS = 30     # self-contained rows that make a table a record table
+SMALL_BYTE = 0x20              # a sprite entry opens with two bytes below this
+DEFAULT_SELECTOR = 2
+PALETTE_SELECTOR = 3
+PALETTE_TABLE = 0x262538
+PALETTE_BYTES = 0x20
+
+
+def window_file_offset(address, selector=DEFAULT_SELECTOR):
+    """File offset of an address in the banked window while the bank selector is `selector`."""
+    return (selector + 2) * 0x100000 + (address - WINDOW)
+
+
+def fighter_palette_number(fighter, colour, mode=0):
+    """Palette number the routine at $0034F6 passes in d1: ID * $80 + colour * $10 + mode + $100."""
+    return fighter * 0x80 + colour * 0x10 + mode + 0x100
+
+
+def portrait_palette_number(fighter):
+    """Palette number the routine at $0034DC passes in d1: ID * $40 + $1300."""
+    return fighter * 0x40 + 0x1300
+
+
+def palette_file_offset(number):
+    """Where the copy routines read a palette: `$262538 + number * $20` under the palette bank."""
+    return window_file_offset(PALETTE_TABLE + number * PALETTE_BYTES, PALETTE_SELECTOR)
+
+
+def read_palette(code, number):
+    """(header word, 15 colour words): the copy routines skip the first word, which is the number itself."""
+    at = palette_file_offset(number)
+    words = struct.unpack(">16H", code[at:at + PALETTE_BYTES])
+    return words[0], tuple(words[1:])
+
+
+class PaletteRow(NamedTuple):
+    number: int
+    offset: int
+    header_ok: bool     # the header word is the palette's own number
+    uniform: bool        # all fifteen colours are the same word (an unused slot)
+
+
+def palette_row(code, number):
+    header, values = read_palette(code, number)
+    return PaletteRow(number, palette_file_offset(number), header == number,
+                      len(set(values)) == 1)
+
+
+def palette_block(code, fighter, colours=8, palettes=8, mode=0, first_colour=0):
+    """The palettes the fighter routine copies: `palettes` slots from each of `colours` colour sets."""
+    rows = []
+    for colour in range(first_colour, first_colour + colours):
+        first = fighter_palette_number(fighter, colour, mode)
+        rows.extend(palette_row(code, number) for number in range(first, first + palettes))
+    return rows
+
+
+# $FD opens a box; $FB..$F8 open commands (movement or sound, not decoded); all take 6 bytes
+_SIX_BYTE_OPCODES = (0xFD, 0xFB, 0xFA, 0xF9, 0xF8)
+
+
+def _script_unit(buf, at):
+    """Size of the unit at `at`: a 2-byte marker ($FE00, $FF00), a 6-byte box or command ($FD, $FB..$F8
+    and an operand) or a 6-byte sprite entry (two small bytes, a tile number, an attribute word)."""
+    if at + 1 >= len(buf):
+        return None
+    first, second = buf[at], buf[at + 1]
+    if first in (0xFE, 0xFF) and second == 0:
+        return 2
+    if first in _SIX_BYTE_OPCODES:
+        return 6
+    if first < SMALL_BYTE and second < SMALL_BYTE:
+        return 6
+    return None
+
+
+def script_units(buf, start, stop):
+    """Walk the frame script from `start` until `stop`: (start of each unit, where it ended, whether it ended
+    on a known unit rather than on a byte it does not know). The grammar is read off the data, not off the
+    routine that runs it, so a stop is a hint and not a verdict."""
+    units, at = [], start
+    while at < stop:
+        size = _script_unit(buf, at)
+        if size is None:
+            return units, at, False
+        units.append(at)
+        at += size
+    return units, at, True
+
+
+class FrameTable(NamedTuple):
+    table: int
+    size: int
+    pointer_rows: int           # rows made only of longs that point into the window
+    self_contained_rows: int    # rows whose script ends exactly at the row's end
+    kind: str                   # pointers, records or windows
+
+
+def classify_frame_table(code, table, size, rows=36):
+    """What the 36 rows of `table + ID * size` are: rows of pointers, self-contained script records, or
+    windows cut through one contiguous script (a row then starts or ends inside an entry)."""
+    at = window_file_offset(table)
+    data = code[at:at + rows * size + 16]
+    pointer_rows = self_contained = 0
+    for row in range(rows):
+        begin = row * size
+        if size % 4 == 0 and all(WINDOW <= int.from_bytes(data[begin + k:begin + k + 4], "big") < WINDOW_END
+                                 for k in range(0, size, 4)):
+            pointer_rows += 1
+        _, end, clean = script_units(data, begin, begin + size)
+        if clean and end == begin + size:
+            self_contained += 1
+    kind = "pointers" if pointer_rows >= POINTER_TABLE_MIN_ROWS else "records" if self_contained >= RECORD_TABLE_MIN_ROWS else "windows"
+    return FrameTable(table, size, pointer_rows, self_contained, kind)
+
+
 def routine_start(insns, address):
     """First instruction after the last rts/rte/jmp/bra before `address` (a heuristic)."""
     start = insns[0].address
@@ -413,6 +541,36 @@ def _write_lookups(insns, calls, out_dir):
                       f"{routine_start(insns, call.address):06X}\n")
 
 
+def _write_records(code, fighter, calls, out_dir):
+    """palettes.tsv for the fighter (his colour sets and the portrait set) and, from the lookup calls,
+    frame-tables.tsv with what the rows of each table are and where the fighter's row starts."""
+    sets = [(f"colour {colour}", palette_block(code, fighter, colours=1, palettes=8, first_colour=colour))
+            for colour in range(8)]
+    first = portrait_palette_number(fighter)
+    sets.append(("portrait", [palette_row(code, number) for number in range(first, first + 8)]))
+    with open(out_dir / "palettes.tsv", "w") as out:
+        out.write("set\tnumber\toffset\theader_ok\tuniform\n")
+        for name, rows in sets:
+            for row in rows:
+                out.write(f"{name}\t{row.number:X}\t{row.offset:X}\t{int(row.header_ok)}\t{int(row.uniform)}\n")
+    tables = {}
+    for call in calls:
+        if call.base is not None and call.size is not None:
+            tables.setdefault((call.base, call.size), []).append(call.address)
+    summaries = []
+    if not tables:
+        return sets, summaries
+    with open(out_dir / "frame-tables.tsv", "w") as out:
+        out.write("table\tsize\tkind\tpointer_rows\tself_contained_rows\tfighter_row\tcalls\n")
+        for (table, size), sites in sorted(tables.items()):
+            summary = classify_frame_table(code, table, size)
+            summaries.append(summary)
+            row = window_file_offset(table + fighter * size)
+            out.write(f"{table:X}\t{size:X}\t{summary.kind}\t{summary.pointer_rows}\t"
+                      f"{summary.self_contained_rows}\t{row:X}\t{len(sites)}\n")
+    return sets, summaries
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("program", type=Path)
@@ -430,6 +588,10 @@ def main(argv=None):
                         help="addresses of routines that pick a row by ID for their caller, comma separated "
                              "(0x25c70,0x25c86: the frame pointer); writes lookups.tsv with each call, the table "
                              "and the row size passed (a0 and d0)")
+    parser.add_argument("--records", type=lambda text: int(text, 0), default=None, metavar="FIGHTER",
+                        help="read what the program holds for this fighter ID (0x13: Guile): writes palettes.tsv "
+                             "(his colour sets and the portrait set) and, with --lookup, frame-tables.tsv "
+                             "(what the rows of each looked-up table are)")
     args = parser.parse_args(argv)
     if "private" not in args.out_dir.resolve().parts:
         parser.error("OUT_DIR must be under private/: the reports carry game disassembly")
@@ -462,6 +624,11 @@ def main(argv=None):
         calls = lookup_calls(insns, {int(item, 0) for item in args.lookup.split(",") if item})
         _write_lookups(insns, calls, args.out_dir)
         print(f"{len(calls)} calls to the lookup routines, {len({call.base for call in calls if call.base})} distinct tables")
+    if args.records is not None:
+        sets, summaries = _write_records(code, args.records, calls if args.lookup else [], args.out_dir)
+        real = sum(1 for _, rows in sets for row in rows if row.header_ok and not row.uniform)
+        print(f"fighter ${args.records:02X}: {real} of {sum(len(rows) for _, rows in sets)} palettes in the copied "
+              f"sets carry colours; frame tables by kind: {dict(Counter(item.kind for item in summaries))}")
     print(f"{len(insns)} instructions swept, {len(uses)} uses, {len(reads)} followed reads")
     for (field, role), count in sorted(summarise(uses).items()):
         print(f"  +${field:X} {role}: {count}")

@@ -101,3 +101,59 @@ _**Comandos.** Nenhuma tabela indexada pelo ID do lutador guarda listas de coman
 _**Correções.** A linha de `$01C81C` e `$0298CC`–`$0298E8` da primeira nota ("tabelas não resolvidas") agora está explicada: são tabelas de som (2.6). A finalidade dos blocos de `$15D2E`, deixada em aberto antes, é dado de decisão do adversário controlado pelo computador. Todo número vem do capstone do Windows (110.134 instruções); a versão Linux decodifica o mesmo arquivo de outro jeito e não foi usada._
 
 _**Ainda em aberto (o ticket continua aberto).** Confirmar em execução as duas inferências (o MAME não faz; o player nativo do SVC a partir do `svc-port` poderia); as três linhas não lidas; o que os registros de quadro e a origem das paletas guardam; os destinos de chamada com o endereço da vaga da equipe que não foram lidos._
+
+## Progress, 2026-11-20 (palette source, what the frame rows hold)
+
+Took the two items the last note left open, with `svc_id_static.py` run under the Windows capstone 5.0.9 (a venv
+under `private/work/venv-capstone509`, from the wheel in `private/work/wheels`; the run reproduces 110,134
+instructions, 197 lookup calls and 195 tables). New mode `--records 0x13 --lookup 0x25c70,0x25c86`; details and
+addresses in section 2.9 of the [research note](../../../specs/first-svc-character-import/research-svc-id-readers.md).
+
+**Palettes: the source is traced.** `$003D6C`/`$0040BA` switch the cartridge's bank window (`n = 3`, restored to
+`n = 2`) and read palette `number` at file offset `$562538 + number × $20`: a header word equal to the number, then 15
+colours. The number is `ID × $80 + colour × $10 + mode + $100` (`$0034F6`, `$003532`) or `ID × $40 + $1300` (`$0034DC`).
+Every one of the 2,304 fighter palettes and 288 portrait palettes starts with its own number, which is the check on the
+bank rule. Guile's sets are at `$577538 + $200 × set` (8 sets of 8 palettes; the two of ticket 05 are sets 0 and 1) and
+his portrait set at `$591D38`; 52 of his 72 palettes have varied colours and 20 are uniform (one colour repeated), which
+is common (28 of the 36 fighters have some), so they read as unused slots.
+
+**Frame rows: what they hold, and a correction.** A row is a byte script: 6-byte sprite entries (tile number and
+attribute), 6-byte boxes or commands opened by `$FD`/`$FB`/`$FA`, and 2-byte markers. Of the 195 tables only **8** are
+per-ID pointer tables over all 36 rows (Guile's row is distinct in each), 10 more hold pointers for part of the IDs, 1 is
+self-contained records, and **176 are windows into a contiguous script**: no table has every row ending on a unit
+boundary. For those, `table + $13 × size` is where Guile's script begins, not an isolated record, and its length is not
+`size`. So "195 tables of 36 rows, one per action" in the last note overstates how many are per-ID record tables. The
+grammar is read off the data (59% of the 6,336 row starts are a valid unit, against about 4% for random bytes); the
+routine that runs the scripts was not located.
+
+**Still open (so the ticket stays open).** What runs the frame scripts and what it does with the row size; how long Guile's
+script is in each table; the 41% of row starts that are not a valid unit (the count of "windows" is a residual that depends
+on that grammar); run-time confirmation of the two inferences of the last note; the three unread rows; the
+callees of the team slot's address that were not read.
+
+_PT-BR: peguei os dois itens que a última nota deixou em aberto, com o `svc_id_static.py` rodando no capstone 5.0.9 do
+Windows (um venv em `private/work/venv-capstone509`, a partir do wheel em `private/work/wheels`; a execução reproduz
+110.134 instruções, 197 chamadas de busca e 195 tabelas). Modo novo `--records 0x13 --lookup 0x25c70,0x25c86`; detalhes e
+endereços na seção 2.9 da [nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md)._
+
+_**Paletas: a origem está rastreada.** `$003D6C`/`$0040BA` trocam a janela de banco do cartucho (`n = 3`, restaurado para
+`n = 2`) e leem a paleta `número` no arquivo em `$562538 + número × $20`: uma word de cabeçalho igual ao número e 15 cores.
+O número é `ID × $80 + cor × $10 + modo + $100` (`$0034F6`, `$003532`) ou `ID × $40 + $1300` (`$0034DC`). Todas as 2.304
+paletas de lutador e as 288 de retrato começam com o próprio número, que é a conferência da regra do banco. Os conjuntos
+do Guile ficam em `$577538 + $200 × conjunto` (8 conjuntos de 8 paletas; os dois do ticket 05 são os conjuntos 0 e 1) e o
+conjunto de retrato em `$591D38`; 52 das 72 paletas dele têm cores variadas e 20 são uniformes (uma cor repetida), o que
+é comum (28 dos 36 lutadores têm), então parecem vagas não usadas._
+
+_**Linhas de quadro: o que guardam, e uma correção.** Uma linha é um script de bytes: entradas de sprite de 6 bytes (número
+de tile e atributo), caixas ou comandos de 6 bytes abertos por `$FD`/`$FB`/`$FA` e marcas de 2 bytes. Das 195 tabelas só
+**8** são de ponteiros por ID nas 36 linhas (a linha do Guile é distinta em cada), 10 têm ponteiros para parte dos IDs, 1 é
+de registros isolados e **176 são janelas num script contíguo**: nenhuma tabela tem todas as linhas terminando em fronteira
+de unidade. Nelas, `tabela + $13 × tamanho` é onde o script do Guile começa, não um registro isolado, e o comprimento dele
+não é `tamanho`. Então "195 tabelas de 36 linhas, uma por ação", da nota anterior, exagera quantas são tabelas de registro
+por ID. A gramática foi lida dos dados (59% dos 6.336 começos de linha são uma unidade válida, contra cerca de 4% de bytes
+ao acaso); a rotina que roda os scripts não foi localizada._
+
+_**Ainda em aberto (o ticket continua aberto).** O que roda os scripts de quadro e o que faz com o tamanho da linha; quanto
+mede o script do Guile em cada tabela; os 41% de começos de linha que não são uma unidade válida (a contagem de "janelas"
+é um resíduo que depende dessa gramática); a confirmação em execução das duas inferências da última nota; as três
+linhas não lidas; os destinos de chamada com o endereço da vaga da equipe que não foram lidos._
