@@ -11,8 +11,8 @@ indexes.
 --also follows more object offsets, --through follows a pointer (the data block at +$1A6, or a team
 slot named a5:0x2c24) to every use of what it points to, and --lookup lists the calls to routines
 that pick a row by ID for their caller (the frame pointer at $25C70), and --records reads what the
-program holds for one fighter: his palettes (palettes.tsv) and, with --lookup, what the rows of each
-frame table are (frame-tables.tsv).
+program holds for one fighter: his palettes (palettes.tsv) and, with --lookup, his row in each table
+the frame pointer names, read the way the hold runners read it (hold-tables.tsv).
 
 PROGRAM is the decrypted main CPU file (word-swapped as MAME exports it, or already in 68000
 order). OUT_DIR must be under private/: the TSV files it gets carry disassembly text, bytes and
@@ -346,8 +346,8 @@ class LookupCall(NamedTuple):
 def lookup_calls(insns, callees, base_reg="a0", size_reg="d0", reach=8):
     """Calls to routines that pick a row for the caller (the routine at $25C70 sets the frame
     pointer to `table + mapped ID * row size`), with the table and row size the caller loaded
-    into the registers just before. One call per action means one table per action, so the
-    list is the directory of what is looked up by ID. The search back stops at a return or jump."""
+    into the registers just before. For $25C70/$25C86 each table is a throw or hold with one row
+    per fighter it catches (research 2.10). The search back stops at a return or jump."""
     calls = []
     for k, insn in enumerate(insns):
         if insn.mnemonic not in ("jsr", "bsr", "jmp", "bra") or not insn.operands:
@@ -368,17 +368,14 @@ def lookup_calls(insns, callees, base_reg="a0", size_reg="d0", reach=8):
     return calls
 
 
-# --- the banked window, the palettes and the frame records (ticket 28, research 2.9) ------------
+# --- the banked window and the palettes (ticket 28, research 2.9) --------------------------------
 # The cartridge maps $200000-$2FFFFF onto one megabyte of the program file chosen by two registers.
 # The palette copy routines ($003D6C, $0040BA) select a bank with `(n + 1) ror 4 & $7000` into the
 # word at $2FFFF2 and a zero byte into $2FFFF0, then restore n = 2 (the state the rest of the game runs
 # in); the file offset of the window is then (n + 2) megabytes, which puts the palette header word of
-# every fighter on its own number.
+# every fighter on its own number. The hold runners below select n = 0, which maps the window onto
+# itself ($200000 in the file).
 WINDOW = 0x200000
-WINDOW_END = 0x300000
-POINTER_TABLE_MIN_ROWS = 8     # rows of window pointers that make a table a pointer table
-RECORD_TABLE_MIN_ROWS = 30     # self-contained rows that make a table a record table
-SMALL_BYTE = 0x20              # a sprite entry opens with two bytes below this
 DEFAULT_SELECTOR = 2
 PALETTE_SELECTOR = 3
 PALETTE_TABLE = 0x262538
@@ -434,63 +431,114 @@ def palette_block(code, fighter, colours=8, palettes=8, mode=0, first_colour=0):
     return rows
 
 
-# $FD opens a box; $FB..$F8 open commands (movement or sound, not decoded); all take 6 bytes
-_SIX_BYTE_OPCODES = (0xFD, 0xFB, 0xFA, 0xF9, 0xF8)
+# --- the hold tables (ticket 28, research 2.10) -------------------------------------------------
+# The frame pointer the lookup routines set (+$C2 = table + mapped ID * row size) is read by four runners,
+# called on every frame of a throw or hold: $26E96 (via $26F98 and $272EC) poses the fighter in a4 by the
+# frame of the opponent at +$B6, $26EFE (via $27098 and $2734A) poses the opponent by the frame of a4, $26F50
+# (via $2719A) does the same for the object at +$84, and $40F4E (via $40FB8) poses a4 by the object at +$88.
+# Each indexes the row by that frame number minus one, four bytes per frame, with the bank selector at 0.
+# None of them reads the row size the lookup leaves at +$C6. The fighter whose ID picks the row is the one
+# posed: in the code that calls them, a4's own ID ($25C70) goes with $26E96 and $40F4E, the opponent's
+# ($25C86) with $26EFE; $26F50 has no static caller.
+HOLD_SELECTOR = 0
+HOLD_RECORD = 4
+HOLD_RUNNERS = {0x26E96: "opponent frame", 0x26EFE: "own frame", 0x26F50: "+$84 frame", 0x40F4E: "+$88 frame"}
+HOLD_LAST = 0x40           # the flag bit (bit 6 of +$D4) the callers test to let go
+LOOKUP_PICKERS = {0x25C70: "own", 0x25C86: "opponent"}
 
 
-def _script_unit(buf, at):
-    """Size of the unit at `at`: a 2-byte marker ($FE00, $FF00), a 6-byte box or command ($FD, $FB..$F8
-    and an operand) or a 6-byte sprite entry (two small bytes, a tile number, an attribute word)."""
-    if at + 1 >= len(buf):
-        return None
-    first, second = buf[at], buf[at + 1]
-    if first in (0xFE, 0xFF) and second == 0:
-        return 2
-    if first in _SIX_BYTE_OPCODES:
-        return 6
-    if first < SMALL_BYTE and second < SMALL_BYTE:
-        return 6
-    return None
+class HoldRecord(NamedTuple):
+    x: int              # horizontal offset from the other fighter, in pixels (bit 6 of the byte is the sign)
+    y: int              # vertical offset
+    layer: bool         # bit 7 of the first byte: which of the two is drawn over the other (their +$2C)
+    facing: bool        # bit 7 of the second byte: sets bit 0 of +$31
+    animation: int      # the low 9 bits of the word, stored in the posed fighter's +$72
+    flags: int          # the high 7 bits, stored in +$D4: bits 0 and 1 fire events, bit 6 ends the hold
+
+    @property
+    def last(self):
+        return bool(self.flags & HOLD_LAST)
 
 
-def script_units(buf, start, stop):
-    """Walk the frame script from `start` until `stop`: (start of each unit, where it ended, whether it ended
-    on a known unit rather than on a byte it does not know). The grammar is read off the data, not off the
-    routine that runs it, so a stop is a hint and not a verdict."""
-    units, at = [], start
-    while at < stop:
-        size = _script_unit(buf, at)
-        if size is None:
-            return units, at, False
-        units.append(at)
-        at += size
-    return units, at, True
+def _pixel_offset(byte):
+    value = (byte & 0x3F) * 4
+    return -value if byte & 0x40 else value
 
 
-class FrameTable(NamedTuple):
+def hold_record(raw):
+    """One frame of a hold: the 4 bytes the runners read (the runner at $27098 mirrors the x sign)."""
+    word = int.from_bytes(raw[2:4], "big")
+    return HoldRecord(_pixel_offset(raw[0]), _pixel_offset(raw[1]), bool(raw[0] & 0x80),
+                      bool(raw[1] & 0x80), word & 0x1FF, word >> 9)
+
+
+class HoldTable(NamedTuple):
     table: int
     size: int
-    pointer_rows: int           # rows made only of longs that point into the window
-    self_contained_rows: int    # rows whose script ends exactly at the row's end
-    kind: str                   # pointers, records or windows
+    records: int                # frames in every row: size / 4
+    closed_rows: int            # rows whose last record carries the end flag
+    flags: frozenset            # every flag value the 36 rows use
+    fighter_offset: int         # file offset of the fighter's row (the table's own address under bank 0)
+    fighter_closed: bool
+    fighter_distinct: bool      # no other fighter has the same bytes
+    fighter_as_id0: bool        # the same bytes as fighter $00's row
 
 
-def classify_frame_table(code, table, size, rows=36):
-    """What the 36 rows of `table + ID * size` are: rows of pointers, self-contained script records, or
-    windows cut through one contiguous script (a row then starts or ends inside an entry)."""
-    at = window_file_offset(table)
-    data = code[at:at + rows * size + 16]
-    pointer_rows = self_contained = 0
-    for row in range(rows):
-        begin = row * size
-        if size % 4 == 0 and all(WINDOW <= int.from_bytes(data[begin + k:begin + k + 4], "big") < WINDOW_END
-                                 for k in range(0, size, 4)):
-            pointer_rows += 1
-        _, end, clean = script_units(data, begin, begin + size)
-        if clean and end == begin + size:
-            self_contained += 1
-    kind = "pointers" if pointer_rows >= POINTER_TABLE_MIN_ROWS else "records" if self_contained >= RECORD_TABLE_MIN_ROWS else "windows"
-    return FrameTable(table, size, pointer_rows, self_contained, kind)
+def hold_table(code, table, size, fighter, rows=36):
+    """What the 36 rows of `table + ID * size` hold, read the way the runners read them. The rows are taken
+    by raw ID: the lookup maps the ID through the table at $25C94 first, which is the identity for $00-$23."""
+    offsets = [window_file_offset(table + index * size, HOLD_SELECTOR) for index in range(rows)]
+    data = [bytes(code[at:at + size]) for at in offsets]
+    records = [[hold_record(item[k:k + HOLD_RECORD]) for k in range(0, size - HOLD_RECORD + 1, HOLD_RECORD)]
+               for item in data]
+    closed = [bool(items) and items[-1].last for items in records]
+    mine = data[fighter]
+    return HoldTable(table, size, size // HOLD_RECORD, sum(closed),
+                     frozenset(record.flags for items in records for record in items),
+                     offsets[fighter], closed[fighter],
+                     all(mine != other for index, other in enumerate(data) if index != fighter),
+                     fighter != 0 and mine == data[0])
+
+
+def _is_conditional_branch(mnemonic):
+    return (mnemonic.startswith("db") or mnemonic.startswith("b")) and mnemonic not in (
+        "bra", "bsr", "btst", "bset", "bclr", "bchg", "bkpt")
+
+
+def runner_after(insns, call, runners, lookups=tuple(LOOKUP_PICKERS), reach=80):
+    """Which runner reads the frame pointer a lookup call sets: the first call or jump to one of `runners`
+    after it, walking the code that follows (the continuation a fighter state stores in (a4) is usually the
+    next instruction). At a return or a jump elsewhere the walk goes on past it if an earlier conditional branch
+    lands there, else at the continuation the state last stored in (a4) (where it resumes the next frame),
+    else it ends; it also ends at the next lookup or after `reach` instructions (None). A write to +$C2
+    before any runner gives "overwritten"."""
+    index = {insn.address: position for position, insn in enumerate(insns)}
+    k = index[call] + 1
+    reachable = 0         # the furthest address a conditional branch seen so far can land on
+    continuation = None   # the address the state last stored in (a4), where it resumes next frame
+    for _ in range(reach):
+        if k >= len(insns):
+            return None
+        insn = insns[k]
+        k += 1
+        ops = insn.operands
+        target = _target(ops[0]) if insn.mnemonic in ("jsr", "bsr", "jmp", "bra") and ops else None
+        if target in runners:
+            return runners[target]
+        if target in lookups:
+            return None
+        if insn.mnemonic == "move" and ops[-1:] == ("(a4)",) and _IMM.match(ops[0]):
+            continuation = int(ops[0][2:], 16)
+        if insn.mnemonic in _ENDS_ROUTINE and reachable <= insn.address:
+            if continuation not in index or continuation <= insn.address:
+                return None
+            k, continuation = index[continuation], None
+            continue
+        if _is_conditional_branch(insn.mnemonic) and ops:
+            reachable = max(reachable, _target(ops[-1]) or 0)
+        if len(ops) == 2 and ops[1] == "$c2(a4)" and insn.mnemonic not in _TESTS:
+            return "overwritten"
+    return None
 
 
 def routine_start(insns, address):
@@ -541,9 +589,11 @@ def _write_lookups(insns, calls, out_dir):
                       f"{routine_start(insns, call.address):06X}\n")
 
 
-def _write_records(code, fighter, calls, out_dir):
+def _write_records(code, fighter, calls, out_dir, runners=None):
     """palettes.tsv for the fighter (his colour sets and the portrait set) and, from the lookup calls,
-    frame-tables.tsv with what the rows of each table are and where the fighter's row starts."""
+    hold-tables.tsv with what the rows of each table hold and the fighter's row in it. `runners` maps a
+    call's address to the runner that reads the pointer it sets (runner_after)."""
+    runners = runners or {}
     sets = [(f"colour {colour}", palette_block(code, fighter, colours=1, palettes=8, first_colour=colour))
             for colour in range(8)]
     first = portrait_palette_number(fighter)
@@ -556,18 +606,22 @@ def _write_records(code, fighter, calls, out_dir):
     tables = {}
     for call in calls:
         if call.base is not None and call.size is not None:
-            tables.setdefault((call.base, call.size), []).append(call.address)
+            tables.setdefault((call.base, call.size), []).append(call)
     summaries = []
     if not tables:
         return sets, summaries
-    with open(out_dir / "frame-tables.tsv", "w") as out:
-        out.write("table\tsize\tkind\tpointer_rows\tself_contained_rows\tfighter_row\tcalls\n")
+    with open(out_dir / "hold-tables.tsv", "w") as out:
+        out.write("table\tsize\trecords\tpicker\trunner\tclosed_rows\tflags\tfighter_offset\t"
+                  "fighter_closed\tfighter_distinct\tfighter_as_id0\tcalls\n")
         for (table, size), sites in sorted(tables.items()):
-            summary = classify_frame_table(code, table, size)
+            summary = hold_table(code, table, size, fighter)
             summaries.append(summary)
-            row = window_file_offset(table + fighter * size)
-            out.write(f"{table:X}\t{size:X}\t{summary.kind}\t{summary.pointer_rows}\t"
-                      f"{summary.self_contained_rows}\t{row:X}\t{len(sites)}\n")
+            picker = ",".join(sorted({LOOKUP_PICKERS.get(call.callee, f"{call.callee:X}") for call in sites}))
+            runner = ",".join(sorted({runners[call.address] for call in sites if call.address in runners})) or "-"
+            flags = ",".join(f"{flag:X}" for flag in sorted(summary.flags))
+            out.write(f"{table:X}\t{size:X}\t{summary.records}\t{picker}\t{runner}\t{summary.closed_rows}\t{flags}\t"
+                      f"{summary.fighter_offset:X}\t{int(summary.fighter_closed)}\t{int(summary.fighter_distinct)}\t"
+                      f"{int(summary.fighter_as_id0)}\t{len(sites)}\n")
     return sets, summaries
 
 
@@ -590,8 +644,8 @@ def main(argv=None):
                              "and the row size passed (a0 and d0)")
     parser.add_argument("--records", type=lambda text: int(text, 0), default=None, metavar="FIGHTER",
                         help="read what the program holds for this fighter ID (0x13: Guile): writes palettes.tsv "
-                             "(his colour sets and the portrait set) and, with --lookup, frame-tables.tsv "
-                             "(what the rows of each looked-up table are)")
+                             "(his colour sets and the portrait set) and, with --lookup, hold-tables.tsv "
+                             "(his row in each looked-up table and the runner that reads it)")
     args = parser.parse_args(argv)
     if "private" not in args.out_dir.resolve().parts:
         parser.error("OUT_DIR must be under private/: the reports carry game disassembly")
@@ -625,10 +679,16 @@ def main(argv=None):
         _write_lookups(insns, calls, args.out_dir)
         print(f"{len(calls)} calls to the lookup routines, {len({call.base for call in calls if call.base})} distinct tables")
     if args.records is not None:
-        sets, summaries = _write_records(code, args.records, calls if args.lookup else [], args.out_dir)
+        found = calls if args.lookup else []
+        lookups = set(LOOKUP_PICKERS) | {call.callee for call in found}
+        runners = {call.address: runner for call in found
+                   if (runner := runner_after(insns, call.address, HOLD_RUNNERS, lookups=lookups))}
+        sets, summaries = _write_records(code, args.records, found, args.out_dir, runners)
         real = sum(1 for _, rows in sets for row in rows if row.header_ok and not row.uniform)
         print(f"fighter ${args.records:02X}: {real} of {sum(len(rows) for _, rows in sets)} palettes in the copied "
-              f"sets carry colours; frame tables by kind: {dict(Counter(item.kind for item in summaries))}")
+              f"sets carry colours; {len(summaries)} hold tables, {sum(item.records for item in summaries)} records "
+              f"in his rows, {sum(item.fighter_closed for item in summaries)} rows closed by the end flag; "
+              f"runners: {dict(Counter(runners.values()))}, none found after {len(found) - len(runners)} calls")
     print(f"{len(insns)} instructions swept, {len(uses)} uses, {len(reads)} followed reads")
     for (field, role), count in sorted(summarise(uses).items()):
         print(f"  +${field:X} {role}: {count}")

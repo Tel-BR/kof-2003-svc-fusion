@@ -7,9 +7,9 @@ import pytest
 pytest.importorskip("capstone")
 
 from match.svc_id_static import (  # noqa: E402
-    Insn, LookupCall, _write_records, classify_frame_table, fighter_palette_number, field_uses, lookup_calls, normalise_program,
-    palette_block, palette_file_offset, pointer_uses, portrait_palette_number, read_palette,
-    script_units, summarise, sweep, table_reads, window_file_offset)
+    HOLD_SELECTOR, Insn, LookupCall, _write_records, fighter_palette_number, field_uses, hold_record, hold_table,
+    lookup_calls, normalise_program, palette_block, palette_file_offset, pointer_uses, portrait_palette_number,
+    read_palette, runner_after, summarise, sweep, table_reads, window_file_offset)
 
 # moveq #0,d0 / move.b $1d6(a4),d0 / lea $1e(pc),a0 / add.w d0,d0 / move.w (a0,d0.w),d0 / rts
 JUMP_TABLE = bytes.fromhex("7000" "102c01d6" "41fa0016" "d040" "30300000" "4e75")
@@ -251,64 +251,138 @@ def test_a_palette_block_marks_the_palettes_whose_colours_are_all_the_same():
         (0xA80, 0x577538, True, False), (0xA81, 0x577558, True, True)]
 
 
-def test_a_script_is_sprite_entries_boxes_and_markers_of_known_sizes():
-    stream = bytes.fromhex("0102077a0400" "fe00" "fd0701020304" "fb0900050000" "ff00")
-    units, end, clean = script_units(stream, 0, len(stream))
-    assert units == [0, 6, 8, 14, 20] and end == len(stream) and clean
+# --- the hold tables the frame pointer names (ticket 28, research 2.10) --------------------------------
+
+def test_the_runners_read_the_hold_tables_with_the_bank_that_maps_the_window_onto_itself():
+    # the runners write n = 0 to the bank selector: the window then reads file $200000, so a table's file
+    # offset is its own address
+    assert window_file_offset(0x2A1234, HOLD_SELECTOR) == 0x2A1234
 
 
-def test_a_script_stops_at_a_byte_it_does_not_know():
-    stream = bytes.fromhex("0102077a0400" "9a9a9a9a9a9a")
-    units, end, clean = script_units(stream, 0, len(stream))
-    assert units == [0] and end == 6 and not clean
+def test_a_hold_record_is_two_offsets_an_animation_number_and_flags():
+    # x: bit 7 picks which of the two is drawn over the other, bit 6 the sign, six bits of magnitude in units of 4;
+    # y: bit 7 the facing, bit 6 the sign; then a word of 7 flag bits over a 9-bit animation number
+    record = hold_record(bytes.fromhex("d3" "90" "87a8"))
+    assert (record.x, record.y, record.layer, record.facing) == (-76, 64, True, True)
+    assert (record.animation, record.flags, record.last) == (0x1A8, 0x43, True)
+    plain = hold_record(bytes.fromhex("13" "4a" "01a8"))
+    assert (plain.x, plain.y, plain.layer, plain.facing, plain.flags, plain.last) == (76, -40, False, False, 0, False)
 
 
-def _table(rows):
-    return b"".join(rows)
+def _hold_program(table, size, rows):
+    program = bytearray(table + 36 * size + 16)
+    for fighter, row in enumerate(rows):
+        program[table + fighter * size:table + (fighter + 1) * size] = row
+    return bytes(program)
 
 
-def test_rows_of_pointers_into_the_window_are_told_from_rows_of_script():
-    rows = [(0x260000 + 8 * k).to_bytes(4, "big") + (0x260008).to_bytes(4, "big") for k in range(36)]
-    program = bytearray(0x500000)
-    start = window_file_offset(0x250000)
-    program[start:start + 36 * 8] = _table(rows)
-    summary = classify_frame_table(bytes(program), 0x250000, 8)
-    assert summary.pointer_rows == 36 and summary.kind == "pointers"
+def test_a_hold_table_has_one_row_of_records_per_fighter_and_the_last_record_closes_it():
+    open_row = bytes.fromhex("13000001" "13000001")
+    closed = bytes.fromhex("13000001" "13008001")
+    rows = [closed] * 36
+    rows[5] = open_row
+    rows[0x13] = bytes.fromhex("14000002" "14008002")
+    summary = hold_table(_hold_program(0x250000, 8, rows), 0x250000, 8, fighter=0x13)
+    assert (summary.table, summary.size, summary.records) == (0x250000, 8, 2)
+    assert summary.closed_rows == 35
+    assert (summary.fighter_offset, summary.fighter_closed) == (0x250000 + 0x13 * 8, True)
+    assert summary.fighter_distinct and not summary.fighter_as_id0
+    assert summary.flags == {0, 0x40}
 
 
-def test_rows_that_each_end_where_the_next_begins_are_self_contained_records():
-    row = bytes.fromhex("0102077a0400") + bytes.fromhex("ff00")
-    program = bytearray(0x500000)
-    start = window_file_offset(0x250000)
-    program[start:start + 36 * 8] = _table([row] * 36)
-    summary = classify_frame_table(bytes(program), 0x250000, 8)
-    assert summary.self_contained_rows == 36 and summary.kind == "records"
+def test_a_fighter_row_equal_to_another_fighters_is_not_distinct():
+    rows = [bytes.fromhex("13008001")] * 36
+    summary = hold_table(_hold_program(0x250000, 4, rows), 0x250000, 4, fighter=0x13)
+    assert not summary.fighter_distinct and summary.fighter_as_id0
 
 
-def test_rows_cut_through_the_middle_of_entries_are_windows_into_one_stream():
-    stream = bytes.fromhex("0102077a0400") * 240            # 1440 bytes; a 40-byte row never ends on an entry
-    program = bytearray(0x500000)
-    start = window_file_offset(0x250000)
-    program[start:start + len(stream)] = stream
-    summary = classify_frame_table(bytes(program), 0x250000, 40)
-    assert summary.kind == "windows" and summary.self_contained_rows < 36
+# lea $2a0000.l,a0 / moveq #$10,d0 / jsr $25c70.l / move.l #$12,(a4) / jsr $26e96.l
+HELD = bytes.fromhex("41f9002a0000" "7010" "4eb900025c70" "28bc00000012" "4eb900026e96")
 
 
-def test_the_records_report_lists_the_fighters_palettes_and_the_start_of_his_row_in_each_table(tmp_path):
+def test_the_runner_that_reads_the_pointer_after_a_lookup_is_the_first_one_called():
+    insns = sweep(HELD)
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "opponent frame"
+
+
+def test_a_pointer_replaced_before_any_runner_is_reported_as_overwritten():
+    # lea $2a0000.l,a0 / moveq #$10,d0 / jsr $25c86.l / move.l #$1000,$c2(a4) / jsr $26e96.l
+    insns = sweep(bytes.fromhex("41f9002a0000" "7010" "4eb900025c86" "297c0000100000c2" "4eb900026e96"))
+    (call,) = lookup_calls(insns, {0x25C86})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "overwritten"
+
+
+def test_no_runner_is_reported_when_the_next_lookup_comes_first():
+    insns = sweep(HELD[:14] + HELD[:14])
+    first, _ = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, first.address, {0x26E96: "opponent frame"}, lookups={0x25C70}) is None
+
+
+def test_the_walk_after_a_lookup_ends_at_a_return():
+    # lea / moveq / jsr $25c70.l / rts / jsr $26e96.l   (the runner belongs to the next routine)
+    insns = sweep(HELD[:14] + bytes.fromhex("4e75") + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) is None
+
+
+def test_a_jump_to_a_runner_counts_and_any_other_jump_ends_the_walk():
+    # lea / moveq / jsr $25c70.l / jmp $26e96.l       and the same with jmp $1000.l before the runner
+    jump = bytes.fromhex("4ef900026e96")
+    insns = sweep(HELD[:14] + jump)
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "opponent frame"
+    insns = sweep(HELD[:14] + bytes.fromhex("4ef900001000") + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) is None
+
+
+def test_a_jump_skipped_by_an_earlier_conditional_branch_does_not_end_the_walk():
+    # lea / moveq / jsr $25c70.l / beq.b +6 / jmp $1000.l / jsr $26e96.l   (the escape check jumps away, the
+    # hold goes on below)
+    insns = sweep(HELD[:14] + bytes.fromhex("6706" "4ef900001000") + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "opponent frame"
+
+
+def test_when_the_state_yields_the_walk_goes_on_at_the_continuation_it_stored():
+    # 0: lea / moveq / jsr $25c70.l / move.l #$18,(a4) / bra.w $1000 / 18: jsr $26e96.l
+    insns = sweep(HELD[:14] + bytes.fromhex("28bc00000018" "60000fe8") + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert insns[-1].address == 0x18
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "opponent frame"
+
+
+def test_reading_or_testing_the_pointer_is_not_overwriting_it():
+    # lea / moveq / jsr $25c70.l / tst.l $c2(a4) / movea.l $c2(a4),a0 / jsr $26e96.l
+    insns = sweep(HELD[:14] + bytes.fromhex("4aac00c2" "206c00c2") + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}) == "opponent frame"
+
+
+def test_the_walk_gives_up_after_its_reach():
+    insns = sweep(HELD[:14] + bytes.fromhex("4e71") * 5 + HELD[-6:])
+    (call,) = lookup_calls(insns, {0x25C70})
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}, reach=5) is None
+    assert runner_after(insns, call.address, {0x26E96: "opponent frame"}, reach=6) == "opponent frame"
+
+
+def test_the_records_report_lists_the_fighters_palettes_and_his_row_in_each_hold_table(tmp_path):
     code = bytearray(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))))
-    start = window_file_offset(0x250000)
-    code[start:start + 36 * 8] = bytes.fromhex("0102077a0400" "ff00") * 36
+    code[0x250000:0x250000 + 36 * 8] = bytes.fromhex("13000001" "13008001") * 36
     calls = [LookupCall(0x100, 0x25C70, 0x250000, 8), LookupCall(0x200, 0x25C70, 0x250000, 8)]
-    sets, summaries = _write_records(bytes(code), 0x13, calls, tmp_path)
+    sets, summaries = _write_records(bytes(code), 0x13, calls, tmp_path, runners={0x100: "opponent frame"})
     palettes = (tmp_path / "palettes.tsv").read_text().splitlines()
     assert palettes[0] == "set\tnumber\toffset\theader_ok\tuniform"
     assert palettes[1] == "colour 0\tA80\t577538\t1\t0"
     assert len(palettes) == 1 + 9 * 8                      # eight colour sets and the portrait set, eight each
-    tables = (tmp_path / "frame-tables.tsv").read_text().splitlines()
-    assert tables[1] == f"250000\t8\trecords\t0\t36\t{window_file_offset(0x250000 + 0x13 * 8):X}\t2"
-    assert [item.kind for item in summaries] == ["records"]
+    tables = (tmp_path / "hold-tables.tsv").read_text().splitlines()
+    assert tables[0] == ("table\tsize\trecords\tpicker\trunner\tclosed_rows\tflags\tfighter_offset\t"
+                         "fighter_closed\tfighter_distinct\tfighter_as_id0\tcalls")
+    assert tables[1] == f"250000\t8\t2\town\topponent frame\t36\t0,40\t{0x250000 + 0x13 * 8:X}\t1\t0\t1\t2"
+    assert [item.records for item in summaries] == [2]
 
 
-def test_the_records_report_writes_no_frame_tables_without_lookup_calls(tmp_path):
+def test_the_records_report_writes_no_hold_tables_without_lookup_calls(tmp_path):
     _write_records(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))), 0x13, [], tmp_path)
-    assert (tmp_path / "palettes.tsv").exists() and not (tmp_path / "frame-tables.tsv").exists()
+    assert (tmp_path / "palettes.tsv").exists() and not (tmp_path / "hold-tables.tsv").exists()

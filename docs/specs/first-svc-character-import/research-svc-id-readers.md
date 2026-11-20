@@ -6,8 +6,8 @@ sizes, counts and fighter IDs are recorded, and the listings stay in `private/wo
 A Portuguese version follows. **Status: the static inventory of what was asked is done; run-time
 confirmation and the gaps in §4 are open.** The readers of the fighter object's ID, the tables creation copies by ID and who reads those
 rows (2.4), the frame and palette lookups (2.5), the sound readers (2.6), the per-fighter lists and
-routines (2.7) and the readers of the team slot (2.8) are inventoried, and 2.9 reads what the palette routines and the
-frame rows hold. Command lists and command → action tables are **not** indexed by the fighter ID anywhere the static
+routines (2.7) and the readers of the team slot (2.8) are inventoried, 2.9 reads what the palette routines hold, and
+2.10 finds who reads the frame pointer: the tables it names are throws and holds, one row per fighter caught. Command lists and command → action tables are **not** indexed by the fighter ID anywhere the static
 follow reaches (§3)._
 
 ## Method
@@ -143,12 +143,12 @@ then sets `+$172`. It is consistent with the computer opponent's choices; it was
 opponent's ID (the object at `+$B6`). The map is the byte table at **`$025C94`** (38 entries: identity for
 `$00`–`$23`, then two more; Guile `$13` maps to itself). `--lookup 0x25c70,0x25c86` finds **197 calls in 172
 routines** (176 with the fighter's own ID, 21 with the opponent's), 196 with both table and size set just
-before and **195 distinct tables**, one per action, at `$250EF0`–`$29AF00` in the banked window, with row
+before and **195 distinct tables**, one per throw or hold (2.10), starting from `$250EF0` to `$29AF00` in the banked window (the last ends at `$29B4A0`), with row
 sizes from 4 to `$B8` bytes (31 different sizes). 170 of the 194 gaps between consecutive tables are exactly 36
-rows, which is the roster again (2.9: the layout is 36 rows, but most rows are not isolated per-ID records). Guile's row in each is `table + $13 × size`; the list (call, table, size,
-routine) is `private/work/svc-readers/lookup-frames/lookups.tsv`. This is the directory of "what Guile does in
-each action". What the rows hold is in 2.9: **they are not isolated records**, so "195 tables of 36 rows" overstates
-how many are per-ID record tables.
+rows, which is the roster again (2.10: one row per fighter that can be caught). Guile's row in each is `table + $13 × size`; the list (call, table, size,
+routine) is `private/work/svc-readers/lookup-frames/lookups.tsv`. What the rows hold and who reads them is in 2.10:
+they are **hold tables**, one 4-byte record per frame, read under bank `n = 0`, and Guile's row in each is how he is
+placed and shown when that throw or hold catches him, not what he does in an action.
 
 **Palettes.** The colour byte of the team slot is copied to the object at **`+$DA`** at creation (`$17E62`).
 `$0034F6` and `$003532` build a palette number from it: `ID × $80 + colour × $10 +` a mode offset (byte table at
@@ -208,10 +208,11 @@ from `a5`, `team-direct/uses.tsv`) adds the direct reads; nothing reaches the te
   object's ID, covered by 1 and 2. This is an inference from the code reached statically; the callees above
   that were not read are the open end.
 
-### 2.9 The banked window, the palettes and what the frame rows hold
+### 2.9 The banked window and the palettes
 
 `svc_id_static.py --records 0x13 --lookup 0x25c70,0x25c86` (capstone 5.0.9, Windows; 110,134 instructions, 197 calls,
-195 tables as before) writes `palettes.tsv` and `frame-tables.tsv` under `private/work/svc-readers/records-guile/`.
+195 tables as before) wrote `palettes.tsv` and `frame-tables.tsv` under `private/work/svc-readers/records-guile/`; the
+tool now writes `hold-tables.tsv` in place of the second (2.10).
 
 **The window.** The cartridge maps `$200000`–`$2FFFFF` onto one megabyte of the program file. The palette routines
 (`$003D6C`, `$0040BA`) write `(n + 1) ror 4 & $7000` to the word at `$2FFFF2` and a zero byte to `$2FFFF0` (then wait for
@@ -220,8 +221,8 @@ the byte to read back), with `n = 3`, and write `n = 2` when they finish. The fi
 in the program use `n = 2` (38), `n = 3` (24), `n = 0` (11), `n = 4` (4) and `n = 1` (1). The check is in the data:
 read at `n = 3`, the first word of every palette is its own number (2,304 of 2,304 fighter palettes, which is the 8 copied slots of each of the 8 sets of the 36 fighters, and 288 of 288
 portrait palettes, the 8 copied slots of each portrait set; slots 8 to 15 of a set and the other 56 numbers of each portrait
-block were not examined); read at `n = 2`, the same address is script bytes. The frame tables below decode as scripts at
-`n = 2`, the state the game runs in; that they are read at `n = 2` is an inference from that, not a trace of the reader.
+block were not examined); read at `n = 2`, the same address holds other bytes. The bank of the frame tables was first
+inferred here as `n = 2`; their reader selects `n = 0` (2.10).
 
 **Palettes (traced).** `$0034F6` and `$003532` pass number `ID × $80 + colour × $10 + mode + $100` with 8 slots; `$0034DC`
 passes `ID × $40 + $1300`. The mode offsets are the byte table at `$003526` by `$2BDC(a5)` (8 entries: modes 0 to 5 add nothing), so
@@ -235,36 +236,80 @@ numbers from `$A80` (file `$577538`, `$577738`, `$577938`, … `$578338`), portr
 8 sets, and 4 of the 8 portrait palettes. That is not peculiar to him: 28 of the 36 fighters have uniform palettes among
 their 64 (0 to 16 each; Guile 16), so they read as unused slots of the layout.
 
-**Frame rows.** `frame-tables.tsv` classifies the 195 tables (the grammar was read off the data, not off the routine that
-runs it, which was not located; `+$C2` and `+$C6` are shared by many object kinds, among them the tile-map writers at
-`$0057B0` and `$00585C`). A row is a byte script of 6-byte sprite entries (two small bytes, a tile number, an attribute word), 6-byte boxes or commands opened by `$FD` (`$FD`, a kind, two offsets, two sizes: hurt and attack boxes,
-by the pattern and by the KOF 2003 research), `$FB`/`$FA`/`$F9`/`$F8` (movement or sound commands, not decoded), and 2-byte
-markers `$FE00` and `$FF00`.
+**Frame rows: superseded.** This section first read the frame tables at `n = 2` and found byte scripts of sprite
+entries, boxes and markers, with 8 pointer tables, 1 record table and 176 "windows" into a contiguous script. That
+was the wrong bank: the routines that read those rows select `n = 0`, where the window is the file at the same
+address, and there every row is a whole number of 4-byte records (2.10). The grammar, the 59% of valid row starts,
+the pointer/records/windows split and the rising tile numbers described the bytes at file `$45xxxx`, which are some
+other data that was not examined.
 
-| Kind | Tables | What a row is |
+### 2.10 Who reads the frame pointer: the hold tables
+
+`svc_id_static.py --records 0x13 --lookup 0x25c70,0x25c86` (capstone 5.0.9, Windows; 110,134 instructions, 197 calls,
+195 tables, as before) writes `palettes.tsv` and `hold-tables.tsv` under `private/work/svc-readers/holds-guile/`: the
+runner of each call, the record counts, the end flags and Guile's rows below. The other counts (what follows a call
+in `+$C6`, the comparison of the two banks, the list at `$05BB7E`, the gaps) came from the same sweep and the same
+functions run by hand in an interactive session; the tool has no mode for them.
+
+**The runners.** 196 of the 197 calls are followed, in the same fighter state, by a call to a routine that reads
+`+$C2` on every frame. The tool finds them by walking the code after the call and, where the state yields, the
+continuation it stores in `(a4)`. For the 197th (`$067C02`) the walk ends at the routine's return; the code laid out
+after it overwrites `+$C2` before any runner, but how that code is entered was not found.
+
+| Runner the fighter code calls (the routine it calls to read) | Calls | What it does each frame |
 |---|---|---|
-| pointers | 8 with all 36 rows, 10 with a run of 11 to 35 rows then script | 3 to 8 longs (the 8 full tables) or 4 to 17 (the 10 partial ones) into the window, scripts before the table; Guile's row is distinct in each of the 8 |
-| records | 1 | a script that ends exactly at the row's end, in at least 30 rows |
-| windows | 176 | neither of the above, the residual under this grammar: a start in a contiguous script; **no table has every row ending on a unit boundary** (138 of the 195 have at most 6 rows that do) |
+| `$026E96` (`$026F98`; `$0272EC` at the screen edge) | 172 | copies the opponent's (`+$B6`) position to the fighter in `a4`, reads the record at `+$C2 + (opponent's +$81 − 1) × 4`, puts its animation number in the fighter's `+$72` and its flags in `+$D4`, adds its offsets, and returns non-zero when the opponent's frame number changed |
+| `$026EFE` (`$027098`, `$02734A`) | 20 | the same with the fighter's own frame number; the animation number goes to the **opponent's** `+$72` |
+| `$040F4E` (`$040FB8`) | 4 | as `$026E96`, with the object at `+$88` in place of the opponent |
+| `$026F50` (`$02719A`) | 0 | as `$026EFE`, for the object at `+$84`; no static caller |
 
-For the windows tables, 59% of the 6,336 row starts are a valid unit (random bytes: about 4%) and Guile's row start is a valid unit in
-111 of 176; so `table + $13 × size` is where his script *begins*, and its length is not `size`. The tile numbers rise from ID to
-ID across row boundaries (table `$2512E0`: Guile's first is 95 above ID 0's, 19 IDs later, and ID `$23`'s first is 184
-above), consistent with C-ROM tile numbers handed out in ID order. `$26A870` (size `$28`) shows what that can mean: 34 longs, then one script of 243 units
-that runs to the end of the 36 rows, so a table of 36 rows of `size` bytes is not always 36 fighters' rows. What the engine
-does with a row's length (`+$C6`) is the open end of 2.5.
+All select bank `n = 0` before the read and restore `n = 2`. None reads the row size the lookup leaves at `+$C6`:
+after each call, the first access to `+$C6` on the static path is a write (32 calls) or none comes in the next 120
+instructions (164; the one read found there belongs to another routine). What `+$C6` is for, if anything, was not found.
+
+**What a row is.** `size / 4` records of 4 bytes, one per frame of the animation that drives the hold: an x offset
+(bit 7 picks which of the two sprites is drawn over the other, through `$0198FA`/`$019934`; bit 6 the sign; six bits
+× 4 pixels), a y offset (bit 7 sets the facing bit of `+$31`; bit 6 the sign; six bits × 4), and a word of 7 flag bits
+over a 9-bit animation number. The callers let go when they find flag bit 6 set in `+$D4`; bits 0 and 1 call
+`$019F9C`/`$01C40E` and `$01C5A4` on the frame where they appear (not decoded). The row is picked by the ID of the
+fighter being posed, in all 196 calls: `$025C70` (own ID) with `$026E96` and `$040F4E`, `$025C86` (the opponent's) with
+`$026EFE`. So a table is one throw or hold and a row is how one fighter it catches is placed and shown on each frame.
+That the posed fighter is the one caught is an inference from the code, not a run; the format itself is checked by
+the data: read at `n = 0`, the 58,680 records of the 195 tables use six flag values, all made of bits 0, 1 and 6, and 89 animation numbers in one narrow
+band; read at `n = 2` (2.9), the same addresses give 123 flag
+values and all 512 animation numbers.
+
+**The tables.** 195, sizes 4 to `$B8` (1 to 46 frames, 31 lengths), between `$250EF0` and `$29B4A0`. In 152 every row
+ends with the end flag, in 40 none does (the hold ends some other way), in 3 some do. Picker and runner: own ID and
+`$026E96` 170 tables, opponent's ID and `$026EFE` 20, own ID and `$040F4E` 4, and `$2907F0` (2 frames, opponent's ID)
+whose call is not followed to a runner. The call at `$05B99E`, the one without a table set just before it, takes table and size
+from a list at `$05BB7E` held in `+$CA` (8 pairs, counted by `+$D8`): 8 more tables in the same format (no end flag;
+the list moves on), which the lookup search does not list. Between those 203 tables lie 24 gaps, 56,880 bytes, each a
+multiple of 36 × 4; they decode in the same format apart from 6,511 fill records and one other,
+and two of them start at tables loaded at `$03A366` (`$25C530`) and `$053A54` (`$278F10`) before a branch to the call,
+which the search misses. Who reads the rest of the gaps is open.
+
+**Guile (`$13`).** His row in each of the 195 tables is at file offset `table + $13 × size` and is `size` bytes long (the runners index it by frame number and do not check where it ends):
+**6,520 bytes, 1,630 records**, 1 to 46 per table (the 8 list tables add 360 bytes, 90 records). 154 of his rows end
+with the end flag; the 41 that do not are in tables where no row does or only some do (33 run by `$026E96`, 8 by
+`$026EFE`). 143 of his rows differ from every other fighter's and 39 are the same bytes as fighter `$00`'s; his records use 66 animation numbers.
+
+**So the "windows" are not windows.** Every table size is a multiple of 4, and under the reader's bank every row ends
+on a record boundary. The frame pointer tables are not a directory of Guile's actions either: what he does in his own
+actions goes through the animation number in `+$72` and the routine at `$007146` (2,595 calls), which these lookups
+do not index and which was not traced.
 
 ## 3. Mapping to the slot-anatomy kinds
 
 | Slot-anatomy kind ([slot-anatomy.md](slot-anatomy.md) §2) | SVC counterpart found |
 |---|---|
 | ID tables copied or looked up (37-row tables) | the 13 creation tables of 2.1 (36 rows) and the per-use tables of 2.2 |
-| Per-opponent rows | `$0AB92A` (4 bytes × 42 per fighter) and the `$232800` matrices |
+| Per-opponent rows | `$0AB92A` (4 bytes × 42 per fighter) and the `$232800` matrices; the hold tables (2.10) are the receiving side: one table per throw or hold, one row per fighter it catches |
 | Per-fighter routine tables | `$14C2E` (36 words, one shared target) |
 | Identity lists | `$0A65BA` (flags), `$0A65DE` (bit set), the 31 literal tests |
 | Presentation map | `$17ED6` (identity map into `+$1D6`) |
 | Command lists, command → action | **not located by ID**: no table indexed by the fighter ID was found that holds commands or maps a command to an action; the 4 KiB blocks at `$201000`/`$802000` are decision data (2.4) and the `$0A2`/`$0E2`/`$138`/`$178` row blocks hold one value per attack index (2.4). Command evaluation is probably shared code, an inference that needs a run-time check |
-| Frames | the two row pickers `$025C70`/`$025C86`: 197 calls, 195 tables, one per action (2.5); rows are scripts of sprite entries, boxes and commands; 8 are pointer tables over all 36 IDs, 176 are windows into a contiguous script (2.9) |
+| Frames | **not by ID through the frame pointer**: the two row pickers `$025C70`/`$025C86` (197 calls, 195 tables) name hold tables of 4-byte records read under bank `n = 0` by `$026E96`, `$026EFE` and `$040F4E` (2.10); a fighter's own animations go through `+$72` and `$007146`, not traced |
 | Palettes | the colour byte `+$DA` and `ID × $80 + colour × $10` into `$003D6C`/`$0040BA`, which read 32 bytes at file `$562538 + number × $20` (2.9); Guile's sets start at `$577538`, the portrait set at `$591D38` |
 | Sound | the word tables by `+$180` and the readers `$01C81C`, `$01C828`, `$0298BA`, `$026D46` (2.6); they pick shared sound numbers, a fighter's own samples come from the global table ([research 26 and 30](../../wayfinder/guile-adelheid-slot/tickets/30-guile-svc-remaining-sounds.md)) |
 | Selection, intro, victory (read through the team data) | only creation (`$017E44`) reads the ID, colour and member index of the team slot; the selection flow reads the phase byte and counters (2.8); intro and victory use the fighter object's ID |
@@ -273,9 +318,12 @@ does with a row's length (`+$C6`) is the open end of 2.5.
 
 - Rows of the data block nothing was found to read: `$00C` (per-opponent row), `$010` and `$128` (2.4). Either a
   reader goes through a path the follow did not take, or they are unused.
-- What runs the frame scripts of 2.9 and what it does with the row size in `+$C6`; whether the 41% of row starts that are
-  not a valid unit are other row kinds or a flaw of the grammar read off the data (the "windows" count is a residual and
-  depends on it); how long Guile's script is in each table; slots 8 to 15 of each palette set.
+- The hold tables (2.10): what the row size in `+$C6` is for; whether a driving animation can run past its row (the
+  runners do not check); who reads the 24 gaps between the tables (56,880 bytes, two of them reached by calls the
+  lookup search misses); what flag bits 0 and 1 fire; a run that shows the posed fighter is the one caught. Slots 8 to
+  15 of each palette set.
+- A fighter's own animations and frames: the routine at `$007146` and what it reads by animation number (`+$72`), and
+  whether any of it is chosen by the fighter ID.
 - Command lists and command → action: where the command evaluation reads them, if it does so by ID at all.
 - The callees that receive the team slot's address and were not read for slot access (2.8).
 - Confirming a reader at run time: MAME cannot (see the Lua header); the SVC native player from `svc-port` could.
@@ -293,7 +341,8 @@ contagens e IDs de lutador são registrados, e as listagens ficam em `private/wo
 **Situação: o inventário estático do que foi pedido está feito; a confirmação em execução e as lacunas do item 4 estão
 em aberto.** Estão inventariados os leitores do ID do objeto de lutador, as tabelas que a criação copia por ID e quem lê
 essas linhas (2.4), as buscas de quadros e paletas (2.5), os leitores de som (2.6), as listas e rotinas por lutador (2.7)
-e os leitores da vaga da equipe (2.8); o 2.9 lê o que as rotinas de paleta e as linhas de quadro guardam. Listas de
+e os leitores da vaga da equipe (2.8); o 2.9 lê o que as rotinas de paleta guardam e o 2.10 acha quem lê o ponteiro de
+quadro: as tabelas que ele nomeia são arremessos e agarrões, uma linha por lutador agarrado. Listas de
 comandos e comando → ação **não** são indexadas pelo ID do lutador em nenhum ponto que o rastreio estático alcança
 (item 3)._
 
@@ -388,12 +437,13 @@ escolhas do adversário controlado pelo computador; não foi executado.
 **`$025C86`** faz o mesmo com o ID do adversário (o objeto em `+$B6`). O mapa é a tabela de bytes em **`$025C94`** (38
 entradas: identidade de `$00` a `$23`, mais duas; o Guile `$13` mapeia para ele mesmo). `--lookup 0x25c70,0x25c86` acha
 **197 chamadas em 172 rotinas** (176 com o ID do próprio lutador, 21 com o do adversário), 196 com tabela e tamanho
-definidos logo antes e **195 tabelas distintas**, uma por ação, de `$250EF0` a `$29AF00` na janela de banco, com
+definidos logo antes e **195 tabelas distintas**, uma por arremesso ou agarrão (2.10), começando de `$250EF0` a `$29AF00` na janela de banco (a última termina em `$29B4A0`), com
 tamanhos de linha de 4 a `$B8` bytes (31 tamanhos diferentes). 170 dos 194 intervalos entre tabelas seguidas são
-exatamente 36 linhas, o elenco de novo (2.9: o layout é de 36 linhas, mas a maioria das linhas não são registros isolados por ID). A linha do Guile em cada uma é `tabela + $13 × tamanho`; a lista (chamada,
-tabela, tamanho, rotina) está em `private/work/svc-readers/lookup-frames/lookups.tsv`. É o diretório de "o que o Guile
-faz em cada ação". O que as linhas guardam está em 2.9: **elas não são registros isolados**, então "195 tabelas de 36
-linhas" exagera quantas são tabelas de registro por ID.
+exatamente 36 linhas, o elenco de novo (2.10: uma linha por lutador que pode ser agarrado). A linha do Guile em cada uma é `tabela + $13 × tamanho`; a lista (chamada,
+tabela, tamanho, rotina) está em `private/work/svc-readers/lookup-frames/lookups.tsv`. O que as linhas guardam e quem as
+lê está em 2.10: são **tabelas de agarrão**, um registro de 4 bytes por quadro, lidas com o banco `n = 0`, e a linha do
+Guile em cada uma é como ele é posicionado e mostrado quando aquele arremesso ou agarrão o pega, não o que ele faz numa
+ação.
 *Paletas:* o byte de cor da vaga da equipe é copiado para o objeto em **`+$DA`** na criação (`$17E62`). `$0034F6` e
 `$003532` montam um número de paleta com ele: `ID × $80 + cor × $10 +` um deslocamento de modo (tabela de bytes em
 `$003526` por `$2BDC(a5)`) `+ $100`, e o passam com 8 vagas às rotinas de cópia de paleta (`$003D6C`, `$0040BA`); `$0034DC`
@@ -443,10 +493,11 @@ chega aos dados da equipe por endereço absoluto (`$10AC24` e `$10AC48` não apa
   coberto por 1 e 2. É uma inferência do código alcançado estaticamente; os destinos acima que não foram lidos são a
   ponta em aberto.
 
-#### 2.9 A janela de banco, as paletas e o que as linhas de quadro guardam
+#### 2.9 A janela de banco e as paletas
 
 `svc_id_static.py --records 0x13 --lookup 0x25c70,0x25c86` (capstone 5.0.9, Windows; 110.134 instruções, 197 chamadas e
-195 tabelas, como antes) escreve `palettes.tsv` e `frame-tables.tsv` em `private/work/svc-readers/records-guile/`.
+195 tabelas, como antes) escreveu `palettes.tsv` e `frame-tables.tsv` em `private/work/svc-readers/records-guile/`; a
+ferramenta agora escreve `hold-tables.tsv` no lugar do segundo (2.10).
 
 **A janela.** O cartucho mapeia `$200000`–`$2FFFFF` sobre um megabyte do arquivo de programa. As rotinas de paleta
 (`$003D6C`, `$0040BA`) escrevem `(n + 1) ror 4 & $7000` na word de `$2FFFF2` e um byte zero em `$2FFFF0` (e esperam o
@@ -456,8 +507,8 @@ programa usam `n = 2` (38), `n = 3` (24), `n = 0` (11), `n = 4` (4) e `n = 1` (1
 `n = 3`, a primeira word de toda paleta é o próprio número (2.304 de 2.304 paletas de lutador, que são as 8 vagas copiadas de cada um dos 8 conjuntos dos 36 lutadores, e 288 de 288 de
 retrato, as 8 vagas copiadas de cada conjunto de retrato; as vagas 8 a 15 de um conjunto e os outros 56 números de cada
 bloco de retrato não foram examinados);
-lido com `n = 2`, o mesmo endereço é script. As tabelas de quadro abaixo decodificam como script com `n = 2`, o estado em
-que o jogo roda; que elas sejam lidas com `n = 2` é inferência disso, não rastreio do leitor.
+lido com `n = 2`, o mesmo endereço guarda outros bytes. O banco das tabelas de quadro foi inferido aqui, de início,
+como `n = 2`; o leitor delas seleciona `n = 0` (2.10).
 
 **Paletas (rastreadas).** `$0034F6` e `$003532` passam o número `ID × $80 + cor × $10 + modo + $100` com 8 vagas; `$0034DC`
 passa `ID × $40 + $1300`. Os deslocamentos de modo são a tabela de bytes em `$003526` por `$2BDC(a5)` (8 entradas: os modos 0 a 5 não somam
@@ -472,28 +523,68 @@ uniformes (as quinze cores iguais): vagas 1 e 2 dos 8 conjuntos e 4 das 8 paleta
 dele: 28 dos 36 lutadores têm paletas uniformes entre as 64 (de 0 a 16 cada; o Guile 16), então parecem vagas não
 usadas do layout.
 
-**Linhas de quadro.** `frame-tables.tsv` classifica as 195 tabelas (a gramática foi lida dos dados, não da rotina que
-roda os scripts, que não foi localizada; `+$C2` e `+$C6` são compartilhados por muitos tipos de objeto, entre eles as
-rotinas de mapa de tiles em `$0057B0` e `$00585C`). Uma linha é um script de bytes com entradas de sprite de 6 bytes
-(dois bytes pequenos, um número de tile, uma word de atributo), caixas ou comandos de 6 bytes abertos
-por `$FD` (`$FD`, um tipo, dois deslocamentos, dois tamanhos: caixas de dano e de ataque, pelo padrão e pela pesquisa do
-KOF 2003), `$FB`/`$FA`/`$F9`/`$F8` (comandos de movimento ou som, não decodificados) e marcas de 2 bytes `$FE00` e
-`$FF00`.
+**Linhas de quadro: substituído.** Esta seção leu de início as tabelas de quadro com `n = 2` e achou scripts de bytes
+com entradas de sprite, caixas e marcas, com 8 tabelas de ponteiros, 1 de registros e 176 "janelas" num script
+contíguo. Era o banco errado: as rotinas que leem essas linhas selecionam `n = 0`, em que a janela é o próprio arquivo
+no mesmo endereço, e ali toda linha é um número inteiro de registros de 4 bytes (2.10). A gramática, os 59% de começos
+de linha válidos, a divisão ponteiros/registros/janelas e os números de tile crescentes descreviam os bytes do arquivo
+em `$45xxxx`, que são outro dado, não examinado.
 
-| Tipo | Tabelas | O que é a linha |
+#### 2.10 Quem lê o ponteiro de quadro: as tabelas de agarrão
+
+`svc_id_static.py --records 0x13 --lookup 0x25c70,0x25c86` (capstone 5.0.9, Windows; 110.134 instruções, 197 chamadas,
+195 tabelas, como antes) escreve `palettes.tsv` e `hold-tables.tsv` em `private/work/svc-readers/holds-guile/`: o
+executor de cada chamada, as contagens de registros, as marcas de fim e as linhas do Guile abaixo. As outras contagens
+(o que vem depois de uma chamada em `+$C6`, a comparação dos dois bancos, a lista em `$05BB7E`, os vãos) saíram da mesma
+varredura e das mesmas funções rodadas à mão numa sessão interativa; a ferramenta não tem modo para elas.
+
+**Os executores.** 196 das 197 chamadas são seguidas, no mesmo estado do lutador, por uma chamada a uma rotina que lê
+`+$C2` a cada quadro. A ferramenta os acha percorrendo o código depois da chamada e, quando o estado cede a vez, a
+continuação que ele guarda em `(a4)`. Para a 197ª (`$067C02`) o percurso termina no retorno da rotina; o código disposto
+depois dela sobrescreve `+$C2` antes de qualquer executor, mas como esse código é alcançado não foi achado.
+
+| Executor que o código do lutador chama (a rotina que ele chama para ler) | Chamadas | O que faz a cada quadro |
 |---|---|---|
-| ponteiros | 8 com as 36 linhas, 10 com uma sequência de 11 a 35 linhas e depois script | 3 a 8 longs (as 8 tabelas completas) ou 4 a 17 (as 10 parciais) para a janela, scripts antes da tabela; a linha do Guile é distinta em cada uma das 8 |
-| registros | 1 | um script que termina exatamente no fim da linha, em pelo menos 30 linhas |
-| janelas | 176 | nenhuma das anteriores, o resíduo desta gramática: um começo dentro de um script contíguo; **nenhuma tabela tem todas as linhas terminando em fronteira de unidade** (138 das 195 têm no máximo 6 linhas que terminam) |
+| `$026E96` (`$026F98`; `$0272EC` na borda da tela) | 172 | copia a posição do adversário (`+$B6`) para o lutador em `a4`, lê o registro em `+$C2 + (+$81 do adversário − 1) × 4`, põe o número de animação dele no `+$72` do lutador e as marcas em `+$D4`, soma os deslocamentos e devolve não zero quando o número de quadro do adversário mudou |
+| `$026EFE` (`$027098`, `$02734A`) | 20 | o mesmo com o número de quadro do próprio lutador; o número de animação vai para o `+$72` do **adversário** |
+| `$040F4E` (`$040FB8`) | 4 | como o `$026E96`, com o objeto em `+$88` no lugar do adversário |
+| `$026F50` (`$02719A`) | 0 | como o `$026EFE`, para o objeto em `+$84`; sem chamador estático |
 
-Nas tabelas de janelas, 59% dos 6.336 começos de linha são uma unidade válida (bytes ao acaso: cerca de 4%) e o começo da linha do
-Guile é uma unidade válida em 111 de 176; então `tabela + $13 × tamanho` é onde o script dele *começa*, e o comprimento dele não é
-`tamanho`. Os números de tile sobem de ID em ID atravessando as linhas (tabela `$2512E0`: o primeiro do Guile fica 95 acima do
-do ID 0, 19 IDs depois, e o primeiro do ID `$23` fica 184 acima), coerente com números de tile da C-ROM distribuídos na
-ordem dos IDs. `$26A870` (tamanho `$28`)
-mostra o que isso pode significar: 34 longs e depois um script de 243 unidades que vai até o fim das 36 linhas, então uma
-tabela de 36 linhas de `tamanho` bytes nem sempre são as linhas de 36 lutadores. O que o motor faz com o comprimento da
-linha (`+$C6`) é a ponta aberta de 2.5.
+Todos selecionam o banco `n = 0` antes da leitura e restauram `n = 2`. Nenhum lê o tamanho de linha que a busca deixa em
+`+$C6`: depois de cada chamada, o primeiro acesso a `+$C6` no caminho estático é uma escrita (32 chamadas) ou nenhum
+aparece nas 120 instruções seguintes (164; a única leitura achada ali é de outra rotina). Para que serve o `+$C6`, se
+serve, não foi achado.
+
+**O que é uma linha.** `tamanho / 4` registros de 4 bytes, um por quadro da animação que conduz o agarrão: um
+deslocamento x (o bit 7 escolhe qual dos dois sprites é desenhado por cima, por `$0198FA`/`$019934`; o bit 6 é o sinal;
+seis bits × 4 pixels), um deslocamento y (o bit 7 liga o bit de direção de `+$31`; o bit 6 é o sinal; seis bits × 4) e
+uma word com 7 bits de marcas sobre um número de animação de 9 bits. Os chamadores soltam quando acham o bit 6 das marcas ligado em `+$D4`; os bits 0 e 1 chamam `$019F9C`/`$01C40E` e `$01C5A4` no quadro em que aparecem (não
+decodificados). A linha é escolhida pelo ID do lutador posicionado, nas 196 chamadas: `$025C70` (o próprio ID) com
+`$026E96` e `$040F4E`, `$025C86` (o do adversário) com `$026EFE`. Então uma tabela é um arremesso ou agarrão e uma linha
+é como um lutador que ele pega é posicionado e mostrado a cada quadro. Que o lutador posicionado é o agarrado é
+inferência do código, não de uma execução; o formato em si é conferido pelos dados: lidos com `n = 0`, os 58.680
+registros das 195 tabelas usam seis valores de marca, todos feitos dos bits 0, 1 e 6, e 89 números de
+animação numa faixa estreita; lidos com `n = 2` (2.9), os mesmos endereços dão 123 valores de marca e todos os 512 números de
+animação.
+
+**As tabelas.** 195, tamanhos de 4 a `$B8` (1 a 46 quadros, 31 comprimentos), entre `$250EF0` e `$29B4A0`. Em 152 toda
+linha termina com a marca de fim, em 40 nenhuma termina (o agarrão acaba de outro jeito), em 3 algumas. Escolha e
+executor: próprio ID e `$026E96` em 170 tabelas, ID do adversário e `$026EFE` em 20, próprio ID e `$040F4E` em 4, e
+`$2907F0` (2 quadros, ID do adversário), cuja chamada não é seguida até um executor. A chamada em `$05B99E`, a única sem tabela
+definida logo antes, tira tabela e tamanho de uma lista em `$05BB7E` guardada em `+$CA` (8 pares, contados por `+$D8`):
+mais 8 tabelas no mesmo formato (sem marca de fim; a lista avança), que a busca não lista. Entre essas 203 tabelas há 24
+vãos, 56.880 bytes, cada um múltiplo de 36 × 4; decodificam no mesmo formato, fora 6.511 registros de preenchimento e mais um, e dois deles começam em tabelas carregadas em `$03A366` (`$25C530`) e `$053A54` (`$278F10`) antes de um
+desvio para a chamada, que a busca não pega. Quem lê o resto dos vãos está em aberto.
+
+**Guile (`$13`).** A linha dele em cada uma das 195 tabelas fica no arquivo em `tabela + $13 × tamanho` e mede `tamanho` bytes (os executores a indexam pelo número de quadro e não conferem onde ela termina): **6.520 bytes, 1.630 registros**, de 1 a 46 por tabela (as 8 tabelas da lista somam 360
+bytes, 90 registros). 154 linhas dele terminam com a marca de fim; as 41 que não terminam estão em tabelas em que
+nenhuma linha ou só algumas terminam (33 do `$026E96`, 8 do `$026EFE`). 143 linhas dele diferem das de todos os outros
+lutadores e 39 são os mesmos bytes da linha do lutador `$00`; os registros dele usam 66 números de animação.
+
+**Então as "janelas" não são janelas.** Todo tamanho de tabela é múltiplo de 4 e, no banco do leitor, toda linha termina
+em fronteira de registro. As tabelas do ponteiro de quadro também não são um diretório das ações do Guile: o que ele faz
+nas próprias ações passa pelo número de animação em `+$72` e pela rotina em `$007146` (2.595 chamadas), que essas buscas
+não indexam e que não foi rastreada.
 
 ### 3. Associação aos tipos da anatomia da vaga
 
@@ -502,8 +593,10 @@ Veja a tabela em inglês (§3). Resumo: tabelas por ID e linhas por adversário 
 por ID** (nenhuma tabela indexada pelo ID do lutador guarda comandos ou liga comando a ação; os blocos de 4 KiB são dados
 de decisão e os blocos de linhas `$0A2`/`$0E2`/`$138`/`$178` guardam um valor por índice de ataque, ambos em 2.4; a
 avaliação de comandos provavelmente é código compartilhado, uma inferência que pede conferência em execução); quadros =
-as duas rotinas de escolha de linha `$025C70`/`$025C86`, com 197 chamadas e 195 tabelas (2.5); as linhas são scripts de
-entradas de sprite, caixas e comandos, 8 tabelas são de ponteiros nos 36 IDs e 176 são janelas num script contíguo (2.9);
+**não por ID pelo ponteiro de quadro**: as duas rotinas de escolha de linha `$025C70`/`$025C86` (197 chamadas, 195
+tabelas) nomeiam tabelas de agarrão com registros de 4 bytes lidas com o banco `n = 0` por `$026E96`, `$026EFE` e
+`$040F4E` (2.10), que entram em linhas por adversário como o lado de quem recebe; as animações do próprio lutador passam
+por `+$72` e `$007146`, não rastreadas;
 paletas = o byte de cor `+$DA` e `ID × $80 + cor × $10` em `$003D6C`/`$0040BA`, que leem 32 bytes no arquivo em
 `$562538 + número × $20` (2.9); os conjuntos do Guile começam em `$577538` e o retrato em `$591D38`; som = as tabelas de words por `+$180` e os
 leitores `$01C81C`, `$01C828`, `$0298BA`, `$026D46` (2.6), que escolhem números de som compartilhados (pesquisas 26 e
@@ -514,9 +607,12 @@ byte de fase e contadores, e a intro e a vitória usam o ID do objeto (2.8).
 
 - Linhas do bloco de dados que nada se mostrou ler: `$00C` (linha por adversário), `$010` e `$128` (2.4). Ou um leitor
   segue por um caminho que o rastreio não tomou, ou elas não são usadas.
-- O que roda os scripts de quadro de 2.9 e o que faz com o tamanho de linha em `+$C6`; se os 41% de começos de linha que
-  não são uma unidade válida são outros tipos de linha ou uma falha da gramática lida dos dados (a contagem de "janelas"
-  é um resíduo e depende dela); quanto mede o script do Guile em cada tabela; as vagas 8 a 15 de cada conjunto de paleta.
+- As tabelas de agarrão (2.10): para que serve o tamanho de linha em `+$C6`; se uma animação condutora pode passar do fim
+  da linha (os executores não conferem); quem lê os 24 vãos entre as tabelas (56.880 bytes, dois deles alcançados por
+  chamadas que a busca não pega); o que os bits 0 e 1 das marcas disparam; uma execução que mostre que o lutador
+  posicionado é o agarrado. As vagas 8 a 15 de cada conjunto de paleta.
+- As animações e quadros do próprio lutador: a rotina em `$007146` e o que ela lê pelo número de animação (`+$72`), e se
+  algo disso é escolhido pelo ID do lutador.
 - Listas de comandos e comando → ação: onde a avaliação de comandos as lê, se é que lê por ID.
 - Os destinos de chamada que recebem o endereço da vaga da equipe e não foram lidos para acesso a ela (2.8).
 - Confirmação em execução, que o MAME não faz (o player nativo do SVC a partir do `svc-port` poderia); é também a

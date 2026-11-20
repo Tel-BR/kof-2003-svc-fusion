@@ -157,3 +157,65 @@ _**Ainda em aberto (o ticket continua aberto).** O que roda os scripts de quadro
 mede o script do Guile em cada tabela; os 41% de começos de linha que não são uma unidade válida (a contagem de "janelas"
 é um resíduo que depende dessa gramática); a confirmação em execução das duas inferências da última nota; as três
 linhas não lidas; os destinos de chamada com o endereço da vaga da equipe que não foram lidos._
+
+## Progress, 2026-11-20 (who reads the frame pointer)
+
+Took the three items the last note left open (what runs the frame scripts, how long Guile's script is in each
+table, whether the "windows" are windows), with `svc_id_static.py` under the Windows capstone 5.0.9 (110,134
+instructions, 197 lookup calls and 195 tables, as before). `--records` now writes `hold-tables.tsv` in place of
+`frame-tables.tsv`; details in section 2.10 of the [research note](../../../specs/first-svc-character-import/research-svc-id-readers.md).
+
+**The reader is found, and it reads another bank.** 196 of the 197 calls are followed in the same fighter state by a
+call to a routine that reads `+$C2` every frame: `$026E96` (172 calls), `$026EFE` (20) or `$040F4E` (4), found by the
+tool's walk (`runner_after`, which follows the continuation a state stores in `(a4)`); for the last call the walk ends at
+the routine's return. They select bank `n = 0`, which maps the window onto the file at
+the same address, and read one 4-byte record per frame of the animation that drives the move (the opponent's frame
+number with `$026E96`): x and y offsets, a 9-bit animation number put in the posed fighter's `+$72`, and 7 flag bits
+(bit 6 ends it). None reads `+$C6`. The row is picked by the ID of the fighter being posed, so each table is a **throw
+or hold** and each row is how one fighter it catches is placed and shown. That reading of who is posed is an inference
+from the code; the format is checked by the data (six flag values and 89 animation numbers in 58,680 records at
+`n = 0`, against 123 and 512 at `n = 2`).
+
+**The "windows" are not windows, and 2.9's frame rows are withdrawn.** The last note read the tables at `n = 2`; under
+the reader's bank every row is a whole number of records (every size is a multiple of 4). The script grammar, the
+pointer/records/windows split and the 41% of invalid row starts described bytes at file `$45xxxx`, not these tables.
+The tool's script grammar is replaced by the record reader.
+
+**Guile's measure.** His row in each table is `size` bytes at `table + $13 × size` (the runners do not check its end): 6,520 bytes, 1,630 records,
+1 to 46 per table; 154 rows close with the end flag, 143 differ from every other fighter's, 39 are fighter `$00`'s
+bytes. 8 more tables, from a list at `$05BB7E` read by the call at `$05B99E`, add 360 bytes; 24 gaps between the
+tables (56,880 bytes) hold the same format and are not yet tied to readers.
+
+**Still open (so the ticket stays open).** What `+$C6` is for; the 24 gaps; flag bits 0 and 1; a fighter's own
+animations (`+$72` through `$007146`, not indexed by these lookups) and whether any of that is chosen by the fighter ID;
+the run-time confirmations, the three unread rows and the team slot's callees left by the earlier notes.
+
+_PT-BR: peguei os três itens que a última nota deixou em aberto (o que roda os scripts de quadro, quanto mede o script do
+Guile em cada tabela, se as "janelas" são janelas), com o `svc_id_static.py` no capstone 5.0.9 do Windows (110.134
+instruções, 197 chamadas de busca e 195 tabelas, como antes). O `--records` agora escreve `hold-tables.tsv` no lugar de
+`frame-tables.tsv`; detalhes na seção 2.10 da [nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md)._
+
+_**O leitor foi achado, e ele lê outro banco.** 196 das 197 chamadas são seguidas, no mesmo estado do lutador, por uma
+chamada a uma rotina que lê `+$C2` a cada quadro: `$026E96` (172 chamadas), `$026EFE` (20) ou `$040F4E` (4), achadas pelo percurso da ferramenta (`runner_after`, que
+segue a continuação que um estado guarda em `(a4)`); para a última chamada o percurso termina no retorno da rotina. Elas selecionam o banco `n = 0`, que mapeia a janela no
+próprio arquivo no mesmo endereço, e leem um registro de 4 bytes por quadro da animação que conduz o golpe (o número de
+quadro do adversário, no `$026E96`): deslocamentos x e y, um número de animação de 9 bits posto no `+$72` do lutador
+posicionado e 7 bits de marcas (o bit 6 encerra). Nenhuma lê `+$C6`. A linha é escolhida pelo ID do lutador posicionado,
+então cada tabela é um **arremesso ou agarrão** e cada linha é como um lutador que ele pega é posicionado e mostrado. Essa
+leitura de quem é posicionado é inferência do código; o formato é conferido pelos dados (seis valores de marca e 89
+números de animação em 58.680 registros com `n = 0`, contra 123 e 512 com `n = 2`)._
+
+_**As "janelas" não são janelas, e as linhas de quadro do 2.9 ficam retiradas.** A última nota leu as tabelas com
+`n = 2`; no banco do leitor toda linha é um número inteiro de registros (todo tamanho é múltiplo de 4). A gramática de
+script, a divisão ponteiros/registros/janelas e os 41% de começos de linha inválidos descreviam bytes do arquivo em
+`$45xxxx`, não estas tabelas. A gramática de script da ferramenta foi trocada pelo leitor de registros._
+
+_**A medida do Guile.** A linha dele em cada tabela mede `tamanho` bytes em `tabela + $13 × tamanho` (os executores não conferem o fim): 6.520
+bytes, 1.630 registros, de 1 a 46 por tabela; 154 linhas fecham com a marca de fim, 143 diferem das de todos os outros
+lutadores, 39 são os bytes do lutador `$00`. Mais 8 tabelas, de uma lista em `$05BB7E` lida pela chamada em `$05B99E`,
+somam 360 bytes; 24 vãos entre as tabelas (56.880 bytes) têm o mesmo formato e ainda não estão ligados a leitores._
+
+_**Ainda em aberto (o ticket continua aberto).** Para que serve o `+$C6`; os 24 vãos; os bits 0 e 1 das marcas; as
+animações do próprio lutador (`+$72` pela `$007146`, que essas buscas não indexam) e se algo disso é escolhido pelo ID do
+lutador; as confirmações em execução, as três linhas não lidas e os destinos de chamada da vaga da equipe deixados pelas
+notas anteriores._
