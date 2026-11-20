@@ -219,3 +219,39 @@ _**Ainda em aberto (o ticket continua aberto).** Para que serve o `+$C6`; os 24 
 animações do próprio lutador (`+$72` pela `$007146`, que essas buscas não indexam) e se algo disso é escolhido pelo ID do
 lutador; as confirmações em execução, as três linhas não lidas e os destinos de chamada da vaga da equipe deixados pelas
 notas anteriores._
+
+## Progress, 2026-11-20 (run-time check with watchpoints)
+
+On the owner's suggestion, made the run-time instrument the ticket first asked for. MAME's debugger watchpoints do
+see the game read work RAM; the first attempt only lacked a way to read their output. `svc_id_readers.lua` gained a
+watch mode (`ID_WATCH`, `ID_WATCH_FROM`) that reads the debugger console back every frame, and `mame_run.py --debug`
+starts MAME with `-debug -debugger none`. Details in section 2.11 of the
+[research note](../../../specs/first-svc-character-import/research-svc-id-readers.md).
+
+Run on the two recorded sessions with Guile as player 1, it caught four holds. In each, only `$026F98` (called by
+`$026E96`) read the posed fighter's `+$C2` once per frame, and the tables were the ones the static directory lists
+(rows `$13` for Guile twice, `$14` for Dhalsim twice). Captures at those moments show the posed fighter as the one
+caught, which settles the last note's inference for these four. They also give Dhalsim's SVC ID, `$14`. Nothing read
+`+$C6` during any hold: the lookup writes the row size and another state overwrites it afterwards.
+
+**Still open (so the ticket stays open).** The 24 gaps between the tables; flag bits 0 and 1; a fighter's own
+animations through `$007146`; the run-time checks of the intro, victory and command inferences (the watch mode can do
+them with sessions that cover those moments); the three unread rows and the team slot's callees.
+
+_PT-BR: por sugestão do dono, fiz o instrumento em execução que o ticket pedia no começo. Os watchpoints do depurador do
+MAME veem, sim, o jogo ler a RAM; faltava à primeira tentativa um jeito de ler o que eles escrevem. O `svc_id_readers.lua`
+ganhou um modo de vigia (`ID_WATCH`, `ID_WATCH_FROM`) que lê o console do depurador a cada quadro, e o `mame_run.py
+--debug` abre o MAME com `-debug -debugger none`. Detalhes na seção 2.11 da
+[nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md)._
+
+_Rodado nas duas sessões gravadas com o Guile no jogador 1, pegou quatro agarrões. Em cada um, só a `$026F98` (chamada
+pela `$026E96`) leu o `+$C2` do lutador posicionado, uma vez por quadro, e as tabelas eram as que o diretório estático
+lista (linha `$13` do Guile duas vezes, `$14` do Dhalsim duas vezes). Capturas nesses momentos mostram o lutador
+posicionado como o agarrado, o que resolve a inferência da última nota para esses quatro. Elas também dão o ID do
+Dhalsim no SVC, `$14`. Nada leu o `+$C6` durante nenhum agarrão: a busca grava o tamanho da linha e outro estado o
+sobrescreve depois._
+
+_**Ainda em aberto (o ticket continua aberto).** Os 24 vãos entre as tabelas; os bits 0 e 1 das marcas; as animações
+do próprio lutador pela `$007146`; as conferências em execução das inferências de intro, vitória e comandos (o modo de
+vigia faz isso com sessões que passem por esses momentos); as três linhas não lidas e os destinos de chamada da vaga da
+equipe._

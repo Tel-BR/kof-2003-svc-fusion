@@ -1,13 +1,13 @@
 -- Listens to SVC Chaos while a recording plays back, for wayfinder ticket 28:
 -- which data does the game look up by a fighter's ID, and who reads it.
--- Passive: memory taps and the frame callback only; it never writes game memory.
+-- Passive: memory taps, debugger watchpoints and the frame callback only; it never writes game memory.
 --
--- What it proved and what it did not (2026-11-20, MAME 0.289). The dumps work and are how
--- the fighter object's ID field was found. The taps do NOT see the game reading work RAM:
--- over a whole recorded match the only hits on the object were the BIOS memory test at
--- boot (the $5555/$AAAA pattern, reader in BIOS space). Debugger watchpoints with
--- -debug -debugger none were no better: the watchpoint is accepted but its printf has
--- nowhere to go. So who reads the ID has to be found another way; the dumps stay useful.
+-- What works (2026-11-20, MAME 0.289). The dumps work and are how the fighter object's ID field
+-- was found. The taps do NOT see the game reading work RAM: over a whole recorded match the only
+-- hits on the object were the BIOS memory test at boot. Debugger watchpoints DO see it: run MAME
+-- with -debug -debugger none and set ID_WATCH; each watchpoint prints a line to the debugger's
+-- console, which this script reads back every frame from manager.machine.debugger.consolelog
+-- (the first attempt had no way to read that console, hence the old note that they did not work).
 --
 -- Environment:
 --   ID_LOG          output TSV (required). Keep it under private/: it carries game data.
@@ -17,6 +17,9 @@
 --   ID_TAP_OFFSETS  object offsets to tap reads on, comma separated (default none).
 --   ID_TAP_WIDTH    bytes covered by each tap (default 2, a word).
 --   ID_TAP_RAW      how many tapped reads to write one by one before only counting (default 300).
+--   ID_WATCH        watchpoints on every object, comma separated KIND:OFFSET[:WIDTH], KIND r, w or
+--                   rw, WIDTH in bytes (default 2); e.g. r:0xC6:2,w:0xC2:2. Needs -debug -debugger none.
+--   ID_WATCH_FROM   frame at which to arm them (default 1); arming late keeps boot out of the log.
 --   LAST_FRAME      stop MAME at this frame, as in playback_shots.lua.
 --
 -- Output: tab separated, one line per event. Lines starting with # are notes.
@@ -26,6 +29,9 @@
 --               the stacked return addresses
 --       reader  one line per distinct reader at the end: how often it read that offset and
 --               the frame it first did
+--       watch   one watchpoint hit: value is the data read or written, extra the PC MAME reports
+--               (inside the instruction, e.g. $026FF2 for the read at $026FF0) and the kind
+--       watcher one line per object, offset, kind and PC at the end: n hits, the first frame
 local machine = manager.machine
 local main = machine.devices[':maincpu']
 local mem = main.spaces.program
@@ -100,6 +106,86 @@ for _, base in ipairs(OBJECTS) do
     end
 end
 
+-- Watchpoints. Each prints `ID_WP <seq> <kind> <address> <pc> <data>` and goes on; temp0 numbers
+-- the hits, so a hit is read once even when the console keeps only its newest lines, and a gap
+-- in the numbers (lines the console dropped before they were read) is noted.
+local WATCH, WATCH_FROM = {}, num('ID_WATCH_FROM', '1')
+for item in (os.getenv('ID_WATCH') or ''):gmatch('[^,%s]+') do
+    local kind, offset, width = item:match('^(%a+):([^:]+):?(.*)$')
+    WATCH[#WATCH + 1] = {kind = kind, offset = tonumber(offset), width = tonumber(width) or 2}
+end
+local debugger = machine.debugger
+local watched, last_seq, lost = {}, 0, 0
+
+local function arm()
+    if #WATCH == 0 then return end
+    if not debugger or not main.debug then
+        out:write('# watch skipped: MAME needs -debug -debugger none for ID_WATCH\n')
+        out:flush()
+        return
+    end
+    for _, base in ipairs(OBJECTS) do
+        for _, w in ipairs(WATCH) do
+            main.debug:wpset(mem, w.kind, base + w.offset, w.width, '1',
+                'temp0 = temp0 + 1 ; printf "ID_WP %d ' .. w.kind ..
+                ' %X %X %X\\n",temp0,wpaddr,pc,wpdata ; go')
+        end
+    end
+    out:write(string.format('# watch armed at frame %d: %d watchpoints\n', frame, #OBJECTS * #WATCH))
+    out:flush()
+end
+
+local function object_of(address)
+    local found = nil
+    for _, base in ipairs(OBJECTS) do
+        if address >= base and address < base + SPAN and (not found or base > found) then found = base end
+    end
+    return found
+end
+
+local function drain()
+    if not debugger or #WATCH == 0 then return end
+    local log = debugger.consolelog
+    local fresh = {}
+    for k = #log, 1, -1 do
+        local seq, kind, address, pc, data = tostring(log[k]):match('^ID_WP (%d+) (%a+) (%x+) (%x+) (%x+)')
+        seq = tonumber(seq)
+        if seq then
+            if seq <= last_seq then break end
+            fresh[#fresh + 1] = {seq = seq, kind = kind, address = tonumber(address, 16),
+                                 pc = tonumber(pc, 16), data = data}
+        end
+    end
+    for k = #fresh, 1, -1 do
+        local hit = fresh[k]
+        if hit.seq > last_seq + 1 then
+            lost = lost + hit.seq - last_seq - 1
+            out:write(string.format('# lost %d watch hits the console dropped before frame %d\n',
+                hit.seq - last_seq - 1, frame))
+        end
+        last_seq = hit.seq
+        local base = object_of(hit.address) or 0
+        local offset = hit.address - base
+        emit('watch', base, offset, hit.data, string.format('pc=%06X %s', hit.pc, hit.kind))
+        local key = string.format('%06X\t%X\t%s\t%06X', base, offset, hit.kind, hit.pc)
+        local seen = watched[key]
+        if seen then seen.n = seen.n + 1 else watched[key] = {n = 1, frame = frame} end
+    end
+    if #fresh > 0 then out:flush() end
+end
+
+local function report_watch()
+    if lost > 0 then out:write(string.format('# lost %d watch hits in all\n', lost)) end
+    local keys = {}
+    for key in pairs(watched) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local base, offset, kind, pc = key:match('^(%x+)\t(%x+)\t(%a+)\t(%x+)$')
+        out:write(string.format('%d\twatcher\t%s\t%s\t%s\tpc=%s n=%d first=%d\n', frame, base, offset, kind,
+            pc, watched[key].n, watched[key].frame))
+    end
+end
+
 local function report()
     for key, seen in pairs(readers) do
         out:write(string.format('%d\treader\t%s\t%04X\tn=%d first=%d stk=%s mask=%X\n',
@@ -116,7 +202,9 @@ local function dump()
 end
 
 emu.register_frame_done(function()
+    if frame == WATCH_FROM then arm() end
+    drain()
     if DUMPS[frame] then dump() end
-    if last and frame >= last then report() out:flush() out:close() machine:exit() end
+    if last and frame >= last then report() report_watch() out:flush() out:close() machine:exit() end
     frame = frame + 1
 end, 'id_readers')

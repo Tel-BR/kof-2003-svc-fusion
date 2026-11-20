@@ -3,6 +3,7 @@
     py -3 -m match.mame_run NAME --game svc --session LOG --cut 1342 --script "1360-1363 a" \
         --shots 1366,1372 --last 1420 [--probe]
     py -3 -m match.mame_run NAME --game svc --playback DIR/NAME.inp --shots 1435 --last 5700
+    py -3 -m match.mame_run NAME --playback DIR/NAME.inp --last 12600 --debug --lua svc_id_readers.lua
 
 With --session, the recorded inputs replay up to --cut, all buttons are released there, and
 --script follows (";" separates script lines). Without --session, --script runs from power-on.
@@ -42,6 +43,9 @@ def main(argv=None):
     options.add_argument("--last", type=int, required=True)
     options.add_argument("--probe", action="store_true")
     options.add_argument("--lua", type=Path, help="another autoboot script that runs replay.lua itself")
+    options.add_argument("--debug", action="store_true",
+                         help="run MAME's debugger without a window (-debug -debugger none), which debugger "
+                              "watchpoints need, e.g. svc_id_readers.lua with ID_WATCH")
     args = options.parse_args(argv)
     if (args.session is None) != (args.cut is None):
         options.error("--session and --cut go together")
@@ -58,6 +62,8 @@ def main(argv=None):
                "-cfg_directory", str(out / "cfg"), "-nvram_directory", str(out / "nvram"),
                "-snapshot_directory", str(out), "-video", "none", "-sound", "none", "-nothrottle",
                "-seconds_to_run", str(args.last // 59 + 60)]  # safety stop; the Lua script exits first
+    if args.debug:
+        command += ["-debug", "-debugger", "none"]
     if args.playback:
         lua = args.lua.resolve() if args.lua else HERE / "playback_shots.lua"
         command += ["-input_directory", str(args.playback.resolve().parent),

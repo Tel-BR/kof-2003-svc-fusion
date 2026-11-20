@@ -7,13 +7,14 @@ A Portuguese version follows. **Status: the static inventory of what was asked i
 confirmation and the gaps in §4 are open.** The readers of the fighter object's ID, the tables creation copies by ID and who reads those
 rows (2.4), the frame and palette lookups (2.5), the sound readers (2.6), the per-fighter lists and
 routines (2.7) and the readers of the team slot (2.8) are inventoried, 2.9 reads what the palette routines hold, and
-2.10 finds who reads the frame pointer: the tables it names are throws and holds, one row per fighter caught. Command lists and command → action tables are **not** indexed by the fighter ID anywhere the static
+2.10 finds who reads the frame pointer: the tables it names are throws and holds, one row per fighter caught; 2.11
+checks that in four throws at run time. Command lists and command → action tables are **not** indexed by the fighter ID anywhere the static
 follow reaches (§3)._
 
 ## Method
 
-MAME cannot see the game read work RAM (taps and `-debug` watchpoints: see the header of
-`tools/kof2003/match/svc_id_readers.lua`), so the readers were found in the program instead:
+MAME's memory taps cannot see the game read work RAM (see the header of `tools/kof2003/match/svc_id_readers.lua`;
+debugger watchpoints can, 2.11), so the readers were found in the program instead:
 
 ```
 py -3 -m pip install capstone
@@ -299,6 +300,36 @@ on a record boundary. The frame pointer tables are not a directory of Guile's ac
 actions goes through the animation number in `+$72` and the routine at `$007146` (2,595 calls), which these lookups
 do not index and which was not traced.
 
+### 2.11 Run-time check with debugger watchpoints
+
+`svc_id_readers.lua` now has a watch mode (`ID_WATCH`, `ID_WATCH_FROM`), run through `mame_run.py --debug`, which
+starts MAME with `-debug -debugger none`. Each watchpoint prints a numbered line to the debugger's console, and the
+script reads the console back every frame from `manager.machine.debugger.consolelog`. The first attempt had no way to
+read that console, so "MAME cannot see work-RAM reads" holds for the memory taps only. The watch ran on the two
+recorded sessions with Guile as player 1 (`session-150700`, `session-152733`), on reads and writes of `+$C2`–`+$C7` of
+both fighter objects from frame 400; no hit was lost. Logs: `private/work/svc-readers/watch-session-*.tsv`.
+
+**Four holds, one picture.** The lookup stored a table pointer in `+$C2` four times. Each time the posed object's
+`+$C2` was then read once per frame, for 31 to 61 frames, by `$026F98` only (the reader `$026E96` calls), until
+another state rewrote it.
+
+| Session, frame | Posed fighter | Table, row | Row size |
+|---|---|---|---|
+| 150700, 4500 | P1, Guile | `$2534A0`, row `$13` | `$20` |
+| 152733, 4066 | P2, Dhalsim | `$273870`, row `$14` | `$24` |
+| 152733, 4381 | P2, Dhalsim | `$273D80`, row `$14` | `$20` |
+| 152733, 6956 | P1, Guile | `$274CB0`, row `$13` | `$14` |
+
+All four tables are in the directory of 2.10, picked by the posed fighter's own ID and run by `$026E96`, as the
+static reading said. Captures taken at those moments (playback frame numbers, which may differ by one from the script's
+count) show the posed fighter as the one caught: Guile held by Iori at the end of a 10-hit rush, Dhalsim thrown by Guile,
+Guile thrown by Dhalsim. So for these four the posed fighter is the one caught, and Dhalsim's SVC ID is `$14` (both of his rows).
+
+**`+$C6`.** The lookup writes the row size there and nothing reads it during any of the four holds. The one routine
+that touched it, `$009E52`, reads the whole stretch `+$C2`–`+$C7` at once at fixed moments of the match, with or
+without a hold. After the hold another state overwrites it. As far as these runs show, the hold never uses the row
+size.
+
 ## 3. Mapping to the slot-anatomy kinds
 
 | Slot-anatomy kind ([slot-anatomy.md](slot-anatomy.md) §2) | SVC counterpart found |
@@ -318,16 +349,14 @@ do not index and which was not traced.
 
 - Rows of the data block nothing was found to read: `$00C` (per-opponent row), `$010` and `$128` (2.4). Either a
   reader goes through a path the follow did not take, or they are unused.
-- The hold tables (2.10): what the row size in `+$C6` is for; whether a driving animation can run past its row (the
-  runners do not check); who reads the 24 gaps between the tables (56,880 bytes, two of them reached by calls the
-  lookup search misses); what flag bits 0 and 1 fire; a run that shows the posed fighter is the one caught. Slots 8 to
-  15 of each palette set.
+- The hold tables (2.10): whether a driving animation can run past its row (the runners do not check); who reads the 24 gaps between the tables (56,880 bytes, two of them reached by calls the
+  lookup search misses); what flag bits 0 and 1 fire; how many of the 195 tables a run like 2.11 reaches. Slots 8 to 15 of each palette set.
 - A fighter's own animations and frames: the routine at `$007146` and what it reads by animation number (`+$72`), and
   whether any of it is chosen by the fighter ID.
 - Command lists and command → action: where the command evaluation reads them, if it does so by ID at all.
 - The callees that receive the team slot's address and were not read for slot access (2.8).
-- Confirming a reader at run time: MAME cannot (see the Lua header); the SVC native player from `svc-port` could.
-  This is also the check for the two inferences above (intro and victory use the object's ID; commands are shared).
+- Run-time checks of the other inferences (intro and victory use the object's ID; commands are shared): the watch
+  mode of 2.11 can do them, with sessions that cover the intro, a victory and command moves.
 
 ---
 
@@ -341,14 +370,15 @@ contagens e IDs de lutador são registrados, e as listagens ficam em `private/wo
 **Situação: o inventário estático do que foi pedido está feito; a confirmação em execução e as lacunas do item 4 estão
 em aberto.** Estão inventariados os leitores do ID do objeto de lutador, as tabelas que a criação copia por ID e quem lê
 essas linhas (2.4), as buscas de quadros e paletas (2.5), os leitores de som (2.6), as listas e rotinas por lutador (2.7)
-e os leitores da vaga da equipe (2.8); o 2.9 lê o que as rotinas de paleta guardam e o 2.10 acha quem lê o ponteiro de
-quadro: as tabelas que ele nomeia são arremessos e agarrões, uma linha por lutador agarrado. Listas de
+e os leitores da vaga da equipe (2.8); o 2.9 lê o que as rotinas de paleta guardam e o 2.10 acha quem lê o ponteiro de quadro: as tabelas que ele nomeia são arremessos e agarrões, uma linha por lutador
+agarrado; o 2.11 confere isso em quatro arremessos em execução. Listas de
 comandos e comando → ação **não** são indexadas pelo ID do lutador em nenhum ponto que o rastreio estático alcança
 (item 3)._
 
 ### Método
 
-O MAME não vê o jogo ler a RAM (taps e watchpoints de `-debug`: veja o cabeçalho de `svc_id_readers.lua`), então os
+Os taps de memória do MAME não veem o jogo ler a RAM (veja o cabeçalho de `svc_id_readers.lua`; os watchpoints do
+depurador veem, 2.11), então os
 leitores foram achados no próprio programa. A ferramenta `match.svc_id_static` (comando acima) varre o código 68000,
 lista toda instrução que toca os deslocamentos de ID de um objeto de lutador e segue o valor carregado até as tabelas
 que ele indexa. Três modos a mais respondem à segunda metade do ticket (cada um grava mais um TSV em `private/`):
@@ -586,6 +616,37 @@ em fronteira de registro. As tabelas do ponteiro de quadro também não são um 
 nas próprias ações passa pelo número de animação em `+$72` e pela rotina em `$007146` (2.595 chamadas), que essas buscas
 não indexam e que não foi rastreada.
 
+#### 2.11 Conferência em execução com watchpoints do depurador
+
+O `svc_id_readers.lua` agora tem um modo de vigia (`ID_WATCH`, `ID_WATCH_FROM`), rodado pelo `mame_run.py --debug`, que
+abre o MAME com `-debug -debugger none`. Cada watchpoint escreve uma linha numerada no console do depurador, e o script
+lê o console de volta a cada quadro em `manager.machine.debugger.consolelog`. A primeira tentativa não tinha como ler
+esse console, então "o MAME não vê leituras da RAM" vale só para os taps de memória. A vigia rodou nas duas sessões
+gravadas com o Guile no jogador 1 (`session-150700`, `session-152733`), sobre leituras e escritas de `+$C2`–`+$C7` dos
+dois objetos de lutador a partir do quadro 400; nenhum aviso se perdeu. Registros:
+`private/work/svc-readers/watch-session-*.tsv`.
+
+**Quatro agarrões, um só quadro.** A busca guardou um ponteiro de tabela em `+$C2` quatro vezes. Em cada uma, o `+$C2`
+do objeto posicionado foi lido uma vez por quadro, por 31 a 61 quadros, só pela `$026F98` (o leitor que a `$026E96`
+chama), até outro estado reescrevê-lo.
+
+| Sessão, quadro | Lutador posicionado | Tabela, linha | Tamanho da linha |
+|---|---|---|---|
+| 150700, 4500 | J1, Guile | `$2534A0`, linha `$13` | `$20` |
+| 152733, 4066 | J2, Dhalsim | `$273870`, linha `$14` | `$24` |
+| 152733, 4381 | J2, Dhalsim | `$273D80`, linha `$14` | `$20` |
+| 152733, 6956 | J1, Guile | `$274CB0`, linha `$13` | `$14` |
+
+As quatro tabelas estão no diretório do 2.10, escolhidas pelo próprio ID do lutador posicionado e rodadas pela
+`$026E96`, como a leitura estática dizia. Capturas feitas nesses momentos (numeração de quadro da gravação, que pode
+diferir em um da contagem do script) mostram o lutador posicionado como o agarrado: o Guile
+preso pelo Iori no fim de uma sequência de 10 golpes, o Dhalsim arremessado pelo Guile, o Guile arremessado pelo Dhalsim. Então, nesses quatro, o lutador posicionado é o
+agarrado, e o ID do Dhalsim no SVC é `$14` (as duas linhas dele).
+
+**`+$C6`.** A busca grava ali o tamanho da linha e nada o lê durante nenhum dos quatro agarrões. A única rotina que o
+tocou, a `$009E52`, lê o trecho inteiro `+$C2`–`+$C7` de uma vez em momentos fixos da luta, com ou sem agarrão. Depois
+do agarrão, outro estado o sobrescreve. Pelo que essas execuções mostram, o agarrão nunca usa o tamanho da linha.
+
 ### 3. Associação aos tipos da anatomia da vaga
 
 Veja a tabela em inglês (§3). Resumo: tabelas por ID e linhas por adversário achadas; listas de identidade = `$0A65BA`,
@@ -607,13 +668,12 @@ byte de fase e contadores, e a intro e a vitória usam o ID do objeto (2.8).
 
 - Linhas do bloco de dados que nada se mostrou ler: `$00C` (linha por adversário), `$010` e `$128` (2.4). Ou um leitor
   segue por um caminho que o rastreio não tomou, ou elas não são usadas.
-- As tabelas de agarrão (2.10): para que serve o tamanho de linha em `+$C6`; se uma animação condutora pode passar do fim
-  da linha (os executores não conferem); quem lê os 24 vãos entre as tabelas (56.880 bytes, dois deles alcançados por
-  chamadas que a busca não pega); o que os bits 0 e 1 das marcas disparam; uma execução que mostre que o lutador
-  posicionado é o agarrado. As vagas 8 a 15 de cada conjunto de paleta.
+- As tabelas de agarrão (2.10): se uma animação condutora pode passar do fim da linha (os executores não conferem); quem lê os 24 vãos entre as tabelas (56.880 bytes, dois deles alcançados por
+  chamadas que a busca não pega); o que os bits 0 e 1 das marcas disparam; quantas das 195 tabelas uma execução como a do 2.11 alcança. As vagas 8 a
+  15 de cada conjunto de paleta.
 - As animações e quadros do próprio lutador: a rotina em `$007146` e o que ela lê pelo número de animação (`+$72`), e se
   algo disso é escolhido pelo ID do lutador.
 - Listas de comandos e comando → ação: onde a avaliação de comandos as lê, se é que lê por ID.
 - Os destinos de chamada que recebem o endereço da vaga da equipe e não foram lidos para acesso a ela (2.8).
-- Confirmação em execução, que o MAME não faz (o player nativo do SVC a partir do `svc-port` poderia); é também a
-  conferência das duas inferências acima (intro e vitória usam o ID do objeto; comandos são compartilhados).
+- Conferência em execução das outras inferências (intro e vitória usam o ID do objeto; comandos são compartilhados): o
+  modo de vigia do 2.11 faz isso, com sessões que passem pela intro, por uma vitória e por golpes de comando.
