@@ -255,3 +255,41 @@ _**Ainda em aberto (o ticket continua aberto).** Os 24 vãos entre as tabelas; o
 do próprio lutador pela `$007146`; as conferências em execução das inferências de intro, vitória e comandos (o modo de
 vigia faz isso com sessões que passem por esses momentos); as três linhas não lidas e os destinos de chamada da vaga da
 equipe._
+
+## Handoff, 2026-11-20 (where the ticket stands)
+
+**Found and corrected today.** (1) The frame pointer (`+$C2`, set by `$025C70`/`$025C86`) names **hold tables**: 4-byte
+records per frame, read under bank `n = 0` by `$026E96`/`$026EFE`/`$040F4E`, one row per fighter caught; section 2.9's
+"frame scripts" and "windows" came from reading bank `n = 2` and are withdrawn (research 2.10). (2) Guile's rows: 6,520
+bytes, 1,630 records over 195 tables. (3) MAME watchpoints do work through the debugger console; the watch mode of
+`svc_id_readers.lua` confirmed four holds and that `+$C6` is never read during a hold (research 2.11). (4) Dhalsim is
+SVC ID `$14`.
+
+**Next: one short recording (about 8 actions, not the 46 of ticket 33).** Guile as player 1, recorded with MAME's
+`-record` from coin and start, without skipping anything: pick Guile and a colour; let the intro play; one command
+normal; Sonic Boom and Somersault Kick; one super; one Guard Cancel; a throw given and a throw received (forward and
+back if possible); win the match and let the victory screen and quote play. Then replay it with
+`mame_run.py --playback … --debug --lua match\svc_id_readers.lua` and `ID_WATCH` on `+$71`, `+$1D6`, `+$180`–`+$186`
+and the team slot, to check the inferences of research §4 (intro and victory read the object's ID; commands are shared).
+
+**Still open.** The 24 gaps between hold tables (56,880 bytes); flag bits 0 and 1; a fighter's own animations
+(`+$72` through `$007146`); the three unread data-block rows; the team slot's callees.
+
+_PT-BR: **Achado e corrigido hoje.** (1) O ponteiro de quadro (`+$C2`, gravado por `$025C70`/`$025C86`) nomeia **tabelas
+de agarrão**: registros de 4 bytes por quadro, lidos no banco `n = 0` por `$026E96`/`$026EFE`/`$040F4E`, uma linha por
+lutador agarrado; os "scripts de quadro" e as "janelas" do 2.9 vieram da leitura no banco `n = 2` e foram retirados
+(pesquisa 2.10). (2) Linhas do Guile: 6.520 bytes, 1.630 registros em 195 tabelas. (3) Os watchpoints do MAME funcionam
+pelo console do depurador; o modo de vigia do `svc_id_readers.lua` confirmou quatro agarrões e que o `+$C6` nunca é
+lido durante um agarrão (pesquisa 2.11). (4) O Dhalsim é o ID `$14` no SVC._
+
+_**Próximo: uma gravação curta (cerca de 8 ações, não as 46 do ticket 33).** Guile no jogador 1, gravado com o
+`-record` do MAME desde a ficha e o start, sem pular nada: escolher o Guile e uma cor; deixar a intro rodar; um normal
+de comando; Sonic Boom e Somersault Kick; um super; um Guard Cancel; um arremesso aplicado e um recebido (para frente e
+para trás, se der); vencer a luta e deixar a tela de vitória e a frase rodarem. Depois repetir a gravação com
+`mame_run.py --playback … --debug --lua match\svc_id_readers.lua` e `ID_WATCH` em `+$71`, `+$1D6`, `+$180`–`+$186` e na
+vaga da equipe, para conferir as inferências do item 4 da pesquisa (intro e vitória leem o ID do objeto; comandos são
+compartilhados)._
+
+_**Ainda em aberto.** Os 24 vãos entre as tabelas de agarrão (56.880 bytes); os bits 0 e 1 das marcas; as animações do
+próprio lutador (`+$72` pela `$007146`); as três linhas do bloco de dados não lidas; os destinos de chamada da vaga da
+equipe._
