@@ -175,6 +175,35 @@ off the table.
 python tools/kof2003/import_slot/map_hitbox_kinds.py $in $out --sha256 $hash --fighter-id 0x1e
 ```
 
+`svc_solo_slice.py` replaces the Kyo rehearsal at `$30` with an SVC fighter's minimum
+solo slice (issue 04, phase 3; Guile's values are in the module). Its `program` command
+takes the image after `map_hitbox_kinds.py` and SVC Chaos's decrypted program (MAME
+export, words byte-swapped) and writes a new private image: the SVC pose table becomes
+`$30`'s frame directory in the bank `relocate_frames.py` gave it (records copied whole,
+since SVC uses KOF 2003's frame formats; only bit 19 of the tile numbers is set, pose N
+is frame N, one blank frame follows); `$30` gets its own step directory, a copy of the
+source fighter's in free banked space, where every step shows pose 0 (extra layers the
+blank frame) except the converted actions, rebuilt from the SVC animation records
+(measured durations, pose and offset per record; mask, flag bytes, boxes, command and
+sound from the source fighter's step at the same relative position; walking speed from
+the measured SVC travel); and `$30`'s four palette blocks get the two SVC colour sets.
+`--log` writes one line per converted step with the rule behind each value. The
+`graphics` command writes a private graphics pair that holds only the fighter's tiles
+(taken from the SVC pair that has them), and `descriptor` swaps one pair of the 128 MiB
+descriptor for it (pair 6 for Guile: tiles `$42B6F`-`$45148` are read as
+`$C2B6F`-`$C5148`). Rebuild native code afterwards. Boxes are still the source
+fighter's, the upper palette slots stay under phase 4's gate, and no corrections file
+exists yet.
+
+```powershell
+python tools/kof2003/import_slot/svc_solo_slice.py program $in $out --sha256 $hash `
+  --svc-program $svc --svc-sha256 $svcHash --source-id 0x1e --log $log
+python tools/kof2003/import_slot/svc_solo_slice.py graphics $c5 $c6 $outOdd $outEven `
+  --svc-program $svc --svc-sha256 $svcHash
+python tools/kof2003/import_slot/svc_solo_slice.py descriptor $gameC $newGameC --sha256 $descHash `
+  --pair 6 --files guile-svc.c13 guile-svc.c14
+```
+
 `pvc_byte_writes.py` is a runtime patch, not a program-image step. The NEO-PVC
 chip's colour pack and unpack run only on 16-bit writes in the pinned runtime,
 but the game fills those inputs with byte writes, so every palette fade it
@@ -452,6 +481,26 @@ tabela.
 ```powershell
 python tools/kof2003/import_slot/map_hitbox_kinds.py $in $out --sha256 $hash --fighter-id 0x1e
 ```
+
+O `svc_solo_slice.py` troca o ensaio do Kyo no `$30` pela fatia solo mínima de um
+lutador do SVC (ticket 04, fase 3; os valores do Guile ficam no módulo). O comando
+`program` recebe a imagem depois do `map_hitbox_kinds.py` e o programa decifrado do SVC
+Chaos (exportação do MAME, palavras com bytes trocados) e grava uma nova imagem
+privada: a tabela de poses do SVC vira o diretório de quadros do `$30` no banco que o
+`relocate_frames.py` deu a ele (registros copiados inteiros, pois o SVC usa os formatos
+de quadro do KOF 2003; só o bit 19 dos tiles é ligado, a pose N vira o quadro N e um
+quadro vazio vem depois); o `$30` ganha diretório de passos próprio, cópia do lutador
+de origem em espaço livre com banco, em que todo passo mostra a pose 0 (camadas extras,
+o quadro vazio), menos as ações convertidas, refeitas a partir dos registros de animação
+do SVC (durações medidas, pose e deslocamento de cada registro; máscara, bytes de flag,
+caixas, comando e som do passo do lutador de origem na mesma posição relativa;
+velocidade de caminhada pelo deslocamento medido no SVC); e os quatro blocos de paleta
+do `$30` recebem os dois conjuntos de cores do SVC. O `--log` grava uma linha por passo
+convertido com a regra de cada valor. O comando `graphics` grava um par gráfico privado
+só com os tiles do lutador, e o `descriptor` troca um par do descritor de 128 MiB por
+ele (par 6 para o Guile). Depois, recompile o nativo. As caixas ainda são as do lutador
+de origem, os slots superiores de paleta continuam sob o gate da fase 4 e ainda não há
+arquivo de correções.
 
 O `pvc_byte_writes.py` é um ajuste do runtime, não um passo da imagem do
 programa. No runtime fixado, o pack e o unpack de cor do chip NEO-PVC só rodam

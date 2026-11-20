@@ -1,0 +1,188 @@
+"""The SVC solo-slice converter, exercised on invented program data only."""
+import hashlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+TOOL = ROOT / 'tools/kof2003/import_slot/svc_solo_slice.py'
+sys.path.insert(0, str(TOOL.parent))
+import svc_solo_slice as S  # noqa: E402
+
+TEMPLATE_STEP = dict(duration=7, mask=0x06, flags=bytes.fromhex('00030000'),
+                     layers=[(0x8005, -21, 56)], control_a=0x00,
+                     boxes={1: bytes.fromhex('01ff00100810'), 2: bytes.fromhex('02ff00200820')},
+                     sound=0x1234, command=0x02, operands=b'')
+
+
+def test_step_encoding_round_trips_through_the_decoder():
+    encoded = S.encode_step(dict(TEMPLATE_STEP, control_a=S.END_HOLD))
+    decoded = S.decode_step(encoded, 0)
+    assert decoded['end'] == len(encoded)
+    assert decoded['layers'] == [(0x8005, -21, 56)]
+    assert decoded['boxes'] == TEMPLATE_STEP['boxes']
+    assert decoded['sound'] == 0x1234 and decoded['command'] == 0x02
+    assert decoded['control_a'] & S.END_HOLD
+
+
+def test_multi_layer_steps_chain_their_frame_words_and_redirect_in_place():
+    step = dict(TEMPLATE_STEP, layers=[(0x0010, 0, 0), (0x0011, 2, 2), (0x0012, 4, 4)],
+                boxes={}, sound=None, command=0x06, operands=b'\x01\x00\x00\x00', control_a=S.END_RESTART)
+    data = bytearray(S.encode_step(step))
+    steps = S.decode_script(data, 0)
+    assert [layer[0] & 0x3FF for layer in steps[0]['layers']] == [0x10, 0x11, 0x12]
+    S.redirect_frames(data, steps, 0, 444)
+    again = S.decode_step(data, 0)
+    assert [layer[0] & 0x3FF for layer in again['layers']] == [0, 444, 444]
+    assert again['end'] == len(data) and again['operands'] == b'\x01\x00\x00\x00'
+
+
+def svc_image(records):
+    """Invented SVC program: animation records at CPU addresses, as (x, y, pose)."""
+    svc = bytearray(S.SVC_PROGRAM_SIZE)
+    for address, (x, y, pose) in records.items():
+        at = address + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = (x & 0xFFFF).to_bytes(2, 'big') + (y & 0xFFFF).to_bytes(2, 'big') + pose.to_bytes(2, 'big')
+    return svc
+
+
+def test_converted_action_takes_pose_offset_and_duration_from_svc_and_the_rest_from_the_template():
+    svc = svc_image({0x230000: (-40, -111, 4), 0x230006: (-56, -111, 5), 0x23000C: (-48, -111, 6)})
+    template = [S.decode_step(S.encode_step(TEMPLATE_STEP), 0)]
+    spec = dict(name='walk', records=[(0x230000, 5), (0x230006, 5), (0x23000C, 5)],
+                end=S.END_RESTART, travel=(92, 30))
+    log = []
+    block = S.convert_action(0x01, spec, template, svc, log)
+    steps = S.decode_script(block, 0)
+    assert [s['duration'] for s in steps] == [5, 5, 5]
+    assert [s['layers'][0][0] for s in steps] == [0x8004, 0x8005, 0x8006]  # template bits 14-15 kept
+    assert [s['layers'][0][1:] for s in steps] == [(-20, 56), (-28, 56), (-24, 56)]
+    assert steps[0]['boxes'] == TEMPLATE_STEP['boxes'] and steps[1]['boxes'] == {}
+    assert steps[0]['command'] == S.SET_VELOCITY and steps[0]['operands'] == (785).to_bytes(2, 'big') + b'\0\0'
+    assert steps[0]['sound'] == 0x1234 and steps[1]['sound'] is None
+    assert steps[-1]['control_a'] & S.END_RESTART and not steps[0]['control_a'] & 0xC0
+    assert len(log) == 3 and 'SVC record 0x230000' in log[0]
+
+
+# A format-1 record: palette $10, 2 columns x 2 rows, start tile $42B70, both columns full.
+FRAME = bytes.fromhex('1001 0202 0004 2B70 C0C0')
+FRAME_B = bytes.fromhex('1001 0101 0004 2B74 8000')
+
+
+def svc_with_poses():
+    svc = svc_image({})
+    records_cpu, table_cpu, next_cpu = 0x269000, 0x26A000, 0x26B000
+    at = records_cpu + S.SVC_WINDOW_OFFSET
+    svc[at:at + 10] = FRAME
+    svc[at + 10:at + 20] = FRAME_B
+    table = table_cpu + S.SVC_WINDOW_OFFSET
+    for k, pointer in enumerate((records_cpu + 10, records_cpu, next_cpu)):  # pose 0 is not first
+        svc[table + 4 * k:table + 4 * k + 4] = pointer.to_bytes(4, 'big')
+    svc[S.SVC_TABLE_LIST + 4 * 19:S.SVC_TABLE_LIST + 4 * 21] = table_cpu.to_bytes(4, 'big') + next_cpu.to_bytes(4, 'big')
+    for colour in (0, 1):
+        number = 19 * 0x80 + colour * 0x10 + 0x100
+        for slot in range(16):
+            p = 0x562538 + (number + slot) * 32
+            svc[p:p + 2] = (number + slot).to_bytes(2, 'big')
+            svc[p + 2:p + 32] = bytes([colour + 1, slot]) * 15
+    return svc, records_cpu + S.SVC_WINDOW_OFFSET
+
+
+def test_frame_directory_keeps_pose_numbers_moves_tiles_to_the_added_space_and_adds_a_blank():
+    svc, _ = svc_with_poses()
+    directory, poses, tiles = S.build_frame_directory(svc, 19)
+    assert poses == 2 and tiles == (0x42B70, 0x42B74)
+    assert S.word(directory, 0) == S.FRAME_ENTRIES
+    offsets = [2 * S.word(directory, 2 * k) for k in range(S.FRAME_ENTRIES)]
+    pose0, pose1, blank = offsets[0], offsets[1], offsets[2]
+    assert S.frame_tiles(directory, pose0) == [0xC2B74]
+    assert S.frame_tiles(directory, pose1) == [0xC2B70, 0xC2B71, 0xC2B72, 0xC2B73]
+    assert directory[blank:blank + len(S.BLANK_FRAME)] == S.BLANK_FRAME
+    assert set(offsets[3:]) == {pose0}
+
+
+def kof_image(svc_frames_len=0x100):
+    data = bytearray(S.PROGRAM_SIZE)
+    data[0x300000:] = b'\xff' * (S.PROGRAM_SIZE - 0x300000)
+    for i in range(64):
+        value = 0x600000 if i == 0x30 else 0x100000
+        data[S.BANK_TABLE + 4 * i:S.BANK_TABLE + 4 * i + 4] = value.to_bytes(4, 'big')
+    for fighter, offset in ((0x1E, 0x1000), (0x1F, 0x1000 + svc_frames_len)):
+        data[S.FRAME_DIRECTORIES + 4 * fighter:S.FRAME_DIRECTORIES + 4 * fighter + 4] = offset.to_bytes(4, 'big')
+    data[0x700000:0x700000 + svc_frames_len] = b'\x11' * svc_frames_len  # the rehearsal copy
+    base = 0x390000
+    for fighter in (0x1E, 0x30):
+        at = S.STEP_DIRECTORIES + 4 * fighter
+        data[at:at + 4] = (base - S.STEP_DIRECTORIES).to_bytes(4, 'big')
+    data[base:base + 2048] = (1024).to_bytes(2, 'big') * 1024
+    script = S.encode_step(dict(TEMPLATE_STEP, layers=[(0x0123, 0, 0), (0x0124, 0, 0)], control_a=S.END_HOLD))
+    data[base + 2048:base + 2048 + len(script)] = script
+    for variant, table in enumerate(S.PALETTE_TABLES):
+        for fighter, index in ((0x1E, 0x880 + 16 * variant), (0x30, 0x2D00 + 16 * variant)):
+            data[table + 2 * fighter:table + 2 * fighter + 2] = index.to_bytes(2, 'big')
+    return data, base
+
+
+def test_slice_replaces_frames_steps_and_palettes_of_id_30_only():
+    svc, _ = svc_with_poses()
+    for k, address in enumerate((0x2311FA, 0x231200, 0x231206)):
+        at = address + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes.fromhex('FFC8FF91') + (k % 2).to_bytes(2, 'big')
+    spec = dict(table=19, actions={0x70: dict(name='A', records=[(0x2311FA, 2), (0x231200, 3), (0x231206, 7)],
+                                               end=S.END_HOLD)})
+    data, base = kof_image()
+    result, log = S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
+    # Frames replaced in $30's bank; nothing outside the slice's spaces changed for originals.
+    assert S.word(result, 0x700000) == S.FRAME_ENTRIES
+    assert result[S.FRAME_DIRECTORIES:S.FRAME_DIRECTORIES + 0x100] == data[S.FRAME_DIRECTORIES:S.FRAME_DIRECTORIES + 0x100]
+    assert result[base:base + 0x1000] == data[base:base + 0x1000]
+    # Own step directory: every copied script redirected, the converted action rewritten.
+    own = S.STEP_DIRECTORIES + S.long(result, S.STEP_DIRECTORIES + 4 * 0x30)
+    assert own != base and S.long(result, S.STEP_DIRECTORIES + 4 * 0x1E) == base - S.STEP_DIRECTORIES
+    idle = S.decode_script(result, own + 2 * S.word(result, own))
+    assert [layer[0] & 0x3FF for layer in idle[0]['layers']] == [0, 2]
+    attack = S.decode_script(result, own + 2 * S.word(result, own + 2 * 0x70))
+    assert [s['duration'] for s in attack] == [2, 3, 7]
+    assert [s['layers'][0][0] & 0x3FF for s in attack] == [0, 1, 0]
+    assert attack[-1]['control_a'] & S.END_HOLD
+    # Palettes: SVC colours 1-15 into $30's blocks; the source fighter's blocks untouched.
+    for variant in range(4):
+        at = S.PALETTE_BANK + (0x2D00 + 16 * variant) * 32
+        assert result[at + 2:at + 4] == bytes([variant % 2 + 1, 0])
+        src = S.PALETTE_BANK + (0x880 + 16 * variant) * 32
+        assert result[src:src + 512] == data[src:src + 512]
+    assert any(line.startswith('action 0x070') for line in log)
+
+
+def test_tile_pair_keeps_only_the_fighters_tiles():
+    chip = S.SVC_PAIR_TILES * 64
+    odd, even = bytes([1]) * chip, bytes([2]) * chip
+    a, b = S.write_tile_pair(odd, even, 0x40002, 0x40003)
+    assert a[0x80:0x100] == bytes([1]) * 0x80 and b[0x80:0x100] == bytes([2]) * 0x80
+    assert not any(a[:0x80]) and not any(a[0x100:])
+
+
+def test_descriptor_swaps_one_pair_and_refuses_paths():
+    text = b'.crom_size = 0x8000000,\n.crom_pairs = {\n' + b''.join(
+        b'    {"c%d", "d%d"},\n' % (i, i) for i in range(8)) + b'},\n'
+    out = S.replace_descriptor_pair(text, 6, 'g-odd.c1', 'g-even.c2')
+    assert b'{"g-odd.c1", "g-even.c2"}' in out and b'{"c6", "d6"}' not in out
+    assert out.count(b'{"c0", "d0"}') == 1 and out.count(b'{"c7", "d7"}') == 1
+    try:
+        S.replace_descriptor_pair(text, 6, '../x', 'y')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('a path was accepted as a file name')
+
+
+def test_command_refuses_a_wrong_hash_and_leaves_no_output():
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        source, svc, out = Path(temp) / 'in.bin', Path(temp) / 'svc.bin', Path(temp) / 'out.bin'
+        source.write_bytes(b'\0' * 16)
+        svc.write_bytes(b'\0' * 16)
+        run = subprocess.run([sys.executable, str(TOOL), 'program', str(source), str(out), '--sha256', '0' * 64,
+                              '--svc-program', str(svc), '--svc-sha256', hashlib.sha256(b'\0' * 16).hexdigest(),
+                              '--source-id', '0x1e'], capture_output=True, text=True)
+        assert run.returncode == 1 and 'SHA-256' in run.stderr and not out.exists()
