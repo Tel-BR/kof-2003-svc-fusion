@@ -293,3 +293,21 @@ compartilhados)._
 _**Ainda em aberto.** Os 24 vãos entre as tabelas de agarrão (56.880 bytes); os bits 0 e 1 das marcas; as animações do
 próprio lutador (`+$72` pela `$007146`); as três linhas do bloco de dados não lidas; os destinos de chamada da vaga da
 equipe._
+
+## Progress, 2026-11-20 (recording helper)
+
+On the owner's request, recordings no longer depend on the computer opponent. `Start-SvcRecording.ps1` (shortcut
+`Gravar-SVC.cmd`) records with both players on the keyboard (`manual-p1p2.cfg`: P2 on the arrows, buttons Num / * 8 9,
+start 2) and `match/svc_p2_bot.lua`, which keeps P2 standing, jumping, crouching or blocking on a key and gives P1 an
+infinite super (power gauge `+$E8` held at `$6300`) or the Exceed held available (health `+$138` at `$70`, half of `$E0`,
+and the data-block word `+$1BA` at `$258`, the two conditions read at `$01CBA0`). The P1 switches write memory, which
+`-record` does not keep; the helper logs them in the session's `bot.tsv` and `mame_run.py --helper` replays them, which
+a check showed gives a playback identical to the recording in memory (and a different one without it).
+
+_PT-BR: a pedido do dono, as gravações deixam de depender do adversário do computador. O `Start-SvcRecording.ps1` (atalho
+`Gravar-SVC.cmd`) grava com os dois jogadores no teclado (`manual-p1p2.cfg`: P2 nas setas, botões Num / * 8 9, start 2) e o
+`match/svc_p2_bot.lua`, que mantém o P2 parado, pulando, agachado ou defendendo por tecla e dá ao P1 super infinito
+(barra `+$E8` em `$6300`) ou o Exceed sempre disponível (vida `+$138` em `$70`, metade de `$E0`, e a word `+$1BA` do bloco
+de dados em `$258`, as duas condições lidas em `$01CBA0`). As chaves do P1 escrevem na memória, o que o `-record` não
+guarda; o ajudante as anota no `bot.tsv` da sessão e o `mame_run.py --helper` as refaz, o que deu, na conferência, uma
+reprodução idêntica à gravação na memória (e diferente sem ele)._

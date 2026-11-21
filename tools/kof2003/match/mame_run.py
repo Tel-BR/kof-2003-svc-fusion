@@ -43,6 +43,9 @@ def main(argv=None):
     options.add_argument("--last", type=int, required=True)
     options.add_argument("--probe", action="store_true")
     options.add_argument("--lua", type=Path, help="another autoboot script that runs replay.lua itself")
+    options.add_argument("--helper", type=Path,
+                         help="bot.tsv of a recording made with svc_p2_bot.lua: replays its P1 switches "
+                              "(infinite super, Exceed) at the recorded frames, which the .inp does not keep")
     options.add_argument("--debug", action="store_true",
                          help="run MAME's debugger without a window (-debug -debugger none), which debugger "
                               "watchpoints need, e.g. svc_id_readers.lua with ID_WATCH")
@@ -57,6 +60,8 @@ def main(argv=None):
     environment = dict(os.environ, REPLAY_FRAMES=str(args.last), REPLAY_OFFSET=args.offset,
                        REPLAY_LUA=str(HERE / "replay.lua"), PROBE_LOG=str(out / "probe.tsv"),
                        SHOT_FRAMES=",".join(map(str, shots)), LAST_FRAME=str(args.last))
+    if args.helper:
+        environment.update(P2_REPLAY=str(args.helper.resolve()), P2_HELPER_LUA=str(HERE / "svc_p2_bot.lua"))
     command = [str(MAME), args.game, "-bios", args.bios, "-noreadconfig", "-skip_gameinfo",
                "-rompath", f"{ROOT / 'private' / 'dumps' / args.game};{ROOT / 'private' / 'bios'}",
                "-cfg_directory", str(out / "cfg"), "-nvram_directory", str(out / "nvram"),

@@ -22,6 +22,7 @@ Scripted, silent runs of the native KOF 2003 player and of MAME's Neo Geo games.
 | `probe_log.py` | Reads the probe address list and logs shared by both runtimes, and compares two logs. |
 | `probe_run.py` | Probes one script on the native player and on MAME and compares the logs. |
 | `svc_id_static.py` | Static reader inventory for SVC Chaos fighter IDs (wayfinder 28): sweeps the decrypted program and follows each ID read to the tables it indexes. Needs `pip install capstone`; reports go under `private/`. `svc_id_readers.lua` dumps the fighter objects in MAME and, with `ID_WATCH` and `mame_run.py --debug`, logs who reads or writes chosen object offsets through debugger watchpoints (its memory taps do not see work-RAM reads). |
+| `svc_p2_bot.lua` | Helper for SVC recordings (`Start-SvcRecording.ps1`, keys in `manual-p1p2.cfg`): P2 stays manual (J) or stands (K), keeps jumping (L), crouching (I) or blocking (O); P1 gets an infinite super (U) or the Exceed held available at half health (Y). The P1 switches write memory, so replays need `mame_run.py --helper <session>/bot.tsv`. |
 
 Recording a session: start MAME with `-record <name>.inp -autoboot_script log_inputs.lua` and `INPUT_LOG` set. Do not use MAME's soft reset (F3) while recording. Close MAME and start again instead. Tests: `py -3 -m pytest match` from `tools/kof2003`.
 

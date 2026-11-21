@@ -32,6 +32,8 @@
 --       watch   one watchpoint hit: value is the data read or written, extra the PC MAME reports
 --               (inside the instruction, e.g. $026FF2 for the read at $026FF0) and the kind
 --       watcher one line per object, offset, kind and PC at the end: n hits, the first frame
+-- A recording made with svc_p2_bot.lua's P1 switches gets them back here (mame_run.py --helper).
+if os.getenv('P2_REPLAY') then dofile(assert(os.getenv('P2_HELPER_LUA'))) end
 local machine = manager.machine
 local main = machine.devices[':maincpu']
 local mem = main.spaces.program
