@@ -1,7 +1,7 @@
 ---
 label: wayfinder:map
 title: "Map: Guile into a new fighter slot"
-status: open
+status: closed
 ---
 
 # Map: Guile into a new fighter slot
