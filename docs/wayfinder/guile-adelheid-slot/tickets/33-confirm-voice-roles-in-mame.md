@@ -90,6 +90,9 @@ an ordinary fight. +5 (`0x725200`–`0x725BFF`) did not start in this run (1 sta
 
 Still open: the role of +5; whether +28 to +31 play anywhere at all; the voice of the won-match screen (the last step's
 sounds are hurts and a knockout, so it did not isolate that screen).
+The owner explained the end of the run: when time runs out with both health bars equal, the round is a draw and both
+fighters lose, which goes straight to the continue screen; the run ended that way, so it has no won-match screen. The
+capture list now avoids a draw in both time-over steps.
 
 _PT-BR: o dono gravou `private/work/svc-guile/session-001826` com o ajudante de gravação do
 [28](28-guile-svc-reader-inventory.md): Guile no P1 contra o Ryu jogado pelo dono ou segurado pelo ajudante, 20 passos
@@ -108,3 +111,6 @@ na primeira)._
 
 _Ainda em aberto: o papel do +5; se +28 a +31 tocam em algum lugar; a voz da tela de luta vencida (os sons do último passo
 são gritos e um nocaute, então ele não isolou essa tela)._
+_O dono explicou o fim da execução: quando o tempo acaba com as duas barras de vida iguais, o round empata e os dois
+lutadores perdem, o que leva direto à tela de continue; a execução terminou assim, então não tem tela de luta vencida. O
+roteiro agora evita empate nos dois passos de tempo._
