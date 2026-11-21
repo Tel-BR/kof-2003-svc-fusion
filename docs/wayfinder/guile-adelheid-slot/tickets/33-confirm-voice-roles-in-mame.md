@@ -79,7 +79,7 @@ Settled by this run:
 | Slot | V range | Role | Evidence |
 |---|---|---|---|
 | +4 | `0x71F300`–`0x71FCFF` | ground throw voice | 2 starts: the first two of four ground throws (the step asked forward, then back); +3 played in the other two and in the 3 air throws, so the two ground throws use +4 and +3 by direction (which is which follows the order the step asked, an inference) |
-| +11 | `0x3A6700`–`0x3A94FF` | (time-over voice: withdrawn by recapture 2) | 1 start, in the time-over step, none anywhere else in this run |
+| +11 | `0x3A6700`–`0x3A94FF` | (time-over voice: withdrawn; round-win voice, see recapture 3) | 1 start, in the time-over step, none anywhere else in this run |
 | +12 | `0x5A3B00`–`0x5A55FF` | round-win voice | 2 starts in the round-win step |
 | +6, +8 | see above | thrown by the opponent | +6 ×2 and +8 ×2 in the thrown step |
 | +6, +7, +8 | see above | launch, knockdown and air-hit hurt | launched: +8 (1 start of 4 requests) and +6; knockdown: +6 ×6; hit in the air: +7 ×21 |
@@ -144,4 +144,44 @@ _**Poses de vitória.** O dono não tem certeza de que o Guile tem uma só pose 
 chave `G`, que limita a vida do P2 a 8 (só abaixa, então os nocautes correm normalmente), e um roteiro curto
 `match/svc-guile-wins.tsv` (atalho `Gravar-SVC-Vitorias.cmd`): rounds vencidos sem botão segurado e segurando A, B, C, D
 ou start, rounds vencidos com um super e uma luta vencida deixada rodar até a tela de vitória._
+
+## Recapture 3, 2026-11-21 (`session-012915`, victory poses)
+
+Recorded with `svc-guile-wins.tsv` and P2 capped at 8 health (`private/work/svc-readers/cap-wins/report.txt`, captures
+under `private/work/mame-runs/cap-wins-shots2-*`). Every one of the 7 round wins played exactly one of two voices, and
+each voice goes with one of Guile's two celebrations, which matches the two the owner saw:
+
+| Slot | V range | Role | Evidence |
+|---|---|---|---|
+| +12 | `0x5A3B00`–`0x5A55FF` | round-win voice, pointing pose | 3 of 7 round wins; the capture at each shows Guile pointing |
+| +11 | `0x3A6700`–`0x3A94FF` | round-win voice, flexing pose | 4 of 7 round wins; the capture at each shows Guile flexing; this also explains its starts after won rounds in the earlier runs (the time-over win of the first recapture included) |
+
+The button held at the knockout did not pick the pose in this sample (B, no button and a super gave the pointing pose;
+A, C, D and start the flexing one; one round each), so the choice may be random; that needs more rounds to say.
+
+From the owner, 2026-11-21: the stun sound is the game's generic one, not Guile's (other fighters may add a voice of
+their own, but the generic sound always comes with it), and KOF 2003 should work the same way. Guard break exists in
+SVC; the owner broke Guile's guard twice in `session-010457` (the first time Terry's two-hit punch broke it and hit at
+once); the log shows only an ordinary hurt voice there, so Guile has no guard-break voice of his own.
+
+Still open: the role of +5; +28 to +31 (never started in four runs); the won-match screen's voice, if any (the last step
+of this run had two knockouts of Guile, not a clean match win).
+
+_PT-BR: gravado com `svc-guile-wins.tsv` e o P2 limitado a 8 de vida (`private/work/svc-readers/cap-wins/report.txt`,
+capturas em `private/work/mame-runs/cap-wins-shots2-*`). Cada uma das 7 vitórias de round tocou exatamente uma de duas
+vozes, e cada voz acompanha uma das duas comemorações do Guile, as mesmas duas que o dono viu: **+12** (`0x5A3B00`–
+`0x5A55FF`) é a voz de vitória de round com a pose apontando (3 de 7; a captura de cada uma mostra o Guile apontando) e
+**+11** (`0x3A6700`–`0x3A94FF`) é a voz de vitória de round com a pose flexionando o braço (4 de 7; a captura de cada uma
+mostra o Guile flexionando), o que explica também os inícios dele depois de rounds vencidos nas execuções anteriores
+(incluindo a vitória no tempo da primeira recaptura). O botão segurado no nocaute não escolheu a pose nesta amostra (B,
+nenhum botão e um super deram a pose apontando; A, C, D e start a de flexionar; um round cada), então a escolha pode ser
+sorteada; isso pede mais rounds para afirmar._
+
+_Do dono, em 21/11/2026: o som do stun é o genérico do jogo, não do Guile (outros lutadores podem acrescentar uma voz
+própria, mas o som genérico sempre vem junto), e o KOF 2003 deve funcionar do mesmo jeito. A quebra de defesa existe no
+SVC; o dono quebrou a defesa do Guile duas vezes na `session-010457` (na primeira, o soco de dois golpes do Terry quebrou
+e acertou de uma vez); o registro mostra ali só um grito comum, então o Guile não tem voz própria de quebra de defesa._
+
+_Ainda em aberto: o papel do +5; +28 a +31 (nunca tocaram em quatro execuções); a voz da tela de luta vencida, se houver
+(o último passo desta execução teve dois nocautes do Guile, não uma vitória limpa)._
 
