@@ -23,6 +23,8 @@ Scripted, silent runs of the native KOF 2003 player and of MAME's Neo Geo games.
 | `probe_run.py` | Probes one script on the native player and on MAME and compares the logs. |
 | `svc_id_static.py` | Static reader inventory for SVC Chaos fighter IDs (wayfinder 28): sweeps the decrypted program and follows each ID read to the tables it indexes. Needs `pip install capstone`; reports go under `private/`. `svc_id_readers.lua` dumps the fighter objects in MAME and, with `ID_WATCH` and `mame_run.py --debug`, logs who reads or writes chosen object offsets through debugger watchpoints (its memory taps do not see work-RAM reads). |
 | `svc_p2_bot.lua` | Helper for SVC recordings (`Start-SvcRecording.ps1`, keys in `manual-p1p2.cfg`): P2 stays manual (J) or stands (K), keeps jumping (L), crouching (I), blocking (O) or tapping a light punch (H); P1 gets an infinite super (U) or the Exceed held available at half health (Y), P2's health can be held full (T) or capped at 8 so one hit wins a round (G), and the round timer held at 60 (R). Num 0 / Num . walk a capture list (`svc-guile-capture.tsv`; `svc-guile-wins.tsv` for victory poses), each step shown with the next one and setting P2 and the switches. The switches write memory, so replays need `mame_run.py --helper <session>/bot.tsv`. |
+| `svc_capture.lua` | Captures per-frame fighter state, animation pointers, positions, collision boxes (hurt, attack, guard, proj), pushboxes, and active child objects into JSON Lines (`.jsonl`). Uses community offsets (`peon2/fbneo-training-mode`). |
+| `svc_capture.py` | Reads and parses `svc_capture.lua` output, calculates animation durations, displacements, collision footprints, and child projectile lifecycles, and exports to summary reports or TSV. |
 
 Recording a session: start MAME with `-record <name>.inp -autoboot_script log_inputs.lua` and `INPUT_LOG` set. Do not use MAME's soft reset (F3) while recording. Close MAME and start again instead. Tests: `py -3 -m pytest match` from `tools/kof2003`.
 
@@ -113,6 +115,8 @@ Execuções por roteiro e sem som do executável nativo do KOF 2003 e dos jogos 
 | `probe_hook.py` | Acrescenta a chamada da sonda a uma cópia privada do laço de quadros do runtime. |
 | `probe_log.py` | Lê a lista de endereços e os logs da sonda, comuns aos dois runtimes, e compara dois logs. |
 | `probe_run.py` | Sonda um roteiro no nativo e no MAME e compara os logs. |
+| `svc_capture.lua` | Captura quadro a quadro os estados dos lutadores, ponteiros de animação, posições, caixas de colisão (dano, ataque, defesa, projétil), caixas de empurrão e objetos filhos ativos em formato JSON Lines (`.jsonl`). Usa deslocamentos da comunidade (`peon2/fbneo-training-mode`). |
+| `svc_capture.py` | Lê e processa os dados de saída do `svc_capture.lua`, calcula durações de animação, deslocamentos, conjuntos de caixas de colisão e ciclos de vida de projéteis/objetos filhos, exportando resumos e TSV. |
 
 Para gravar uma sessão, abra o MAME com `-record <nome>.inp -autoboot_script log_inputs.lua` e `INPUT_LOG` definido. Não use o reset do MAME (F3) durante a gravação. Feche e abra o MAME de novo. Testes: `py -3 -m pytest match` a partir de `tools/kof2003`.
 
