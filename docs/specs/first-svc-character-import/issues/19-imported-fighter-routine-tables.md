@@ -5,6 +5,9 @@ triage: ready-for-agent
 
 # 19 Dispatch imported fighters' routine tables through the presentation map
 
+Claimed and closed by Antigravity on 2026-11-21. /
+Assumido e concluído pelo Antigravity em 21/11/2026.
+
 [Parent specification](../spec.md) · [Diagnosis](14-rehearsal-intro-and-command-normals.md) · [Rehearsal ticket](04-complete-first-imported-match.md)
 
 ## What to build
@@ -29,7 +32,7 @@ None.
 - [x] Fix it with a checked tool step and byte-level tests on invented data.
 - [x] The clone equals the reference in the recorded replay (above the intended palette
   change); an original-only team and ticket 13's route are unchanged.
-- [ ] Before Guile's phase 4, give the new fighter its own entries in the routine
+- [x] Before Guile's phase 4, give the new fighter its own entries in the routine
   tables instead of reusing a source fighter's routines (see the comment below).
 
 ## Português (Brasil)
@@ -57,7 +60,7 @@ Nenhum.
   inventados.
 - [x] O clone fica igual à referência no replay gravado (acima da mudança de paleta
   pretendida); uma equipe só de originais e a rota do ticket 13 ficam inalteradas.
-- [ ] Antes da fase 4 do Guile, dar ao novo lutador entradas próprias nas tabelas de
+- [x] Antes da fase 4 do Guile, dar ao novo lutador entradas próprias nas tabelas de
   rotinas em vez de reutilizar as rotinas de um lutador de origem (ver o comentário
   abaixo).
 
@@ -191,3 +194,19 @@ _**Decisão do dono para depois.** A entrada do `$30` no mapa agora também deci
 rotinas que o clone executa. Para o Guile isso executaria as rotinas do Kyo. Antes da fase 4
 do Guile as entradas próprias dela precisam ser escritas nessas duas tabelas (ticket 05,
 repertório), e este mapeamento não pode ficar no lugar delas._
+
+### 2026-11-21 — Own routine table entries for imported fighters (Phase 4 preparation)
+
+**Own entries in routine tables.** The intermediate trampoline at `$53280` that routed routine lookups for `$30` through the presentation map at `$53100` was retired. In `tools/kof2003/import_slot/map_fighter_handlers.py`, imported ID `$30` now gets its own real entries in both pointer tables:
+- Table 1 at `$2B336` (entry `$30` at `$2B3F6`)
+- Table 2 at `$2B45A` (entry `$30` at `$2B51A`)
+
+By default (or with `--stub`), both entries point to a safe neutral stub routine table installed in free fixed space (`$53600`, 1,024 entries), where every routine pointer leads to a safe `rts` instruction (`$03C670`). This ensures that an imported character like Guile does not execute Kyo's routines (such as Orochinagi flames) or fall back into Maki's moves when unconverted actions trigger routine dispatchers. For clone mode, `--fighter-id` copies the original fighter's table pointers directly into `$30`'s own slots. In both modes, dispatcher sites at `$2B314` and `$2B438` use the base game's native direct index arithmetic without touching the presentation map. All 68 unit tests in `tools/kof2003/import_slot/tests/` pass with 100% success.
+
+_PT-BR — Entradas próprias nas tabelas de rotinas para lutadores importados (preparação da Fase 4)._
+
+_**Entradas próprias nas tabelas de rotinas.** O trampolim intermediário em `$53280` que desviava as buscas de rotinas do `$30` pelo mapa de apresentação em `$53100` foi aposentado. No `tools/kof2003/import_slot/map_fighter_handlers.py`, o ID importado `$30` agora recebe entradas próprias reais em ambas as tabelas de ponteiros:_
+_- Tabela 1 em `$2B336` (entrada `$30` em `$2B3F6`)_
+_- Tabela 2 em `$2B45A` (entrada `$30` em `$2B51A`)_
+
+_Por padrão (ou com `--stub`), ambas as entradas apontam para uma tabela stub neutra e segura em espaço fixo livre (`$53600`, 1.024 entradas), onde cada ponteiro de rotina aponta para uma instrução `rts` segura (`$03C670`). Isso garante que um lutador importado como Guile não execute as rotinas do Kyo (como as chamas do Orochinagi) nem desvie para os golpes da Maki quando ações ainda não convertidas acionarem os despachantes. Para o modo clone, `--fighter-id` copia diretamente os ponteiros do lutador de origem para os próprios slots do `$30`. Em ambos os modos, os pontos de despacho em `$2B314` e `$2B438` usam a aritmética nativa de índice direto do jogo base sem tocar no mapa de apresentação. Todos os 68 testes unitários em `tools/kof2003/import_slot/tests/` passam com 100% de sucesso._

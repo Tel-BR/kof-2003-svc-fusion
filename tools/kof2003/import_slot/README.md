@@ -130,15 +130,17 @@ python tools/kof2003/import_slot/map_intro_opponent.py $in $out --sha256 $hash
 
 `map_fighter_handlers.py` takes the image after `map_intro_opponent.py` and writes a
 new private image. Two dispatchers (`$2B30E` and `$2B432`) pick a fighter's own table
-of routines by its ID, indexing a 37-entry table of pointers (`$2B336` and `$2B45A`)
-with `4 * (ID & $3F)`. For the imported `$30` the index ran past the end of the
-table and other data was called; in a recorded Orochinagi replay the flames of the
-move stayed on screen for the rest of the match. The tool reroutes the three
-instructions that compute the index at both places to a short routine at `$53280`
-that maps the ID through the presentation map at `$53100` first, so the imported
-fighter uses its source fighter's routines; originals map to themselves. It checks
-the expected bytes of both sites, that the map is the one `wire_slot_lookups.py`
-writes and that `$53280`–`$532BF` is empty.
+of routines by its ID, indexing a table of pointers (`$2B336` and `$2B45A`)
+with `4 * (ID & $3F)`. In the original ROM, entries above `$24` shared dummy defaults
+(`$000A1106` and `$000A1116`) that bled into Maki's moves for routine indices greater
+than zero; in a recorded Orochinagi replay on the Kyo clone, flames stayed on screen.
+The tool gives the imported ID (default `$30`) its own entries in both tables: by default
+(or with `--stub`), it points both tables to a safe neutral stub routine table in free
+fixed space (`$53600`), where all 1024 routine pointers lead to a safe `rts` (`$03C670`),
+ensuring Guile does not execute Kyo's moves or spawn foreign effects; with `--fighter-id`,
+it copies that original fighter's routine table pointers into the imported slot's entries
+(for clone mode). Both dispatchers use native direct index arithmetic without routing through
+the presentation map.
 
 ```powershell
 python tools/kof2003/import_slot/map_fighter_handlers.py $in $out --sha256 $hash
@@ -446,15 +448,17 @@ python tools/kof2003/import_slot/map_intro_opponent.py $in $out --sha256 $hash
 
 O `map_fighter_handlers.py` recebe a imagem depois do `map_intro_opponent.py` e grava
 uma nova imagem privada. Dois despachantes (`$2B30E` e `$2B432`) escolhem a tabela de
-rotinas do próprio lutador pelo ID, indexando uma tabela de 37 ponteiros (`$2B336` e
-`$2B45A`) por `4 * (ID & $3F)`. Com o `$30` importado o índice passava do fim da
-tabela e outros dados eram chamados; num replay gravado do Orochinagi as chamas do
-golpe ficavam na tela até o fim da luta. A ferramenta desvia as três instruções que
-calculam o índice, nos dois lugares, para uma rotina curta em `$53280` que primeiro
-mapeia o ID pelo mapa de apresentação em `$53100`; assim o lutador importado usa as
-rotinas do lutador de origem e os originais mapeiam para si mesmos. Confere os bytes
-esperados dos dois pontos, que o mapa é o que o `wire_slot_lookups.py` grava e que
-`$53280`–`$532BF` está vazio.
+rotinas do próprio lutador pelo ID, indexando uma tabela de ponteiros (`$2B336` e
+`$2B45A`) por `4 * (ID & $3F)`. Na ROM original, as entradas acima de `$24` compartilhavam
+valores padrão provisórios (`$000A1106` e `$000A1116`) que invadiam os golpes da Maki para
+índices de rotina maiores que zero; num replay gravado do Orochinagi no clone do Kyo, as
+chamas ficavam na tela. A ferramenta dá ao ID importado (padrão `$30`) entradas próprias nas
+duas tabelas: por padrão (ou com `--stub`), aponta ambas as tabelas para uma tabela stub neutra
+e segura em espaço fixo livre (`$53600`), onde todos os 1.024 ponteiros de rotina levam a um
+`rts` seguro (`$03C670`), garantindo que o Guile não execute golpes do Kyo nem crie efeitos
+alheios; com `--fighter-id`, copia os ponteiros de rotina do lutador de origem para o slot
+importado (para modo clone). Ambos os despachantes usam a aritmética nativa de índice direto,
+sem passar pelo mapa de apresentação.
 
 ```powershell
 python tools/kof2003/import_slot/map_fighter_handlers.py $in $out --sha256 $hash
