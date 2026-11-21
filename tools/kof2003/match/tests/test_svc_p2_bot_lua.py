@@ -23,8 +23,9 @@ fake.joy2 = joy2.fields
 local prog = {}
 fake.writes = {}
 function prog:read_u16(a) return fake.mem[a] or 0 end
-function prog:read_u32(a) return fake.mem[a] or 0 end
+function prog:read_u32(a) if a % 4 ~= 0 then return 0 end return fake.mem[a] or 0 end  -- like MAME on a 16-bit bus
 function prog:write_u16(a, v) fake.mem[a] = v fake.writes[#fake.writes + 1] = string.format('%X=%X', a, v) end
+function prog:write_u8(a, v) fake.mem[a] = v fake.writes[#fake.writes + 1] = string.format('%X=%X', a, v) end
 manager = {machine = {
     devices = {[':maincpu'] = {spaces = {program = prog}}},
     ioport = {ports = {[':edge:joy:JOY2'] = joy2}},
@@ -140,7 +141,7 @@ def test_super_keeps_p1_gauge_full_every_frame_until_switched_off(bot):
 
 def test_exceed_holds_p1_at_half_health_with_the_exceed_unused(bot):
     fake = bot()
-    fake.mem[0x10A1A6] = 0x10CE60                       # P1's data block
+    fake.mem[0x10A2A6], fake.mem[0x10A2A8] = 0x0010, 0xCE60                       # P1's data block
     press(fake, "KEYCODE_Y")
     assert writes(fake) == ["10A238=70", "10D01A=258"]
     assert bot.log()[1:] == ["0\texceed+"]
@@ -202,7 +203,7 @@ def test_p2life_keeps_p2_health_full_once_a_fight_is_on(bot):
     fake = bot(steps="lots\tMany moves\tp2=stand,on=super+p2life\n")
     press(fake, "KEYCODE_0PAD")
     assert "10A4B8=E0" not in writes(fake)               # no fight yet: P1's data block is not set
-    fake.mem[0x10A1A6] = 0x10CE60
+    fake.mem[0x10A2A6], fake.mem[0x10A2A8] = 0x0010, 0xCE60
     fake.frame()
     assert "10A4B8=E0" in writes(fake) and "10A1E8=6300" in writes(fake)
     assert [line.split("\t")[1] for line in bot.log()][1:] == ["step:lots", "stand", "super+", "p2life+"]
@@ -214,3 +215,13 @@ def test_starting_switches_are_turned_on_once_and_unknown_names_are_ignored(bot,
     for _ in range(3):
         fake.frame()
     assert [line.split("\t")[1] for line in bot.log()][1:] == ["super+", "p2life+"]
+
+
+def test_the_clock_switch_holds_the_round_timer_at_60_during_a_fight(bot):
+    fake = bot()
+    press(fake, "KEYCODE_R")
+    assert writes(fake) == []                            # no fight yet
+    fake.mem[0x10A2A6], fake.mem[0x10A2A8] = 0x0010, 0xCE60
+    fake.frame()
+    assert writes(fake) == ["10AC14=60"]                 # BCD 60
+    assert list(fake.popups.values())[-1] == "Tempo infinito: ligado"

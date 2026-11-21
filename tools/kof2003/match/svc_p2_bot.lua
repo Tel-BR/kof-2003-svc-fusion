@@ -12,6 +12,7 @@
 --   Y  exceed  keeps P1's health (+$138, full $E0) at half, $70, and the Exceed unused (data block
 --              +$1BA = $258), the two conditions of $01CBA0; P1 cannot be knocked out meanwhile
 --   T  p2life  keeps P2's health full ($E0), so a long list of moves does not end the round
+--   R  clock   keeps the round timer ($10AC14, BCD, HUD copy at $101032) at 60, so time never runs out
 -- Steps (P2_STEPS): Num 0 goes to the next step of a capture list and Num . back; the step shows at
 -- the bottom of the screen and again every few seconds, and entering it sets P2's mode and P1's
 -- switches as the step says, so each action is recorded the same way every time.
@@ -36,8 +37,9 @@ local mem = machine.devices[':maincpu'].spaces.program
 local P1_X, P2_X = 0x10A118, 0x10A398   -- x position word (+$18) of the two fighter objects
 local P1_GAUGE, GAUGE_FULL = 0x10A1E8, 0x6300
 local P1_HEALTH, HEALTH_HALF = 0x10A238, 0x70
-local P1_BLOCK, EXCEED_OFFSET, EXCEED_UNUSED = 0x10A1A6, 0x1BA, 0x258
+local P1_BLOCK, EXCEED_OFFSET, EXCEED_UNUSED = 0x10A2A6, 0x1BA, 0x258   -- +$1A6: the data block
 local P2_HEALTH, HEALTH_FULL = 0x10A4B8, 0xE0
+local ROUND_TIMER, TIMER_FULL = 0x10AC14, 0x60
 local KEYS = {KEYCODE_J = 'manual', KEYCODE_K = 'stand', KEYCODE_L = 'jump', KEYCODE_I = 'crouch',
               KEYCODE_O = 'block', KEYCODE_H = 'poke'}
 local LABELS = {manual = 'manual', stand = 'parado', jump = 'pulando', crouch = 'agachado',
@@ -55,9 +57,10 @@ local function wanted(mode, frame)
     return {}
 end
 
-local SWITCHES = {KEYCODE_U = 'super', KEYCODE_Y = 'exceed', KEYCODE_T = 'p2life'}
-local SWITCH_LABELS = {super = 'P1: super infinito', exceed = 'P1: Exceed liberado', p2life = 'P2: vida cheia'}
-local SWITCH_NAMES = {'super', 'exceed', 'p2life'}
+local SWITCHES = {KEYCODE_U = 'super', KEYCODE_Y = 'exceed', KEYCODE_T = 'p2life', KEYCODE_R = 'clock'}
+local SWITCH_LABELS = {super = 'P1: super infinito', exceed = 'P1: Exceed liberado', p2life = 'P2: vida cheia',
+                       clock = 'Tempo infinito'}
+local SWITCH_NAMES = {'super', 'exceed', 'p2life', 'clock'}
 
 local codes = {}
 for token, mode in pairs(KEYS) do codes[#codes + 1] = {code = input:code_from_token(token), mode = mode} end
@@ -137,18 +140,25 @@ local function enter(target)
     show_step()
 end
 
+local function read_long(address)       -- two words: MAME reads a long at an address that is not a
+    return (mem:read_u16(address) << 16) | mem:read_u16(address + 2)   -- multiple of 4 as zero
+end
+
 local function refill()
     if on.super then mem:write_u16(P1_GAUGE, GAUGE_FULL) end
     if on.exceed then
-        local block = mem:read_u32(P1_BLOCK)
+        local block = read_long(P1_BLOCK)
         if block >= 0x100000 and block < 0x110000 then      -- only once a fight has set the block up
             mem:write_u16(P1_HEALTH, HEALTH_HALF)
             mem:write_u16(block + EXCEED_OFFSET, EXCEED_UNUSED)
         end
     end
-    if on.p2life then
-        local block = mem:read_u32(P1_BLOCK)
-        if block >= 0x100000 and block < 0x110000 then mem:write_u16(P2_HEALTH, HEALTH_FULL) end
+    if on.p2life or on.clock then
+        local block = read_long(P1_BLOCK)
+        if block >= 0x100000 and block < 0x110000 then
+            if on.p2life then mem:write_u16(P2_HEALTH, HEALTH_FULL) end
+            if on.clock then mem:write_u8(ROUND_TIMER, TIMER_FULL) end
+        end
     end
 end
 

@@ -326,3 +326,16 @@ precisa (intro, golpes de comando, supers, Exceed, Guard Cancel, arremessos apli
 [33](33-confirm-voice-roles-in-mame.md) deixou sem resolver ou sem observar: a voz do Spin Back Knuckle (+4), a possível
 segunda frase de vitória de round (+11), as vozes de lançado e derrubado (+28 a +31), o arremesso recebido do P2, o
 nocaute do Guile de ouvido, uma luta vencida e o tempo esgotado._
+
+**Round timer.** The timer is the BCD byte `$10AC14` (60 at a round's start, one count about every 70 frames; the HUD
+copies it to `$101032`). The helper's switch `R` holds it at 60; the capture list keeps it on except in the time-over
+step. A check in a real fight found the helper's data-block pointer address wrong (`$10A1A6` instead of `$10A100 + $1A6 =
+$10A2A6`), so the Exceed, P2-health and timer switches wrote nothing during a fight until the fix; after it, a replay
+held P1's health at `$70`, P2's at `$E0`, the gauge at `$6300`, the Exceed word at `$258` and the timer at 60.
+
+_PT-BR: **Relógio do round.** O relógio é o byte BCD `$10AC14` (60 no começo do round, uma contagem a cada cerca de 70
+quadros; a HUD o copia para `$101032`). A chave `R` do ajudante o segura em 60; o roteiro a deixa ligada, menos no passo do
+tempo esgotado. Uma conferência numa luta de verdade achou errado o endereço do ponteiro do bloco de dados no ajudante
+(`$10A1A6` em vez de `$10A100 + $1A6 = $10A2A6`), então as chaves de Exceed, vida do P2 e relógio não escreviam nada
+durante a luta até a correção; depois dela, uma reprodução segurou a vida do P1 em `$70`, a do P2 em `$E0`, a barra em
+`$6300`, a marca do Exceed em `$258` e o relógio em 60._
