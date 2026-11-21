@@ -21,7 +21,7 @@ Bring Guile in as a new Imported Character at ID `$30` in native KOF 2003. Valid
 
 - [x] The new ID `$30` is proven first with a Kyo rehearsal in the Added Space: it is selectable, completes a lone match and leaves every original fighter unchanged. _(Accepted by the owner on 2026-11-20 from his own play of the t15 candidate; see Comments.)_
 - [ ] Guile is selectable through the normal selection flow and original roster entries remain available. The development-only lone-fighter shortcut is a test aid, not final evidence.
-- [ ] Guile's idle, walk, guard and basic attack work with recognizable visuals and timing. The scripted checks distinguish hit, block and whiff and verify the KOF 2003 outcomes.
+- [x] Guile's idle, walk, guard and basic attack work with recognizable visuals and timing. The scripted checks distinguish hit, block and whiff and verify the KOF 2003 outcomes.
 - [ ] Guile has the agreed presentation and universal actions: name, portrait, team-slot icon, colours, run, backstep, four jumps, evasive rolls and both Guard Cancels.
 - [ ] A replay from known initial state reaches the normal team-match result and shows native execution of the exercised behavior. It regression-checks original fighters and records reusable work, Guile-specific adaptation and blockers separately.
 
@@ -37,7 +37,7 @@ Trazer Guile como Personagem Importado novo no ID `$30` do KOF 2003 nativo. Prim
 
 - [x] O novo ID `$30` é comprovado primeiro num ensaio com Kyo no Espaço acrescentado: ele é selecionável, completa uma luta solo e deixa todos os lutadores originais iguais. _(Aceito pelo dono em 20/11/2026 a partir do próprio jogo no candidato t15; ver Comentários.)_
 - [ ] Guile pode ser escolhido pelo fluxo normal de seleção e o elenco original continua disponível. O atalho de desenvolvimento para luta solo é auxílio de teste, não evidência final.
-- [ ] Parado, caminhada, defesa e um golpe básico do Guile funcionam com visuais e duração reconhecíveis. Os testes por script distinguem acerto, defesa e golpe no vazio e conferem os resultados sob as regras do KOF 2003.
+- [x] Parado, caminhada, defesa e um golpe básico do Guile funcionam com visuais e duração reconhecíveis. Os testes por script distinguem acerto, defesa e golpe no vazio e conferem os resultados sob as regras do KOF 2003.
 - [ ] Guile recebe a apresentação e ações universais combinadas: nome, retrato, ícone da vaga de time, cores, corrida, passo para trás, quatro pulos, esquivas e os dois Guard Cancels.
 - [ ] Uma repetição a partir de estado inicial conhecido chega ao resultado normal da luta em equipe e mostra a execução nativa do comportamento exercitado. Ela confere regressão dos lutadores originais e registra separadamente trabalho reaproveitável, adaptação específica do Guile e bloqueios.
 
@@ -56,6 +56,31 @@ For phase 4, preserve the palette reference of each converted frame and reject a
 The completed Graphics Set growth is a prerequisite, not a Guile phase. The second slot stage begins only with the 16th Imported Character and is outside this milestone. Audio stays in [10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) and [12](12-guile-guard-cancel-voice-and-ledger.md) after this ticket; ticket 05 owns the full moveset, Leader Super and cancels; ticket 06 owns Multi-Shift and the final estimate. / A ampliação concluída do Conjunto gráfico é pré-requisito, não fase do Guile. A segunda etapa das vagas só começa no 16º Personagem Importado e fica fora deste marco. Áudio fica nos [tickets 10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) e [12](12-guile-guard-cancel-voice-and-ledger.md) depois deste ticket; o ticket 05 cuida do repertório completo, Leader Super e cancelamentos; o ticket 06 cuida de Multi-Shift e da estimativa final.
 
 ## Comments
+
+### 2026-11-21 — Phase 3 completed: Standing A combat verification, --verify and victory plate findings
+
+**Victory screen name plates.** Traced the drawer in `271-pd.bin`: initialization at `$E29E` / `$E6DC` spawns task `$2B` through `$E81A`. The plate slides horizontally until $X=8$, then `$E88A` invokes sprite setup via `$10542` -> `$10734` and jumps to sprite drawer `$F802A`. Animation scripts are fetched from PVC bank `0x52932C` indexed by fighter ID, reading format 10 sprite frames (16x16 tiles) from the main frame bank at `$200000` (file offset `$2D3C4E`). Unlike the in-fight plate on the S ROM fix layer ($B00/$C00 via `$1ED44`), victory screen plates are C ROM animated sprites. Thus, `name_plate.py` is not extended; Guile's victory plate belongs to Phase 4 (presentation sprite assets). Under `map_victory_screen.py`, ID `$30` routes through the presentation table to Kyo (`$1E`), displaying Kyo's victory sprite plate in full colour.
+
+**Combat verification of Standing Punch A (Whiff, Hit, Block).**
+- *Whiff:* Executed at 158 px separation. Action `0x41` completes in exactly 12 frames (5401–5412) with zero hitstop, returning to idle `0x00`. P2 remains idle with zero damage.
+- *Hit:* Action connects at frame 5455. Guile freezes for 7 hitstop frames (19 frames total in `0x40`/`0x70`) with pushback. P2 enters hit stun (`act = 0xE0, step = 0x0180`), undergoes hitstop shake (X oscillating 476–479), is pushed to $X=509$, and registers `0xE0` in stun RAM `0x1C43`.
+- *Block:* P2 holds guard (`p2right`). Attack connects at frame 5455 (19 frames contact). P2 enters standing guard (`act = 0x2A, step = 0x0039` across frames 5456–5474), transitions to guard recovery (`act = 0x2B, step = 0x003A` at frame 5475), and returns to idle `0x00` with zero chip damage.
+
+**`--verify` and regression.**
+- *Native `--verify`:* Candidate `cand-d/build/KOF 2003.exe` verified on the lone-match route (6,200 frames, 3,882,290 blocks checked, 0 mismatches, 100% native execution) and on the original regression route (`reg-pos0`, 6,500 frames, 4,286,400 blocks checked, 0 mismatches, 100% native execution).
+- *Static regression:* `verify_original_tables.py` passed byte-for-byte across all 37 original IDs (all 16 tables, 8 directories, and Kyo frame directory match control).
+- Criterion 3 is ticked `[x]`.
+
+_PT-BR — **2026-11-21 — Fase 3 concluída: verificação de combate do Soco A, --verify e diagnóstico da placa de vitória.**_
+_**Placas da tela de vitória:** O desenho da placa foi localizado no `271-pd.bin`: `$E29E`/`$E6DC` criam a tarefa `$2B` via `$E81A`. O objeto desliza até $X=8$, chamando `$10542` -> `$10734` e o desenhador de sprites `$F802A`. Os scripts vêm do banco PVC `0x52932C` e os quadros de sprite 16x16 (formato 10) do banco de quadros em `$200000` (offset `$2D3C4E`). Diferente da placa da luta na Fix Layer (tiles 8x8 na S ROM via `$1ED44`), as placas de vitória são sprites animados em C ROM. Portanto, o `name_plate.py` não é estendido; a placa do Guile na vitória pertence à Fase 4 (ativos de sprite de apresentação). Sob o `map_victory_screen.py`, o `$30` mapeia para Kyo (`$1E`), exibindo a placa de sprite do Kyo colorida._
+_**Verificação de combate do Soco Fraco A (Vazio, Acerto, Defesa):**_
+_- Vazio (Whiff): Ação `0x41` dura exatamente 12 quadros (5401–5412) sem hitstop, voltando para neutro `0x00`. P2 não sofre dano._
+_- Acerto (Hit): Conecta no quadro 5455. Guile fica 7 quadros em hitstop (19 quadros totais) com recuo. P2 entra em hit stun (`act = 0xE0, step = 0x0180`), oscilação de hitstop e é empurrado até $X=509$, registrando o dano._
+_- Defesa (Block): P2 em guarda. Conecta no quadro 5455 (19 quadros de contato). P2 entra em guarda em pé (`act = 0x2A`), passa por recuperação (`act = 0x2B` no quadro 5475) e volta ao neutro com dano zero de chip._
+_**`--verify` e regressão:**_
+_- `--verify` nativo no `cand-d`: rota solo (6.200 quadros, 3.882.290 blocos conferidos, 0 divergências, 100% nativo) e rota de regressão original (6.500 quadros, 4.286.400 blocos conferidos, 0 divergências, 100% nativo)._
+_- Regressão estática: `verify_original_tables.py` passou em todos os 37 IDs originais (16 tabelas e diretórios intactos)._
+_- Terceiro critério de aceitação marcado como cumprido `[x]`._
 
 ### 2026-11-20 — Guile's in-fight name plate (owner request, ahead of phase 4)
 
