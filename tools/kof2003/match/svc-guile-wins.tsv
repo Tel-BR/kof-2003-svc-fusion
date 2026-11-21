@@ -1,0 +1,11 @@
+# Roteiro curto de vitórias do Guile no SVC (svc_p2_bot.lua, P2_STEPS): Num 0 avança, Num . volta.
+# id	texto que aparece na tela	ajuste do passo (p2=modo do P2, on=chaves ligadas)
+select	Ficha e start; escolha o Guile e uma cor	p2=manual,on=none
+wins-plain	Vença rounds sem segurar botão (P2 frágil: um golpe derruba)	p2=stand,on=p2weak+clock
+wins-a	Vença rounds segurando A no nocaute e depois	p2=stand,on=p2weak+clock
+wins-b	Vença rounds segurando B	p2=stand,on=p2weak+clock
+wins-c	Vença rounds segurando C	p2=stand,on=p2weak+clock
+wins-d	Vença rounds segurando D	p2=stand,on=p2weak+clock
+wins-start	Vença rounds segurando start	p2=stand,on=p2weak+clock
+wins-super	Vença rounds com um super (o P2 fica parado)	p2=stand,on=p2weak+clock+super
+match	Ao fechar uma luta, deixe a tela de vitória e a frase rodarem	p2=stand,on=p2weak+clock

@@ -225,3 +225,15 @@ def test_the_clock_switch_holds_the_round_timer_at_60_during_a_fight(bot):
     fake.frame()
     assert writes(fake) == ["10AC14=60"]                 # BCD 60
     assert list(fake.popups.values())[-1] == "Tempo infinito: ligado"
+
+
+def test_p2weak_only_lowers_p2_health_so_a_knockout_runs_its_course(bot):
+    fake = bot()
+    fake.mem[0x10A2A6], fake.mem[0x10A2A8] = 0x0010, 0xCE60
+    fake.mem[0x10A4B8] = 0xE0
+    press(fake, "KEYCODE_G")
+    assert fake.mem[0x10A4B8] == 8
+    fake.mem[0x10A4B8] = 0                               # knocked out: left alone
+    fake.frame()
+    assert fake.mem[0x10A4B8] == 0
+    assert list(fake.popups.values())[-1] == "P2: frágil (um golpe derruba): ligado"

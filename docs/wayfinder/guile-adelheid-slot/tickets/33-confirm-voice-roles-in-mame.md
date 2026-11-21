@@ -134,3 +134,14 @@ frente, depois a frase de vitória do Terry) **não pede voz do Guile**; o passo
 então nenhuma voz própria de tonto apareceu (se ele ficou tonto não foi conferido na tela); o passo de quebra de defesa
 registrou um +6. +3/+4 de novo dividiram os arremessos no chão (1 cada), e +28 a +31 e +5 de novo não tocaram. A tela de
 luta vencida ainda não foi capturada (os passos 19 e 20 do roteiro deram errado nesta execução)._
+
+**Victory poses.** The owner is not sure Guile has a single win pose. For that, the helper got a switch `G` that caps
+P2's health at 8 (it only lowers it, so knockouts run normally), and a short list `match/svc-guile-wins.tsv` (shortcut
+`Gravar-SVC-Vitorias.cmd`): rounds won with no button held and with A, B, C, D or start held, rounds won with a super,
+and a won match left to run its victory screen.
+
+_**Poses de vitória.** O dono não tem certeza de que o Guile tem uma só pose de vitória. Para isso o ajudante ganhou a
+chave `G`, que limita a vida do P2 a 8 (só abaixa, então os nocautes correm normalmente), e um roteiro curto
+`match/svc-guile-wins.tsv` (atalho `Gravar-SVC-Vitorias.cmd`): rounds vencidos sem botão segurado e segurando A, B, C, D
+ou start, rounds vencidos com um super e uma luta vencida deixada rodar até a tela de vitória._
+
