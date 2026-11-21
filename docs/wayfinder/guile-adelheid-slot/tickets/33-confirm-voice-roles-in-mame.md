@@ -200,7 +200,8 @@ identified by ear, not by a trigger.
 | +31 | `0x41C900`–`0x41F0FF` | 10,240 | the voice Guile makes when knocked out |
 
 +31 conflicts with the runs, where every knockout of Guile started +9: it may be a second knockout line used only in some
-cases (none of the runs reached it), which stays open. The choice of +30 for the dodge belongs to the per-fighter register
+cases (none of the runs reached it), which stays open. The owner's two hypotheses, from other SNK games: a scream of
+heavy pain for a very strong hit, close to the knockout voice, or the knockout by a super, if the game tells it apart. The choice of +30 for the dodge belongs to the per-fighter register
 of [31](31-guile-remaining-voices-choice.md); it is recorded here as the owner's candidate, not decided.
 
 _PT-BR: os cinco slots que nenhuma execução resolveu foram decodificados da região ADPCM-A já decifrada do MAME para WAV
@@ -211,6 +212,7 @@ ouvido, não por gatilho. **+5** (`0x725200`–`0x725BFF`, 2.560 bytes): som de 
 voz de advancing guard; para o dono é o melhor candidato para a voz de esquiva do Guile no KOF 2003. **+31**
 (`0x41C900`–`0x41F0FF`, 10.240): a voz do Guile quando sofre KO. O +31 conflita com as execuções, em que todo nocaute do
 Guile tocou +9: pode ser uma segunda fala de nocaute usada só em alguns casos (nenhuma execução chegou a ele), o que segue
-em aberto. A escolha do +30 para a esquiva pertence ao registro por lutador do [31](31-guile-remaining-voices-choice.md);
+em aberto. As duas hipóteses do dono, de outros jogos da SNK: um grito de muita dor para um golpe muito forte, próximo ao de
+nocaute, ou o nocaute por super, se o jogo diferenciar. A escolha do +30 para a esquiva pertence ao registro por lutador do [31](31-guile-remaining-voices-choice.md);
 fica anotada aqui como candidato do dono, não como decisão._
 
