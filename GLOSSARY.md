@@ -78,3 +78,9 @@ The original KOF 2003 fighter whose command lists, move scripts, own routines, h
 _Avoid_: source fighter, base character, clone source
 
 _PT-BR — **Lutador-molde**: o lutador original do KOF 2003 cujas listas de comandos, scripts de golpe, rotinas próprias, dados de acerto e caixas o personagem importado usa, desenhando a arte do doador; o importado herda o comportamento dos golpes do molde, a não ser que ele seja removido. Evitar: lutador de origem, personagem base, origem do clone._
+
+**Native Dispatch Hook**:
+A custom C routine registered in the native player's dispatcher that intercepts a fighter routine address to run an Imported Character's own move, projectile, state, or physics logic directly in C instead of running a Template Fighter's or hand-patched 68000 routine.
+_Avoid_: C patch, ROM hook, custom opcode
+
+_PT-BR — **Gancho nativo de despacho**: uma rotina em C própria registrada no dispatcher do player nativo que intercepta um endereço de rotina de lutador para rodar a lógica própria de golpe, projétil, estado ou física de um personagem importado diretamente em C, em vez de rodar uma rotina 68000 de um lutador-molde ou remendada à mão. Evitar: patch em C, hook de ROM, opcode customizado._

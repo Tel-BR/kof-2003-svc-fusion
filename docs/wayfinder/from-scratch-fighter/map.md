@@ -22,6 +22,7 @@ _PT-BR: Um protótipo funcional e jogável no Ensaio (`Jogar-Ensaio.cmd`) de um 
 ## Decisions so far
 
 <!-- the index: one line per closed ticket, enough to judge relevance -->
+- [Core Architecture: 68k binary ROM tables vs Native C dispatch hooks](tickets/01-architecture-68k-vs-c-hooks.md): hybrid model ([ADR 0004](../../adr/0004-hybrid-rom-data-and-native-c-hooks.md)): frames, step scripts, boxes and palettes stay in relocated ROM data tables consumed by KOF 2003's engine; character-specific moves, projectiles and state machines execute as Native C Dispatch Hooks (`src/exec.c`) with typed Work RAM accessors, optional tail-calls to generic 68k helpers, per-fighter C override of universal states (`$00`–`$6F`) when physics diverge (e.g. Dhalsim's jump), a surgical `--verify` whitelist, and our authored C code tracked openly under `src/` in git. / _modelo híbrido ([ADR 0004](../../adr/0004-hybrid-rom-data-and-native-c-hooks.md)): quadros, step scripts, caixas e paletas continuam em tabelas de dados na ROM consumidas pelo motor do KOF 2003; golpes próprios, projéteis e máquinas de estado rodam como Ganchos Nativos de Despacho em C (`src/exec.c`) com acessores tipados da RAM, chamadas opcionais a sub-rotinas 68k genéricas, sobrescrita sob demanda de estados universais (`$00`–`$6F`) quando a física divergir (ex.: pulo do Dhalsim), whitelist cirúrgica no `--verify` e nosso código C autoral aberto em `src/` no git._
 
 ## Not yet specified
 
