@@ -110,10 +110,10 @@ SOUND_PAIRING_TABLE = {
     0x4E: ('back roll active', 'back roll active ($4E)', None, 'Silent', False),
     0x4F: ('back roll end', 'back roll end ($4F)', None, 'Silent', False),
 
-    # Attack swings: 0x70 and 0x71 carry Guile's own voice (Ticket 11); 0x83 is stand-in until Ticket 12
+    # Attack swings: 0x70 and 0x71 carry Guile's own voice (Ticket 11); 0x83 carries Guile's Guard Cancel voice (Ticket 12)
     0x70: ('standing A (far)', 'standing A far ($70)', 0x404D, 'Standing light punch voice (Ticket 11)', False),
     0x71: ('standing A (close)', 'standing A close ($71)', 0x404D, 'Standing light punch voice (Ticket 11)', False),
-    0x83: ('guard cancel attack (CD)', 'CD counter ($83)', 0x7101, 'Heavy attack swing (stand-in voice)', True),
+    0x83: ('guard cancel attack (CD)', 'CD counter ($83)', 0x404E, 'Guard Cancel attack voice (Ticket 12)', False),
 }
 
 
@@ -128,9 +128,9 @@ def test_sound_pairing_table_completeness():
     assert len(with_sounds) == 31
     assert len(silent) == 37
 
-    # Verify stand-in actions (only 0x83 remains after Ticket 11)
+    # Verify stand-in actions (none remain after Ticket 12: both attack voices imported)
     standins = {k: v for k, v in SOUND_PAIRING_TABLE.items() if v[4]}
-    assert set(standins.keys()) == {0x83}
+    assert len(standins) == 0
 
 
 def test_break_fall_is_completely_silent():
@@ -152,13 +152,13 @@ def test_guard_cancel_contact_manual_choice_is_option_a():
     In KOF 2003, no character has a step-script contact sound; contact impact is
     driven dynamically by the collision engine ($15D08).
     Owner choice (Option A): rely on native collision engine, step script has only
-    step 0 swing stand-in (0x7101) and no extra contact sound.
+    step 0 swing voice (0x404E) and no extra contact sound.
     """
     gc_spec = S.GUILE['actions'][0x83]
     assert len(gc_spec['records']) == 15
-    # Step 0 is the swing (0x7101); all subsequent steps must be silent
+    # Step 0 is the voice (0x404E); all subsequent steps must be silent
     _, _, sound_code, _, _ = SOUND_PAIRING_TABLE[0x83]
-    assert sound_code == 0x7101
+    assert sound_code == 0x404E
 
 
 def test_convert_action_sound_propagation():

@@ -1,16 +1,25 @@
-"""Patch imported voice sample into KOF 2003 ROMs (Ticket 11).
+"""Patch imported voice samples into KOF 2003 ROMs (Tickets 11 and 12).
 
-Implements the voice sample placement approved in Ticket 09 / sound-space-verification.md
-and Wayfinder 27:
+Implements the voice sample placement approved in Ticket 09 / sound-space-verification.md,
+Wayfinder 27, and Ticket 12:
 1. Extracts Guile's standing weak punch voice sample (1,792 bytes) from SVC V1 (offset 0x722900).
-2. Installs the sample into the free tail of KOF 2003 V space: [$FFC000, $FFC700)
-   (physical offset 0x7FC000 in 271-v2c.v2).
-3. Configures the 6-byte descriptor in M1 program at $441C (Group 1, index 2):
-   [0x70, 0xC0, 0xFF, 0xC6, 0xFF, 0xDA] (pages $FFC0-$FFC6).
-4. Sets bit 5 in M1 byte $3F04 (0x0F -> 0x2F) to make Group 1 index 2 valid.
-5. Maps 68000 sound table entry 0x16CC2 + 0x4D * 2 (offset 0x16D5C) to 0x1A02
-   (sound command 0x1A, index 0x02).
-6. Connects Guile's ($30) standing A far ($70) and close ($71) step 0 to sound word 0x404D.
+2. Extracts Guile's Guard Cancel attack voice sample (2,048 bytes) from SVC V1 (offset 0x724A00).
+3. Installs both samples into the free tail of KOF 2003 V space:
+   - Voice 1: [$FFC000, $FFC700) (physical offset 0x7FC000 in 271-v2c.v2)
+   - Voice 2: [$FFC700, $FFCF00) (physical offset 0x7FC700 in 271-v2c.v2)
+   - Free tail remaining: [$FFCF00, $1000000) (12,544 bytes free)
+4. Configures M1 Z80 program descriptors:
+   - Voice 1: Group 1, index 2 at $441C [0x70, 0xC0, 0xFF, 0xC6, 0xFF, 0xDA]
+   - Voice 2: Group 1, index 3 at $4422 [0x70, 0xC7, 0xFF, 0xCE, 0xFF, 0xDA]
+5. Sets validity bits in M1 byte $3F04 (0x0F -> 0x3F):
+   - Bit 5 (0x20) for index 2
+   - Bit 4 (0x10) for index 3
+6. Maps 68000 sound table entries (0x16CC2 + index * 2):
+   - Entry 0x4D (offset 0x16D5C): 0x1A02 (Group 1, index 0x02)
+   - Entry 0x4E (offset 0x16D5E): 0x1A03 (Group 1, index 0x03)
+7. Connects Guile's ($30) action step 0 sound words:
+   - Standing A far ($70) and close ($71): 0x404D
+   - Guard Cancel attack ($83): 0x404E (replacing stand-in 0x7101)
 
 Hard rule of AGENTS.md:
 This script contains only addresses, offsets, sizes, counts and hashes.
@@ -27,39 +36,71 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import svc_solo_slice as S  # noqa: E402
 
-# Sample parameters
-SAMPLE_SIZE = 1792  # 7 pages of 256 bytes
-SAMPLE_SVC_OFFSET = 0x722900
-SAMPLE_SHA256 = 'b514db91a0452cb6350dbdff0890fe51db24ab5bf780724ced0847bdfc15b250'
+# Sample 1: Guile standing weak punch voice (Ticket 11)
+VOICE1_NAME = 'standing light punch'
+VOICE1_SIZE = 1792  # 7 pages of 256 bytes
+VOICE1_SVC_OFFSET = 0x722900
+VOICE1_SHA256 = 'b514db91a0452cb6350dbdff0890fe51db24ab5bf780724ced0847bdfc15b250'
+VOICE1_V2_OFFSET = 0x7FC000  # [$FFC000, $FFC700)
+VOICE1_START_PAGE = 0xFFC0
+VOICE1_END_PAGE = 0xFFC6
+VOICE1_M1_VALIDITY_BIT = 0x20  # bit 5 for Group 1, index 2
+VOICE1_M1_DESCRIPTOR_OFFSET = 0x441C  # Group 1, index 2 (0x4410 + 2 * 6)
+VOICE1_M1_DESCRIPTOR_BYTES = bytes([0x70, 0xC0, 0xFF, 0xC6, 0xFF, 0xDA])
+VOICE1_SOUND_INDEX_68K = 0x4D
+VOICE1_SOUND_CMD_68K = 0x1A02  # Command 0x1A (Group 1), index 0x02
+VOICE1_SOUND_WORD_STEP = 0x404D  # 0x4000 | 0x4D
+VOICE1_ACTIONS = (0x70, 0x71)  # Standing A far, Standing A close
 
-# V tail placement: [$FFC000, $FFC700) in logical V space
-# In 271-v2c.v2 (second 8 MiB), offset is 0xFFC000 - 0x800000 = 0x7FC000
-V2_TAIL_OFFSET = 0x7FC000
-V_START_PAGE = 0xFFC0
-V_END_PAGE = 0xFFC6
+# Sample 2: Guile Guard Cancel attack voice (Ticket 12)
+VOICE2_NAME = 'guard cancel attack'
+VOICE2_SIZE = 2048  # 8 pages of 256 bytes
+VOICE2_SVC_OFFSET = 0x724A00
+VOICE2_SHA256 = 'acde6185776f24fa28d7bd623540ce28c4ce36360f17334b6acfadf6ea86d1cb'
+VOICE2_V2_OFFSET = 0x7FC700  # [$FFC700, $FFCF00)
+VOICE2_START_PAGE = 0xFFC7
+VOICE2_END_PAGE = 0xFFCE
+VOICE2_M1_VALIDITY_BIT = 0x10  # bit 4 for Group 1, index 3
+VOICE2_M1_DESCRIPTOR_OFFSET = 0x4422  # Group 1, index 3 (0x4410 + 3 * 6)
+VOICE2_M1_DESCRIPTOR_BYTES = bytes([0x70, 0xC7, 0xFF, 0xCE, 0xFF, 0xDA])
+VOICE2_SOUND_INDEX_68K = 0x4E
+VOICE2_SOUND_CMD_68K = 0x1A03  # Command 0x1A (Group 1), index 0x03
+VOICE2_SOUND_WORD_STEP = 0x404E  # 0x4000 | 0x4E
+VOICE2_ACTIONS = (0x83,)  # Guard Cancel attack (CD counter)
+
+# V tail constants
+V_TAIL_START = 0xFFC000
+V_TAIL_TOTAL_SIZE = 16384  # 16 KiB ([$FFC000, $1000000))
+V_TAIL_USED_SIZE = VOICE1_SIZE + VOICE2_SIZE  # 3,840 bytes
+V_TAIL_REMAINING_SIZE = V_TAIL_TOTAL_SIZE - V_TAIL_USED_SIZE  # 12,544 bytes
 V2_PADDING_BYTE = 0x08
 
-# M1 Z80 program parameters
-# Note on index selection:
-# Group 1 indices 0, 1, 2, 3 are all virgin/unused in stock M1 (validity byte at $3F04 is 0x0F).
-# In KOF 2003, the 68000 sound queue dispatch ($16C5E / $16A5A) drops bytes 0x00 and 0x01
-# (0x00 is the queue padding/empty sentinel, 0x01 is the end-of-packet sentinel).
-# Multi-byte sound commands sent via table 0x16CC2 must therefore use an argument >= 0x02.
-# We use Group 1, index 2 (argument 0x02), enabled via bit 5 (0x20) at $3F04.
+# Z80 NMI argument pass-through fix:
+# In stock M1 at $0081: 'fe 03 ca c9 0d' (cp $03; jp z, $0DC9) unconditionally
+# triggers driver reset on byte 0x03 before checking ($fdba) (argument expected).
+# Moving the ($fdba) != 0 check ahead of 'cp $03' allows argument 0x03 to enter
+# the queue without interfering with the global reset command when idle.
+M1_NMI_FIX_OFFSET = 0x0081
+M1_NMI_OLD_BYTES = bytes.fromhex('fe03cac90d573abafdb77a2005fe01cabb0d')
+M1_NMI_NEW_BYTES = bytes.fromhex('573abafdb77a200afe03cac90dfe01cabb0d')
+
+# Backwards compatibility aliases for Ticket 11
+SAMPLE_SIZE = VOICE1_SIZE
+SAMPLE_SVC_OFFSET = VOICE1_SVC_OFFSET
+SAMPLE_SHA256 = VOICE1_SHA256
+V2_TAIL_OFFSET = VOICE1_V2_OFFSET
+V_START_PAGE = VOICE1_START_PAGE
+V_END_PAGE = VOICE1_END_PAGE
 M1_VALIDITY_OFFSET = 0x3F04
-M1_VALIDITY_BIT = 0x20  # bit 5 for index 2
-M1_DESCRIPTOR_OFFSET = 0x441C  # Group 1, index 2 (0x4410 + 2 * 6)
-M1_DESCRIPTOR_BYTES = bytes([0x70, 0xC0, 0xFF, 0xC6, 0xFF, 0xDA])
-
-# 68000 sound mapping parameters
+M1_VALIDITY_BIT = VOICE1_M1_VALIDITY_BIT
+M1_DESCRIPTOR_OFFSET = VOICE1_M1_DESCRIPTOR_OFFSET
+M1_DESCRIPTOR_BYTES = VOICE1_M1_DESCRIPTOR_BYTES
 SOUND_TABLE_68K_BASE = 0x16CC2
-SOUND_INDEX_68K = 0x4D
-SOUND_CMD_68K = 0x1A02  # Command 0x1A (Group 1), index 0x02
-SOUND_WORD_STEP = 0x404D  # 0x4000 | 0x4D: direct sound command for step script
-
-# Guile action IDs
+SOUND_INDEX_68K = VOICE1_SOUND_INDEX_68K
+SOUND_CMD_68K = VOICE1_SOUND_CMD_68K
+SOUND_WORD_STEP = VOICE1_SOUND_WORD_STEP
 GUILE_FIGHTER_ID = 0x30
-GUILE_ACTIONS = (0x70, 0x71)  # Standing A far, Standing A close
+GUILE_ACTIONS = VOICE1_ACTIONS
 
 
 def check_inside_private(*paths):
@@ -69,67 +110,78 @@ def check_inside_private(*paths):
             raise ValueError(f'Path {p} must be inside private/')
 
 
-def extract_sample_from_svc_v1(v1_bytes: bytes) -> bytes:
-    """Extract Guile's standing weak punch voice sample from SVC V1 ROM bytes."""
-    if len(v1_bytes) < SAMPLE_SVC_OFFSET + SAMPLE_SIZE:
+def extract_sample_from_svc_v1(v1_bytes: bytes, offset: int = VOICE1_SVC_OFFSET,
+                               size: int = VOICE1_SIZE, expected_hash: str = VOICE1_SHA256) -> bytes:
+    """Extract a voice sample from SVC V1 ROM bytes and verify its SHA-256."""
+    if len(v1_bytes) < offset + size:
         raise ValueError(f'SVC V1 data too short: {len(v1_bytes)} bytes')
-    sample = v1_bytes[SAMPLE_SVC_OFFSET:SAMPLE_SVC_OFFSET + SAMPLE_SIZE]
+    sample = v1_bytes[offset:offset + size]
     actual_hash = hashlib.sha256(sample).hexdigest()
-    if actual_hash != SAMPLE_SHA256:
-        raise ValueError(f'Extracted sample hash mismatch: got {actual_hash}, expected {SAMPLE_SHA256}')
+    if actual_hash != expected_hash:
+        raise ValueError(f'Extracted sample hash mismatch: got {actual_hash}, expected {expected_hash}')
     return bytes(sample)
 
 
-def patch_v2_tail(v2_bytes: bytes, sample: bytes) -> bytes:
-    """Place sample at physical offset 0x7FC000 in 271-v2c.v2."""
-    if len(sample) != SAMPLE_SIZE:
-        raise ValueError(f'Sample size must be {SAMPLE_SIZE}, got {len(sample)}')
-    if len(v2_bytes) < V2_TAIL_OFFSET + SAMPLE_SIZE:
+def patch_v2_tail(v2_bytes: bytes, sample: bytes, offset: int = V2_TAIL_OFFSET) -> bytes:
+    """Place sample at physical offset in 271-v2c.v2."""
+    if len(v2_bytes) < offset + len(sample):
         raise ValueError(f'V2 data too short: {len(v2_bytes)} bytes')
 
     data = bytearray(v2_bytes)
-    current_tail = bytes(data[V2_TAIL_OFFSET:V2_TAIL_OFFSET + SAMPLE_SIZE])
-    expected_pad = bytes([V2_PADDING_BYTE] * SAMPLE_SIZE)
+    current_tail = bytes(data[offset:offset + len(sample)])
+    expected_pad = bytes([V2_PADDING_BYTE] * len(sample))
 
     # Verify tail is either virgin padding or already patched with this exact sample
     if current_tail != expected_pad and current_tail != sample:
         raise ValueError('V2 tail is not free padding and does not match sample')
 
-    data[V2_TAIL_OFFSET:V2_TAIL_OFFSET + SAMPLE_SIZE] = sample
+    data[offset:offset + len(sample)] = sample
     return bytes(data)
 
 
 def patch_m1_program(m1_bytes: bytes) -> bytes:
-    """Enable Group 1 index 0 in M1 program and install 6-byte descriptor at $4410."""
-    if len(m1_bytes) < M1_DESCRIPTOR_OFFSET + 6:
+    """Enable Group 1 indices 2 and 3 in M1 program and install descriptors at $441C and $4422."""
+    if len(m1_bytes) < VOICE2_M1_DESCRIPTOR_OFFSET + 6:
         raise ValueError(f'M1 data too short: {len(m1_bytes)} bytes')
 
     data = bytearray(m1_bytes)
-    # 1. Enable bit 7 in validity byte at $3F04
-    data[M1_VALIDITY_OFFSET] |= M1_VALIDITY_BIT
+    # Enable bit 5 (index 2) and bit 4 (index 3) at $3F04
+    data[M1_VALIDITY_OFFSET] |= (VOICE1_M1_VALIDITY_BIT | VOICE2_M1_VALIDITY_BIT)
 
-    # 2. Write 6-byte descriptor at $4410
-    data[M1_DESCRIPTOR_OFFSET:M1_DESCRIPTOR_OFFSET + 6] = M1_DESCRIPTOR_BYTES
+    # Write descriptor 1 at $441C (Group 1, index 2)
+    data[VOICE1_M1_DESCRIPTOR_OFFSET:VOICE1_M1_DESCRIPTOR_OFFSET + 6] = VOICE1_M1_DESCRIPTOR_BYTES
+    # Write descriptor 2 at $4422 (Group 1, index 3)
+    data[VOICE2_M1_DESCRIPTOR_OFFSET:VOICE2_M1_DESCRIPTOR_OFFSET + 6] = VOICE2_M1_DESCRIPTOR_BYTES
+
+    # Install Z80 NMI argument pass-through fix if present in stock form
+    nmi_slice = bytes(data[M1_NMI_FIX_OFFSET:M1_NMI_FIX_OFFSET + len(M1_NMI_OLD_BYTES)])
+    if nmi_slice == M1_NMI_OLD_BYTES:
+        data[M1_NMI_FIX_OFFSET:M1_NMI_FIX_OFFSET + len(M1_NMI_NEW_BYTES)] = M1_NMI_NEW_BYTES
+    elif nmi_slice != M1_NMI_NEW_BYTES:
+        raise ValueError('M1 NMI handler does not match expected stock or patched bytes')
+
     return bytes(data)
 
 
 def patch_68k_sound_table(pd_bytes: bytes) -> bytes:
-    """Map sound index 0x4D in 68000 sound table ($16CC2) to command 0x1A00."""
-    offset = SOUND_TABLE_68K_BASE + SOUND_INDEX_68K * 2
-    if len(pd_bytes) < offset + 2:
-        raise ValueError(f'PD data too short: {len(pd_bytes)} bytes')
-
+    """Map sound indices 0x4D and 0x4E in 68000 sound table ($16CC2)."""
     data = bytearray(pd_bytes)
-    current_word = int.from_bytes(data[offset:offset + 2], 'big')
-    if current_word != 0 and current_word != SOUND_CMD_68K:
-        raise ValueError(f'Sound table entry at index 0x{SOUND_INDEX_68K:X} is not free: 0x{current_word:04X}')
+    for idx, cmd in [(VOICE1_SOUND_INDEX_68K, VOICE1_SOUND_CMD_68K),
+                     (VOICE2_SOUND_INDEX_68K, VOICE2_SOUND_CMD_68K)]:
+        offset = SOUND_TABLE_68K_BASE + idx * 2
+        if len(data) < offset + 2:
+            raise ValueError(f'PD data too short: {len(data)} bytes')
 
-    data[offset:offset + 2] = SOUND_CMD_68K.to_bytes(2, 'big')
+        current_word = int.from_bytes(data[offset:offset + 2], 'big')
+        if current_word != 0 and current_word != cmd:
+            raise ValueError(f'Sound table entry at index 0x{idx:02X} is not free: 0x{current_word:04X}')
+
+        data[offset:offset + 2] = cmd.to_bytes(2, 'big')
     return bytes(data)
 
 
-def patch_guile_standing_punch_steps(pd_bytes: bytes, fighter_id: int = GUILE_FIGHTER_ID) -> bytes:
-    """Set step 0 sound word to 0x404D for Guile's actions $70 and $71."""
+def patch_guile_action_step_sounds(pd_bytes: bytes, fighter_id: int = GUILE_FIGHTER_ID) -> bytes:
+    """Set step 0 sound word for Guile's actions (0x70/0x71 -> 0x404D, 0x83 -> 0x404E)."""
     data = bytearray(pd_bytes)
     dir_entry_offset = S.STEP_DIRECTORIES + 4 * fighter_id
     if len(data) < dir_entry_offset + 4:
@@ -138,27 +190,39 @@ def patch_guile_standing_punch_steps(pd_bytes: bytes, fighter_id: int = GUILE_FI
     step_dir = S.STEP_DIRECTORIES + S.long(data, dir_entry_offset)
     count = S.word(data, step_dir)
 
-    for action in GUILE_ACTIONS:
-        if action >= count:
-            raise ValueError(f'Action 0x{action:02X} beyond script directory count {count}')
-        action_offset = step_dir + 2 * S.word(data, step_dir + 2 * action)
-        step0 = S.decode_step(data, action_offset)
-        if not (step0['control_b'] & 0x80):
-            raise ValueError(f'Action 0x{action:02X} step 0 does not have sound flag set')
+    actions_to_patch = [
+        (VOICE1_ACTIONS, VOICE1_SOUND_WORD_STEP),
+        (VOICE2_ACTIONS, VOICE2_SOUND_WORD_STEP),
+    ]
 
-        # Find sound word offset in step 0
-        raw = data[step0['at']:step0['end']]
-        old_sound = step0['sound']
-        if old_sound is None:
-            raise ValueError(f'Action 0x{action:02X} step 0 sound is None')
-        old_bytes = old_sound.to_bytes(2, 'big')
-        idx = raw.find(old_bytes)
-        if idx == -1:
-            raise ValueError(f'Cannot find sound word 0x{old_sound:04X} in step 0 bytes')
+    for actions, target_sound_word in actions_to_patch:
+        for action in actions:
+            if action >= count:
+                raise ValueError(f'Action 0x{action:02X} beyond script directory count {count}')
+            action_offset = step_dir + 2 * S.word(data, step_dir + 2 * action)
+            step0 = S.decode_step(data, action_offset)
+            if not (step0['control_b'] & 0x80):
+                raise ValueError(f'Action 0x{action:02X} step 0 does not have sound flag set')
 
-        data[step0['at'] + idx:step0['at'] + idx + 2] = SOUND_WORD_STEP.to_bytes(2, 'big')
+            old_sound = step0['sound']
+            if old_sound is None:
+                raise ValueError(f'Action 0x{action:02X} step 0 sound is None')
+            if old_sound == target_sound_word:
+                continue
+
+            raw = data[step0['at']:step0['end']]
+            old_bytes = old_sound.to_bytes(2, 'big')
+            idx = raw.find(old_bytes)
+            if idx == -1:
+                raise ValueError(f'Cannot find sound word 0x{old_sound:04X} in step 0 bytes')
+
+            data[step0['at'] + idx:step0['at'] + idx + 2] = target_sound_word.to_bytes(2, 'big')
 
     return bytes(data)
+
+
+# Backward compatibility alias
+patch_guile_standing_punch_steps = patch_guile_action_step_sounds
 
 
 def patch_candidate_roms(roms_dir: Path, svc_v1_path: Path):
@@ -178,13 +242,16 @@ def patch_candidate_roms(roms_dir: Path, svc_v1_path: Path):
     if not pd_path.exists():
         raise FileNotFoundError(f'Missing ROM: {pd_path}')
 
-    # 1. Extract sample
     svc_v1 = svc_v1_path.read_bytes()
-    sample = extract_sample_from_svc_v1(svc_v1)
+
+    # 1. Extract samples
+    sample1 = extract_sample_from_svc_v1(svc_v1, VOICE1_SVC_OFFSET, VOICE1_SIZE, VOICE1_SHA256)
+    sample2 = extract_sample_from_svc_v1(svc_v1, VOICE2_SVC_OFFSET, VOICE2_SIZE, VOICE2_SHA256)
 
     # 2. Patch V2 tail
     v2_data = v2_path.read_bytes()
-    patched_v2 = patch_v2_tail(v2_data, sample)
+    patched_v2 = patch_v2_tail(v2_data, sample1, VOICE1_V2_OFFSET)
+    patched_v2 = patch_v2_tail(patched_v2, sample2, VOICE2_V2_OFFSET)
     v2_path.write_bytes(patched_v2)
 
     # 3. Patch M1 program
@@ -195,12 +262,16 @@ def patch_candidate_roms(roms_dir: Path, svc_v1_path: Path):
     # 4. Patch PD (sound table mapping and Guile step scripts)
     pd_data = pd_path.read_bytes()
     patched_pd = patch_68k_sound_table(pd_data)
-    patched_pd = patch_guile_standing_punch_steps(patched_pd)
+    patched_pd = patch_guile_action_step_sounds(patched_pd)
     pd_path.write_bytes(patched_pd)
 
     return {
-        'sample_bytes': len(sample),
-        'sample_sha256': hashlib.sha256(sample).hexdigest(),
+        'voice1_bytes': len(sample1),
+        'voice1_sha256': hashlib.sha256(sample1).hexdigest(),
+        'voice2_bytes': len(sample2),
+        'voice2_sha256': hashlib.sha256(sample2).hexdigest(),
+        'total_placed_bytes': len(sample1) + len(sample2),
+        'remaining_tail_bytes': V_TAIL_REMAINING_SIZE,
         'v2_sha256': hashlib.sha256(patched_v2).hexdigest(),
         'm1_sha256': hashlib.sha256(patched_m1).hexdigest(),
         'pd_sha256': hashlib.sha256(patched_pd).hexdigest(),
@@ -217,8 +288,11 @@ def main():
 
     try:
         res = patch_candidate_roms(args.roms_dir, args.svc_v1)
-        print('Voice sample successfully patched:')
-        print(f"  Sample size: {res['sample_bytes']} bytes (SHA-256: {res['sample_sha256']})")
+        print('Voice samples successfully patched:')
+        print(f"  Voice 1 (standing punch): {res['voice1_bytes']} bytes (SHA-256: {res['voice1_sha256']})")
+        print(f"  Voice 2 (Guard Cancel): {res['voice2_bytes']} bytes (SHA-256: {res['voice2_sha256']})")
+        print(f"  Total placed: {res['total_placed_bytes']} bytes")
+        print(f"  Free tail remaining: {res['remaining_tail_bytes']} bytes")
         print(f"  271-v2c.v2 SHA-256: {res['v2_sha256']}")
         print(f"  271-m1c.m1 SHA-256: {res['m1_sha256']}")
         print(f"  271-pd.bin SHA-256: {res['pd_sha256']}")

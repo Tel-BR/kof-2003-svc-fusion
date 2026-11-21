@@ -1,0 +1,109 @@
+# Sound Ledger — V Tail Sample Allocation & Rules
+
+_Allocation ledger and import rules for exclusive character samples placed in the free V tail `[$FFC000, $1000000)`._
+
+## 1. Free Tail Allocation Ledger
+
+The free tail at the upper end of KOF 2003's sample memory (`271-v2c.v2`, logical V range `[$FFC000, $1000000)`) contains 16,384 bytes (64 pages of 256 bytes).
+Original KOF 2003 ADPCM-A descriptors end at page `$EFFF`, and ADPCM-B descriptors end at page `$FFBF`.
+All samples in the tail are allocated on a first-come, first-served basis, whole and page-aligned.
+
+| Item | Fighter | Role / Action | Source Offset (SVC V1) | Tail Range (Logical V) | V2 Physical Offset | Pages | Size (B) | SHA-256 Hash | M1 Descriptor (Group 1) | 68k Table Entry ($16CC2) | Sound Word (Step 0) |
+|---|---|---|---|---|---|---|---:|---|---|---|---|
+| Voice 1 | Guile ($30) | Standing A far & close ($70, $71) | `0x722900` | `[$FFC000, $FFC700)` | `0x7FC000` | `$FFC0`–`$FFC6` (7) | 1,792 | `b514db91a0452cb6350dbdff0890fe51db24ab5bf780724ced0847bdfc15b250` | Index 2 ($441C): `70 C0 FF C6 FF DA` (bit 5 at $3F04) | 0x4D ($16D5C): `0x1A02` | `0x404D` |
+| Voice 2 | Guile ($30) | Guard Cancel attack ($83) | `0x724A00` | `[$FFC700, $FFCF00)` | `0x7FC700` | `$FFC7`–`$FFCE` (8) | 2,048 | `acde6185776f24fa28d7bd623540ce28c4ce36360f17334b6acfadf6ea86d1cb` | Index 3 ($4422): `70 C7 FF CE FF DA` (bit 4 at $3F04) | 0x4E ($16D5E): `0x1A03` | `0x404E` |
+
+### Space Accounting
+
+| Partition | Logical Address Range | Pages | Size | Status |
+|---|---|---|---:|---|
+| Total Free V Tail Capacity | `[$FFC000, $1000000)` | `$FFC0`–`$FFFF` (64 pages) | 16,384 bytes | Approved baseline (Wayfinder 27) |
+| Total Allocated Samples | `[$FFC000, $FFCF00)` | `$FFC0`–`$FFCE` (15 pages) | 3,840 bytes | Allocated (Tickets 11 & 12) |
+| **Remaining Free Space** | `[$FFCF00, $1000000)` | `$FFCF`–`$FFFF` (49 pages) | **12,544 bytes** | **Available for future imports** |
+
+---
+
+## 2. Formal Import Rules for Future Characters
+
+Following owner decisions recorded in [Wayfinder Ticket 27](../../../wayfinder/guile-adelheid-slot/tickets/27-guile-sounds-route.md) and verified in Tickets 09, 11, and 12, the import of character audio follows a seven-part mechanical rule:
+
+1. **Scope of Own Sounds:**
+   - Import from SVC Chaos is strictly limited to sounds exclusive to the Imported Character, principally their voices (attack vocalizations, etc.) and character-specific moves that have no KOF 2003 counterpart.
+   - Hurt, knockout, taunt, and victory voices wait for dedicated tickets. Break-fall ground recovery remains silent (as in SVC).
+2. **Shared Combat Effects:**
+   - Each shared combat action copies the sound code that KOF 2003 already plays in the action of equivalent role (walk, run, jump takeoff, landing, roll, guard, standard swings, light/heavy impact).
+   - Manual choices by the owner are required only where SVC has a sound with no KOF counterpart.
+3. **Voice Trigger Mechanism:**
+   - The voice triggers every time the attack starts, driven directly by the sound word encoded in step 0 of the action step script.
+   - SVC Chaos's conditional timing rules and randomized vocalization branches are not copied.
+4. **Placement in Free V Tail:**
+   - Samples are placed into the free tail `[$FFC000, $1000000)` of the V region (16,384 bytes).
+   - Allocation is first-come, first-served.
+   - Whole samples only, strictly page-aligned (256-byte increments).
+   - There is no fixed per-fighter quota.
+   - Every placed sample must be recorded in this ledger with exact offset, size, hash, owning fighter, M1 descriptor, and 68000 sound word.
+5. **Safety Verification & Stop Condition:**
+   - Safety checks must precede and accompany placement: verify that original readers do not touch the allocated range, that M1 validity bits and descriptors are valid, that 68000 queue parameters are respected, and that a scripted match demonstrates playback without regressions.
+   - **Stop Condition:** If any safety check fails, or if the free tail fills up, WORK STOPS AND RETURNS TO THE OWNER with the options and their costs. A separate native audio path is never built automatically without explicit owner instruction.
+6. **Provisional Audio (Stand-in Meanwhile):**
+   - Until an exclusive sample is installed, verified, and playing, the action uses the KOF 2003 stand-in sound of the equivalent action (rule 2) or remains silent.
+7. **Game Data Boundary:**
+   - Game dumps, decrypted binaries, extracted audio files, and patched binaries reside under `private/` and are processed by local tools.
+   - Git tracks only tools, tests, addresses, offsets, sizes, counts, and cryptographic hashes.
+
+---
+
+# Português (Brasil)
+
+# Livro-Caixa de Sons — Alocação de Amostras na Cauda V e Regras
+
+_Livro-caixa de alocação e regras de importação para amostras exclusivas de personagens importados na cauda livre de V `[$FFC000, $1000000)`._
+
+## 1. Registro de Alocação da Cauda Livre
+
+A cauda livre no topo da memória de amostras do KOF 2003 (`271-v2c.v2`, faixa lógica V `[$FFC000, $1000000)`) contém 16.384 bytes (64 páginas de 256 bytes).
+Os descritores originais ADPCM-A do KOF 2003 terminam na página `$EFFF`, e os de ADPCM-B na página `$FFBF`.
+Todas as amostras na cauda são alocadas por ordem de chegada, completas e alinhadas em páginas.
+
+| Item | Lutador | Papel / Ação | Deslocamento Origem (SVC V1) | Faixa na Cauda (V Lógico) | Deslocamento Físico em V2 | Páginas | Tamanho (B) | Hash SHA-256 | Descritor M1 (Grupo 1) | Entrada Tabela 68k ($16CC2) | Sound Word (Passo 0) |
+|---|---|---|---|---|---|---|---:|---|---|---|---|
+| Voz 1 | Guile ($30) | Soco fraco em pé longe e perto ($70, $71) | `0x722900` | `[$FFC000, $FFC700)` | `0x7FC000` | `$FFC0`–`$FFC6` (7) | 1.792 | `b514db91a0452cb6350dbdff0890fe51db24ab5bf780724ced0847bdfc15b250` | Índice 2 ($441C): `70 C0 FF C6 FF DA` (bit 5 em $3F04) | 0x4D ($16D5C): `0x1A02` | `0x404D` |
+| Voz 2 | Guile ($30) | Ataque de Guard Cancel ($83) | `0x724A00` | `[$FFC700, $FFCF00)` | `0x7FC700` | `$FFC7`–`$FFCE` (8) | 2.048 | `acde6185776f24fa28d7bd623540ce28c4ce36360f17334b6acfadf6ea86d1cb` | Índice 3 ($4422): `70 C7 FF CE FF DA` (bit 4 em $3F04) | 0x4E ($16D5E): `0x1A03` | `0x404E` |
+
+### Balanço de Espaço
+
+| Partição | Faixa de Endereço Lógico | Páginas | Tamanho | Estado |
+|---|---|---|---:|---|
+| Capacidade Total da Cauda Livre V | `[$FFC000, $1000000)` | `$FFC0`–`$FFFF` (64 páginas) | 16.384 bytes | Linha de base aprovada (Wayfinder 27) |
+| Total Alocado em Amostras | `[$FFC000, $FFCF00)` | `$FFC0`–`$FFCE` (15 páginas) | 3.840 bytes | Alocado (Tickets 11 e 12) |
+| **Espaço Livre Remanescente** | `[$FFCF00, $1000000)` | `$FFCF`–`$FFFF` (49 páginas) | **12.544 bytes** | **Disponível para futuras importações** |
+
+---
+
+## 2. Regras Formais de Importação para Novos Lutadores
+
+Seguindo as decisões do dono registradas no [Ticket 27 do Wayfinder](../../../wayfinder/guile-adelheid-slot/tickets/27-guile-sounds-route.md) e validadas nos Tickets 09, 11 e 12, a importação de áudio para cada novo lutador obedece a sete diretrizes mecânicas:
+
+1. **Escopo dos sons próprios:**
+   - A importação do SVC Chaos é estritamente restrita a sons próprios do lutador (falas de ataque, golpes característicos sem par no KOF).
+   - Vozes de dor, nocaute, provocação e vitória esperam tickets posteriores. Recuperação de queda permanece muda (como no SVC).
+2. **Efeitos compartilhados de combate:**
+   - Cada ação de combate compartilhada copia o código de som que o KOF 2003 já toca na ação de mesmo papel (andar, correr, subida/pouso de pulo, esquiva, guarda, golpes normais, impactos).
+   - Escolhas manuais pelo dono ocorrem apenas onde o SVC tiver som sem par correspondente no KOF.
+3. **Gatilho da voz:**
+   - A voz toca toda vez que o ataque inicia, acionada pela palavra de som no passo 0 do script da ação.
+   - Regras condicionais ou aleatórias do SVC Chaos não são copiadas.
+4. **Alocação na cauda livre de V:**
+   - Amostras entram na cauda livre `[$FFC000, $1000000)` da região V (16.384 bytes).
+   - Alocação por ordem de chegada (first-come, first-served).
+   - Apenas amostras inteiras e estritamente alinhadas em páginas de 256 bytes.
+   - Sem cota fixa por lutador.
+   - Toda amostra alocada é obrigatoriamente lançada neste livro-caixa com deslocamento, tamanho, hash, lutador dono, descritor M1 e código no 68000.
+5. **Segurança e Condição de Parada:**
+   - Antes e durante a alocação, comprovar que nenhum leitor original alcança a faixa, que os descritores e bits de validade na M1 são válidos, que os sentinelas da fila do 68000 são respeitados e que a execução scriptada reproduz o áudio sem regressões.
+   - **Condição de Parada:** Se qualquer verificação de segurança falhar ou a cauda encher, O TRABALHO PARA E RETORNA AO DONO com as opções e seus custos. Uma rota nativa separada de áudio nunca é construída automaticamente sem instrução expressa.
+6. **Áudio provisório (reserva enquanto isso):**
+   - Até que a voz própria seja instalada e validada, a ação usa o som reserva do KOF 2003 (regra 2) ou permanece silenciosa.
+7. **Privacidade dos dados dos jogos:**
+   - Dumps, ROMs decifradas, arquivos de áudio e binários corrigidos residem sob `private/` e são manipulados por ferramentas locais.
+   - O git armazena unicamente ferramentas, testes, endereços, deslocamentos, tamanhos, contagens e hashes criptográficos.
