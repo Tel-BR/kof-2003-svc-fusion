@@ -66,3 +66,45 @@ _Confirmado pelo log: a tabela acima. O registro de golpe que o [30](30-guile-sv
 _Não resolvido: +11 (11.776 bytes), 3 inícios, um uns 160 quadros depois de um nocaute do adversário e os outros dois durante um arremesso e um super, papel incerto (talvez uma segunda fala de vitória do round); +4 (2.560 bytes), 1 início, no marcador do Spin Back Knuckle, papel incerto. Nunca tocaram em toda a rodada: +28 (2.048), +29 (2.560), +30 (2.048) e +31 (10.240), a dor de lançamento inferida: 16.896 bytes. Não observados: dor de lançamento, de derrubada e de arremesso do CPU (o dono não conseguiu fazer o CPU aplicá-los: a voz de dor é aleatória), luta vencida (a rodada terminou na tela de continue) e tempo esgotado. O dono viu a pose de vitória do round. Dono e log divergem em um ponto: o dono ouviu silêncio quando o Guile caiu (item 38), enquanto o log mostra +9 pedido e iniciado em 5 dos 7 nocautes dele. Nenhum nocaute do Guile cai dentro da janela do item 38 (o nocaute ali é o do adversário), então os dois não necessariamente se contradizem; o +9 está confirmado pelo log, não de ouvido._
 
 _Consequências: os papéis acima entram no registro por lutador do [31](31-guile-remaining-voices-choice.md), parte 3, com estado confirmado; os não resolvidos e não observados ficam como inferido ou desconhecido, e o ticket não bloqueia as vozes de ataque. Nenhuma decisão sobre quais vozes entram na faixa é tomada aqui._
+
+## Recapture, 2026-11-21 (helper-driven session)
+
+The owner recorded `private/work/svc-guile/session-001826` with the recording helper of
+[28](28-guile-svc-reader-inventory.md): Guile as P1 against Ryu played by the owner or held by the helper, 20 steps
+marked in the session's `bot.tsv`, about 56,000 frames. It was replayed with `mame_run.py --helper` and
+`svc_voice_roles.lua`, and the log relabelled by step (`private/work/svc-readers/cap-voices/report.txt`).
+
+Settled by this run:
+
+| Slot | V range | Role | Evidence |
+|---|---|---|---|
+| +4 | `0x71F300`–`0x71FCFF` | ground throw voice | 2 starts: the first two of four ground throws (the step asked forward, then back); +3 played in the other two and in the 3 air throws, so the two ground throws use +4 and +3 by direction (which is which follows the order the step asked, an inference) |
+| +11 | `0x3A6700`–`0x3A94FF` | time-over voice | 1 start, in the time-over step, none anywhere else |
+| +12 | `0x5A3B00`–`0x5A55FF` | round-win voice | 2 starts in the round-win step |
+| +6, +8 | see above | thrown by the opponent | +6 ×2 and +8 ×2 in the thrown step |
+| +6, +7, +8 | see above | launch, knockdown and air-hit hurt | launched: +8 (1 start of 4 requests) and +6; knockdown: +6 ×6; hit in the air: +7 ×21 |
+
+So the launch and knockdown hurts are the ordinary hurt voices, and **+28 to +31 never started** in this run either,
+through being thrown, launched, knocked down, hit in the air and knocked out: with the first run, they do not play in
+an ordinary fight. +5 (`0x725200`–`0x725BFF`) did not start in this run (1 start in the first one).
+
+Still open: the role of +5; whether +28 to +31 play anywhere at all; the voice of the won-match screen (the last step's
+sounds are hurts and a knockout, so it did not isolate that screen).
+
+_PT-BR: o dono gravou `private/work/svc-guile/session-001826` com o ajudante de gravação do
+[28](28-guile-svc-reader-inventory.md): Guile no P1 contra o Ryu jogado pelo dono ou segurado pelo ajudante, 20 passos
+marcados no `bot.tsv` da sessão, cerca de 56.000 quadros. A sessão foi reproduzida com `mame_run.py --helper` e
+`svc_voice_roles.lua`, e o registro reetiquetado por passo (`private/work/svc-readers/cap-voices/report.txt`)._
+
+_Resolvido nesta execução: **+4** (`0x71F300`–`0x71FCFF`) é voz de arremesso no chão (2 inícios, nos dois primeiros de
+quatro arremessos; o passo pedia para frente e depois para trás; o +3 tocou nos outros dois e nos 3 aéreos, então os dois
+arremessos no chão usam +4 e +3 conforme a direção, e qual é qual segue a ordem pedida, uma inferência); **+11**
+(`0x3A6700`–`0x3A94FF`) é a voz de tempo esgotado (1 início, no passo do tempo, nenhum em outro lugar); **+12** é a voz
+de vitória de round (2 inícios no passo); arremessado pelo adversário toca +6 ×2 e +8 ×2; lançado toca +8 (1 início em 4
+pedidos) e +6, derrubado +6 ×6, atingido no ar +7 ×21. Então os gritos de lançado e derrubado são os comuns, e **+28 a
++31 não tocaram** nesta execução também, passando por arremessado, lançado, derrubado, atingido no ar e nocauteado: junto
+com a primeira execução, eles não tocam numa luta comum. O +5 (`0x725200`–`0x725BFF`) não tocou nesta execução (1 início
+na primeira)._
+
+_Ainda em aberto: o papel do +5; se +28 a +31 tocam em algum lugar; a voz da tela de luta vencida (os sons do último passo
+são gritos e um nocaute, então ele não isolou essa tela)._

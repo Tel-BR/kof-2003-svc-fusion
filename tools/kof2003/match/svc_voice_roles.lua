@@ -26,6 +26,8 @@
 --            mark   the owner moved the situation marker (extra: id)
 -- row        sound-table row; slot = row - VOICE_BLOCK_ROW inside Guile's block, else "other".
 -- word       the 16-bit sound word (prefix and index) for req, reqx and stage; the byte for cmd.
+-- A recording made with svc_p2_bot.lua's P1 switches gets them back here (mame_run.py --helper).
+if os.getenv('P2_REPLAY') then dofile(assert(os.getenv('P2_HELPER_LUA'))) end
 local machine = manager.machine
 local main = machine.devices[':maincpu']
 local audio = machine.devices[':audiocpu']

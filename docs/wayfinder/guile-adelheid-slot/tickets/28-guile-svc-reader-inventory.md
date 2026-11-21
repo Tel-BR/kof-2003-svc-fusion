@@ -339,3 +339,33 @@ tempo esgotado. Uma conferência numa luta de verdade achou errado o endereço d
 (`$10A1A6` em vez de `$10A100 + $1A6 = $10A2A6`), então as chaves de Exceed, vida do P2 e relógio não escreviam nada
 durante a luta até a correção; depois dela, uma reprodução segurou a vida do P1 em `$70`, a do P2 em `$E0`, a barra em
 `$6300`, a marca do Exceed em `$258` e o relógio em 60._
+
+## Progress, 2026-11-21 (the owner's helper-driven recording)
+
+The owner recorded `session-001826` with the helper and the capture list; the replay with `--helper` matches it (Exceed,
+throws and the end screens fall in their steps). Two results, details in section 2.12 of the
+[research note](../../../specs/first-svc-character-import/research-svc-id-readers.md) and in
+[33](33-confirm-voice-roles-in-mame.md) (voices):
+
+- **The static inventory missed a class of readers**: code that reads the fighter ID through the RAM base (`$2170(a5)` is
+  P1's `+$70`, `$23F0(a5)` P2's). The watch caught 9 such readers; the static sweep with those offsets finds 14 uses,
+  among them **five 36-entry word tables at `$1DF74`–`$1E0DB` indexed by the ID** and two more identity tests (`$1C`,
+  `$0A`; none against Guile's `$13`).
+- During the command moves and specials every reader was already in the inventory (no ID-indexed command table);
+  during the intro and the end of the fight the readers read the fighter object's ID. The team slot was not watched.
+
+**Still open (so the ticket stays open).** What the five tables hold; the team slot during intro and victory; the 24
+gaps between hold tables; flag bits 0 and 1; a fighter's own animations (`$007146`).
+
+_PT-BR: o dono gravou a `session-001826` com o ajudante e o roteiro; a reprodução com `--helper` bate com ela (Exceed,
+arremessos e telas finais caem nos passos certos). Dois resultados, detalhes na seção 2.12 da
+[nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md) e no
+[33](33-confirm-voice-roles-in-mame.md) (vozes): **o inventário estático deixou passar uma classe de leitores**, código que
+lê o ID pela base da RAM (`$2170(a5)` é o `+$70` do J1, `$23F0(a5)` o do J2); a vigia pegou 9 desses leitores e a varredura
+estática com esses deslocamentos acha 14 usos, entre eles **cinco tabelas de words de 36 entradas em `$1DF74`–`$1E0DB`
+indexadas pelo ID** e mais dois testes de identidade (`$1C`, `$0A`; nenhum contra o `$13` do Guile). Durante os golpes de
+comando e especiais todo leitor já estava no inventário (nenhuma tabela de comandos por ID); durante a intro e o fim da
+luta os leitores leem o ID do objeto do lutador. A vaga da equipe não foi vigiada._
+
+_**Ainda em aberto (o ticket continua aberto).** O que as cinco tabelas guardam; a vaga da equipe na intro e na vitória;
+os 24 vãos entre as tabelas de agarrão; os bits 0 e 1 das marcas; as animações do próprio lutador (`$007146`)._

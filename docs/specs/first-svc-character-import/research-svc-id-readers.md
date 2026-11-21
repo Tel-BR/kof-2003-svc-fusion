@@ -330,6 +330,30 @@ that touched it, `$009E52`, reads the whole stretch `+$C2`–`+$C7` at once at f
 without a hold. After the hold another state overwrites it. As far as these runs show, the hold never uses the row
 size.
 
+### 2.12 Readers through the RAM base, found at run time
+
+The watch mode of 2.11, run on the owner's helper-driven session (`session-001826`, [ticket 28](../../wayfinder/guile-adelheid-slot/tickets/28-guile-svc-reader-inventory.md))
+over the intro, the command moves and specials, and the end of the fight, logged 97 distinct reader PCs of the fighter
+ID fields (`+$70`/`+$71`, `+$1D6`, `+$180`–`+$187`). 85 are in the static inventory and 3 are system or bulk copies. The
+other 9 read the ID through the work RAM base: `$2170(a5)` is P1's `+$70` and `$23F0(a5)` P2's (`$108000 + $2100 + $70`),
+which the static sweep did not match because it looked for object-relative operands. The sweep run again with those
+offsets (`--also a5:0x2170,…,a5:0x2556`, output in `private/work/svc-readers/static-a5/`) finds **14 more uses**:
+
+| Where | What |
+|---|---|
+| `$0103E4` | identity test of both fighters' IDs against `$1C` |
+| `$01CA3A` | identity test of both IDs against `$0A`, then the Exceed word of each data block (`$501A(a5)`, `$51DE(a5)`) |
+| `$01061C` | tests of both IDs (no literal) |
+| `$01A5F8` | reads of both IDs |
+| `$01CE72` | reads of both IDs into calls `$01CF0E`/`$01CEB2` and **five word tables of 36 entries** at `$1DF74`, `$1DFBC`, `$1E004`, `$1E04C`, `$1E094` (index ID × 2) |
+| `$076970` | reads of both mapped IDs (`+$1D6`, `$22D6(a5)`/`$2556(a5)`) into the call `$078630` |
+
+So the five tables at `$1DF74`–`$1E0DB` are ID-indexed data the earlier inventory missed (what they hold was not read),
+and there are two more identity tests, still none against Guile's `$13`. In the run, the readers seen only during the
+intro and the end of the fight read the fighter object's ID (directly or through `a5`); the team slot was not watched,
+so that half of the intro and victory inference stays open. The readers seen during the command moves and specials are
+all in the static inventory: no command table indexed by the ID showed up.
+
 ## 3. Mapping to the slot-anatomy kinds
 
 | Slot-anatomy kind ([slot-anatomy.md](slot-anatomy.md) §2) | SVC counterpart found |
@@ -646,6 +670,26 @@ agarrado, e o ID do Dhalsim no SVC é `$14` (as duas linhas dele).
 **`+$C6`.** A busca grava ali o tamanho da linha e nada o lê durante nenhum dos quatro agarrões. A única rotina que o
 tocou, a `$009E52`, lê o trecho inteiro `+$C2`–`+$C7` de uma vez em momentos fixos da luta, com ou sem agarrão. Depois
 do agarrão, outro estado o sobrescreve. Pelo que essas execuções mostram, o agarrão nunca usa o tamanho da linha.
+
+#### 2.12 Leitores pela base da RAM, achados em execução
+
+O modo de vigia do 2.11, rodado na sessão guiada pelo ajudante (`session-001826`, [ticket 28](../../wayfinder/guile-adelheid-slot/tickets/28-guile-svc-reader-inventory.md))
+sobre a intro, os golpes de comando e especiais e o fim da luta, registrou 97 PCs distintos lendo os campos de ID do
+lutador (`+$70`/`+$71`, `+$1D6`, `+$180`–`+$187`). 85 estão no inventário estático e 3 são cópias do sistema ou em bloco.
+Os outros 9 leem o ID pela base da RAM de trabalho: `$2170(a5)` é o `+$70` do J1 e `$23F0(a5)` o do J2
+(`$108000 + $2100 + $70`), que a varredura estática não casou porque procurava operandos relativos ao objeto. A varredura
+rodada de novo com esses deslocamentos (`--also a5:0x2170,…,a5:0x2556`, saída em `private/work/svc-readers/static-a5/`)
+acha **mais 14 usos**: teste de identidade dos dois IDs contra `$1C` (`$0103E4`); teste dos dois IDs contra `$0A` seguido
+da marca do Exceed de cada bloco de dados (`$01CA3A`); testes dos dois IDs sem literal (`$01061C`); leituras dos dois IDs
+(`$01A5F8`); leituras dos dois IDs para as chamadas `$01CF0E`/`$01CEB2` e **cinco tabelas de words de 36 entradas** em
+`$1DF74`, `$1DFBC`, `$1E004`, `$1E04C`, `$1E094`, indexadas por ID × 2 (`$01CE72`); e leituras dos dois IDs mapeados
+(`+$1D6`) para a chamada `$078630` (`$076970`)._
+
+Então as cinco tabelas em `$1DF74`–`$1E0DB` são dados indexados pelo ID que o inventário anterior deixou passar (o que
+guardam não foi lido), e há mais dois testes de identidade, ainda nenhum contra o `$13` do Guile. Na execução, os
+leitores vistos só na intro e no fim da luta leem o ID do objeto do lutador (direto ou pelo `a5`); a vaga da equipe não
+foi vigiada, então essa metade da inferência de intro e vitória segue em aberto. Os leitores vistos durante os golpes de
+comando e especiais estão todos no inventário estático: nenhuma tabela de comandos indexada pelo ID apareceu.
 
 ### 3. Associação aos tipos da anatomia da vaga
 
