@@ -237,3 +237,11 @@ vez do fundo do Kyo; com o clone fora da liderança o fundo está certo. Mapear 
 busca de cenário do líder é um ticket novo: [18](18-stage-and-victory-background-clone-leader.md). A linha "cada componente é igual ao da
 mesma tela com o Kyo original" vale para sprite, animação, frase e placas, não
 para esse fundo.
+
+## Comments
+
+### 2026-11-20 — Do not use `print1-clone-wins-native.png` as a reference (owner)
+
+The owner asked to record that `private/work/first-import/victory-prints/print1-clone-wins-native.png` was captured before the clone was fully fixed. It shows defects that were fixed later and must not guide any decision about how the victory screen should look; capture the current candidate instead. A note beside the file says the same.
+
+_PT-BR — **Não usar `print1-clone-wins-native.png` como referência (dono).** O dono pediu para registrar que esse print foi capturado quando o clone ainda não estava completamente corrigido. Ele mostra defeitos corrigidos depois e não serve para orientar nenhuma decisão sobre a tela de vitória; para referência, gere uma captura do candidato atual. Um aviso ao lado do arquivo diz o mesmo._
