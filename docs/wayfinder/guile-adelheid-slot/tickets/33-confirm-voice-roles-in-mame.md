@@ -79,7 +79,7 @@ Settled by this run:
 | Slot | V range | Role | Evidence |
 |---|---|---|---|
 | +4 | `0x71F300`–`0x71FCFF` | ground throw voice | 2 starts: the first two of four ground throws (the step asked forward, then back); +3 played in the other two and in the 3 air throws, so the two ground throws use +4 and +3 by direction (which is which follows the order the step asked, an inference) |
-| +11 | `0x3A6700`–`0x3A94FF` | time-over voice | 1 start, in the time-over step, none anywhere else |
+| +11 | `0x3A6700`–`0x3A94FF` | (time-over voice: withdrawn by recapture 2) | 1 start, in the time-over step, none anywhere else in this run |
 | +12 | `0x5A3B00`–`0x5A55FF` | round-win voice | 2 starts in the round-win step |
 | +6, +8 | see above | thrown by the opponent | +6 ×2 and +8 ×2 in the thrown step |
 | +6, +7, +8 | see above | launch, knockdown and air-hit hurt | launched: +8 (1 start of 4 requests) and +6; knockdown: +6 ×6; hit in the air: +7 ×21 |
@@ -114,3 +114,23 @@ são gritos e um nocaute, então ele não isolou essa tela)._
 _O dono explicou o fim da execução: quando o tempo acaba com as duas barras de vida iguais, o round empata e os dois
 lutadores perdem, o que leva direto à tela de continue; a execução terminou assim, então não tem tela de luta vencida. O
 roteiro agora evita empate nos dois passos de tempo._
+
+## Recapture 2, 2026-11-21 (`session-010457`, Guile against Terry)
+
+Same method (`private/work/svc-readers/cap-voices2/report.txt`). **Correction:** +11 is **not** a time-over voice. It
+started twice in this run, once in the Exceed step (Guile at half health, the opponent almost full) and once in the last
+step after a won round (opponent at 22 of 224), so with the first runs it plays in several situations and its role stays
+open. New: Guile's **time-over loss** (TIME OVER at Terry's lead, then Terry's win line) requests **no Guile voice**;
+the stun step logged only ordinary hurt voices (+6 ×23), so no dizzy voice of Guile's own showed up (whether he was
+dizzy was not checked on screen); the guard-break step logged one +6. +3/+4 again split the ground throws (1 each),
++28 to +31 and +5 again never started. The won-match screen is still not captured (steps 19 and 20 of the list went
+wrong in this run).
+
+_PT-BR: mesmo método (`private/work/svc-readers/cap-voices2/report.txt`). **Correção:** o +11 **não** é voz de tempo
+esgotado. Ele tocou duas vezes nesta execução, uma no passo do Exceed (Guile com metade da vida, o adversário quase cheio)
+e outra no último passo depois de um round vencido (adversário com 22 de 224), então, junto com as execuções anteriores,
+toca em várias situações e o papel segue em aberto. Novo: a **derrota do Guile no tempo** (TIME OVER com o Terry na
+frente, depois a frase de vitória do Terry) **não pede voz do Guile**; o passo de stun registrou só gritos comuns (+6 ×23),
+então nenhuma voz própria de tonto apareceu (se ele ficou tonto não foi conferido na tela); o passo de quebra de defesa
+registrou um +6. +3/+4 de novo dividiram os arremessos no chão (1 cada), e +28 a +31 e +5 de novo não tocaram. A tela de
+luta vencida ainda não foi capturada (os passos 19 e 20 do roteiro deram errado nesta execução)._
