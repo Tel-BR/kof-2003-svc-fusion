@@ -1,0 +1,337 @@
+"""Reproducible build pipeline for KOF 2003 Imported Character candidates (Phase 6).
+
+Chains the complete candidate assembly starting from the base MVS control
+(mvs-control-v0.1.0) under private/, applying all transformation tools from
+tools/kof2003/import_slot/:
+  * relocate_action_tables.py
+  * relocate_frames.py
+  * selection_table.py
+  * wire_slot_lookups.py
+  * map_victory_screen.py
+  * map_intro_opponent.py
+  * map_fighter_handlers.py
+  * map_opponent_rows.py
+  * map_hitbox_kinds.py
+  * svc_solo_slice.py (includes universal_actions.py)
+  * presentation_assets.py
+  * name_plate.py
+  * rehearsal_descriptor.py
+
+Configures the 128 MiB descriptor with Guile's tile pairs in the Added Space,
+and compiles the native player (KOF 2003.exe).
+"""
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+PRIVATE = ROOT / 'private'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import map_fighter_handlers  # noqa: E402
+import map_hitbox_kinds  # noqa: E402
+import map_intro_opponent  # noqa: E402
+import map_opponent_rows  # noqa: E402
+import map_victory_screen  # noqa: E402
+import name_plate  # noqa: E402
+import presentation_assets  # noqa: E402
+import rehearsal_descriptor  # noqa: E402
+import rehearsal_palettes  # noqa: E402
+import relocate_action_tables  # noqa: E402
+import relocate_frames  # noqa: E402
+import selection_table  # noqa: E402
+import svc_solo_slice  # noqa: E402
+import wire_slot_lookups  # noqa: E402
+
+# Known reference hashes
+CONTROL_PD_HASH = 'f6ad2e2d7496eb094b92108b85aca6c71cf6fb397c690e49a04048da27143215'
+CONTROL_S1_HASH = 'd6327c711ac102ef01abbadd2e03127384cf65ffc0a6213c121129da6839eebc'
+SVC_PROG_HASH = '7e2025976c1cdacb37cda878bd12d81dff2dd788115cb5e1a083137787b02dc7'
+SVC_C5_HASH = 'b0005ffc43bcc86e055f1c84d1a544f55f659d5402365b7d12e7b1ef3f9b5242'
+SVC_C6_HASH = '56970a0c1a162af4a02c9df04c42296bfe940a99f9d238b80cfc136c22a28801'
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def check_inside_private(*paths):
+    private = PRIVATE.resolve(strict=True)
+    for p in paths:
+        if not Path(p).resolve().is_relative_to(private):
+            raise ValueError(f'Path {p} must be inside private/')
+
+
+def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6,
+                         fighter_id=0x1E, imported_id=0x30, frame_offset=0x700000):
+    """Build the complete patched ROM set for the candidate."""
+    check_inside_private(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6)
+    out_roms_dir.mkdir(parents=True, exist_ok=True)
+    chain_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Copy base ROMs (except 271-pd.bin and 271-s1.s1 which will be modified)
+    for item in control_dir.iterdir():
+        if item.is_file() and item.name not in ('271-pd.bin', '271-s1.s1'):
+            dest = out_roms_dir / item.name
+            if not dest.exists():
+                shutil.copy2(item, dest)
+
+    base_pd = control_dir / '271-pd.bin'
+    base_s1 = control_dir / '271-s1.s1'
+
+    # 2. Sequential pipeline of program modifications
+    cur_pd = base_pd
+    cur_hash = sha256(cur_pd)
+
+    # 2.1 Relocate action tables
+    tables_bin = chain_dir / 'tables.bin'
+    if not tables_bin.exists():
+        relocate_action_tables.prepare(cur_pd, tables_bin, cur_hash, fighter_id=fighter_id)
+    cur_pd = tables_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.2 Relocate frames (own bank at frame_offset)
+    frames_bin = chain_dir / 'frames.bin'
+    if not frames_bin.exists():
+        relocate_frames.prepare(cur_pd, frames_bin, cur_hash, fighter_id=fighter_id, file_offset=frame_offset)
+    cur_pd = frames_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.3 Allocate dedicated palette blocks for ID $30
+    palettes_bin = chain_dir / 'palettes.bin'
+    if not palettes_bin.exists():
+        rehearsal_palettes.prepare(cur_pd, palettes_bin, cur_hash, fighter_id=fighter_id)
+    cur_pd = palettes_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.4 Selection table (expand grid to 45 cells, slot $30 at cell 39)
+    selection_bin = chain_dir / 'selection.bin'
+    if not selection_bin.exists():
+        selection_table.prepare(cur_pd, selection_bin, cur_hash)
+    cur_pd = selection_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.4 Wire slot lookups
+    wired_bin = chain_dir / 'wired.bin'
+    if not wired_bin.exists():
+        wire_slot_lookups.prepare(cur_pd, wired_bin, cur_hash, fighter_id=fighter_id)
+    cur_pd = wired_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.5 Map victory screen
+    victory_bin = chain_dir / 'victory.bin'
+    if not victory_bin.exists():
+        map_victory_screen.prepare(cur_pd, victory_bin, cur_hash)
+    cur_pd = victory_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.6 Map intro opponent
+    intro_bin = chain_dir / 'intro.bin'
+    if not intro_bin.exists():
+        map_intro_opponent.prepare(cur_pd, intro_bin, cur_hash)
+    cur_pd = intro_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.7 Map fighter handlers (safe neutral stub dispatchers for imported ID)
+    handlers_bin = chain_dir / 'handlers.bin'
+    if not handlers_bin.exists():
+        map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash)
+    cur_pd = handlers_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.8 Map opponent rows (proxy to source fighter)
+    opponents_bin = chain_dir / 'opponents.bin'
+    if not opponents_bin.exists():
+        map_opponent_rows.prepare(cur_pd, opponents_bin, cur_hash, proxy=fighter_id)
+    cur_pd = opponents_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.9 Map hitbox kinds (copy hitbox kind bitset pointer)
+    hitbox_bin = chain_dir / 'hitbox.bin'
+    if not hitbox_bin.exists():
+        map_hitbox_kinds.prepare(cur_pd, hitbox_bin, cur_hash, fighter_id=fighter_id)
+    cur_pd = hitbox_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.10 SVC solo slice (poses, step scripts, palettes, universal actions)
+    slice_bin = chain_dir / 'slice.bin'
+    slice_log = chain_dir / 'slice.log'
+    if not slice_bin.exists():
+        svc_solo_slice.prepare(cur_pd, slice_bin, cur_hash, svc_prog, sha256(svc_prog),
+                               fighter_id, slice_log)
+    cur_pd = slice_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.11 Presentation assets validation and installation
+    pres_bin = chain_dir / 'presentation.bin'
+    if not pres_bin.exists():
+        data = cur_pd.read_bytes()
+        result, summary = presentation_assets.install_presentation_assets(data, fighter_id=imported_id)
+        pres_bin.write_bytes(result)
+    cur_pd = pres_bin
+    cur_hash = sha256(cur_pd)
+
+    # 2.12 In-fight name plate (spells GUILE on fix layer, decouples plate lookup)
+    final_pd = out_roms_dir / '271-pd.bin'
+    final_s1 = out_roms_dir / '271-s1.s1'
+    if not final_pd.exists() or not final_s1.exists():
+        if final_pd.exists():
+            final_pd.unlink()
+        if final_s1.exists():
+            final_s1.unlink()
+        name_plate.prepare(cur_pd, final_pd, cur_hash, base_s1, final_s1, sha256(base_s1))
+
+    # 3. Graphics pair: extract Guile's tiles into Added Space pair
+    c13 = out_roms_dir / 'guile-svc.c13'
+    c14 = out_roms_dir / 'guile-svc.c14'
+    if not c13.exists() or not c14.exists():
+        svc_solo_slice.prepare_graphics(svc_c5, svc_c6, c13, c14, svc_prog, sha256(svc_prog),
+                                        sha256(svc_c5), sha256(svc_c6))
+
+    return final_pd, final_s1, c13, c14
+
+
+def build_candidate_port(port_src_dir, out_port_dir, odd_name='guile-svc.c13', even_name='guile-svc.c14'):
+    """Prepare port source with 128 MiB descriptor and Added Space graphics pair."""
+    check_inside_private(port_src_dir, out_port_dir)
+    src_dir = out_port_dir / 'src'
+    src_dir.mkdir(parents=True, exist_ok=True)
+
+    for name in ('game.h', 'main.c', 'recomp_main.c'):
+        dest = src_dir / name
+        if not dest.exists():
+            shutil.copy2(port_src_dir / name, dest)
+
+    orig_game_c = port_src_dir / 'game.c'
+    game_c = src_dir / 'game.c'
+    if not game_c.exists():
+        tmp_128 = src_dir / 'game_128.c'
+        rehearsal_descriptor.prepare(orig_game_c, tmp_128, sha256(orig_game_c))
+        svc_solo_slice.prepare_descriptor(tmp_128, game_c, sha256(tmp_128), 6, odd_name, even_name)
+        tmp_128.unlink()
+
+    return game_c
+
+
+def build_candidate_runtime(runtime_fix_dir, out_runtime_dir):
+    """Copy patched runtime with PVC byte writes, monitor hook, and manual keys."""
+    check_inside_private(runtime_fix_dir, out_runtime_dir)
+    if not out_runtime_dir.exists():
+        shutil.copytree(runtime_fix_dir, out_runtime_dir)
+    return out_runtime_dir
+
+
+def compile_candidate(cand_dir, entries_path, parallel=4):
+    """Run CMake configure and build target kof2003_player."""
+    check_inside_private(cand_dir)
+    build_dir = cand_dir / 'build'
+    build_dir.mkdir(parents=True, exist_ok=True)
+
+    tc_dir = 'C:/Users/Admin/.local/share/retcomm/toolchains/cmake-clang-v1/latest/bin'
+    clang = f'{tc_dir}/clang.exe'
+    clangxx = f'{tc_dir}/clang++.exe'
+    ninja = f'{tc_dir}/ninja.exe'
+    cmake = f'{tc_dir}/cmake.exe'
+    sdl2 = str(PRIVATE / 'work/SDL2-2.32.10/x86_64-w64-mingw32/lib/cmake/SDL2')
+
+    env = os.environ.copy()
+    env['PATH'] = f'{tc_dir};' + env.get('PATH', '')
+
+    cmd_config = [
+        cmake,
+        '-S', str(ROOT / 'tools/kof2003'),
+        '-B', str(build_dir),
+        '-G', 'Ninja',
+        '-DCMAKE_BUILD_TYPE=Release',
+        f'-DCMAKE_C_COMPILER={clang}',
+        f'-DCMAKE_CXX_COMPILER={clangxx}',
+        f'-DCMAKE_MAKE_PROGRAM={ninja}',
+        f'-DKOF2003_SOURCE={cand_dir / "port"}',
+        f'-DNEOGEORECOMP_SOURCE={cand_dir / "runtime"}',
+        f'-DKOF2003_ROMS={cand_dir / "roms"}',
+        f'-DKOF2003_ENTRIES={entries_path}',
+        f'-DSDL2_DIR={sdl2}',
+        '-DKOF2003_REHEARSAL_MONITOR=ON',
+    ]
+
+    log_file = cand_dir / 'build.log'
+    with open(log_file, 'w', encoding='utf-8') as log:
+        res = subprocess.run(cmd_config, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f'CMake configure failed with code {res.returncode}; see {log_file}')
+
+        cmd_build = [
+            cmake,
+            '--build', str(build_dir),
+            '--target', 'kof2003_player',
+            '--parallel', str(parallel),
+        ]
+        res = subprocess.run(cmd_build, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f'CMake build failed with code {res.returncode}; see {log_file}')
+
+    exe = build_dir / 'KOF 2003.exe'
+    if not exe.exists():
+        raise FileNotFoundError(f'Expected executable not found: {exe}')
+    return exe
+
+
+def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
+                    port_src=None, runtime_src=None, entries_path=None, parallel=4):
+    """Main orchestration function to build the complete candidate."""
+    if control_dir is None:
+        control_dir = PRIVATE / 'work/mvs-control-v0.1.0/roms'
+    if svc_prog is None:
+        svc_prog = PRIVATE / 'work/decryption-mame/results/svc-program-mame/maincpu.bin'
+    if svc_c5 is None:
+        svc_c5 = PRIVATE / 'work/decryption-mame/results/svc-port/269-c5r.c5'
+    if svc_c6 is None:
+        svc_c6 = PRIVATE / 'work/decryption-mame/results/svc-port/269-c6r.c6'
+    if port_src is None:
+        port_src = PRIVATE / 'work/kof2003-port/src'
+    if runtime_src is None:
+        runtime_src = PRIVATE / 'work/first-import/diag-t17/runtime-fix'
+    if entries_path is None:
+        entries_path = PRIVATE / 'work/first-import/native-t13/entries.txt'
+
+    out_dir = Path(out_dir)
+    check_inside_private(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    print(f'[1/4] Building candidate ROMs into {out_dir / "roms"}...')
+    build_candidate_roms(control_dir, out_dir / 'roms', out_dir / 'chain',
+                         svc_prog, svc_c5, svc_c6)
+
+    print(f'[2/4] Building 128 MiB port descriptor into {out_dir / "port"}...')
+    build_candidate_port(port_src, out_dir / 'port')
+
+    print(f'[3/4] Setting up runtime into {out_dir / "runtime"}...')
+    build_candidate_runtime(runtime_src, out_dir / 'runtime')
+
+    print(f'[4/4] Compiling native player in {out_dir / "build"}...')
+    exe = compile_candidate(out_dir, entries_path, parallel=parallel)
+    print(f'Candidate built successfully: {exe}')
+    return exe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('destination', type=Path, help='Output candidate directory (must be in private/)')
+    parser.add_argument('--parallel', type=int, default=4, help='Parallel compile jobs')
+    args = parser.parse_args()
+
+    try:
+        exe = build_candidate(args.destination, parallel=args.parallel)
+        print(f'Done: {exe}')
+    except Exception as e:
+        print(f'Error building candidate: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

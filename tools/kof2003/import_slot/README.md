@@ -277,6 +277,20 @@ process. This is a test aid, not the normal team-selection path; without the
 option it does not write team memory. A scripted interpreter check reached the
 normal winner screen after a loss; native verification remains open.
 
+`build_candidate.py` automates the end-to-end assembly of an imported character candidate workspace under `private/` from a baseline MVS control directory. It chains the workspace preparation, ROM transformation tools (`relocate_action_tables.py`, `relocate_frames.py`, `rehearsal_palettes.py`, `selection_table.py`, `wire_slot_lookups.py`, `map_victory_screen.py`, `map_intro_opponent.py`, `map_fighter_handlers.py`, `map_opponent_rows.py`, `map_hitbox_kinds.py`, `svc_solo_slice.py`, `presentation_assets.py`, and `name_plate.py`), port descriptor expansion via `rehearsal_descriptor.py`, runtime setup, and CMake compilation.
+
+```powershell
+python tools/kof2003/import_slot/build_candidate.py `
+  --control-roms private/work/mvs-control-v0.1.0/roms `
+  --dest-dir private/work/first-import/cand-phase6 `
+  --svc-program private/work/first-import/svc/svc-p1.bin `
+  --svc-c5 private/work/first-import/svc/269-c5.bin `
+  --svc-c6 private/work/first-import/svc/269-c6.bin `
+  --compile
+```
+
+`guile-team-match.txt` is a 10,500-frame scripted input recording from cold boot through the normal selection flow (selecting Guile at `$30` as Player 1's lead fighter, followed by Kyo and Terry, with Player 2 selecting 3 original fighters) and playing a full team match to the normal victory screen without using any development lone-fighter shortcuts.
+
 ### Recreate the current experimental candidate
 
 From the repository root in PowerShell 7.4+, the following creates a fresh
@@ -590,6 +604,20 @@ tratador de byte disparando as mesmas ações de pack, unpack e troca de banco d
 tratador de palavra. Confere o SHA-256 do arquivo, recusa caminhos fora de
 `private/` e arquivo já corrigido, e mantém as quebras de linha. O player v0.1.0
 publicado e o `main` do upstream têm o mesmo defeito.
+
+O `build_candidate.py` automatiza a montagem completa e reproduzível de uma área de trabalho candidata sob `private/` a partir de uma pasta de controle base do MVS. Ele encadeia a preparação do espaço, as ferramentas de transformação de ROM (`relocate_action_tables.py`, `relocate_frames.py`, `rehearsal_palettes.py`, `selection_table.py`, `wire_slot_lookups.py`, `map_victory_screen.py`, `map_intro_opponent.py`, `map_fighter_handlers.py`, `map_opponent_rows.py`, `map_hitbox_kinds.py`, `svc_solo_slice.py`, `presentation_assets.py` e `name_plate.py`), ampliação do descritor de porta com `rehearsal_descriptor.py`, configuração do runtime e compilação CMake.
+
+```powershell
+python tools/kof2003/import_slot/build_candidate.py `
+  --control-roms private/work/mvs-control-v0.1.0/roms `
+  --dest-dir private/work/first-import/cand-phase6 `
+  --svc-program private/work/first-import/svc/svc-p1.bin `
+  --svc-c5 private/work/first-import/svc/269-c5.bin `
+  --svc-c6 private/work/first-import/svc/269-c6.bin `
+  --compile
+```
+
+O `guile-team-match.txt` é uma gravação de entrada por script de 10.500 quadros a partir do boot a frio, percorrendo o fluxo normal de seleção (escolhendo Guile no `$30` como líder da equipe do P1, seguido por Kyo e Terry, e P2 escolhendo 3 lutadores originais) e executando uma luta em equipe completa até a tela normal de vitória, sem recorrer a atalhos de desenvolvimento para luta solo.
 
 ### Recriar a candidata experimental atual
 

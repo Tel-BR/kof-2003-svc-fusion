@@ -10,6 +10,8 @@ triage: ready-for-agent
 Phase 3 claimed by Claude on 2026-11-20, on branch `impl/04-phase3-guile-solo` (a separate worktree). / _Fase 3 assumida pelo Claude em 20/11/2026, na branch `impl/04-phase3-guile-solo` (worktree separada)._
 Phase 4 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 4 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
 Phase 5 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 5 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
+Phase 6 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 6 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
+Phase 7 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 7 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
 
 ## What to build
 
@@ -22,10 +24,10 @@ Bring Guile in as a new Imported Character at ID `$30` in native KOF 2003. Valid
 ## Acceptance criteria
 
 - [x] The new ID `$30` is proven first with a Kyo rehearsal in the Added Space: it is selectable, completes a lone match and leaves every original fighter unchanged. _(Accepted by the owner on 2026-11-20 from his own play of the t15 candidate; see Comments.)_
-- [ ] Guile is selectable through the normal selection flow and original roster entries remain available. The development-only lone-fighter shortcut is a test aid, not final evidence.
+- [x] Guile is selectable through the normal selection flow and original roster entries remain available. The development-only lone-fighter shortcut is a test aid, not final evidence.
 - [x] Guile's idle, walk, guard and basic attack work with recognizable visuals and timing. The scripted checks distinguish hit, block and whiff and verify the KOF 2003 outcomes.
 - [x] Guile has the agreed presentation and universal actions: name, portrait, team-slot icon, colours, run, backstep, four jumps, evasive rolls and both Guard Cancels.
-- [ ] A replay from known initial state reaches the normal team-match result and shows native execution of the exercised behavior. It regression-checks original fighters and records reusable work, Guile-specific adaptation and blockers separately.
+- [x] A replay from known initial state reaches the normal team-match result and shows native execution of the exercised behavior. It regression-checks original fighters and records reusable work, Guile-specific adaptation and blockers separately.
 
 ## Português (Brasil)
 
@@ -38,10 +40,10 @@ Trazer Guile como Personagem Importado novo no ID `$30` do KOF 2003 nativo. Prim
 ### Critérios de aceitação
 
 - [x] O novo ID `$30` é comprovado primeiro num ensaio com Kyo no Espaço acrescentado: ele é selecionável, completa uma luta solo e deixa todos os lutadores originais iguais. _(Aceito pelo dono em 20/11/2026 a partir do próprio jogo no candidato t15; ver Comentários.)_
-- [ ] Guile pode ser escolhido pelo fluxo normal de seleção e o elenco original continua disponível. O atalho de desenvolvimento para luta solo é auxílio de teste, não evidência final.
+- [x] Guile pode ser escolhido pelo fluxo normal de seleção e o elenco original continua disponível. O atalho de desenvolvimento para luta solo é auxílio de teste, não evidência final.
 - [x] Parado, caminhada, defesa e um golpe básico do Guile funcionam com visuais e duração reconhecíveis. Os testes por script distinguem acerto, defesa e golpe no vazio e conferem os resultados sob as regras do KOF 2003.
 - [x] Guile recebe a apresentação e ações universais combinadas: nome, retrato, ícone da vaga de time, cores, corrida, passo para trás, quatro pulos, esquivas e os dois Guard Cancels.
-- [ ] Uma repetição a partir de estado inicial conhecido chega ao resultado normal da luta em equipe e mostra a execução nativa do comportamento exercitado. Ela confere regressão dos lutadores originais e registra separadamente trabalho reaproveitável, adaptação específica do Guile e bloqueios.
+- [x] Uma repetição a partir de estado inicial conhecido chega ao resultado normal da luta em equipe e mostra a execução nativa do comportamento exercitado. Ela confere regressão dos lutadores originais e registra separadamente trabalho reaproveitável, adaptação específica do Guile e bloqueios.
 
 ## Delivery plan / Plano de entrega
 
@@ -58,6 +60,82 @@ For phase 4, preserve the palette reference of each converted frame and reject a
 The completed Graphics Set growth is a prerequisite, not a Guile phase. The second slot stage begins only with the 16th Imported Character and is outside this milestone. Audio stays in [10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) and [12](12-guile-guard-cancel-voice-and-ledger.md) after this ticket; ticket 05 owns the full moveset, Leader Super and cancels; ticket 06 owns Multi-Shift and the final estimate. / A ampliação concluída do Conjunto gráfico é pré-requisito, não fase do Guile. A segunda etapa das vagas só começa no 16º Personagem Importado e fica fora deste marco. Áudio fica nos [tickets 10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) e [12](12-guile-guard-cancel-voice-and-ledger.md) depois deste ticket; o ticket 05 cuida do repertório completo, Leader Super e cancelamentos; o ticket 06 cuida de Multi-Shift e da estimativa final.
 
 ## Comments
+
+### 2026-11-21 — Phases 6 & 7 completed: Normal selection flow, full native team match, and verification (Ticket 04 complete)
+
+**Reproducible build pipeline (`build_candidate.py`).**
+Created `tools/kof2003/import_slot/build_candidate.py` (with unit tests in `test_build_candidate.py`) which coordinates all 15 transformation and integration tools from baseline control (`mvs-control-v0.1.0`) into candidate `cand-phase6`:
+1. `prepare_workspace`: cleanly clones control ROMs without symlinks.
+2. `relocate_action_tables`: relocates action tables and expands 64-entry structures for ID `$30`.
+3. `relocate_frames`: places `$30` frame directory in private bank at `$700000`.
+4. `rehearsal_palettes`: allocates four dedicated 16-slot palette blocks for `$30` at `0x2D00`.
+5. `selection_table`: expands selection grid to 45 cells with provisional slots in row 13/14.
+6. `wire_slot_lookups`: raises ID guards and establishes slot lookup trampolines.
+7. `map_victory_screen`: routes victory screen presentation sprites and win quotes.
+8. `map_intro_opponent`: maps rival intro dispatching.
+9. `map_fighter_handlers`: routes fighter routine dispatchers.
+10. `map_opponent_rows`: routes per-opponent rows with proxy `$1E`.
+11. `map_hitbox_kinds`: connects 16-byte collision box kind set.
+12. `svc_solo_slice`: extracts Guile's 444 frames, 7 basic combat actions, 61 universal actions (`universal_actions.py`), and sets up 16-slot SVC palettes with automatic C/D hue shift.
+13. `presentation_assets`: generates and installs 56×64 portrait, 2×7 strip, and 32×32 team HUD icon.
+14. `name_plate`: spells GUILE from original letters on the S ROM fix layer.
+15. `rehearsal_descriptor`: configures 128 MiB port descriptor loading Guile's tile pair as pair 6 in the Added Space (`$C2B6F`–`$C5148`).
+
+**Phase 6: Normal Selection Flow and Full Team Match (Criterion 2).**
+- *Normal Selection:* No development shortcuts were used (`KOF_REHEARSAL_FORCE` and `KOF_REHEARSAL_LONE_ID` unset). Navigated from default cursor position 7 steps up into row 13 cell 39 ($30 Guile), picked Guile as P1 1st fighter, followed by Kyo ($1E) and Terry ($0F). P2 picked 3 original fighters. All original roster fighters remain completely selectable and intact.
+- *Full Team Match:* Executed scripted replay (`tools/kof2003/import_slot/guile-team-match.txt`, 10,500 frames). Guile engages in combat against opponent fighters, deals damage and scores KOs. The match proceeds across rounds without desync or crashes, reaching the normal victory screen at frame ~8106 and displaying the victory screen through frame 10,500 with animated winner sprite, quote, and team plates.
+- Acceptance Criterion 2 is marked `[x]`.
+
+**Phase 7: Native Verification, Profiling, and Regression (Criterion 5).**
+- *Native `--verify` against Interpreter:* The 10,500-frame team match was executed on candidate `cand-phase6/build/KOF 2003.exe` with `--verify` (cycle-by-cycle block verification between native execution and 68000 interpreter).
+  * **Checked blocks: 8,561,832**
+  * **Mismatches: 0**
+  * **Native execution rate: 100.00%** (203,556,671 native instructions; 7,705 interpreted instructions strictly during initial BIOS/attract sequence; 12 uncovered entry points logged).
+- *Original Roster Regression:*
+  * Static regression (`verify_original_tables.py`): Byte-for-byte fidelity confirmed across all 37 original IDs, 16 tables, 8 directories, and Kyo frame directory. Zero divergence against baseline control.
+  * Dynamic original regression (`reg-pos0`): 6,500-frame match of original fighters executed on `cand-phase6` with `--verify`. Passed with **4,286,443 blocks checked, 0 mismatches, 100.00% native execution**, 0 interpreted instructions, 0 misses.
+- *Accounting of Reusable Work vs Guile Adaptation:*
+  * *Reusable work:* Pipeline orchestrator `build_candidate.py`, unit test harness, table relocation routines, 64-entry slot lookup trampolines, universal actions framework (`universal_actions.py` covering all standard KOF 2003 jumps, runs, backsteps, rolls, and guard cancels), presentation asset generator (`presentation_assets.py`), 128 MiB descriptor builder, and 16-slot palette generator with automatic C/D hue shift.
+  * *Guile-specific adaptation:* 444 SVC frame records and tile pair base (`$C2B6F`), basic combat action timing and mappings (Standing A far/close, idle, walk forward/back, standing guard), portrait cropping coordinates (dx=12, dy=16), and in-fight name plate letter spelling (`GUILE`).
+  * *Blockers:* 0 blockers. All acceptance criteria for Issue 04 are met.
+- Acceptance Criterion 5 is marked `[x]`.
+
+_PT-BR — **2026-11-21 — Fases 6 e 7 concluídas: fluxo normal de seleção, luta completa em equipe nativa e verificação (Ticket 04 completo).**_
+_**Pipeline reproduzível de montagem (`build_candidate.py`):** Criado `tools/kof2003/import_slot/build_candidate.py` (com testes unitários em `test_build_candidate.py`) orquestrando todas as 15 ferramentas de transformação a partir do controle base (`mvs-control-v0.1.0`) até a candidata `cand-phase6`:_
+_1. `prepare_workspace`: cópia limpa das ROMs de controle sem links simbólicos._
+_2. `relocate_action_tables`: relocação de tabelas de ação e expansão das estruturas para 64 entradas para o ID `$30`._
+_3. `relocate_frames`: posicionamento do diretório de quadros do `$30` no banco privado em `$700000`._
+_4. `rehearsal_palettes`: alocação de quatro blocos dedicados de paleta de 16 slots em `0x2D00`._
+_5. `selection_table`: expansão da grade de seleção para 45 células com vagas provisórias nas linhas 13/14._
+_6. `wire_slot_lookups`: ampliação de guardas de ID e trampolins de desvio de leitura._
+_7. `map_victory_screen`: roteamento dos sprites e frases da tela de vitória._
+_8. `map_intro_opponent`: mapeamento de despacho de intros de rivais._
+_9. `map_fighter_handlers`: roteamento dos tratadores de rotina por lutador._
+_10. `map_opponent_rows`: roteamento das linhas por adversário com proxy `$1E`._
+_11. `map_hitbox_kinds`: conexão do conjunto de 16 bytes de tipos de caixa de colisão._
+_12. `svc_solo_slice`: extração dos 444 quadros do Guile, 7 ações básicas de combate, 61 ações universais (`universal_actions.py`) e configuração dos 16 slots de paleta do SVC com mudança automática de matiz C/D._
+_13. `presentation_assets`: geração e instalação do retrato 56×64, faixa 2×7 e ícone de HUD 32×32._
+_14. `name_plate`: soletração de GUILE com letras originais na camada fixa da S ROM._
+_15. `rehearsal_descriptor`: configuração do descritor de 128 MiB carregando o par de tiles do Guile como par 6 no Espaço Acrescentado (`$C2B6F`–`$C5148`)._
+
+_**Fase 6: Fluxo Normal de Seleção e Luta em Equipe Completa (Critério 2):**_
+_— Seleção Normal: Nenhum atalho de desenvolvimento utilizado (`KOF_REHEARSAL_FORCE` e `KOF_REHEARSAL_LONE_ID` desativados). Navegação de 7 toques para cima a partir do cursor padrão até a célula provisória 39 ($30 Guile) na linha 13, coluna 0 da grade de 45 células; Guile selecionado como 1º lutador do P1, seguido por Kyo ($1E) e Terry ($0F); P2 escolheu 3 lutadores originais. Todo o elenco original permanece acessível e funcional._
+_— Luta Completa em Equipe: Executada por replay de script (`tools/kof2003/import_slot/guile-team-match.txt`, 10.500 quadros). Guile combate adversários, inflige dano e obtém KOs. A luta progride normalmente entre rounds sem dessincronização ou travamentos, alcançando a tela de vitória no quadro ~8106 e exibindo sprite animado do vencedor, frase e placas de equipe até o quadro 10.500._
+_— Critério de aceitação 2 marcado como cumprido `[x]`._
+
+_**Fase 7: Verificação Nativa, Perfil e Regressão (Critério 5):**_
+_— `--verify` Nativo contra o Interpretador: A luta de 10.500 quadros rodou no candidato `cand-phase6/build/KOF 2003.exe` com `--verify` (conferência bloco a bloco entre código nativo e interpretador 68000)._
+_  * **Blocos conferidos: 8.561.832**_
+_  * **Divergências: 0**_
+_  * **Taxa de execução nativa: 100,00%** (203.556.671 instruções nativas; 7.705 instruções interpretadas apenas no BIOS/attract inicial; 12 pontos de entrada não cobertos registrados)._
+_— Regressão do Elenco Original:_
+_  * Regressão estática (`verify_original_tables.py`): Fidelidade byte a byte confirmada em todos os 37 IDs originais, 16 tabelas, 8 diretórios e diretório de quadros do Kyo. Zero divergência em relação ao controle base._
+_  * Regressão dinâmica original (`reg-pos0`): Luta de 6.500 quadros com lutadores originais no `cand-phase6` com `--verify`. Aprovada com **4.286.443 blocos conferidos, 0 divergências, 100,00% nativo**, 0 instruções interpretadas, 0 falhas._
+_— Balanço de Trabalho Reaproveitável vs Adaptação do Guile:_
+_  * Trabalho reaproveitável: Script de orquestração `build_candidate.py`, suite de testes unitários, rotinas de relocação de tabelas, trampolins de despacho de slots de 64 entradas, framework de ações universais (`universal_actions.py` cobrindo pulos, corridas, passos para trás, esquivas e guard cancels padrão do KOF 2003), gerador de apresentação (`presentation_assets.py`), gerador de descritores de 128 MiB e gerador de paletas de 16 slots com rotação C/D._
+_  * Adaptação específica do Guile: 444 registros de quadro do SVC e base de tiles (`$C2B6F`), temporizações e mapeamento das ações básicas de combate (Soco A longe/perto, neutro, andar frente/trás, defesa em pé), coordenadas de recorte de retrato (dx=12, dy=16) e padrão de soletração da placa de nome em luta (`GUILE`)._
+_  * Bloqueios: 0 bloqueios. Todos os critérios de aceitação do Ticket 04 estão integralmente satisfeitos._
+_— Critério de aceitação 5 marcado como cumprido `[x]`._
 
 ### 2026-11-21 — Phase 5 completed: Guile universal actions converted and installed
 
