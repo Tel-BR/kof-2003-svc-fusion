@@ -110,9 +110,9 @@ SOUND_PAIRING_TABLE = {
     0x4E: ('back roll active', 'back roll active ($4E)', None, 'Silent', False),
     0x4F: ('back roll end', 'back roll end ($4F)', None, 'Silent', False),
 
-    # Attack swings (stand-in for own voice until Tickets 11 & 12)
-    0x70: ('standing A (far)', 'standing A far ($70)', 0x7100, 'Light attack swing (stand-in voice)', True),
-    0x71: ('standing A (close)', 'standing A close ($71)', 0x7100, 'Light attack swing (stand-in voice)', True),
+    # Attack swings: 0x70 and 0x71 carry Guile's own voice (Ticket 11); 0x83 is stand-in until Ticket 12
+    0x70: ('standing A (far)', 'standing A far ($70)', 0x404D, 'Standing light punch voice (Ticket 11)', False),
+    0x71: ('standing A (close)', 'standing A close ($71)', 0x404D, 'Standing light punch voice (Ticket 11)', False),
     0x83: ('guard cancel attack (CD)', 'CD counter ($83)', 0x7101, 'Heavy attack swing (stand-in voice)', True),
 }
 
@@ -128,9 +128,9 @@ def test_sound_pairing_table_completeness():
     assert len(with_sounds) == 31
     assert len(silent) == 37
 
-    # Verify stand-in actions
+    # Verify stand-in actions (only 0x83 remains after Ticket 11)
     standins = {k: v for k, v in SOUND_PAIRING_TABLE.items() if v[4]}
-    assert set(standins.keys()) == {0x70, 0x71, 0x83}
+    assert set(standins.keys()) == {0x83}
 
 
 def test_break_fall_is_completely_silent():

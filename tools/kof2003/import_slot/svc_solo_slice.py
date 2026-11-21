@@ -95,8 +95,8 @@ GUILE = {
         0x3C: dict(name='standing guard', records=[(0x230ED0, 4), (0x230EE2, 16)], end=END_HOLD),
         0x3D: dict(name='standing guard release', records=[(0x230EE8, 3), (0x230EEE, 3), (0x230EF4, 3)],
                    end=END_HOLD),
-        0x70: dict(name='standing A (far)', records=STANDING_A, end=END_HOLD),
-        0x71: dict(name='standing A (close)', records=STANDING_A, end=END_HOLD),
+        0x70: dict(name='standing A (far)', records=STANDING_A, end=END_HOLD, sound=0x404D),
+        0x71: dict(name='standing A (close)', records=STANDING_A, end=END_HOLD, sound=0x404D),
     },
 }
 GUILE['actions'].update(universal_actions.UNIVERSAL_ACTIONS)
@@ -232,7 +232,7 @@ def convert_action(action, spec, template, svc, log, palette_of=None):
                     layers=[(frame_word, kof_x, kof_y)],
                     control_a=source['control_a'] & LOOP_POINT,
                     boxes=dict(source['boxes']) if first_use else {},
-                    sound=source['sound'] if first_use else None,
+                    sound=spec.get('sound', source['sound']) if first_use else None,
                     command=source['command'] if first_use else 0,
                     operands=source['operands'] if first_use else b'')
         rules = [f'pose {pose_num} and offset ({x},{y}) px from SVC record 0x{address:X}',
