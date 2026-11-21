@@ -235,6 +235,13 @@ python tools/kof2003/import_slot/presentation_assets.py report --fighter-id 0x30
 python tools/kof2003/import_slot/presentation_assets.py install $in $out --sha256 $hash --fighter-id 0x30
 ```
 
+`universal_actions.py` (issue 04, phase 5) defines and installs the universal combat actions for the imported fighter at ID `$30`, converting 61 actions integrated into `svc_solo_slice.py`:
+- Run ($44-$46) & Backstep ($47-$49) (Wayfinder 09): Run loop is candidate A, 6 poses of 4 frames each (24 frames total, poses 50-55), dropping the 1-frame start pose (placed in run start $44); Backstep retimed from SVC's 7-record hop ($47 start, $48 hop of 20 frames, $49 landing).
+- Four Jumps ($03-$32) (Wayfinder 10): Normal jump, super jump, hop, and hyper hop across neutral, forward, and back directions, retimed in height and duration with pose transitions matching KOF 2003's native sprite change intervals (including H-flip flag $8000 on forward jump).
+- Evasive Rolls & Guard Cancel Rolls ($4A-$4C, $4D-$4F) (ADR 0002 & Wayfinder 17): Derived from Guile's break-fall recovery (poses 16 & 17); backward roll plays the break-fall forward, forward roll plays it in reverse; KOF 2003 defines distance, invulnerability, and duration (32 frames total).
+- Guard Cancel Attack ($83) (Wayfinder 11): Guile's own SVC Guard Cancel attack (C+D), 15 poses over 42 frames, mapped to State $47 / Action $83.
+
+
 `pvc_byte_writes.py` is a runtime patch, not a program-image step. The NEO-PVC
 chip's colour pack and unpack run only on 16-bit writes in the pinned runtime,
 but the game fills those inputs with byte writes, so every palette fade it
@@ -566,6 +573,13 @@ os registros de quadro de apresentação na imagem do programa.
 python tools/kof2003/import_slot/presentation_assets.py report --fighter-id 0x30
 python tools/kof2003/import_slot/presentation_assets.py install $in $out --sha256 $hash --fighter-id 0x30
 ```
+
+O `universal_actions.py` (ticket 04, fase 5) define e instala as ações universais de combate para o lutador importado no ID `$30`, convertendo 61 ações integradas ao `svc_solo_slice.py`:
+- Corrida ($44-$46) e Passo para Trás ($47-$49) (Wayfinder 09): Ciclo de corrida é o candidato A, 6 poses de 4 quadros cada (24 quadros totais, poses 50-55), descartando a pose inicial de 1 quadro (alocada na partida $44); Passo para trás reajustado a partir do saltinho de 7 registros do SVC ($47 partida, $48 salto de 20 quadros, $49 pouso).
+- Quatro Pulos ($03-$32) (Wayfinder 10): Pulo normal, super pulo, pulo baixo (hop) e super pulo baixo (hyper hop) nas direções neutra, frente e trás, reescalonados em altura e duração com mudanças de pose proporcionais aos intervalos de troca de sprite do KOF 2003 (incluindo flag de espelhamento H $8000 no pulo para frente).
+- Esquivas Evasivas e Esquiva de Guard Cancel ($4A-$4C, $4D-$4F) (ADR 0002 e Wayfinder 17): Derivadas da recuperação de queda do Guile (poses 16 e 17); esquiva para trás toca a recuperação para frente, esquiva para frente toca ao contrário; o KOF 2003 define deslocamento, invencibilidade e duração (32 quadros totais).
+- Golpe de Guard Cancel ($83) (Wayfinder 11): Golpe C+D de Guard Cancel do próprio Guile no SVC, 15 poses em 42 quadros, mapeado para Estado $47 / Ação $83.
+
 
 O `pvc_byte_writes.py` é um ajuste do runtime, não um passo da imagem do
 programa. No runtime fixado, o pack e o unpack de cor do chip NEO-PVC só rodam

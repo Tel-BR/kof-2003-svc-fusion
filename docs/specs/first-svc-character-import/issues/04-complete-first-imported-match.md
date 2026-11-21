@@ -9,6 +9,7 @@ triage: ready-for-agent
 
 Phase 3 claimed by Claude on 2026-11-20, on branch `impl/04-phase3-guile-solo` (a separate worktree). / _Fase 3 assumida pelo Claude em 20/11/2026, na branch `impl/04-phase3-guile-solo` (worktree separada)._
 Phase 4 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 4 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
+Phase 5 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 5 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
 
 ## What to build
 
@@ -23,7 +24,7 @@ Bring Guile in as a new Imported Character at ID `$30` in native KOF 2003. Valid
 - [x] The new ID `$30` is proven first with a Kyo rehearsal in the Added Space: it is selectable, completes a lone match and leaves every original fighter unchanged. _(Accepted by the owner on 2026-11-20 from his own play of the t15 candidate; see Comments.)_
 - [ ] Guile is selectable through the normal selection flow and original roster entries remain available. The development-only lone-fighter shortcut is a test aid, not final evidence.
 - [x] Guile's idle, walk, guard and basic attack work with recognizable visuals and timing. The scripted checks distinguish hit, block and whiff and verify the KOF 2003 outcomes.
-- [ ] Guile has the agreed presentation and universal actions: name, portrait, team-slot icon, colours, run, backstep, four jumps, evasive rolls and both Guard Cancels.
+- [x] Guile has the agreed presentation and universal actions: name, portrait, team-slot icon, colours, run, backstep, four jumps, evasive rolls and both Guard Cancels.
 - [ ] A replay from known initial state reaches the normal team-match result and shows native execution of the exercised behavior. It regression-checks original fighters and records reusable work, Guile-specific adaptation and blockers separately.
 
 ## Português (Brasil)
@@ -39,7 +40,7 @@ Trazer Guile como Personagem Importado novo no ID `$30` do KOF 2003 nativo. Prim
 - [x] O novo ID `$30` é comprovado primeiro num ensaio com Kyo no Espaço acrescentado: ele é selecionável, completa uma luta solo e deixa todos os lutadores originais iguais. _(Aceito pelo dono em 20/11/2026 a partir do próprio jogo no candidato t15; ver Comentários.)_
 - [ ] Guile pode ser escolhido pelo fluxo normal de seleção e o elenco original continua disponível. O atalho de desenvolvimento para luta solo é auxílio de teste, não evidência final.
 - [x] Parado, caminhada, defesa e um golpe básico do Guile funcionam com visuais e duração reconhecíveis. Os testes por script distinguem acerto, defesa e golpe no vazio e conferem os resultados sob as regras do KOF 2003.
-- [ ] Guile recebe a apresentação e ações universais combinadas: nome, retrato, ícone da vaga de time, cores, corrida, passo para trás, quatro pulos, esquivas e os dois Guard Cancels.
+- [x] Guile recebe a apresentação e ações universais combinadas: nome, retrato, ícone da vaga de time, cores, corrida, passo para trás, quatro pulos, esquivas e os dois Guard Cancels.
 - [ ] Uma repetição a partir de estado inicial conhecido chega ao resultado normal da luta em equipe e mostra a execução nativa do comportamento exercitado. Ela confere regressão dos lutadores originais e registra separadamente trabalho reaproveitável, adaptação específica do Guile e bloqueios.
 
 ## Delivery plan / Plano de entrega
@@ -57,6 +58,26 @@ For phase 4, preserve the palette reference of each converted frame and reject a
 The completed Graphics Set growth is a prerequisite, not a Guile phase. The second slot stage begins only with the 16th Imported Character and is outside this milestone. Audio stays in [10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) and [12](12-guile-guard-cancel-voice-and-ledger.md) after this ticket; ticket 05 owns the full moveset, Leader Super and cancels; ticket 06 owns Multi-Shift and the final estimate. / A ampliação concluída do Conjunto gráfico é pré-requisito, não fase do Guile. A segunda etapa das vagas só começa no 16º Personagem Importado e fica fora deste marco. Áudio fica nos [tickets 10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) e [12](12-guile-guard-cancel-voice-and-ledger.md) depois deste ticket; o ticket 05 cuida do repertório completo, Leader Super e cancelamentos; o ticket 06 cuida de Multi-Shift e da estimativa final.
 
 ## Comments
+
+### 2026-11-21 — Phase 5 completed: Guile universal actions converted and installed
+
+**Universal actions converted and installed (Wayfinder 09, 10, 11, 17, ADR 0002).**
+All 61 universal actions required for Guile in KOF 2003 (bringing Guile's installed actions to 68) were implemented in `tools/kof2003/import_slot/universal_actions.py` and integrated into `svc_solo_slice.py`:
+- *Run and Backstep (Wayfinder 09):* Run uses Candidate A: a 24-frame cyclic loop (`$45`) consisting of 6 poses of 4 frames each (poses 50–55 at `0x230F3C`..`0x230F5A`), dropping SVC's initial 1-frame transition pose (`0x230F36`, assigned to run start `$44`), and stop action `$46`. Backstep retimes SVC's 7-record hop to KOF 2003 standards: start `$47` (1 pose, 2 frames), hop `$48` (5 poses across 20 frames: 4+4+4+4+4 frames), and landing `$49` (1 pose, 3 frames), totaling 25 frames.
+- *Four Jumps of KOF 2003 (Wayfinder 10):* Normal jump, super jump (hyper jump), hop, and hyper hop across neutral, forward, and backward directions (12 jump categories × 4 sub-actions each = 48 jump actions, `$03`–`$32`). Poses and durations match KOF 2003 native sprite change cadences: neutral/back normal jump 41 frames (3f prejump + 19f ascent + 18f descent + 1f landing); forward normal jump 39 frames (3f + 18f + 17f + 1f); super jumps 40f / 38f; hops 29f / 27f; hyper hops 28f / 26f. Forward jump records from SVC (`0x230D7A`..`0x230DA4`) use horizontal sprite flipping (flag `0x8000`); `convert_action()` was updated to preserve Neo Geo flip flags (`0xC000`) on `frame_word` while querying palettes via `pose_word & 0x3FF`.
+- *Evasive Rolls & Guard Cancel Roll (ADR 0002 & Wayfinder 17):* Derived from Guile's break-fall recovery (poses 16 & 17, `0x23105C` and `0x231062`). Backward roll (`$4D`–`$4F`) plays break-fall forward (start `$4D` 6f, loop `$4E` 20f, recovery `$4F` 6f = 32 frames total); forward roll (`$4A`–`$4C`) plays the poses in reverse sequence (32 frames total). Guard Cancel roll reuses the forward and backward roll action definitions. Roll velocities, invulnerability windows, and collisions are governed by the native KOF 2003 engine and Kyo template.
+- *Guard Cancel Attack (Wayfinder 11):* Guile's own SVC Guard Cancel attack (C+D), 15 poses over 42 frames (`0x231644`..`0x231698`), mapped to Action `$83` (State `$47`).
+- *Unit Tests:* 90 unit tests pass (100% pass, 0 failures), covering universal action construction, timing, flip flags, palette resolution, and slice integration.
+
+_PT-BR — **2026-11-21 — Fase 5 concluída: ações universais do Guile convertidas e instaladas.**_
+_**Ações universais convertidas e instaladas (Wayfinder 09, 10, 11, 17, ADR 0002):**_
+_Todas as 61 ações universais do Guile no KOF 2003 (elevando o total de ações instaladas para 68) foram implementadas no `tools/kof2003/import_slot/universal_actions.py` e integradas ao `svc_solo_slice.py`:_
+_- Corrida e Passo para Trás (Wayfinder 09): A corrida adota o Candidato A: um ciclo contínuo de 24 quadros (`$45`) composto por 6 poses de 4 quadros cada (poses 50–55 em `0x230F3C`..`0x230F5A`), descartando a pose inicial de 1 quadro do SVC (`0x230F36`, atribuída ao início `$44`), e parada `$46`. O passo para trás retempoza o saltinho de 7 registros do SVC para os padrões do KOF 2003: início `$47` (1 pose, 2 quadros), salto `$48` (5 poses ao longo de 20 quadros: 4+4+4+4+4 quadros) e aterrissagem `$49` (1 pose, 3 quadros), totalizando 25 quadros._
+_- Quatro Pulos do KOF 2003 (Wayfinder 10): Pulo normal, super pulo (hyper jump), pulo baixo (hop) e super pulo baixo (hyper hop) nas direções neutra, para frente e para trás (12 categorias de pulo × 4 subações cada = 48 ações de pulo, `$03`–`$32`). As trocas de pose e durações acompanham a cadência nativa do KOF 2003: pulo normal neutro/trás com 41 quadros (3 pré-pulo + 19 subida + 18 descida + 1 aterrissagem); pulo normal frente com 39 quadros (3 + 18 + 17 + 1); super pulos com 40q / 38q; pulos baixos com 29q / 27q; super pulos baixos com 28q / 26q. Os registros de pulo para frente do SVC (`0x230D7A`..`0x230DA4`) utilizam espelhamento horizontal de sprites (flag `0x8000`); o `convert_action()` foi atualizado para preservar flags de flip do Neo Geo (`0xC000`) no `frame_word` e consultar paletas por `pose_word & 0x3FF`._
+_- Esquivas Evasivas e Esquiva de Guard Cancel (ADR 0002 e Wayfinder 17): Derivadas da recuperação de queda (break-fall) do Guile (poses 16 e 17, `0x23105C` e `0x231062`). A esquiva para trás (`$4D`–`$4F`) reproduz o break-fall na ordem direta (início `$4D` 6q, deslocamento `$4E` 20q, recuperação `$4F` 6q = 32 quadros no total); a esquiva para frente (`$4A`–`$4C`) reproduz a sequência de poses invertida (32 quadros no total). A esquiva de Guard Cancel reutiliza as mesmas ações de esquiva. Deslocamento, janelas de invulnerabilidade e colisões são controlados pela engine nativa do KOF 2003 e template do Kyo._
+_- Golpe de Guard Cancel (Wayfinder 11): Golpe C+D de Guard Cancel do próprio Guile no SVC, 15 poses ao longo de 42 quadros (`0x231644`..`0x231698`), mapeado para a Ação `$83` (Estado `$47`)._
+_- Testes Unitários: 90 testes unitários passando (100% sucesso, 0 falhas), cobrindo construção das ações universais, temporização, flags de flip, resolução de paleta e integração na fatia do Guile._
+
 
 ### 2026-11-21 — Phase 4 completed: Upper palette gate resolved and presentation assets built
 

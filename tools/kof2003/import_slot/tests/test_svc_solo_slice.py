@@ -258,3 +258,84 @@ def test_command_writes_nothing_when_the_log_path_is_not_allowed():
                               '--svc-sha256', hashlib.sha256(b'\0' * 16).hexdigest(), '--source-id', '0x1e',
                               '--log', str(log)], capture_output=True, text=True)
         assert run.returncode == 1 and not out.exists() and log.read_text() == 'kept'
+
+
+def test_slice_converts_universal_actions_with_correct_timing_and_flags():
+    svc, _ = svc_with_poses()
+    # Populate records for run, backstep, forward jump, rolls, GC CD
+    # Run loop: 0x230F3C..0x230F5A
+    for i in range(6):
+        at = (0x230F3C + 6 * i) + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes.fromhex('FFC8FF91') + (0).to_bytes(2, 'big')
+    # Run start (0x230F36) and stop (0x230F5A)
+    svc[0x230F36 + S.SVC_RECORD_OFFSET:0x230F36 + S.SVC_RECORD_OFFSET + 6] = bytes.fromhex('FFD8FF91') + (0).to_bytes(2, 'big')
+
+    # Backstep hop: 0x230F66..0x230F7E
+    for i, addr in enumerate((0x230F66, 0x230F6C, 0x230F72, 0x230F78, 0x230F7E)):
+        at = addr + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes.fromhex('FFD8FF91') + (0).to_bytes(2, 'big')
+
+    # Forward jump rise (0x230D7A..) with 0x8000 flag
+    for i in range(4):
+        at = (0x230D7A + 6 * i) + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes.fromhex('FFC8FF81') + (0x8000 | 1).to_bytes(2, 'big')
+
+    # Break-fall (0x23105C, 0x231062)
+    svc[0x23105C + S.SVC_RECORD_OFFSET:0x23105C + S.SVC_RECORD_OFFSET + 6] = bytes.fromhex('FFD8FF91') + (0).to_bytes(2, 'big')
+    svc[0x231062 + S.SVC_RECORD_OFFSET:0x231062 + S.SVC_RECORD_OFFSET + 6] = bytes.fromhex('FFD8FFA1') + (1).to_bytes(2, 'big')
+
+    # GC CD: 0x231644.. (15 records)
+    for i in range(15):
+        at = (0x231644 + 6 * i) + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes.fromhex('FFD8FF91') + (i % 2).to_bytes(2, 'big')
+
+    import universal_actions as U
+    univ = U.build_universal_actions()
+    spec = dict(table=19, actions={
+        U.RUN_START: univ[U.RUN_START],
+        U.RUN_LOOP: univ[U.RUN_LOOP],
+        U.RUN_STOP: univ[U.RUN_STOP],
+        U.BACKSTEP_HOP: univ[U.BACKSTEP_HOP],
+        0x08: univ[0x08],  # forward jump rise
+        U.FORWARD_ROLL_ACTIVE: univ[U.FORWARD_ROLL_ACTIVE],
+        U.BACK_ROLL_ACTIVE: univ[U.BACK_ROLL_ACTIVE],
+        U.GUARD_CANCEL_ATTACK: univ[U.GUARD_CANCEL_ATTACK],
+    })
+
+    data, base = kof_image()
+    result, log = S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
+    own = S.STEP_DIRECTORIES + S.long(result, S.STEP_DIRECTORIES + 4 * 0x30)
+
+    # 1. Run loop (0x45): 6 steps of 4 frames = 24 frames, END_RESTART
+    run_loop = S.decode_script(result, own + 2 * S.word(result, own + 2 * U.RUN_LOOP))
+    assert [s['duration'] for s in run_loop] == [4, 4, 4, 4, 4, 4]
+    assert run_loop[-1]['control_a'] & S.END_RESTART
+
+    # 2. Backstep hop (0x48): 5 steps of [3, 2, 4, 9, 2] = 20 frames, END_HOLD
+    hop = S.decode_script(result, own + 2 * S.word(result, own + 2 * U.BACKSTEP_HOP))
+    assert [s['duration'] for s in hop] == [3, 2, 4, 9, 2]
+    assert hop[-1]['control_a'] & S.END_HOLD
+
+    # 3. Forward jump rise (0x08): 4 steps of [6, 4, 4, 2], carrying H-flip 0x8000
+    f_jump = S.decode_script(result, own + 2 * S.word(result, own + 2 * 0x08))
+    assert [s['duration'] for s in f_jump] == [6, 4, 4, 2]
+    assert all((s['layers'][0][0] & 0x8000) == 0x8000 for s in f_jump)
+    assert f_jump[-1]['control_a'] & S.END_RESTART
+
+    # 4. Evasive rolls: forward active (0x4B) and back active (0x4E)
+    f_roll = S.decode_script(result, own + 2 * S.word(result, own + 2 * U.FORWARD_ROLL_ACTIVE))
+    b_roll = S.decode_script(result, own + 2 * S.word(result, own + 2 * U.BACK_ROLL_ACTIVE))
+    assert [s['duration'] for s in f_roll] == [10, 10]
+    assert [s['duration'] for s in b_roll] == [10, 10]
+    # Forward roll has pose 1 then pose 0 (reverse of break-fall)
+    assert f_roll[0]['layers'][0][0] & 0x3FF == 1
+    assert f_roll[1]['layers'][0][0] & 0x3FF == 0
+    # Backward roll has pose 0 then pose 1 (forward break-fall)
+    assert b_roll[0]['layers'][0][0] & 0x3FF == 0
+    assert b_roll[1]['layers'][0][0] & 0x3FF == 1
+
+    # 5. Guard Cancel Attack (0x83): 15 steps of [2, 2, 2, 2, 2, 2, 13, 2, 2, 2, 2, 2, 2, 2, 3] = 42 frames
+    gc = S.decode_script(result, own + 2 * S.word(result, own + 2 * U.GUARD_CANCEL_ATTACK))
+    assert [s['duration'] for s in gc] == [2, 2, 2, 2, 2, 2, 13, 2, 2, 2, 2, 2, 2, 2, 3]
+    assert gc[-1]['control_a'] & S.END_HOLD
+

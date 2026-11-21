@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import relocate_frames  # noqa: E402
+import universal_actions  # noqa: E402
 
 PRIVATE = Path(__file__).resolve().parents[3] / 'private'
 PROGRAM_SIZE = 0x900000
@@ -98,6 +99,7 @@ GUILE = {
         0x71: dict(name='standing A (close)', records=STANDING_A, end=END_HOLD),
     },
 }
+GUILE['actions'].update(universal_actions.UNIVERSAL_ACTIONS)
 
 
 def word(data, offset):
@@ -210,17 +212,19 @@ def convert_action(action, spec, template, svc, log, palette_of=None):
     steps, used = [], set()
     for index, (address, duration) in enumerate(records):
         x, y, pose_word = svc_record(svc, address)
-        if pose_word & 0xFC00:
+        if pose_word & 0x3C00:
             raise ValueError(f'SVC record 0x{address:X} carries flags the converter does not map')
+        pose_num = pose_word & 0x3FF
         if palette_of is not None:
-            offset = palette_of(pose_word)
+            offset = palette_of(pose_num)
             if not FIRST_SLOT_OFFSET <= offset < FIRST_SLOT_OFFSET + VERIFIED_SLOTS:
-                raise ValueError(f'pose {pose_word} uses palette offset 0x{offset:X}, outside the verified slots')
+                raise ValueError(f'pose {pose_num} uses palette offset 0x{offset:X}, outside the verified slots')
         j = min(index * len(template) // len(records), len(template) - 1)
         source = template[j]
         first_use = j not in used
         used.add(j)
-        frame_word = (source['layers'][0][0] & 0xC000) | pose_word
+        flags = (pose_word & 0xC000) if (pose_word & 0xC000) else (source['layers'][0][0] & 0xC000)
+        frame_word = flags | pose_num
         kof_x, kof_y = round(x / 2), round(-y / 2)
         if not (-128 <= kof_x < 128 and -128 <= kof_y < 128):
             raise ValueError(f'SVC record 0x{address:X} offset does not fit a step')
@@ -231,7 +235,7 @@ def convert_action(action, spec, template, svc, log, palette_of=None):
                     sound=source['sound'] if first_use else None,
                     command=source['command'] if first_use else 0,
                     operands=source['operands'] if first_use else b'')
-        rules = [f'pose {pose_word} and offset ({x},{y}) px from SVC record 0x{address:X}',
+        rules = [f'pose {pose_num} and offset ({x},{y}) px from SVC record 0x{address:X}',
                  f'duration {duration} measured',
                  f'mask/flags/boxes from source step {j}' + ('' if first_use else ' (boxes, sound and command kept from the earlier step)')]
         if 'travel' in spec and index == 0:
