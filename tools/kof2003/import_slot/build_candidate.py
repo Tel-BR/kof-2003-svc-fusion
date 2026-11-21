@@ -55,6 +55,12 @@ SVC_PROG_HASH = '7e2025976c1cdacb37cda878bd12d81dff2dd788115cb5e1a083137787b02dc
 SVC_C5_HASH = 'b0005ffc43bcc86e055f1c84d1a544f55f659d5402365b7d12e7b1ef3f9b5242'
 SVC_C6_HASH = '56970a0c1a162af4a02c9df04c42296bfe940a99f9d238b80cfc136c22a28801'
 
+# The original fighter whose code and data the imported fighter runs on (its "template"):
+# command lists, move scripts, own routines, hit rows, boxes and step scripts are copied
+# from it, and only the art comes from SVC. Ash Crimson ($00) by the owner's decision of
+# 2026-11-21 (ticket 05): his charge moves match Guile's (ticket 35). The Kyo rehearsal used $1E.
+TEMPLATE_ID = 0x00
+
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -68,11 +74,18 @@ def check_inside_private(*paths):
 
 
 def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6,
-                         svc_v1=None, fighter_id=0x1E, imported_id=0x30, frame_offset=0x700000):
-    """Build the complete patched ROM set for the candidate."""
+                         svc_v1=None, template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000):
+    """Build the complete patched ROM set for the candidate on the given template fighter."""
+    fighter_id = template_id
     check_inside_private(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6)
     out_roms_dir.mkdir(parents=True, exist_ok=True)
     chain_dir.mkdir(parents=True, exist_ok=True)
+    # Every cached chain image depends on the template; refuse to mix two templates.
+    marker = chain_dir / 'template.txt'
+    if marker.exists() and marker.read_text().strip() != f'0x{template_id:02X}':
+        raise ValueError(f'chain {chain_dir} was built on template {marker.read_text().strip()}, '
+                         f'not 0x{template_id:02X}; use a new chain directory')
+    marker.write_text(f'0x{template_id:02X}\n')
 
     # 1. Copy base ROMs (except 271-pd.bin and 271-s1.s1 which will be modified)
     for item in control_dir.iterdir():
@@ -137,10 +150,10 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     cur_pd = intro_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.7 Map fighter handlers (safe neutral stub dispatchers for imported ID)
+    # 2.7 Map fighter handlers: the imported ID runs the template fighter's own routines
     handlers_bin = chain_dir / 'handlers.bin'
     if not handlers_bin.exists():
-        map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash)
+        map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash, fighter_id=fighter_id, stub=False)
     cur_pd = handlers_bin
     cur_hash = sha256(cur_pd)
 
@@ -287,7 +300,8 @@ def compile_candidate(cand_dir, entries_path, parallel=4):
 
 
 def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
-                    svc_v1=None, port_src=None, runtime_src=None, entries_path=None, parallel=4):
+                    svc_v1=None, port_src=None, runtime_src=None, entries_path=None, parallel=4,
+                    template_id=TEMPLATE_ID):
     """Main orchestration function to build the complete candidate."""
     if control_dir is None:
         control_dir = PRIVATE / 'work/mvs-control-v0.1.0/roms'
@@ -312,7 +326,7 @@ def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c
 
     print(f'[1/4] Building candidate ROMs into {out_dir / "roms"}...')
     build_candidate_roms(control_dir, out_dir / 'roms', out_dir / 'chain',
-                         svc_prog, svc_c5, svc_c6, svc_v1=svc_v1)
+                         svc_prog, svc_c5, svc_c6, svc_v1=svc_v1, template_id=template_id)
 
     print(f'[2/4] Building 128 MiB port descriptor into {out_dir / "port"}...')
     build_candidate_port(port_src, out_dir / 'port')
@@ -330,10 +344,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path, help='Output candidate directory (must be in private/)')
     parser.add_argument('--parallel', type=int, default=4, help='Parallel compile jobs')
+    parser.add_argument('--template-id', type=lambda v: int(v, 0), default=TEMPLATE_ID,
+                        help='original fighter whose code and data the import runs on (default Ash, 0x00)')
     args = parser.parse_args()
 
     try:
-        exe = build_candidate(args.destination, parallel=args.parallel)
+        exe = build_candidate(args.destination, parallel=args.parallel, template_id=args.template_id)
         print(f'Done: {exe}')
     except Exception as e:
         print(f'Error building candidate: {e}', file=sys.stderr)

@@ -40,6 +40,8 @@ NEW_ROWS = 64
 # 64-entry tables: (file offset, entry size). Entries $25-$3F share a default.
 DEFAULT_TABLES = ((0x79672, 4), (0x79772, 4), (0xB8250, 4),
                   (0x62B9AC, 4), (0x79872, 2), (0x798F2, 2))
+# Tables whose shared default is fighter $00's own entry (checked on the control, ticket 05).
+DEFAULT_OWNED_BY_ZERO = (0xB8250, 0x62B9AC, 0x79872, 0x798F2)
 # Word-offset table with header room for more entries than its 37 fighters.
 HEADER_TABLE = 0xB3204
 
@@ -130,7 +132,10 @@ def wire(data, fighter_id):
         entries = [bytes(result[table + i * size:table + (i + 1) * size]) for i in range(NEW_ROWS)]
         if len(set(entries[FIRST_UNUSED_ID:])) != 1:
             raise ValueError(f'table 0x{table:X} has no shared default above $24')
-        if entries[fighter_id] == entries[FIRST_UNUSED_ID]:
+        # In four tables the shared default is fighter $00's own entry (Ash, ticket 05), so there
+        # an entry equal to the default only means "no own entry" for the other fighters.
+        owns_default = fighter_id == 0 and table in DEFAULT_OWNED_BY_ZERO
+        if not owns_default and entries[fighter_id] == entries[FIRST_UNUSED_ID]:
             raise ValueError(f'table 0x{table:X} has no own entry for the source fighter')
         start = table + IMPORTED_ID * size
         result[start:start + size] = entries[fighter_id]

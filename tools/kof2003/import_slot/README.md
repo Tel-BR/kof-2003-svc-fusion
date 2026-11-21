@@ -242,6 +242,22 @@ python tools/kof2003/import_slot/presentation_assets.py install $in $out --sha25
 - Guard Cancel Attack ($83) (Wayfinder 11): Guile's own SVC Guard Cancel attack (C+D), 15 poses over 42 frames, mapped to State $47 / Action $83.
 
 
+`guile_moveset.py` (issue 05) is Guile's moveset on the **template fighter's** code. Since
+ticket 05 the whole chain runs on a template fighter chosen in `build_candidate.TEMPLATE_ID`
+(Ash Crimson, `$00`, by the owner's decision; `--template-id` selects another): its command
+lists, move scripts, own routines (clone mode of `map_fighter_handlers.py`), hit rows and boxes
+run the moves, and only the art is Guile's. Each move is one of Ash's actions converted in
+**template timing** (`timing='template'` in `svc_solo_slice.convert_action`): one KOF step per
+template step, keeping the template's duration, mask, flags, boxes, command and sound, and
+drawing the SVC pose shown at the same point of the scaled SVC animation; records chained by bit
+13 of the SVC pose word become extra layers; `cancels=False` drops the template's cancel
+permissions (ADR 0003); `records=[(None, n)]` draws the blank frame. Every child object the
+template's moves spawn (Ash: `$390`-`$3A0`) must be converted too, or it draws the fighter's
+idle pose. `svc_solo_slice.py` also fills palette slots 8-11 with the fighter's SVC effect
+palettes (numbers `ID x $40 + $1300 + 0..3`). The monitor option `KOF_REHEARSAL_OBJECTS=<id>`
+prints every object of that fighter. `guile-moveset-match.txt` is the scripted team match with
+the moveset. See the [import playbook](../../../docs/specs/first-svc-character-import/import-playbook.md).
+
 `pvc_byte_writes.py` is a runtime patch, not a program-image step. The NEO-PVC
 chip's colour pack and unpack run only on 16-bit writes in the pinned runtime,
 but the game fills those inputs with byte writes, so every palette fade it
@@ -347,6 +363,22 @@ build time and the two environment variables described above at run time, and
 redirect stderr to a private log.
 
 ## Preparação para o primeiro personagem importado
+
+`guile_moveset.py` (issue 05) é o repertório do Guile sobre o código do **lutador-molde**.
+Desde o ticket 05 a cadeia inteira roda sobre um molde escolhido em
+`build_candidate.TEMPLATE_ID` (Ash Crimson, `$00`, por decisão do dono; `--template-id` escolhe
+outro): listas de comandos, scripts de golpe, rotinas próprias, linhas de acerto e caixas são do
+molde, e só a arte é do Guile. Cada golpe é uma ação do Ash convertida no **tempo do molde**
+(`timing='template'`): um passo do KOF por passo do molde, com duração, máscara, marcas, caixas,
+comando e som do molde, desenhando a pose do SVC no mesmo ponto da animação; registros
+encadeados pelo bit 13 viram camadas; `cancels=False` tira os cancelamentos do molde (ADR 0003);
+`records=[(None, n)]` desenha o quadro vazio. Todo objeto filho dos golpes do molde (Ash:
+`$390`-`$3A0`) também precisa ser convertido, senão desenha a pose parada do lutador. O
+`svc_solo_slice.py` também grava nos slots 8-11 as paletas de efeito do SVC
+(`ID x $40 + $1300 + 0..3`). A opção `KOF_REHEARSAL_OBJECTS=<id>` do monitor lista os objetos do
+lutador. `guile-moveset-match.txt` é a luta de equipe por roteiro com o repertório. Ver o
+[roteiro de importação](../../../docs/specs/first-svc-character-import/import-playbook.md).
+
 
 O `prepare_workspace.py` copia uma pasta de ROMs já preparada para uma pasta
 nova dentro de `private/`. Os arquivos são independentes, então alterações

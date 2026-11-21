@@ -222,8 +222,9 @@ def test_convert_action_unmapped_flags_refused():
 
 
 def test_universal_actions_installed_in_guile():
-    # GUILE['actions'] must contain all universal actions (68 actions total)
-    assert len(S.GUILE['actions']) == 68
+    # 68 actions of issue 04 (7 basic + 61 universal) plus the 28 moveset actions of issue 05
+    assert len(S.GUILE['actions']) == 68 + 28
+    assert len([a for a, s in S.GUILE['actions'].items() if s.get('timing') != 'template']) == 68
     for act in U.RUN_ACTIONS:
         assert act in S.GUILE['actions']
     for act in U.BACKSTEP_ACTIONS:

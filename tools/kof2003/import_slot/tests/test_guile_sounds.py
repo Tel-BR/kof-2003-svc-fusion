@@ -120,7 +120,9 @@ SOUND_PAIRING_TABLE = {
 def test_sound_pairing_table_completeness():
     """Verify that all 68 actions converted for Guile are accounted for in the table."""
     assert len(SOUND_PAIRING_TABLE) == 68
-    assert set(SOUND_PAIRING_TABLE.keys()) == set(S.GUILE['actions'].keys())
+    # Moves converted in template timing (issue 05) keep every sound of the template's own move.
+    by_record = {a for a, s in S.GUILE['actions'].items() if s.get('timing') != 'template'}
+    assert set(SOUND_PAIRING_TABLE.keys()) == by_record
 
     # 31 actions have sounds, 37 actions are silent
     with_sounds = {k: v for k, v in SOUND_PAIRING_TABLE.items() if v[2] is not None}

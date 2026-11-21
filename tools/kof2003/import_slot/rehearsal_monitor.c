@@ -20,6 +20,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
     static long dump_from = -1, dump_to = -1;
     static int p2_team[3] = {-1, -1, -1}, p2_applied;
     static long poke_frame = -1;
+    static int objects_id = -1;
     static unsigned poke_address[8], poke_value[8], poke_count;
     uint8_t *ram;
     if (enabled < 0) {
@@ -28,6 +29,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
         const char *dump = getenv("KOF_REHEARSAL_DUMP");
         const char *p2 = getenv("KOF_REHEARSAL_P2_TEAM");
         const char *poke = getenv("KOF_REHEARSAL_POKE");
+        const char *objects = getenv("KOF_REHEARSAL_OBJECTS");
         enabled = getenv("KOF_REHEARSAL_MONITOR") != NULL || option != NULL;
         if (force) {
             int from, to;
@@ -65,6 +67,14 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
                 poke_frame = first;
                 enabled = 1;
             } else fprintf(stderr, "[rehearsal] invalid poke option\n");
+        }
+        if (objects) {
+            char *end;
+            long value = strtol(objects, &end, 0);
+            if (*objects && !*end && value >= 0 && value <= 0x3e) {
+                objects_id = (int)value;
+                enabled = 1;
+            } else fprintf(stderr, "[rehearsal] invalid objects option\n");
         }
         if (dump) {
             int start, end;
@@ -131,6 +141,40 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
         line[length++] = '\n';
         fprintf(stderr, "[rehearsal-dump] %ld ", frame);
         fwrite(line, 1, length, stderr);
+    }
+    if (objects_id >= 0) {
+        /* Child objects (projectiles, effects) of one fighter ID: every object in work RAM
+           carries an 8-character name at +$10 and its owner's fighter ID at +$1E. Print a
+           line when one appears, changes action or frame word, or disappears. */
+        static uint16_t seen_action[0x8000], seen_frame[0x8000];
+        static uint8_t present[0x8000];
+        unsigned base;
+        for (base = 0; base + 0x70 <= 0x10000; base += 2) {
+            const uint8_t *name = ram + base + 0x10;
+            unsigned index = base >> 1, letters = 0, k, ok = 1;
+            uint16_t action, frame_word;
+            for (k = 0; k < 8 && ok; k++) {
+                if (name[k] >= 'A' && name[k] <= 'Z') letters++;
+                else if (name[k] != ' ' && !(name[k] >= '0' && name[k] <= '9')) ok = 0;
+            }
+            if (!ok || letters < 4 || ram[base + 0x1e] != 0 || ram[base + 0x1f] != objects_id ||
+                !memcmp(name, "FIGHTER ", 8)) {
+                if (present[index]) {
+                    fprintf(stderr, "[rehearsal-obj] %ld %04x gone\n", frame, base);
+                    present[index] = 0;
+                }
+                continue;
+            }
+            action = (uint16_t)((ram[base + 0x22] << 8) | ram[base + 0x23]);
+            frame_word = (uint16_t)((ram[base + 0x64] << 8) | ram[base + 0x65]);
+            if (!present[index] || seen_action[index] != action || seen_frame[index] != frame_word) {
+                fprintf(stderr, "[rehearsal-obj] %ld %04x %.8s %04x %04x %04x\n", frame, base, name,
+                        (ram[base + 0x20] << 8) | ram[base + 0x21], action, frame_word);
+                present[index] = 1;
+                seen_action[index] = action;
+                seen_frame[index] = frame_word;
+            }
+        }
     }
     if (getenv("KOF_REHEARSAL_TRACE")) {
         const unsigned base = 0x1080;

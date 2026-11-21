@@ -86,6 +86,11 @@ def svc_with_poses():
             p = 0x562538 + (number + slot) * 32
             svc[p:p + 2] = (number + slot).to_bytes(2, 'big')
             svc[p + 2:p + 32] = bytes([colour + 1, slot]) * 15
+    for k in range(4):  # the fighter's effect palettes, ID x $40 + $1300 + k
+        number = 19 * 0x40 + 0x1300 + k
+        p = 0x562538 + number * 32
+        svc[p:p + 2] = number.to_bytes(2, 'big')
+        svc[p + 2:p + 32] = bytes([0x05, 0x20 + k]) * 15
     return svc, records_cpu + S.SVC_WINDOW_OFFSET
 
 
@@ -339,3 +344,108 @@ def test_slice_converts_universal_actions_with_correct_timing_and_flags():
     assert [s['duration'] for s in gc] == [2, 2, 2, 2, 2, 2, 13, 2, 2, 2, 2, 2, 2, 2, 3]
     assert gc[-1]['control_a'] & S.END_HOLD
 
+
+
+def test_template_timing_keeps_every_template_step_and_draws_the_svc_pose_shown_at_that_time():
+    """Moves run on the template's code (ticket 05): one KOF step per template step, so the
+    durations, boxes, flags (spawn and cancel triggers), commands and sounds stay the template's,
+    and only the drawn pose and its offset come from the SVC animation, scaled onto the template's time."""
+    svc = svc_image({0x230000: (-40, -111, 4), 0x230006: (-56, -111, 5), 0x23000C: (-48, -111, 0x8006)})
+    trigger = dict(TEMPLATE_STEP, duration=2, flags=bytes.fromhex('00031380'), boxes={}, sound=None,
+                   command=0, operands=b'')
+    hit = dict(TEMPLATE_STEP, duration=6, boxes={2: bytes.fromhex('02ff00100810')}, sound=0x44B6,
+               command=0, operands=b'')
+    last = dict(TEMPLATE_STEP, duration=4, boxes={}, sound=None, command=0, operands=b'', control_a=0x80)
+    template = [S.decode_step(S.encode_step(step), 0) for step in (TEMPLATE_STEP, trigger, hit, last)]
+    spec = dict(name='sonic boom', records=[(0x230000, 3), (0x230006, 3), (0x23000C, 6)],
+                end=S.END_HOLD, timing='template')
+    log = []
+    steps = S.decode_script(S.convert_action(0xA0, spec, template, svc, log), 0)
+    assert [s['duration'] for s in steps] == [7, 2, 6, 4]
+    # Template time 0, 7, 9 and 15 of 19 frames fall on SVC time 0, 4.4, 5.7 and 9.5 of 12.
+    assert [s['layers'][0][0] & 0x3FF for s in steps] == [4, 5, 5, 6]
+    assert steps[3]['layers'][0][0] & 0xC000 == 0x8000          # the record's flip flag is kept
+    assert steps[0]['layers'][0][0] & 0xC000 == 0x8000          # template bits when the record has none
+    assert [s['layers'][0][1:] for s in steps][:2] == [(-20, 56), (-28, 56)]
+    assert [s['flags'] for s in steps] == [t['flags'] for t in template]
+    assert [s['boxes'] for s in steps] == [t['boxes'] for t in template]
+    assert [s['sound'] for s in steps] == [0x1234, None, 0x44B6, None]
+    assert steps[0]['command'] == TEMPLATE_STEP['command']
+    assert steps[-1]['control_a'] & S.END_HOLD and not any(s['control_a'] & 0xC0 for s in steps[:-1])
+    assert len(log) == 4 and 'template step 1' in log[1]
+
+
+def test_template_timing_drops_the_template_extra_layers():
+    two_layers = dict(TEMPLATE_STEP, layers=[(0x8005, -21, 56), (0x0123, 4, 4)])
+    template = [S.decode_step(S.encode_step(two_layers), 0)]
+    svc = svc_image({0x230000: (0, 0, 7)})
+    spec = dict(name='x', records=[(0x230000, 4)], end=S.END_HOLD, timing='template')
+    steps = S.decode_script(S.convert_action(0x5E, spec, template, svc, []), 0)
+    assert len(steps[0]['layers']) == 1 and steps[0]['layers'][0][0] & 0x3FF == 7
+
+
+def test_template_timing_draws_svc_records_that_chain_a_second_layer():
+    """Bit 13 of an SVC pose word chains the next record as one more layer (the Sonic Boom arm)."""
+    svc = svc_image({0x230000: (-64, -111, 0x20FA), 0x230006: (-40, -100, 0x00FB), 0x23000C: (0, 0, 4)})
+    template = [S.decode_step(S.encode_step(TEMPLATE_STEP), 0)] * 2
+    spec = dict(name='boom', records=[(0x230000, 1), (0x23000C, 1)], end=S.END_HOLD, timing='template')
+    steps = S.decode_script(S.convert_action(0xA0, spec, template, svc, []), 0)
+    assert [(w & 0x3FF, x, y) for w, x, y in steps[0]['layers']] == [(0xFA, -32, 56), (0xFB, -20, 50)]
+    assert all(not w & 0x2000 for w, _, _ in steps[0]['layers'])
+    assert len(steps[1]['layers']) == 1
+
+
+def test_upper_slots_take_the_fighters_effect_palettes():
+    """SVC loads hardware palettes $18-$1B for a fighter from numbers ID x $40 + $1300 + 0..3
+    (measured in MAME, ticket 05): the Sonic Boom and the somersault trails draw with them. The
+    fighter's colour sets leave slots 8-15 empty, so slots 8-11 of every KOF block take the four
+    effect palettes, the same in every colour variant (no hue shift)."""
+    svc, _ = svc_with_poses()
+    for k in range(4):
+        number = 19 * 0x40 + 0x1300 + k
+        p = S.SVC_PALETTES + number * 32
+        svc[p:p + 2] = number.to_bytes(2, 'big')
+        svc[p + 2:p + 32] = bytes([0x0A, 0x40 + k]) * 15
+    spec = dict(table=19, actions={})
+    data, _ = kof_image()
+    result, log = S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
+    for variant in range(4):
+        block = S.PALETTE_BANK + (0x2D00 + 16 * variant) * 32
+        for k in range(4):
+            at = block + (8 + k) * 32
+            assert result[at + 2:at + 32] == bytes([0x0A, 0x40 + k]) * 15
+            assert result[at:at + 2] == data[at:at + 2]
+    assert any('effect palettes' in line for line in log)
+
+
+def test_template_timing_can_draw_the_blank_frame():
+    """Template effects with no Guile art (Ash's hit sparks) keep their timing and draw nothing."""
+    template = [S.decode_step(S.encode_step(TEMPLATE_STEP), 0)] * 2
+    spec = dict(name='spark', records=[(None, 1)], end=S.END_HOLD, timing='template')
+    steps = S.decode_script(S.convert_action(0x39C, spec, template, svc_image({}), [], blank_frame=444), 0)
+    assert [s['layers'][0][0] & 0x3FF for s in steps] == [444, 444]
+    assert [s['boxes'] for s in steps] == [TEMPLATE_STEP['boxes']] * 2
+
+
+def test_template_timing_can_drop_the_templates_cancel_permissions():
+    """ADR 0003: an import keeps only the cancels of its SVC data. The low nibble of a step's third
+    flag byte opens the template's cancels into supers and specials; the high nibbles (move-script
+    triggers such as the projectile spawn) stay."""
+    step = dict(TEMPLATE_STEP, flags=bytes.fromhex('00031380'))
+    template = [S.decode_step(S.encode_step(step), 0)]
+    spec = dict(name='boom', records=[(0x230000, 1)], end=S.END_HOLD, timing='template', cancels=False)
+    out = S.decode_script(S.convert_action(0xA0, spec, template, svc_image({0x230000: (0, 0, 4)}), []), 0)
+    assert out[0]['flags'] == bytes.fromhex('00031080')
+    spec['cancels'] = True
+    out = S.decode_script(S.convert_action(0xA0, spec, template, svc_image({0x230000: (0, 0, 4)}), []), 0)
+    assert out[0]['flags'] == bytes.fromhex('00031380')
+
+
+def test_an_own_voice_plays_once_on_step_zero_whatever_the_template():
+    """Tickets 11-12: the imported voice word plays on step 0 only. With a template whose action has
+    more steps (Ash's standing A, ticket 05) the voice must not repeat on later steps."""
+    svc = svc_image({0x230000: (0, 0, 4), 0x230006: (0, 0, 5), 0x23000C: (0, 0, 6)})
+    template = [S.decode_step(S.encode_step(dict(TEMPLATE_STEP, sound=0x4BE0)), 0)] * 3
+    spec = dict(name='A', records=[(0x230000, 2), (0x230006, 3), (0x23000C, 7)], end=S.END_HOLD, sound=0x404D)
+    steps = S.decode_script(S.convert_action(0x70, spec, template, svc, []), 0)
+    assert [s['sound'] for s in steps] == [0x404D, None, None]

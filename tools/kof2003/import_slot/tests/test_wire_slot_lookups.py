@@ -159,3 +159,29 @@ def test_command_refuses_fighter_outside_original_roster():
         result, _, dest = run(invented_program(), temp, fighter='0x30')
         assert result.returncode == 1
         assert not dest.exists()
+
+
+def test_fighter_zero_may_own_the_shared_default():
+    """In four of the tables the entries above $24 repeat fighter $00's own entry (Ash, ticket 05)."""
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        data = invented_program()
+        for table in (0xB8250, 0x62B9AC):
+            data[table:table + 4] = (0x100).to_bytes(4, 'big')
+        for table in WORDS:
+            data[table:table + 2] = (0x80).to_bytes(2, 'big')
+        result, _, dest = run(data, temp, fighter='0x00')
+        assert result.returncode == 0, result.stderr
+        out = dest.read_bytes()
+        for table in (0xB8250, 0x62B9AC):
+            assert out[table + 0xC0:table + 0xC4] == (0x100).to_bytes(4, 'big')
+        assert out[MAP_TABLE + 0x30] == 0x00
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        data = invented_program()
+        data[0x79672:0x79676] = (0x100).to_bytes(4, 'big')   # not a table $00 owns the default of
+        result, _, dest = run(data, temp, fighter='0x00')
+        assert result.returncode == 1 and 'no own entry' in result.stderr
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        data = invented_program()
+        data[0x79672 + 0x1E * 4:0x79672 + 0x1F * 4] = (0x100).to_bytes(4, 'big')
+        result, _, dest = run(data, temp)
+        assert result.returncode == 1 and 'no own entry' in result.stderr

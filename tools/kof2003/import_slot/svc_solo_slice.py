@@ -20,8 +20,12 @@ writes a new private image in which ID $30 draws the SVC fighter:
   does not state (active-box mask, flag bytes, boxes, command, sound) taken from the
   source fighter's step at the same relative position. Walking speed is set from the
   measured SVC travel. Every value and the rule that produced it is written to a log.
+* **Moves on the template's code (issue 05).** Actions with `timing='template'` keep every
+  step of the template fighter's own action (duration, boxes, flags, command, sound) and draw
+  the SVC pose shown at the same point of the animation (convert_on_template).
 * **Palettes.** All 16 slots ($10-$1F) of $30's four 16-slot palette blocks receive
-  the SVC fighter's colour sets: variants 0 (A) and 1 (B) take SVC sets 0 and 1
+  the SVC fighter's colour sets, then slots 8-11 ($18-$1B) are overwritten with the fighter's
+  SVC effect palettes (ID x $40 + $1300 + 0..3, unshifted; issue 05): variants 0 (A) and 1 (B) take SVC sets 0 and 1
   verbatim; variants 2 (C) and 3 (D) apply the approved hue shift (delta = -3 for C,
   delta = +3 for D) to cool saturated colours per Wayfinder 16, leaving neutrals,
   skin tones and transparent colour 0 untouched. Frame headers referencing slots
@@ -39,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import relocate_frames  # noqa: E402
+import guile_moveset  # noqa: E402
 import universal_actions  # noqa: E402
 
 PRIVATE = Path(__file__).resolve().parents[3] / 'private'
@@ -53,6 +58,7 @@ PALETTE_TABLES = (0x6090A, 0x6098A, 0x60A0A, 0x60A8A)
 PALETTE_BANK, PALETTE_SIZE, PALETTE_SLOTS = 0x100000, 32, 16
 VERIFIED_SLOTS = 16                   # All 16 slots $10-$1F verified and mapped (issue 04, phase 4)
 FIRST_SLOT_OFFSET = 0x10              # palette offset of slot 0 in a frame header
+EFFECT_SLOT, EFFECT_PALETTES = 8, 4      # palette offsets $18-$1B take the SVC effect palettes
 HUE_SHIFT_DELTAS = (0, 0, -3, 3)      # Button A (orig), B (orig), C (shift -3), D (shift +3) (Wayfinder 16)
 STEP_WINDOW = 0x1FFFE                 # scripts must start within this of their directory
 FRAME_ENTRIES = 1024
@@ -100,6 +106,7 @@ GUILE = {
     },
 }
 GUILE['actions'].update(universal_actions.UNIVERSAL_ACTIONS)
+GUILE['actions'].update(guile_moveset.MOVESET)
 
 
 def word(data, offset):
@@ -206,8 +213,94 @@ def velocity(travel):
     return value.to_bytes(2, 'big', signed=True) + b'\x00\x00'
 
 
-def convert_action(action, spec, template, svc, log, palette_of=None):
+def _record_frame(svc, address, source, palette_of, chain_bit=0):
+    """(frame word, KOF x, KOF y, pose) for one SVC record drawn over a template step."""
+    x, y, pose_word = svc_record(svc, address)
+    pose_word &= ~chain_bit
+    if pose_word & 0x3C00:
+        raise ValueError(f'SVC record 0x{address:X} carries flags the converter does not map')
+    pose_num = pose_word & 0x3FF
+    if palette_of is not None:
+        offset = palette_of(pose_num)
+        if not FIRST_SLOT_OFFSET <= offset < FIRST_SLOT_OFFSET + VERIFIED_SLOTS:
+            raise ValueError(f'pose {pose_num} uses palette offset 0x{offset:X}, outside the verified slots')
+    flags = (pose_word & 0xC000) if (pose_word & 0xC000) else (source['layers'][0][0] & 0xC000)
+    kof_x, kof_y = round(x / 2), round(-y / 2)
+    if not (-128 <= kof_x < 128 and -128 <= kof_y < 128):
+        raise ValueError(f'SVC record 0x{address:X} offset does not fit a step')
+    return flags | pose_num, kof_x, kof_y, (x, y, pose_num)
+
+
+def convert_on_template(action, spec, template, svc, log, palette_of=None, blank_frame=None):
+    """KOF steps for a move that runs on the template fighter's code (ticket 05).
+
+    One step per template step: duration, mask, flags (the projectile-spawn and cancel triggers
+    the move script waits for), boxes, sound, command and loop bits stay the template's, so the
+    move collides, damages, spawns and cancels exactly like the template's. Only the drawn pose
+    and its offset change: the SVC record shown at the same point of the animation, with the SVC
+    timeline scaled onto the template's. Extra template layers (the template's own effects) are dropped.
+    """
+    records = spec['records']
+    svc_total = sum(duration for _, duration in records)
+    template_total = sum(step['duration'] for step in template)
+    if not svc_total or not template_total:
+        raise ValueError(f'action 0x{action:X} has no frames to convert')
+    starts, elapsed = [], 0
+    for _, duration in records:
+        starts.append(elapsed)
+        elapsed += duration
+    steps, time = [], 0
+    for index, source in enumerate(template):
+        at = time * svc_total / template_total
+        k = max(i for i, start in enumerate(starts) if start <= at)
+        address = records[k][0]
+        layers, chained = [], address
+        if address is None:
+            # No art of the fighter for this template effect: keep its timing, draw nothing.
+            if blank_frame is None:
+                raise ValueError(f'action 0x{action:X} asks for the blank frame but none was given')
+            layers = [((source['layers'][0][0] & 0xC000) | blank_frame, 0, 0)]
+            x = y = 0
+            pose_num = blank_frame
+        while address is not None:
+            # Bit 13 of an SVC pose word chains the next record as one more layer (up to three).
+            pose_word = svc_record(svc, chained)[2]
+            frame_word, kof_x, kof_y, described = _record_frame(svc, chained, source, palette_of,
+                                                                 chain_bit=0x2000)
+            layers.append((frame_word, kof_x, kof_y))
+            if len(layers) == 1:  # the first layer names the step in the log
+                x, y, pose_num = described
+            if not pose_word & 0x2000:
+                break
+            if len(layers) == 3:
+                raise ValueError(f'SVC record 0x{address:X} chains more than three layers')
+            chained += 6
+        flags = source['flags']
+        if not spec.get('cancels', True):
+            # ADR 0003: drop the template's cancel permissions (low nibble of the third flag byte);
+            # keep the move-script triggers in the high nibbles.
+            flags = flags[:2] + bytes([flags[2] & 0xF0]) + flags[3:]
+        step = dict(duration=source['duration'], mask=source['mask'], flags=flags,
+                    layers=layers, control_a=source['control_a'] & LOOP_POINT,
+                    boxes=dict(source['boxes']), sound=source['sound'],
+                    command=source['command'], operands=source['operands'])
+        if index == 0 and 'sound' in spec:
+            step['sound'] = spec['sound']
+        if index + 1 == len(template):
+            step['control_a'] |= spec['end']
+        steps.append(step)
+        origin = 'the blank frame' if address is None else f'SVC record 0x{address:X}'
+        log.append(f'action 0x{action:03X} {spec["name"]} template step {index}: pose {pose_num} and offset '
+                   f'({x},{y}) px from {origin} (SVC frame {at:.1f} of {svc_total}); '
+                   f'duration, mask, flags, boxes, sound and command from the template step')
+        time += source['duration']
+    return b''.join(encode_step(step) for step in steps)
+
+
+def convert_action(action, spec, template, svc, log, palette_of=None, blank_frame=None):
     """KOF steps for one action: SVC records for pose, offset and duration; template for the rest."""
+    if spec.get('timing') == 'template':
+        return convert_on_template(action, spec, template, svc, log, palette_of, blank_frame)
     records = spec['records']
     steps, used = [], set()
     for index, (address, duration) in enumerate(records):
@@ -232,7 +325,7 @@ def convert_action(action, spec, template, svc, log, palette_of=None):
                     layers=[(frame_word, kof_x, kof_y)],
                     control_a=source['control_a'] & LOOP_POINT,
                     boxes=dict(source['boxes']) if first_use else {},
-                    sound=spec.get('sound', source['sound']) if first_use else None,
+                    sound=(spec['sound'] if index == 0 else None) if 'sound' in spec else (source['sound'] if first_use else None),
                     command=source['command'] if first_use else 0,
                     operands=source['operands'] if first_use else b'')
         rules = [f'pose {pose_num} and offset ({x},{y}) px from SVC record 0x{address:X}',
@@ -425,7 +518,7 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
     upper = sum(1 for p in pose_records if svc[p] >= FIRST_SLOT_OFFSET + 8)
     log.append(f'frames: {upper} poses use upper palette offsets $18-$1B; all {VERIFIED_SLOTS} palette slots mapped and verified')
     converted = {action: convert_action(action, action_spec, templates[action], svc, log,
-                                        lambda pose: svc[pose_records[pose]])
+                                        lambda pose: svc[pose_records[pose]], blank_frame=poses)
                  for action, action_spec in spec['actions'].items()}
     total = span + sum(len(block) for block in converted.values()) + 2
     if step_offset is None:
@@ -455,6 +548,7 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
     # Variants 0 (A) and 1 (B) take SVC sets 0 and 1 verbatim.
     # Variants 2 (C) and 3 (D) apply the approved hue shift (delta = -3 for C, +3 for D).
     sets = svc_colour_sets(svc, spec)
+    effect_numbers, effects = svc_effect_palettes(svc, spec)
     for variant, table in enumerate(PALETTE_TABLES):
         index = word(data, table + 2 * IMPORTED_ID)
         if index == word(data, table + 2 * source_id):
@@ -470,6 +564,11 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
                 result[at + 2 * col:at + 2 * col + 2] = color.to_bytes(2, 'big')
         desc = 'original' if delta == 0 else f'hue shift {delta:+d}'
         log.append(f'palettes: block {variant} (index 0x{index:X}) <- SVC set {"AB"[variant % 2]}, colours 1-15 of slots 0-15 ({desc})')
+        for k, effect in enumerate(effects):
+            at = target + (EFFECT_SLOT + k) * PALETTE_SIZE
+            result[at + 2:at + PALETTE_SIZE] = effect[2:]
+        log.append(f'palettes: block {variant} slots {EFFECT_SLOT}-{EFFECT_SLOT + len(effects) - 1} <- SVC effect '
+                   f'palettes 0x{effect_numbers[0]:X}-0x{effect_numbers[-1]:X} (unshifted)')
     return bytes(result), log
 
 
@@ -514,6 +613,21 @@ def adjust_color(w, delta):
     for val, (hi, lo) in zip(values, channels):
         result |= ((val >> 1) << hi) | ((val & 1) << lo)
     return result
+
+
+def svc_effect_palettes(svc, spec):
+    """The fighter's SVC effect palettes, loaded into hardware palettes $18-$1B during a fight:
+    numbers ID x $40 + $1300 + 0..3 (the routine at $0034DC; matched against MAME palette RAM
+    during the Sonic Boom, the Somersault Kick and both supers, ticket 05)."""
+    numbers = [spec['table'] * 0x40 + 0x1300 + k for k in range(EFFECT_PALETTES)]
+    blocks = []
+    for number in numbers:
+        start = SVC_PALETTES + number * PALETTE_SIZE
+        block = svc[start:start + PALETTE_SIZE]
+        if word(block, 0) != number:
+            raise ValueError('SVC effect palette headers do not match their numbers')
+        blocks.append(block)
+    return numbers, blocks
 
 
 def svc_colour_sets(svc, spec):
