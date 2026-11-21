@@ -1,0 +1,21 @@
+# Roteiro de captura do Guile no SVC (svc_p2_bot.lua, P2_STEPS): Num 0 avança, Num . volta.
+# Junta o que falta nos tickets 28 (leitores por ID) e 33 (vozes não confirmadas).
+# id	texto que aparece na tela	ajuste do passo (p2=modo do P2, on=chaves ligadas)
+select	Ficha e start; escolha o Guile e uma cor	p2=manual,on=none
+intro	Deixe a intro rodar sem apertar nada	p2=manual
+command	Normais de comando, com o Spin Back Knuckle	p2=stand,on=super+exceed+p2life
+specials	Sonic Boom e Somersault Kick, algumas vezes	p2=stand
+supers	Os supers, um de cada	p2=stand
+exceed	O Exceed (Sonic Hurricane)	p2=stand
+taunt	Provocação, algumas vezes	p2=stand
+gc	Guard Cancel: defenda o soco do P2 e cancele	p2=poke
+throw	Arremesso aplicado, para frente e para trás	p2=stand
+airthrow	Agarrão aéreo no P2 pulando	p2=jump
+thrown	Arremesso recebido: agarre o Guile com o P2 (setas)	p2=manual
+airhit	Pule no P2 para apanhar no ar, algumas vezes	p2=poke
+launched	Com o P2, lance o Guile para o alto (setas e Num)	p2=manual
+knockdown	Com o P2, derrube o Guile com uma rasteira	p2=manual
+ko	Com o P2, nocauteie o Guile (ele perde o round)	p2=manual,on=none
+roundwin	Vença este round e deixe a pose rodar	p2=stand,on=super
+timeover	Último round: acerte um golpe e espere o tempo acabar	p2=stand,on=none
+win	Deixe a tela de vitória e a frase rodarem	p2=stand

@@ -41,7 +41,11 @@ def bot(tmp_path, monkeypatch):
     log = tmp_path / "bot.tsv"
     monkeypatch.setenv("P2_LOG", str(log))
 
-    def start(mode=None, replay=None):
+    def start(mode=None, replay=None, steps=None):
+        if steps is not None:
+            path = tmp_path / "steps.tsv"
+            path.write_text(steps, encoding="utf-8")
+            monkeypatch.setenv("P2_STEPS", str(path))
         if mode:
             monkeypatch.setenv("P2_MODE", mode)
         if replay is not None:
@@ -127,7 +131,7 @@ def test_super_keeps_p1_gauge_full_every_frame_until_switched_off(bot):
     press(fake, "KEYCODE_U")
     fake.frame()
     assert writes(fake) == ["10A1E8=6300", "10A1E8=6300"]
-    assert list(fake.popups.values())[-1] == "P1: super infinito ligado"
+    assert list(fake.popups.values())[-1] == "P1: super infinito: ligado"
     press(fake, "KEYCODE_U")
     fake.frame()
     assert len(writes(fake)) == 2
@@ -150,3 +154,63 @@ def test_a_replay_redoes_the_p1_writes_at_the_recorded_frames_and_leaves_inputs_
         fake.frame()
     assert writes(fake) == ["10A1E8=6300", "10A1E8=6300"]   # frames 2 and 3
     assert fake.joy2["P2 Up"].value is None and len(fake.popups) == 0
+
+
+STEPS = "# id\tlabel\tsetup\nintro\tLet the intro play\tp2=manual\nair\tAir throw\tp2=jump,p1=super\nend\tWin\tp1=none\n"
+
+
+def test_num_0_walks_the_steps_and_each_step_sets_p2_and_p1_up(bot):
+    fake = bot(steps=STEPS)
+    press(fake, "KEYCODE_0PAD")
+    assert list(fake.popups.values())[-1] == "[1/3] Let the intro play\nDepois: Air throw"
+    fake.frame()                                         # key released
+    press(fake, "KEYCODE_0PAD")
+    assert list(fake.popups.values())[-1] == "[2/3] Air throw\nDepois: Win"
+    assert fake.joy2["P2 Up"].value == 1 and writes(fake) == ["10A1E8=6300"]
+    press(fake, "KEYCODE_DELPAD")                        # back to step 1: its setup again
+    assert fake.joy2["P2 Up"].value is None
+    press(fake, "KEYCODE_0PAD")
+    fake.frame()
+    press(fake, "KEYCODE_0PAD")                          # step 3 turns the switches off
+    n = len(writes(fake))
+    fake.frame()
+    assert len(writes(fake)) == n
+    assert list(fake.popups.values())[-1] == "[3/3] Win\nDepois: fim da lista"
+    assert "step:air" in [line.split("\t")[1] for line in bot.log()]
+
+
+def test_the_current_step_is_shown_again_every_few_seconds(bot):
+    fake = bot(steps=STEPS)
+    press(fake, "KEYCODE_0PAD")
+    shown = len(fake.popups)
+    for _ in range(300):
+        fake.frame()
+    assert len(fake.popups) > shown and list(fake.popups.values())[-1] == "[1/3] Let the intro play\nDepois: Air throw"
+
+
+def test_poke_taps_a_light_punch_now_and_then(bot):
+    fake = bot()
+    press(fake, "KEYCODE_H")
+    pressed = []
+    for _ in range(64):
+        fake.frame()
+        pressed.append(fake.joy2["P2 A"].value == 1)
+    assert 2 <= sum(pressed) <= 16 and not all(pressed)
+
+
+def test_p2life_keeps_p2_health_full_once_a_fight_is_on(bot):
+    fake = bot(steps="lots\tMany moves\tp2=stand,on=super+p2life\n")
+    press(fake, "KEYCODE_0PAD")
+    assert "10A4B8=E0" not in writes(fake)               # no fight yet: P1's data block is not set
+    fake.mem[0x10A1A6] = 0x10CE60
+    fake.frame()
+    assert "10A4B8=E0" in writes(fake) and "10A1E8=6300" in writes(fake)
+    assert [line.split("\t")[1] for line in bot.log()][1:] == ["step:lots", "stand", "super+", "p2life+"]
+
+
+def test_starting_switches_are_turned_on_once_and_unknown_names_are_ignored(bot, monkeypatch):
+    monkeypatch.setenv("P1_SWITCHES", "super,p2life,nonsense")
+    fake = bot()
+    for _ in range(3):
+        fake.frame()
+    assert [line.split("\t")[1] for line in bot.log()][1:] == ["super+", "p2life+"]

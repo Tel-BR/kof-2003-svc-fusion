@@ -311,3 +311,18 @@ _PT-BR: a pedido do dono, as gravações deixam de depender do adversário do co
 de dados em `$258`, as duas condições lidas em `$01CBA0`). As chaves do P1 escrevem na memória, o que o `-record` não
 guarda; o ajudante as anota no `bot.tsv` da sessão e o `mame_run.py --helper` as refaz, o que deu, na conferência, uma
 reprodução idêntica à gravação na memória (e diferente sem ele)._
+
+**Capture list.** The helper now walks a list of steps (`match/svc-guile-capture.tsv`): Num 0 next, Num . back. Each step
+shows on screen with the next one and sets P2's mode and the switches, including `T`, which holds P2's health full, and
+the bot.tsv marks the frame where each step starts. The list joins what this ticket still needs (intro, command moves,
+supers, Exceed, Guard Cancel, throws given and received, victory) with what [33](33-confirm-voice-roles-in-mame.md) left
+unsettled or unobserved: the Spin Back Knuckle voice (+4), the possible second round-win line (+11), launch and
+knockdown hurt (+28 to +31), being thrown by P2, Guile's knockout by ear, a won match and time over.
+
+_PT-BR: **Roteiro de captura.** O ajudante agora percorre uma lista de passos (`match/svc-guile-capture.tsv`): Num 0
+avança, Num . volta. Cada passo aparece na tela junto com o seguinte e ajusta o modo do P2 e as chaves, incluindo a `T`,
+que mantém a vida do P2 cheia, e o bot.tsv marca o quadro em que cada passo começa. A lista junta o que este ticket ainda
+precisa (intro, golpes de comando, supers, Exceed, Guard Cancel, arremessos aplicados e recebidos, vitória) com o que o
+[33](33-confirm-voice-roles-in-mame.md) deixou sem resolver ou sem observar: a voz do Spin Back Knuckle (+4), a possível
+segunda frase de vitória de round (+11), as vozes de lançado e derrubado (+28 a +31), o arremesso recebido do P2, o
+nocaute do Guile de ouvido, uma luta vencida e o tempo esgotado._
