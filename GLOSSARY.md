@@ -72,3 +72,9 @@ _Avoid_: missing voice, skipped sample
 
 _PT-BR — **Voz pendente**: voz própria de um personagem importado que o SVC toca mas que não coube no espaço de som livre, então o lutador fica sem ela até o espaço crescer; fica anotada num registro por lutador para poder ser acrescentada depois. Evitar: voz faltando, amostra pulada._
 
+
+**Template Fighter**:
+The original KOF 2003 fighter whose command lists, move scripts, own routines, hit data and boxes an Imported Character runs on, while drawing the donor's art; the import inherits the template's move behaviour unless it is removed.
+_Avoid_: source fighter, base character, clone source
+
+_PT-BR — **Lutador-molde**: o lutador original do KOF 2003 cujas listas de comandos, scripts de golpe, rotinas próprias, dados de acerto e caixas o personagem importado usa, desenhando a arte do doador; o importado herda o comportamento dos golpes do molde, a não ser que ele seja removido. Evitar: lutador de origem, personagem base, origem do clone._
