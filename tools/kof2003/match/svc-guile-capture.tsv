@@ -17,7 +17,7 @@ launched	Com o P2, lance o Guile para o alto (setas e Num)	p2=manual
 knockdown	Com o P2, derrube o Guile com uma rasteira	p2=manual
 stun	Com o P2, ataque até o Guile ficar tonto (stun)	p2=manual,on=exceed+clock
 guardcrush	Com o P2, ataque o Guile defendendo sem parar (quebra de defesa, se houver)	p2=manual
-ko	Com o P2, nocauteie o Guile (ele perde o round)	p2=manual,on=clock
-roundwin	Vença este round e deixe a pose rodar	p2=stand,on=super+clock
-timeover	Último round: acerte um golpe e espere o tempo acabar (relógio solto)	p2=stand,on=none
+timeloss	Sem atacar, espere o tempo acabar: o Guile perde no tempo	p2=stand,on=none
+roundwin	Vença este round por nocaute e deixe a pose rodar	p2=stand,on=super+clock
+timeover	Último round: acerte um golpe e espere o tempo acabar (o Guile vence no tempo)	p2=stand,on=none
 win	Deixe a tela de vitória e a frase rodarem	p2=stand
