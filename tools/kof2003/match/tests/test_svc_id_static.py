@@ -7,9 +7,10 @@ import pytest
 pytest.importorskip("capstone")
 
 from match.svc_id_static import (  # noqa: E402
-    HOLD_SELECTOR, Insn, LookupCall, _write_records, fighter_palette_number, field_uses, hold_record, hold_table,
-    lookup_calls, normalise_program, palette_block, palette_file_offset, pointer_uses, portrait_palette_number,
-    read_palette, runner_after, summarise, sweep, table_reads, window_file_offset)
+    COMMAND_ROLES, COMMAND_TABLES, HOLD_SELECTOR, Insn, LookupCall, _write_records, fighter_palette_number, field_uses,
+    hold_record, hold_table, lookup_calls, normalise_program, palette_block, palette_file_offset, pointer_uses,
+    portrait_palette_number, read_command_targets, read_fighter_animation_tables, read_palette, runner_after,
+    summarise, sweep, table_reads, window_file_offset)
 
 # moveq #0,d0 / move.b $1d6(a4),d0 / lea $1e(pc),a0 / add.w d0,d0 / move.w (a0,d0.w),d0 / rts
 JUMP_TABLE = bytes.fromhex("7000" "102c01d6" "41fa0016" "d040" "30300000" "4e75")
@@ -386,3 +387,33 @@ def test_the_records_report_lists_the_fighters_palettes_and_his_row_in_each_hold
 def test_the_records_report_writes_no_hold_tables_without_lookup_calls(tmp_path):
     _write_records(_program_with_palette(0xA80, 0x0A80, list(range(0x100, 0x10F))), 0x13, [], tmp_path)
     assert (tmp_path / "palettes.tsv").exists() and not (tmp_path / "hold-tables.tsv").exists()
+    assert (tmp_path / "commands.tsv").exists() and (tmp_path / "animation.tsv").exists()
+
+
+def test_command_targets_are_read_from_five_offset_tables():
+    code = bytearray(0x20000)
+    import struct
+    # For fighter 0x13 in table 0x1DF74: offset +0x200 -> target 0x1DF74 + 0x200 = 0x1E174
+    for idx, tbl in enumerate(COMMAND_TABLES):
+        struct.pack_into(">h", code, tbl + 0x13 * 2, (idx + 1) * 0x100)
+    targets = read_command_targets(bytes(code), 0x13)
+    assert len(targets) == 5
+    assert [t.role for t in targets] == list(COMMAND_ROLES)
+    assert targets[0].target == COMMAND_TABLES[0] + 0x100
+    assert targets[1].target == COMMAND_TABLES[1] + 0x200
+
+
+def test_fighter_animation_tables_are_read_from_directory():
+    code = bytearray(0x600000)
+    import struct
+    from match.svc_id_static import ANIMATION_INDEX_TABLE, ANIMATION_SCRIPT_TABLE, ANIMATION_PROP_TABLE
+    # For fighter 0x13:
+    struct.pack_into(">I", code, ANIMATION_INDEX_TABLE + 0x13 * 4, 0x0A189C)
+    struct.pack_into(">I", code, ANIMATION_SCRIPT_TABLE + 0x13 * 4, 0x25AA9E)
+    struct.pack_into(">I", code, ANIMATION_PROP_TABLE + 0x13 * 4, 0x0026DE92)
+    anim = read_fighter_animation_tables(bytes(code), 0x13)
+    assert anim.index_table == 0x0A189C
+    assert anim.script_table == 0x25AA9E
+    assert anim.prop == 0x0026DE92
+    assert anim.script_file_offset == 0x45AA9E
+

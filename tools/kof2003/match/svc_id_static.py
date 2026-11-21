@@ -431,6 +431,58 @@ def palette_block(code, fighter, colours=8, palettes=8, mode=0, first_colour=0):
     return rows
 
 
+# --- the command dispatcher tables (ticket 28, research 2.12) -----------------------------------
+# The five 36-entry word tables at $1DF74-$1E0DB hold 16-bit signed offsets added to the table's
+# own base address. Routine $01CEB2 (called at creation from $01CE72 for P1, $01CE94 for P2) reads
+# each table by `ID * 2`, adds the table base address, and writes the resulting 5 function pointers
+# to $10D22C (P1) or $10D240 (P2), stored in the fighter object at +$194. They are the fighter's
+# command input evaluators for each situation: ground throw, air throw, standing specials/commands,
+# crouching specials/commands, and jumping specials/commands.
+COMMAND_TABLES = (0x1DF74, 0x1DFBC, 0x1E004, 0x1E04C, 0x1E094)
+COMMAND_ROLES = ("ground throw", "air throw", "standing commands", "crouching commands", "jumping commands")
+
+
+class CommandTarget(NamedTuple):
+    table: int
+    role: str
+    target: int
+
+
+def read_command_targets(code, fighter):
+    """The 5 command-evaluation routines creation assigns to a fighter's +$194."""
+    targets = []
+    for table, role in zip(COMMAND_TABLES, COMMAND_ROLES):
+        offset = struct.unpack_from(">h", code, table + fighter * 2)[0]
+        targets.append(CommandTarget(table, role, table + offset))
+    return tuple(targets)
+
+
+# --- the fighter animation directory (ticket 28, research 2.13) ---------------------------------
+# Routine $007146 (and $007464) evaluates animations and is indexed by the fighter ID (+$70) and
+# the animation number (+$72). It reads the animation index mapping table from $0A17E4 (by ID * 4),
+# the sprite attribute properties from $0A172C (by ID * 4, stored in +$3C), selects bank n = 2,
+# and reads the animation script table from $0A24D2 (by ID * 4) to find the script pointer.
+ANIMATION_INDEX_TABLE = 0x0A17E4
+ANIMATION_SCRIPT_TABLE = 0x0A24D2
+ANIMATION_PROP_TABLE = 0x0A172C
+ANIMATION_SELECTOR = 2
+
+
+class FighterAnimationTables(NamedTuple):
+    index_table: int
+    script_table: int
+    prop: int
+    script_file_offset: int
+
+
+def read_fighter_animation_tables(code, fighter):
+    """The animation lookup tables read by $007146/$007464 by fighter ID."""
+    idx_tbl = struct.unpack_from(">I", code, ANIMATION_INDEX_TABLE + fighter * 4)[0]
+    scr_tbl = struct.unpack_from(">I", code, ANIMATION_SCRIPT_TABLE + fighter * 4)[0]
+    prop = struct.unpack_from(">I", code, ANIMATION_PROP_TABLE + fighter * 4)[0]
+    return FighterAnimationTables(idx_tbl, scr_tbl, prop, window_file_offset(scr_tbl, ANIMATION_SELECTOR))
+
+
 # --- the hold tables (ticket 28, research 2.10) -------------------------------------------------
 # The frame pointer the lookup routines set (+$C2 = table + mapped ID * row size) is read by four runners,
 # called on every frame of a throw or hold: $26E96 (via $26F98 and $272EC) poses the fighter in a4 by the
@@ -603,6 +655,15 @@ def _write_records(code, fighter, calls, out_dir, runners=None):
         for name, rows in sets:
             for row in rows:
                 out.write(f"{name}\t{row.number:X}\t{row.offset:X}\t{int(row.header_ok)}\t{int(row.uniform)}\n")
+    commands = read_command_targets(code, fighter)
+    with open(out_dir / "commands.tsv", "w") as out:
+        out.write("table\trole\ttarget\n")
+        for cmd in commands:
+            out.write(f"{cmd.table:06X}\t{cmd.role}\t{cmd.target:06X}\n")
+    anim = read_fighter_animation_tables(code, fighter)
+    with open(out_dir / "animation.tsv", "w") as out:
+        out.write("index_table\tscript_table\tprop\tscript_file_offset\n")
+        out.write(f"{anim.index_table:06X}\t{anim.script_table:06X}\t{anim.prop:08X}\t{anim.script_file_offset:06X}\n")
     tables = {}
     for call in calls:
         if call.base is not None and call.size is not None:

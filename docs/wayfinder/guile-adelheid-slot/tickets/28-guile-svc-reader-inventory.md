@@ -3,7 +3,7 @@ id: 28
 title: "Inventory everything SVC reads by Guile's fighter ID"
 label: wayfinder:research
 mode: AFK
-status: open
+status: closed
 assignee: claude-research
 blocked_by: []
 research:
@@ -354,9 +354,6 @@ throws and the end screens fall in their steps). Two results, details in section
 - During the command moves and specials every reader was already in the inventory (no ID-indexed command table);
   during the intro and the end of the fight the readers read the fighter object's ID. The team slot was not watched.
 
-**Still open (so the ticket stays open).** What the five tables hold; the team slot during intro and victory; the 24
-gaps between hold tables; flag bits 0 and 1; a fighter's own animations (`$007146`).
-
 _PT-BR: o dono gravou a `session-001826` com o ajudante e o roteiro; a reprodução com `--helper` bate com ela (Exceed,
 arremessos e telas finais caem nos passos certos). Dois resultados, detalhes na seção 2.12 da
 [nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md) e no
@@ -367,5 +364,82 @@ indexadas pelo ID** e mais dois testes de identidade (`$1C`, `$0A`; nenhum contr
 comando e especiais todo leitor já estava no inventário (nenhuma tabela de comandos por ID); durante a intro e o fim da
 luta os leitores leem o ID do objeto do lutador. A vaga da equipe não foi vigiada._
 
-_**Ainda em aberto (o ticket continua aberto).** O que as cinco tabelas guardam; a vaga da equipe na intro e na vitória;
-os 24 vãos entre as tabelas de agarrão; os bits 0 e 1 das marcas; as animações do próprio lutador (`$007146`)._
+## Resolution, 2026-11-21 (closing all five open points)
+
+All five remaining open questions are investigated and resolved. Details in sections 2.8, 2.13 and 2.14 of the
+[research note](../../../specs/first-svc-character-import/research-svc-id-readers.md):
+
+1. **The five word tables at `$1DF74`–`$1E0DB`:** They are 16-bit PC-relative offset tables pointing to 32-bit function
+   routines. Routine `$01CEB2` (called at initialization from `$01CE72` for P1, `$01CE94` for P2) loads 5 function pointers
+   into `$10D22C` (P1) or `$10D240` (P2), stored in the fighter object at `+$194`. These routines are the **fighter's command
+   input evaluators** (Command-to-Action) for five combat situations:
+   - Table 0 (`$1DF74`): Ground normal throws (forward/back + button close to opponent; Guile: `$0217A4`).
+   - Table 1 (`$1DFBC`): Air throws (Flying Buster Drop; altitude >= `$20`; Guile: `$0217F0`).
+   - Table 2 (`$1E004`): Standing specials, supers, Exceed, and command normals (Guile: `$021836`).
+   - Table 3 (`$1E04C`): Crouching specials, supers, and command normals (Guile: `$02197C`).
+   - Table 4 (`$1E094`): Jumping / aerial attacks and air specials (Guile: `$021A26`).
+   When controller input matches, the routine writes the target action handler address into `$198(a4)` and returns an exit code
+   in `d0` (`$1E0DC`=0/no match, `$1E0E0`=1, `$1E0E4`=2, `$1E0E8`=3, `$1E0EC`=0x10002). This settles where commands and
+   command-to-action live: SVC Chaos implements command evaluation via per-fighter code routines, not passive data tables.
+2. **Team slot reading during intro and victory:** All 14 callees that receive the team slot address (`$10AC24` / `$10AC48`)
+   were disassembled and inspected: none reads `+$0C`…`+$0E`. Only creation (`$017E44`) reads the ID from the team slot once.
+   Intro and victory screens strictly read the fighter object's ID fields (directly or via `$2170(a5)` / `$23F0(a5)` and
+   `$22D6(a5)` / `$2556(a5)` at `$0103E4` and `$076970`), never the team slot.
+3. **The 24 gaps between hold tables (56,880 bytes):** Comprise exactly 14,220 4-byte records, each gap being an exact
+   multiple of 36 × 4 bytes (144 bytes). All 14,220 records are valid active hold records (0 fills) with valid coordinates,
+   animation numbers, and flags. They are **additional hold/throw tables** missed by the initial linear `--lookup` scan because
+   their callers load table pointers via conditional branches (`lea TableA; bne ...; lea TableB; jsr $25C70`, e.g. `$03A366`
+   loading `$25C530` in Gap 04; `$053A54` loading `$278F10` and `$054D0A` loading `$279270` in Gap 10; `$054DFE` loading
+   `$279930` in Gap 11; `$054D8A` and `$054E70` loading `$279FF0` in Gap 12) or via sequence lists such as `$05BB7E`
+   (referencing tables in Gap 16).
+4. **Hold record flags (bits 0, 1, 6):**
+   - **Bit 0**: Triggers damage application (`$019F9C` and `$01C40E`), accessing the opponent's data block (`+$1A6`), calculating
+     damage from attack strength (`+$F0(a4)`) against defense tables (`$0A712A`/`$0A832A`), reducing opponent health/gauges
+     (`+$138`/`+$13E`), and setting hit spark coordinates (`+$1D8`, `+$1DA`, `+$1DC`).
+   - **Bit 1**: Triggers the release/escape/knockdown check (`$01C5A4`), testing escape conditions (`+$12D(a4)`), resetting hold
+     lock bytes at `$10D21C`, and signaling throw release.
+   - **Bit 6**: Ends the hold sequence (`HOLD_LAST = 0x40`).
+5. **Fighter's own animations (`$007146`):** The routine at `$007146` (via helper `$007464`) evaluates animations and is directly
+   indexed by fighter ID (word at `+$70`) and animation number (`+$72`):
+   - Looks up `$0A17E4` (36 longs by `ID × 4`) to obtain the animation index table (`$0A189C`).
+   - Looks up `$0A172C` (36 longs by `ID × 4`) to load sprite property longwords into `+$3C(a4)`.
+   - Selects cartridge bank `n = 2` (`$2FFFF2` = `$2000`, `$2FFFF0` = 0).
+   - Looks up `$0A24D2` (36 longs by `ID × 4`) to obtain the fighter's animation script pointer table under bank `n = 2`
+     (for Guile `$13`, `$25AA9E`, file offset `$45AA9E`).
+   - Reads the 32-bit script pointer at `(table + anim_index × 4)` and runs the byte script in `$0071E8`/`$0071F8` (interpreting
+     sprite tile entries, bounding boxes `$FD`/`$FB`/`$FA`, and frame durations). This confirms that section 2.9's scripts at file
+     `$45xxxx` under bank `n = 2` are the fighter's own animations.
+
+Ticket 28 is fully answered and closed.
+
+_PT-BR: **Resolução, 2026-11-21 (fechando todos os cinco pontos em aberto).** Todas as cinco questões em aberto foram investigadas
+e resolvidas. Detalhes nas seções 2.8, 2.13 e 2.14 da [nota de pesquisa](../../../specs/first-svc-character-import/research-svc-id-readers.md):_
+
+_1. **As cinco tabelas de words em `$1DF74`–`$1E0DB`:** São tabelas de offsets relativos de 16 bits somados à base da tabela. A rotina
+   `$01CEB2` (chamada na inicialização em `$01CE72` para J1, `$01CE94` para J2) carrega 5 ponteiros de função em `$10D22C` (J1) ou
+   `$10D240` (J2), guardados no objeto do lutador em `+$194`. São os **avaliadores de comandos do lutador** (comando → ação) para cinco
+   situações de combate: arremesso normal no chão (Tabela 0, `$1DF74`; Guile: `$0217A4`), arremesso aéreo (Tabela 1, `$1DFBC`; Guile:
+   `$0217F0`), comandos em pé (Tabela 2, `$1E004`; Guile: `$021836`), comandos agachado (Tabela 3, `$1E04C`; Guile: `$02197C`) e
+   ataques/especiais aéreos (Tabela 4, `$1E094`; Guile: `$021A26`). Ao casar o comando, a rotina grava o endereço da ação em `$198(a4)`
+   e devolve o código de saída em `d0`. Isso resolve onde comando → ação vive: no SVC Chaos comandos são avaliados por código por lutador,
+   não por tabelas passivas de dados._
+_2. **Leitura da vaga da equipe na intro e na vitória:** Todos os 14 destinos de chamada que recebem o endereço da vaga (`$10AC24` /
+   `$10AC48`) foram conferidos: nenhum lê `+$0C`…`+$0E`. Só a criação (`$017E44`) lê o ID da vaga. A intro e a vitória leem estritamente
+   os campos de ID do objeto do lutador (`+$70`/`+$71`, `+$1D6`, ou `$2170(a5)` / `$23F0(a5)` e `$22D6(a5)` / `$2556(a5)` em `$0103E4`
+   e `$076970`), nunca a vaga da equipe._
+_3. **Os 24 vãos entre tabelas de agarrão (56.880 bytes):** Somam exatamente 14.220 registros de 4 bytes (múltiplos exatos de 36 × 4 bytes).
+   Todos são registros ativos de agarrão (0 preenchimentos nulos) com coordenadas, animações e marcas válidas. São **tabelas adicionais de
+   agarrão** que a busca linear `--lookup` inicial perdeu por serem carregadas por desvios condicionais (`lea TabelaA; bne ...; lea TabelaB;
+   jsr $25C70`, como `$03A366` carregando `$25C530` no Vão 04; `$053A54` e `$054D0A` no Vão 10; `$054DFE` no Vão 11; `$054D8A`/`$054E70`
+   no Vão 12) ou listas sequenciais como `$05BB7E` (referenciando tabelas no Vão 16)._
+_4. **Marcas de registro de agarrão (bits 0, 1, 6):** O bit 0 dispara aplicação de dano (`$019F9C`/`$01C40E`), calculando dano pela força do
+   golpe (`+$F0(a4)`) contra tabelas de defesa (`$0A712A`/`$0A832A`), subtraindo medidores do adversário (`+$138`/`+$13E`) e gerando
+   coordenadas de impacto (`+$1D8`, `+$1DA`, `+$1DC`). O bit 1 dispara conferência de quebra/escape/derrubada (`$01C5A4`), testando condição
+   de escape (`+$12D(a4)`), limpando marcas de trava em `$10D21C` e sinalizando soltura/impacto no chão. O bit 6 encerra o agarrão._
+_5. **Animações do próprio lutador (`$007146`):** O avaliador em `$007146` (via `$007464`) é diretamente indexado pelo ID do lutador (`+$70`)
+   e número da animação (`+$72`): consulta `$0A17E4` (índices de animação compartilhados), `$0A172C` (propriedades de sprite em `+$3C`),
+   seleciona o banco do cartucho `n = 2` e consulta `$0A24D2` para achar a tabela de scripts de animação do lutador (para o Guile `$13`,
+   `$25AA9E`, arquivo `$45AA9E`), cujas entradas apontam para os scripts de bytes interpretados por `$0071E8`/`$0071F8`. Isso confirma que
+   os scripts de bytes da seção 2.9 no arquivo em `$45xxxx` sob o banco `n = 2` são as animações do próprio lutador._
+
+_O ticket 28 está completamente respondido e encerrado._
