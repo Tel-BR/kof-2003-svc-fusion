@@ -149,9 +149,18 @@ def test_slice_replaces_frames_steps_and_palettes_of_id_30_only():
     # Palettes: SVC colours 1-15 into $30's blocks; the source fighter's blocks untouched.
     for variant in range(4):
         at = S.PALETTE_BANK + (0x2D00 + 16 * variant) * 32
-        assert result[at + 2:at + 4] == bytes([variant % 2 + 1, 0])
-        upper = at + 8 * 32  # slots 8-15 wait for phase 4's gate
-        assert result[upper:upper + 256] == data[upper:upper + 256]
+        delta = S.HUE_SHIFT_DELTAS[variant]
+        src_colour_bytes = bytes([variant % 2 + 1, 0])
+        src_word = S.word(src_colour_bytes, 0)
+        expected_word = S.adjust_color(src_word, delta) if delta != 0 else src_word
+        assert S.word(result, at + 2) == expected_word
+        # All 16 slots are installed
+        for slot in range(16):
+            slot_at = at + slot * 32
+            # color 0 keeps original value
+            assert result[slot_at:slot_at + 2] == data[slot_at:slot_at + 2]
+            # colors 1-15 are filled
+            assert result[slot_at + 2:slot_at + 32] != data[slot_at + 2:slot_at + 32]
         src = S.PALETTE_BANK + (0x880 + 16 * variant) * 32
         assert result[src:src + 512] == data[src:src + 512]
     assert any(line.startswith('action 0x070') for line in log)
@@ -193,7 +202,7 @@ def test_command_refuses_a_wrong_hash_and_leaves_no_output():
 
 def test_a_converted_pose_outside_the_verified_palette_slots_is_refused():
     svc, records = svc_with_poses()
-    svc[records + 10] = 0x18  # pose 0 now uses an upper palette offset
+    svc[records + 10] = 0x20  # pose 0 now uses an offset past slot 15 ($10-$1F)
     at = 0x2311FA + S.SVC_RECORD_OFFSET
     svc[at:at + 6] = bytes(6)
     spec = dict(table=19, actions={0x70: dict(name='A', records=[(0x2311FA, 2)], end=S.END_HOLD)})
@@ -201,9 +210,40 @@ def test_a_converted_pose_outside_the_verified_palette_slots_is_refused():
     try:
         S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
     except ValueError as error:
-        assert 'palette offset 0x18' in str(error)
+        assert 'palette offset 0x20' in str(error)
     else:
         raise AssertionError('an unverified palette reference was accepted')
+
+
+def test_poses_using_upper_palette_offsets_are_accepted():
+    svc, records = svc_with_poses()
+    # Test all 4 upper offsets used in Guile's poses: 0x18, 0x19, 0x1A, 0x1B
+    for off in (0x18, 0x19, 0x1A, 0x1B):
+        svc[records + 10] = off
+        at = 0x2311FA + S.SVC_RECORD_OFFSET
+        svc[at:at + 6] = bytes(6)
+        spec = dict(table=19, actions={0x70: dict(name='A', records=[(0x2311FA, 2)], end=S.END_HOLD)})
+        data, _ = kof_image()
+        result, log = S.install_slice(bytes(data), bytes(svc), 0x1E, spec)
+        assert any('all 16 palette slots mapped and verified' in line for line in log)
+
+
+def test_adjust_color_hue_shift_and_invariants():
+    # Delta 0 returns color unchanged
+    assert S.adjust_color(0x7FEB, 0) == 0x7FEB
+    # Neutrals (white, grey, black) stay unchanged
+    for neutral in (0x7FFF, 0x0000, 0x3DEE):
+        assert S.adjust_color(neutral, -3) == neutral
+        assert S.adjust_color(neutral, 3) == neutral
+    # Dark bit 15 preserved
+    assert S.adjust_color(0x8000 | 0x7FEB, -3) & 0x8000 == 0x8000
+    # Cool saturated color (green / cyan / blue) shifts
+    green = 0x07E0  # saturated green
+    shifted_c = S.adjust_color(green, -3)
+    shifted_d = S.adjust_color(green, 3)
+    assert shifted_c != green
+    assert shifted_d != green
+    assert shifted_c != shifted_d
 
 
 def test_command_writes_nothing_when_the_log_path_is_not_allowed():

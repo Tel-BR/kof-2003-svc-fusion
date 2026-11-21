@@ -8,6 +8,7 @@ triage: ready-for-agent
 [Parent specification](../spec.md)
 
 Phase 3 claimed by Claude on 2026-11-20, on branch `impl/04-phase3-guile-solo` (a separate worktree). / _Fase 3 assumida pelo Claude em 20/11/2026, na branch `impl/04-phase3-guile-solo` (worktree separada)._
+Phase 4 completed on 2026-11-21 on branch `wayfinder/06-slot-strategy`. / _Fase 4 concluída em 21/11/2026 na branch `wayfinder/06-slot-strategy`._
 
 ## What to build
 
@@ -56,6 +57,26 @@ For phase 4, preserve the palette reference of each converted frame and reject a
 The completed Graphics Set growth is a prerequisite, not a Guile phase. The second slot stage begins only with the 16th Imported Character and is outside this milestone. Audio stays in [10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) and [12](12-guile-guard-cancel-voice-and-ledger.md) after this ticket; ticket 05 owns the full moveset, Leader Super and cancels; ticket 06 owns Multi-Shift and the final estimate. / A ampliação concluída do Conjunto gráfico é pré-requisito, não fase do Guile. A segunda etapa das vagas só começa no 16º Personagem Importado e fica fora deste marco. Áudio fica nos [tickets 10](10-guile-reuses-kof-sounds.md), [11](11-guile-standing-punch-voice.md) e [12](12-guile-guard-cancel-voice-and-ledger.md) depois deste ticket; o ticket 05 cuida do repertório completo, Leader Super e cancelamentos; o ticket 06 cuida de Multi-Shift e da estimativa final.
 
 ## Comments
+
+### 2026-11-21 — Phase 4 completed: Upper palette gate resolved and presentation assets built
+
+**Upper Palette Gate resolved.** Guile's 444 poses contain exactly 33 poses with upper palette-header offsets: `$18` (12 poses, Sonic Boom/projectile), `$19` (11 poses, Flash Kick/Somersault), `$1A` (6 poses, hit sparks), and `$1B` (4 poses, Exceed/Total Eclipse). All 444 poses use offsets within `$10`–`$1B`, falling entirely within the 16 hardware slots `$10`–`$1F`. Guile's SVC palette sets at `$577538 + $200 * set` each provide 16 full slots (512 bytes). `svc_solo_slice.py` was updated to install all 16 slots into KOF 2003's `$30` palette blocks for variants 0 (Button A) and 1 (Button B), and to generate variants 2 (Button C, delta = -3, -30°) and 3 (Button D, delta = +3, +30°) using the owner-approved automatic hue-shift algorithm (Wayfinder 16): cool saturated colors (`60 <= h <= 300`, `spread >= 0.16`) rotate ±30° with 5-bit channel changes clamped to ±3 levels; neutrals, skin tones, and transparent color 0 remain untouched. The converter now accepts all 16 slots and passes all 33 upper-palette poses without rejection.
+
+**Presentation Assets built.** `tools/kof2003/import_slot/presentation_assets.py` (10 unit tests) implements the agreed presentation assets for ID `$30` (Wayfinder 12):
+- *Large selection portrait:* 56×64 px (two 7×8-tile layers) unscaled crop from Guile's 80×96 px SVC pre-fight dialogue face (dx=12, dy=16). Layer 1 is encoded in Format 1 with palette `28 + 2 * ID` = `$7C` and base tile `$C2B8A`; Layer 2 in Format 10 with palette `29 + 2 * ID` = `$7D`.
+- *Order-select strip:* 2×7 tiles strip cropped from the 7×8 portrait, encoded in Format 8 with palette `20 + 2 * ID` = `$74` (Layer 2 `$75`).
+- *Team-slot icon:* 32×32 px (2×2 tiles) from Guile's SVC 32×32 grid icon (`0x6CD96`, `0x6CD97`, `0x6CD9A`, `0x6CD9B`), centered in the selection HUD slot, encoded in Format 8 with palette `$7C`.
+- *In-fight name plate:* Handled by `name_plate.py` (spelling GUILE from original plates on fix layer).
+- *Victory screen plates:* C-ROM animated sprites routed to Kyo (`$1E`) via `map_victory_screen.py` as established in Phase 3.
+
+_PT-BR — **2026-11-21 — Fase 4 concluída: gate das paletas superiores resolvido e ativos de apresentação construídos.**_
+_**Gate das Paletas Superiores resolvido:** As 444 poses do Guile contêm exatamente 33 poses com deslocamentos superiores no cabeçalho de paleta: `$18` (12 poses, Sonic Boom/projétil), `$19` (11 poses, Flash Kick/Somersault), `$1A` (6 poses, faíscas de acerto) e `$1B` (4 poses, Exceed/Total Eclipse). Todas as 444 poses usam deslocamentos em `$10`–`$1B`, cabendo integralmente nos 16 slots de hardware `$10`–`$1F`. Os conjuntos de paleta do Guile no SVC em `$577538 + $200 * set` fornecem 16 slots completos (512 bytes). O `svc_solo_slice.py` foi atualizado para instalar todos os 16 slots nos blocos de paleta do `$30` no KOF 2003 para as variantes 0 (Botão A) e 1 (Botão B), e para gerar as variantes 2 (Botão C, delta = -3, -30°) e 3 (Botão D, delta = +3, +30°) usando o algoritmo de mudança de matiz automática aprovado pelo dono (Wayfinder 16): cores saturadas frias (`60 <= h <= 300`, `spread >= 0.16`) giram ±30° com variação de canal de 5 bits limitada a ±3 níveis; neutros, tons de pele e a cor transparente 0 ficam intactos. O conversor agora aceita todos os 16 slots e passa todas as 33 poses de paleta superior sem rejeição._
+_**Ativos de Apresentação construídos:** O `tools/kof2003/import_slot/presentation_assets.py` (10 testes unitários) implementa os ativos de apresentação combinados para o ID `$30` (Wayfinder 12):_
+_- Retrato grande de seleção: recorte de 56×64 px (duas camadas de 7×8 tiles) sem escala do rosto de diálogo pré-luta de 80×96 px do Guile no SVC (dx=12, dy=16). Camada 1 codificada no Formato 1 com paleta `28 + 2 * ID` = `$7C` e tile base `$C2B8A`; Camada 2 no Formato 10 com paleta `29 + 2 * ID` = `$7D`._
+_- Faixa de seleção de ordem: recorte de 2×7 tiles do mesmo retrato, codificado no Formato 8 com paleta `20 + 2 * ID` = `$74` (Camada 2 `$75`)._
+_- Ícone de vaga do time: 32×32 px (2×2 tiles) do ícone de grade 32×32 do Guile no SVC (`0x6CD96`, `0x6CD97`, `0x6CD9A`, `0x6CD9B`), centralizado na vaga do HUD de seleção, codificado no Formato 8 com paleta `$7C`._
+_- Placa de nome na luta: tratada pelo `name_plate.py` (soletrando GUILE a partir de placas originais na camada fixa)._
+_- Placas da tela de vitória: sprites animados em C-ROM mapeados para Kyo (`$1E`) via `map_victory_screen.py` conforme diagnóstico da Fase 3._
 
 ### 2026-11-21 — Phase 3 completed: Standing A combat verification, --verify and victory plate findings
 

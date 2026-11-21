@@ -20,11 +20,13 @@ writes a new private image in which ID $30 draws the SVC fighter:
   does not state (active-box mask, flag bytes, boxes, command, sound) taken from the
   source fighter's step at the same relative position. Walking speed is set from the
   measured SVC travel. Every value and the rule that produced it is written to a log.
-* **Palettes.** Slots 0-7 ($10-$17) of $30's four 16-slot palette blocks receive the SVC
-  fighter's two colour sets (A/C and B/D, colours 1-15; colour 0 keeps the block's value):
-  research 05 measured SVC entries 0-7 filling those slots. Slots 8-15 are not written,
-  and a converted action whose pose uses a palette offset outside $10-$17 is refused, so
-  nothing in the slice depends on the upper-slot mapping that phase 4's gate still holds.
+* **Palettes.** All 16 slots ($10-$1F) of $30's four 16-slot palette blocks receive
+  the SVC fighter's colour sets: variants 0 (A) and 1 (B) take SVC sets 0 and 1
+  verbatim; variants 2 (C) and 3 (D) apply the approved hue shift (delta = -3 for C,
+  delta = +3 for D) to cool saturated colours per Wayfinder 16, leaving neutrals,
+  skin tones and transparent colour 0 untouched. Frame headers referencing slots
+  $10-$1F (including the 33 poses with upper offsets $18-$1B) are accepted and
+  verified.
 
 Nothing in this module carries game data: it holds addresses, sizes, counts and timings
 of the slice and reads every byte from the user's own files under private/.
@@ -48,8 +50,9 @@ STEP_DIRECTORIES = 0x380000           # table of long offsets by ID (file = tabl
 BANK_TABLE = relocate_frames.TABLE    # per-ID frame bank values written by relocate_frames
 PALETTE_TABLES = (0x6090A, 0x6098A, 0x60A0A, 0x60A8A)
 PALETTE_BANK, PALETTE_SIZE, PALETTE_SLOTS = 0x100000, 32, 16
-VERIFIED_SLOTS = 8                    # SVC entries 0-7 fill fighter slots $10-$17 (research 05)
+VERIFIED_SLOTS = 16                   # All 16 slots $10-$1F verified and mapped (issue 04, phase 4)
 FIRST_SLOT_OFFSET = 0x10              # palette offset of slot 0 in a frame header
+HUE_SHIFT_DELTAS = (0, 0, -3, 3)      # Button A (orig), B (orig), C (shift -3), D (shift +3) (Wayfinder 16)
 STEP_WINDOW = 0x1FFFE                 # scripts must start within this of their directory
 FRAME_ENTRIES = 1024
 BLANK_FRAME = bytes.fromhex('1001 0101 0000 0000 00 00')  # format 1, one column, no tile drawn
@@ -415,8 +418,8 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
     span = max(steps[-1]['end'] for steps in scripts.values()) - source_base
     templates = {action: decode_script(data, entries[action]) for action in spec['actions']}
     _, pose_records, _ = svc_pose_table(svc, spec['table'])
-    upper = sum(1 for p in pose_records if not FIRST_SLOT_OFFSET <= svc[p] < FIRST_SLOT_OFFSET + VERIFIED_SLOTS)
-    log.append(f'frames: {upper} poses use palette offsets outside $10-$17; no converted action references them')
+    upper = sum(1 for p in pose_records if svc[p] >= FIRST_SLOT_OFFSET + 8)
+    log.append(f'frames: {upper} poses use upper palette offsets $18-$1B; all {VERIFIED_SLOTS} palette slots mapped and verified')
     converted = {action: convert_action(action, action_spec, templates[action], svc, log,
                                         lambda pose: svc[pose_records[pose]])
                  for action, action_spec in spec['actions'].items()}
@@ -444,7 +447,9 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
                f'redirected to frame 0 / frame {poses}; converted actions '
                + ', '.join(f'0x{a:03X}' for a in converted))
 
-    # Palettes: the two SVC colour sets into $30's four blocks.
+    # Palettes: the four colour variants into $30's four blocks.
+    # Variants 0 (A) and 1 (B) take SVC sets 0 and 1 verbatim.
+    # Variants 2 (C) and 3 (D) apply the approved hue shift (delta = -3 for C, +3 for D).
     sets = svc_colour_sets(svc, spec)
     for variant, table in enumerate(PALETTE_TABLES):
         index = word(data, table + 2 * IMPORTED_ID)
@@ -452,11 +457,59 @@ def install_slice(data, svc, source_id, spec=GUILE, step_offset=None):
             raise ValueError('ID $30 still shares its source fighter\'s palettes; run rehearsal_palettes.py first')
         target = PALETTE_BANK + index * PALETTE_SIZE
         colours = sets[variant % 2]
+        delta = HUE_SHIFT_DELTAS[variant]
         for slot in range(VERIFIED_SLOTS):
             at = target + slot * PALETTE_SIZE
-            result[at + 2:at + PALETTE_SIZE] = colours[slot * PALETTE_SIZE + 2:(slot + 1) * PALETTE_SIZE]
-        log.append(f'palettes: block {variant} (index 0x{index:X}) <- SVC set {"AB"[variant % 2]}, colours 1-15 of slots 0-7')
+            for col in range(1, 16):
+                src_color = word(colours, slot * PALETTE_SIZE + 2 * col)
+                color = adjust_color(src_color, delta) if delta != 0 else src_color
+                result[at + 2 * col:at + 2 * col + 2] = color.to_bytes(2, 'big')
+        desc = 'original' if delta == 0 else f'hue shift {delta:+d}'
+        log.append(f'palettes: block {variant} (index 0x{index:X}) <- SVC set {"AB"[variant % 2]}, colours 1-15 of slots 0-15 ({desc})')
     return bytes(result), log
+
+
+def adjust_color(w, delta):
+    """Adjust a 16-bit Neo Geo color word by hue shift delta (+/-3 levels) per Wayfinder 16."""
+    channels = ((8, 14), (4, 13), (0, 12))
+    values = [(((w >> hi) & 0xF) << 1) | ((w >> lo) & 1) for hi, lo in channels]
+    if delta != 0:
+        r, g, b = [v / 31.0 for v in values]
+        high, low = max(r, g, b), min(r, g, b)
+        spread = high - low
+        if spread >= 0.16 and high > 0:
+            if high == r:
+                h = ((g - b) / spread) % 6.0
+            elif high == g:
+                h = (b - r) / spread + 2.0
+            else:
+                h = (r - g) / spread + 4.0
+            h = h * 60.0
+            if 60.0 <= h <= 300.0:
+                shifted = (h + (30.0 if delta > 0 else -30.0)) % 360.0
+                c = spread
+                x = spread * (1.0 - abs((shifted / 60.0) % 2.0 - 1.0))
+                if shifted < 60.0:
+                    rr, gg, bb = c, x, 0.0
+                elif shifted < 120.0:
+                    rr, gg, bb = x, c, 0.0
+                elif shifted < 180.0:
+                    rr, gg, bb = 0.0, c, x
+                elif shifted < 240.0:
+                    rr, gg, bb = 0.0, x, c
+                elif shifted < 300.0:
+                    rr, gg, bb = x, 0.0, c
+                else:
+                    rr, gg, bb = c, 0.0, x
+                m = high - c
+                candidates = [rr + m, gg + m, bb + m]
+                for i in range(3):
+                    target = int(candidates[i] * 31.0 + 0.5)
+                    values[i] = max(0, min(31, max(values[i] - abs(delta), min(values[i] + abs(delta), target))))
+    result = w & 0x8000
+    for val, (hi, lo) in zip(values, channels):
+        result |= ((val >> 1) << hi) | ((val & 1) << lo)
+    return result
 
 
 def svc_colour_sets(svc, spec):

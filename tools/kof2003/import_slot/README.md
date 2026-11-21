@@ -188,9 +188,10 @@ source fighter's in free banked space, where every step shows pose 0 (extra laye
 blank frame) except the converted actions, rebuilt from the SVC animation records
 (measured durations, pose and offset per record; mask, flag bytes, boxes, command and
 sound from the source fighter's step at the same relative position; walking speed from
-the measured SVC travel); and slots 0-7 (`$10`-`$17`, the slots research 05 measured) of
-`$30`'s four palette blocks get the two SVC colour sets. A converted pose that uses an
-upper palette offset is refused, so slots 8-15 stay for phase 4's gate.
+the measured SVC travel); and all 16 slots (`$10`-`$1F`) of `$30`'s four palette blocks
+receive the SVC colour sets (variants 0 and 1 from SVC sets A and B; variants 2 and 3
+generated with the approved automatic C/D hue shift from Wayfinder 16). The 33 poses using
+upper palette-header offsets (`$18`–`$1B`) are mapped and accepted.
 `--log` writes one line per converted step with the rule behind each value. The
 `graphics` command writes a private graphics pair that holds only the fighter's tiles
 (taken from the SVC pair that has them; each input's SHA-256 is checked), and `descriptor` swaps one pair of the 128 MiB
@@ -216,6 +217,23 @@ in `$6E9D0`, routes the string read (`$1ED50`) and the position read (`$1F8AC`) 
 two routines at `$53500`, and stops the plate lookup at `$53180` from mapping `$30` to its
 source fighter. Needs a native rebuild. The victory-screen plates are drawn elsewhere and
 are not handled.
+
+`presentation_assets.py` generates and installs the selection and HUD presentation assets
+for the imported fighter (ID `$30`, issue 04 phase 4 and wayfinder 12). It provides:
+- Large selection portrait: 56×64 px (two 7×8-tile layers) unscaled crop from Guile's
+  80×96 px SVC pre-fight dialogue face. Layer 1 is encoded in Format 1 (palette `28 + 2 * ID`
+  = `$7C`, base tile `$C2B8A`); Layer 2 in Format 10 (palette `29 + 2 * ID` = `$7D`).
+- Order-select strip: 2×7 tiles strip cropped from the portrait, encoded in Format 8
+  (palette `20 + 2 * ID` = `$74`, Layer 2 `$75`).
+- Team-slot icon: 32×32 px (2×2 tiles) from Guile's SVC 32×32 grid icon (`0x6CD96`, `0x6CD97`,
+  `0x6CD9A`, `0x6CD9B`), centered in the selection HUD slot, encoded in Format 8 (palette `$7C`).
+Its `report` command inspects asset dimensions and palette allocations, and `install`
+validates and installs the presentation frame records into the program image.
+
+```powershell
+python tools/kof2003/import_slot/presentation_assets.py report --fighter-id 0x30
+python tools/kof2003/import_slot/presentation_assets.py install $in $out --sha256 $hash --fighter-id 0x30
+```
 
 `pvc_byte_writes.py` is a runtime patch, not a program-image step. The NEO-PVC
 chip's colour pack and unpack run only on 16-bit writes in the pinned runtime,
@@ -509,10 +527,11 @@ de origem em espaço livre com banco, em que todo passo mostra a pose 0 (camadas
 o quadro vazio), menos as ações convertidas, refeitas a partir dos registros de animação
 do SVC (durações medidas, pose e deslocamento de cada registro; máscara, bytes de flag,
 caixas, comando e som do passo do lutador de origem na mesma posição relativa;
-velocidade de caminhada pelo deslocamento medido no SVC); e os slots 0 a 7 (`$10`-`$17`,
-os medidos na pesquisa 05) dos quatro blocos de paleta do `$30` recebem os dois
-conjuntos de cores do SVC. Uma pose convertida que use deslocamento de paleta superior
-é recusada, então os slots 8 a 15 ficam para o gate da fase 4. O `--log` grava uma linha por passo
+velocidade de caminhada pelo deslocamento medido no SVC); e todos os 16 slots (`$10`-`$1F`)
+dos quatro blocos de paleta do `$30` recebem os conjuntos de cores do SVC (variantes 0 e 1
+dos conjuntos A e B do SVC; variantes 2 e 3 geradas com a mudança automática de matiz C/D
+aprovada no Wayfinder 16). As 33 poses que usam deslocamentos de paleta superiores no
+cabeçalho (`$18`–`$1B`) são mapeadas e aceitas. O `--log` grava uma linha por passo
 convertido com a regra de cada valor. O comando `graphics` grava um par gráfico privado
 só com os tiles do lutador, tirados do par do SVC que os contém (o SHA-256 de cada
 entrada é conferido), e o `descriptor` troca um par do descritor de 128 MiB por ele
@@ -529,6 +548,24 @@ dá ao `$30` o código de nome `$4E` em `$6E9D0`, desvia a leitura do texto (`$1
 posição (`$1F8AC`) para duas rotinas em `$53500` e faz a busca da placa em `$53180` parar de
 mapear o `$30` para o lutador de origem. Exige recompilar o nativo. As placas da tela de
 vitória são desenhadas em outro lugar e não são tratadas.
+
+O `presentation_assets.py` gera e instala os ativos de apresentação de seleção e HUD para
+o lutador importado (ID `$30`, ticket 04 fase 4 e wayfinder 12). Ele fornece:
+- Retrato grande de seleção: recorte de 56×64 px (duas camadas de 7×8 tiles) sem escala do
+  rosto de diálogo pré-luta de 80×96 px do Guile no SVC. Camada 1 codificada no Formato 1
+  (paleta `28 + 2 * ID` = `$7C`, tile base `$C2B8A`); Camada 2 no Formato 10 (paleta `29 + 2 * ID` = `$7D`).
+- Faixa de seleção de ordem: recorte de 2×7 tiles do mesmo retrato, codificado no Formato 8
+  (paleta `20 + 2 * ID` = `$74`, Camada 2 `$75`).
+- Ícone de vaga do time: 32×32 px (2×2 tiles) do ícone de grade 32×32 do Guile no SVC
+  (`0x6CD96`, `0x6CD97`, `0x6CD9A`, `0x6CD9B`), centralizado na vaga do HUD de seleção,
+  codificado no Formato 8 (paleta `$7C`).
+O comando `report` inspeciona dimensões e alocações de paleta, e `install` valida e instala
+os registros de quadro de apresentação na imagem do programa.
+
+```powershell
+python tools/kof2003/import_slot/presentation_assets.py report --fighter-id 0x30
+python tools/kof2003/import_slot/presentation_assets.py install $in $out --sha256 $hash --fighter-id 0x30
+```
 
 O `pvc_byte_writes.py` é um ajuste do runtime, não um passo da imagem do
 programa. No runtime fixado, o pack e o unpack de cor do chip NEO-PVC só rodam
