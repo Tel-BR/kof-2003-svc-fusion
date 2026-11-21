@@ -185,3 +185,32 @@ e acertou de uma vez); o registro mostra ali só um grito comum, então o Guile 
 _Ainda em aberto: o papel do +5; +28 a +31 (nunca tocaram em quatro execuções); a voz da tela de luta vencida, se houver
 (o último passo desta execução teve dois nocautes do Guile, não uma vitória limpa)._
 
+## By ear, 2026-11-21 (the voices no run started)
+
+The five slots no run settled were decoded from MAME's decrypted ADPCM-A region to WAV
+(`private/work/svc-readers/voices-unknown/`, with +11 and +12 as references) and the owner listened to them. Status:
+identified by ear, not by a trigger.
+
+| Slot | V range | Bytes | Owner's reading |
+|---|---|---|---|
+| +5 | `0x725200`–`0x725BFF` | 2,560 | a grab or Guard Cancel sound |
+| +28 | `0x725C00`–`0x7263FF` | 2,048 | a guard-break sound, or an alternative light hurt |
+| +29 | `0x726400`–`0x726DFF` | 2,560 | a hurt, stronger than +28 |
+| +30 | `0x724200`–`0x7249FF` | 2,048 | sounds like an advancing-guard voice; the owner's best candidate for Guile's dodge (evasion) voice in KOF 2003 |
+| +31 | `0x41C900`–`0x41F0FF` | 10,240 | the voice Guile makes when knocked out |
+
++31 conflicts with the runs, where every knockout of Guile started +9: it may be a second knockout line used only in some
+cases (none of the runs reached it), which stays open. The choice of +30 for the dodge belongs to the per-fighter register
+of [31](31-guile-remaining-voices-choice.md); it is recorded here as the owner's candidate, not decided.
+
+_PT-BR: os cinco slots que nenhuma execução resolveu foram decodificados da região ADPCM-A já decifrada do MAME para WAV
+(`private/work/svc-readers/voices-unknown/`, com +11 e +12 de referência) e o dono os ouviu. Situação: identificados de
+ouvido, não por gatilho. **+5** (`0x725200`–`0x725BFF`, 2.560 bytes): som de agarrão ou de Guard Cancel. **+28**
+(`0x725C00`–`0x7263FF`, 2.048): som de quebra de defesa, ou um grito alternativo de quando é acertado. **+29**
+(`0x726400`–`0x726DFF`, 2.560): grito de acertado, mais forte que o +28. **+30** (`0x724200`–`0x7249FF`, 2.048): parece
+voz de advancing guard; para o dono é o melhor candidato para a voz de esquiva do Guile no KOF 2003. **+31**
+(`0x41C900`–`0x41F0FF`, 10.240): a voz do Guile quando sofre KO. O +31 conflita com as execuções, em que todo nocaute do
+Guile tocou +9: pode ser uma segunda fala de nocaute usada só em alguns casos (nenhuma execução chegou a ele), o que segue
+em aberto. A escolha do +30 para a esquiva pertence ao registro por lutador do [31](31-guile-remaining-voices-choice.md);
+fica anotada aqui como candidato do dono, não como decisão._
+
