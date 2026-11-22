@@ -4,6 +4,15 @@ _Pesquisa do Ticket 04 — Molde Neutro, Fronteira da Engine do KOF 2003 e Mapa 
 
 ---
 
+> **Corrections (2026-11-22, ticket 05 diagnosis).** Measured in the native player while diagnosing the Hugo prototype; they supersede the statements below where they disagree. See [ticket 05](../tickets/05-prototype-simpler-fighter-in-rehearsal.md#diagnosis-and-fixes-2026-11-22).
+> 1. **Command directories `$79872`/`$798F2` are word tables, not long tables.** The lookup `$0294B6` adds a signed word at `table + 2 × ID` to the table address, then a signed word at `block + 2 × index` (stance `+$DD & 7`, or the command number `+$0A` for `$798F2`). A list must lie within about 64 KB of `$79872`, and no free space lies there, so `$0551C4` cannot be reached. Writing longs at `table + 4 × $30` (as §2.2 specified) overwrote `$798F2`'s entries for IDs `$20`/`$21` and the condition long of the template's fifth command record. The Neutral Template now leaves both directories untouched; the per-frame command check `$029436` is replaced natively for the imported ID (its original runs for every other fighter).
+> 2. **The template's command list targets its own states.** Ash's stance-0 list (20 records) targets `$000`, `$001`, `$004`, `$061` and his own `$078`–`$087`; once `$070`–`$0BF` are hook slots, inherited records send buttons into the wrong hooks or into empty `RTS` slots (the fighter freezes). Only the records whose target is below `$070` are kept for the imported fighter.
+> 3. **State handlers are coroutines.** The state table is read only when a state is committed (`$026A3C` loads `(A4)`); the handler then points `(A4)` at its per-frame continuation (e.g. `$02580A` → `$025836`). A hook placed on a universal state's table entry (the idle/walk/crouch command hooks of §2.2) runs once, not every frame.
+> 4. **Calling protocol of Native C Dispatch Hooks.** Recompiled routines pick their entry from `CPU.pc` and return to the dispatcher at their first `JSR`/`RTS`/`JMP`. A hook must run 68000 subroutines through a nested dispatcher (`exec_call_68k`, added to the candidate runtime by `build_candidate.patch_exec_c`) and leave like an `RTS` (`CPU.pc = pop`); calling a routine's C function directly ends in `fatal: recompiled routine entered at $0553xx`.
+> 5. **Input descriptors and history.** At `$107D7A` (P1) / `$107D82` (P2): `+1` = held now, `+5` = buttons pressed (latched a few frames while `+7` counts down); `+4` is a countdown, not input. The history at `$107D8A` / `$107DCC` is a word cursor plus a 64-byte ring of 2-byte segments `{frames, input}`, one per input change; the segment at the cursor is the last completed one.
+> 6. **Step-script sanitization must decode the real step format.** Steps are variable-length (research 20: layers, boxes, sound, operands); the command byte is not at `+5`. The fighter's directory length must come from the template's directory (its first word is the action count), because the imported fighter's first word points at a converted script. The 6-byte walker of §2.2 altered about 3,000 bytes of the imported fighter's scripts and pushed reaction frames out of range (invisible fighter when hit).
+
+
 ## Executive Summary
 
 Under [ADR 0004](../../../adr/0004-hybrid-rom-data-and-native-c-hooks.md), every Imported Character and From-Scratch Fighter uses a **Hybrid Architecture**:
@@ -829,6 +838,8 @@ On the Victory Screen (`$00E396`–`$00E4DC`):
 ---
 
 ## Resumo e Especificação (PT-BR)
+
+> **Correções (22/11/2026, diagnóstico do ticket 05).** Medidas no player nativo ao diagnosticar o protótipo do Hugo; valem sobre o texto abaixo onde houver divergência (detalhes em inglês acima e no [ticket 05](../tickets/05-prototype-simpler-fighter-in-rehearsal.md#diagnosis-and-fixes-2026-11-22)): (1) `$79872`/`$798F2` são tabelas de words, não de longs, e não há espaço livre ao alcance; o Molde não mexe mais nelas e a checagem de comandos `$029436` é substituída em C só para o ID importado; (2) a lista de comandos do molde leva aos estados próprios dele (`$078`–`$087`), então só os registros com alvo abaixo de `$070` são mantidos; (3) os handlers de estado são corrotinas: a tabela só é lida na troca de estado; (4) ganchos em C chamam sub-rotinas 68000 por um dispatcher aninhado e saem como `RTS`; (5) descritor de entrada: `+1` segurado, `+5` botões apertados, `+4` é um contador; o histórico guarda segmentos `{quadros, entrada}` por mudança; (6) a sanitização de passos precisa decodificar o formato real e tirar a contagem do diretório do molde.
 
 ### Resumo Executivo
 

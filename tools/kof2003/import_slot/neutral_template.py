@@ -4,20 +4,28 @@ Implements ADR 0004:
 Builds a character-agnostic Neutral Template in free fixed ROM ($054600..$0553FF):
   - 1,024-entry RTS stub table at $053600..$0545FF (neutralizes Routine Tables 1 and 2).
   - 721-entry state table at $054600 ($0704A2[$30]):
-      * $000..$06F: Universal movement, guard, tags, normals (with pre-state C motion hooks).
+      * $000..$06F: shared engine states, copied from the template fighter's table.
       * $070..$0BF: Synthetic 68k hook addresses $055200..$05529E.
-      * $0C0..$2C4: Universal lifecycle/reaction handlers from base ROM.
-      * $2C5..$2D0: Tail states.
+      * $0C0..$2C4: shared lifecycle/reaction states, copied from the template's table.
+      * $2C5..$2D0: Tail states (neutral).
   - 16-entry zeroed Bullet table at $055144 ($079672[$30]).
   - 16-entry zeroed Effect table at $055184 ($079772[$30]).
-  - Clean command tables at $0551C4 ($079872[$30] & $0798F2[$30]).
+  - Command records at $055400 (shared-state targets only) and an empty list at $0555F0,
+    read by the native command check for this fighter (src/kof2003_hooks.c); the
+    $079872/$0798F2 word directories are not touched.
   - 256 RTS opcodes ($4E75) at synthetic hook block $055200..$0553FF.
-  - Step-script sanitization: clears flame/burn bits (flags[0] &= ~0x38) and strips odd commands.
+  - Step-script sanitization of the fighter's own scripts (decoded with the real step format):
+    clears flame/burn bits (flags[0] &= ~0x38) and turns odd commands into their even
+    velocity command without the effect-spawn operands.
 """
 
 import hashlib
 import struct
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import svc_solo_slice as S  # noqa: E402
 
 # Fixed ROM addresses
 ROUTINE_TABLE_1 = 0x02B336  # pointer table by ID
@@ -34,92 +42,33 @@ CMD_NORMAL_DIR  = 0x0798F2  # 64 pointers by ID * 4
 SLOT30_STATE_TABLE = 0x054600
 SLOT30_BULLET_TBL  = 0x055144
 SLOT30_EFFECT_TBL  = 0x055184
-SLOT30_CMD_TBL     = 0x0551C4
 SLOT30_HOOK_BASE   = 0x055200
 
-# Canonical Universal 68k Handlers ($000..$06F)
-UNIVERSAL_HANDLERS_BASE = {
-    0x000: 0x055320,  # Hook: Idle command eval -> fallback $02580A
-    0x001: 0x055322,  # Hook: Walk fwd command eval -> fallback $02589C
-    0x002: 0x055324,  # Hook: Walk back command eval -> fallback $0258AA
-    0x003: 0x025958,  # Taunt
-    0x004: 0x0259F2,  # Stand -> Crouch
-    0x005: 0x05532A,  # Hook: Crouch idle command eval -> fallback $025A60
-    0x006: 0x025B02,  # Crouch -> Stand
-    0x007: 0x02580A,  # Unused
-    0x008: 0x025DAE,  # Prejump neutral
-    0x009: 0x025DAE,  # Prejump forward
-    0x00A: 0x025DAE,  # Prejump back
-    0x00B: 0x025E2C,  # Normal jump neutral air
-    0x00C: 0x025E2C,  # Normal jump forward air
-    0x00D: 0x025E2C,  # Normal jump back air
-    0x00E: 0x025F6A,  # Hop neutral air
-    0x00F: 0x025F6A,  # Hop forward air
-    0x010: 0x025F6A,  # Hop back air
-    0x011: 0x0260A8,  # Hyper hop neutral air
-    0x012: 0x0260A8,  # Hyper hop forward air
-    0x013: 0x0260A8,  # Hyper hop back air
-    0x014: 0x0261FC,  # Super jump neutral air
-    0x015: 0x0261FC,  # Super jump forward air
-    0x016: 0x0261FC,  # Super jump back air
-    0x017: 0x025EE4,  # Normal jump land
-    0x018: 0x025EE4,
-    0x019: 0x025EE4,
-    0x01A: 0x026022,  # Hop land
-    0x01B: 0x026022,
-    0x01C: 0x026022,
-    0x01D: 0x026176,  # Hyper hop land
-    0x01E: 0x026176,
-    0x01F: 0x026176,
-    0x020: 0x0262CA,  # Super jump land
-    0x021: 0x0262CA,
-    0x022: 0x0262CA,
-    0x023: 0x0263A0,  # Run
-    0x024: 0x02647C,  # Backstep
-    0x025: 0x02580A,  # Canonical neutral fallback
-    0x026: 0x02580A,  # Canonical neutral fallback
-    0x027: 0x02580A,
-    0x028: 0x02580A,
-    0x029: 0x026644,  # Standing guard start
-    0x02A: 0x026732,  # Standing guard active
-    0x02B: 0x026956,  # Standing guard end
-    0x02C: 0x026644,  # Crouch guard start
-    0x02D: 0x026732,  # Crouch guard active
-    0x02E: 0x026956,  # Crouch guard end
-    0x02F: 0x02580A,
-    0x030: 0x026538,  # Roll forward
-    0x031: 0x026538,  # Roll back
-    0x032: 0x026538,  # GC roll forward
-    0x033: 0x026538,  # GC roll back
-    0x034: 0x026538,
-    0x035: 0x026538,
-    0x036: 0x02580A,
-    0x037: 0x02580A,
-    0x038: 0x0252A6,  # Normal tag in
-    0x039: 0x02543E,  # Normal tag out
-    0x03A: 0x02580A,
-    0x03B: 0x02580A,
-    0x03C: 0x02580A,
-    0x03D: 0x02580A,
-    0x03E: 0x02580A,
-    0x03F: 0x0252D6,  # Post-KO tag in
-    0x060: 0x0252BE,  # Change attack tag in
-    0x061: 0x02544E,  # Quick shift tag out
-    0x062: 0x0269F4,  # Guard Cancel CD blowback
-}
-
-# Add universal normals $040..$04B ($025B54) and $04C..$05B ($025BDC)
-for s in range(0x040, 0x04C):
-    UNIVERSAL_HANDLERS_BASE[s] = 0x025B54
-for s in range(0x04C, 0x05C):
-    UNIVERSAL_HANDLERS_BASE[s] = 0x025BDC
-for s in range(0x05C, 0x060):
-    UNIVERSAL_HANDLERS_BASE[s] = 0x02580A
-for s in range(0x063, 0x070):
-    UNIVERSAL_HANDLERS_BASE[s] = 0x02580A
+SLOT30_CMD_MAIN_LIST  = 0x055400  # universal command records ($055400..$0555EF)
+SLOT30_CMD_EMPTY_LIST = 0x0555F0  # end marker only
+CMD_END_MARKER = 0xFFFFFFFF
+CMD_RECORD_SIZE = 12
+UNIVERSAL_STATE_LIMIT = 0x070     # command targets below this are shared engine states
 
 
-def install_neutral_template(data: bytearray, fighter_id: int = 0x30) -> bytearray:
+def template_command_records(data: bytes, template_id: int) -> list:
+    """The template fighter's stance-0 command list, as raw 12-byte records.
+
+    $79872 is a table of signed word offsets by fighter ID (relative to the table); the
+    block it gives starts with 8 signed word offsets by stance (relative to the block).
+    The shared lookup is $0294B6.
+    """
+    block = CMD_SPECIAL_DIR + struct.unpack_from('>h', data, CMD_SPECIAL_DIR + 2 * template_id)[0]
+    p = block + struct.unpack_from('>h', data, block)[0]
+    records = []
+    while struct.unpack_from('>I', data, p)[0] != CMD_END_MARKER and len(records) < 64:
+        records.append(bytes(data[p:p + CMD_RECORD_SIZE]))
+        p += CMD_RECORD_SIZE
+    return records
+
+
+def install_neutral_template(data: bytearray, fighter_id: int = 0x30, template_id: int = 0x00,
+                             hook_actions=()) -> bytearray:
     """Installs the complete Neutral Template into the P-ROM image for fighter_id."""
     # 1. Neutral RTS Stub Table at $053600..$0545FF (1,024 entries pointing to $03C670)
     for i in range(1024):
@@ -129,37 +78,19 @@ def install_neutral_template(data: bytearray, fighter_id: int = 0x30) -> bytearr
     struct.pack_into('>I', data, ROUTINE_TABLE_1 + fighter_id * 4, RTS_STUB_TABLE)
     struct.pack_into('>I', data, ROUTINE_TABLE_2 + fighter_id * 4, RTS_STUB_TABLE)
 
-    # 2. Build 721-entry State-Handler Table at $054600 ($0704A2[fighter_id])
-    # Copy baseline universal lifecycle/reaction handlers $0C0..$2C4 from fighter 0 (Ash)
-    ash_state_tbl = struct.unpack_from('>I', data, STATE_TABLE_DIR + 0 * 4)[0]
-    lifecycle_handlers = [
-        struct.unpack_from('>I', data, ash_state_tbl + s * 4)[0]
-        for s in range(0x0C0, 0x2C5)
-    ]
-
-    state_table_entries = []
-    # $000..$06F: Universal movement, guard, tags, normals
-    for s in range(0x000, 0x070):
-        state_table_entries.append(UNIVERSAL_HANDLERS_BASE.get(s, 0x02580A))
-
-    # $070..$0BF: Synthetic 68k Hook Addresses ($055200..$05529E)
-    for s in range(0x070, 0x0C0):
-        hook_pc = SLOT30_HOOK_BASE + (s - 0x070) * 2
-        state_table_entries.append(hook_pc)
-
-    # $0C0..$2C4: Universal reaction handlers
-    state_table_entries.extend(lifecycle_handlers)
-
-    # $2C5..$2D0: 12 tail entries (initialized to safe idle $02580A)
-    for s in range(0x2C5, 0x2D1):
-        state_table_entries.append(0x02580A)
-
+    # 2. 721-entry state table at $054600 ($0704A2[fighter_id]). The shared engine states
+    # ($000..$06F and $0C0..$2C4) are the template fighter's entries: ticket 04 verified
+    # them identical across the 37 originals except $025/$026 in five fighters, and Ash's
+    # are the canonical ones. Character states $070..$0BF are synthetic hook slots.
+    template_table = struct.unpack_from('>I', data, STATE_TABLE_DIR + template_id * 4)[0]
+    entry = lambda s: struct.unpack_from('>I', data, template_table + s * 4)[0]  # noqa: E731
+    state_table_entries = [entry(s) for s in range(0x000, 0x070)]
+    state_table_entries += [SLOT30_HOOK_BASE + (s - 0x070) * 2 for s in range(0x070, 0x0C0)]
+    state_table_entries += [entry(s) for s in range(0x0C0, 0x2C5)]
+    state_table_entries += [entry(0x000)] * (0x2D1 - 0x2C5)  # tail states: neutral
     assert len(state_table_entries) == 721, f"Expected 721 entries, got {len(state_table_entries)}"
-
     for i, h in enumerate(state_table_entries):
         struct.pack_into('>I', data, SLOT30_STATE_TABLE + i * 4, h)
-
-    # Point $0704A2[fighter_id] to $054600
     struct.pack_into('>I', data, STATE_TABLE_DIR + fighter_id * 4, SLOT30_STATE_TABLE)
 
     # 3. Dedicated 16-entry Bullet Table at $055144 (all point to $02A1AE despawn)
@@ -172,65 +103,115 @@ def install_neutral_template(data: bytearray, fighter_id: int = 0x30) -> bytearr
         struct.pack_into('>I', data, SLOT30_EFFECT_TBL + i * 4, 0x00FFC8)
     struct.pack_into('>I', data, EFFECT_DIR + fighter_id * 4, SLOT30_EFFECT_TBL)
 
-    # 5. Clean Command Tables at $0551C4 ($079872[$30] & $0798F2[$30])
-    # 8 sub-lists all pointing to immediate $FFFF terminator at +16
-    for i in range(8):
-        struct.pack_into('>H', data, SLOT30_CMD_TBL + i * 2, 0x0010)
-    struct.pack_into('>H', data, SLOT30_CMD_TBL + 16, 0xFFFF)
-    struct.pack_into('>I', data, CMD_SPECIAL_DIR + fighter_id * 4, SLOT30_CMD_TBL)
-
-    # Universal button command table (sanitized copy of universal normals)
-    ash_normal_cmd = struct.unpack_from('>I', data, CMD_NORMAL_DIR + 0 * 4)[0]
-    struct.pack_into('>I', data, CMD_NORMAL_DIR + fighter_id * 4, ash_normal_cmd)
+    # 5. Command lists. $79872 and $798F2 are word tables that only reach within about
+    # 64 KB of $79872, and there is no free space there, so the directories are left as
+    # they are and the per-frame command check $029436 is replaced natively for this
+    # fighter (src/kof2003_hooks.c): it reads the universal records below and evaluates
+    # the fighter's own commands in C. Only the template's records whose target is a
+    # shared engine state are kept (idle/walk fallbacks, crouch, C+D blow-back).
+    records = [r for r in template_command_records(data, template_id)
+               if struct.unpack_from('>H', r, 10)[0] < UNIVERSAL_STATE_LIMIT]
+    p = SLOT30_CMD_MAIN_LIST
+    for r in records:
+        data[p:p + CMD_RECORD_SIZE] = r
+        p += CMD_RECORD_SIZE
+    assert p + 4 <= SLOT30_CMD_EMPTY_LIST
+    struct.pack_into('>I', data, p, CMD_END_MARKER)
+    struct.pack_into('>I', data, SLOT30_CMD_EMPTY_LIST, CMD_END_MARKER)
 
     # 6. Fill 256 synthetic hook slots with RTS ($4E75) at $055200..$0553FF
     for i in range(256):
         struct.pack_into('>H', data, SLOT30_HOOK_BASE + i * 2, 0x4E75)
 
-    # 7. Sanitize step directory if installed
-    step_dir_rel = struct.unpack_from('>I', data, 0x380000 + 4 * fighter_id)[0]
-    if step_dir_rel:
-        step_base = 0x380000 + step_dir_rel
-        if step_base < len(data) - 2:
-            count = struct.unpack_from('>H', data, step_base)[0]
-            for k in range(count):
-                if step_base + 2 * k + 2 <= len(data):
-                    off = struct.unpack_from('>H', data, step_base + 2 * k)[0]
-                    script_addr = step_base + 2 * off
-                    if script_addr < len(data):
-                        sanitize_step_stream(data, script_addr)
+    # 7. Sanitize the fighter's own step scripts (run after svc_solo_slice.py gave it a directory)
+    sanitize_step_directory(data, fighter_id, template_id, hook_actions)
 
     return data
 
 
-def sanitize_step_stream(data: bytearray, step_file_offset: int, max_steps: int = 200) -> None:
-    """Sanitizes an active step-script stream: clears burn bits flags[0] &= ~0x38 and strips odd commands."""
-    p = step_file_offset
-    for _ in range(max_steps):
-        if p + 6 > len(data):
-            break
-        # Read step duration & header
-        dur = data[p]
-        if dur >= 0x80:
-            break
-        # flags[0] is at p + 2
-        data[p + 2] &= ~0x38  # clear elemental burn flags (flame class 3 = green flame)
-
-        # command byte at p + 5 (control_b)
-        cmd_byte = data[p + 5]
-        cmd = cmd_byte & 0x3F
-        if cmd & 1 or cmd == 0x05:
-            # Odd command or cmd 5: strip effect spawn
-            new_cmd = 0x04 if cmd == 0x05 else (0x00 if cmd == 0x01 else cmd - 1)
-            data[p + 5] = (cmd_byte & 0xC0) | new_cmd
-        p += 6
+EFFECT_SPAWN_OPERANDS = 4   # dx, dy, effect word read by $010FBC after an odd command's own operands
 
 
-def prepare(source: Path, destination: Path, expected_hash: str, fighter_id: int = 0x30) -> str:
+def even_command(command: int) -> int:
+    """The velocity command an odd step command runs before spawning its effect ($010EBC)."""
+    return 0x04 if command == 0x05 else command - 1
+
+
+def sanitize_script(steps: list, strip_commands: bool = False) -> tuple:
+    """Clears elemental burn bits and drops effect spawns from one decoded script.
+
+    Returns (steps, burn_bits_cleared, commands_converted, commands_kept). An odd command
+    becomes its paired even command without the 4 trailing effect-spawn operand bytes,
+    when the operand sizes agree (every odd command but $05). With strip_commands every step
+    command is removed (the script of a move whose motion a Native C Dispatch Hook owns).
+    """
+    burns = converted = kept = 0
+    out = []
+    for step in steps:
+        step = dict(step)
+        if step['flags'][0] & 0x38:
+            step['flags'] = bytes([step['flags'][0] & ~0x38 & 0xFF]) + step['flags'][1:]
+            burns += 1
+        command = step['command']
+        if strip_commands:
+            if command:
+                step['command'], step['operands'] = 0x00, b''
+                converted += 1
+        elif command & 1 or command == 0x05:
+            even = even_command(command)
+            size = S.COMMAND_OPERANDS.get(command, 0)
+            if size - EFFECT_SPAWN_OPERANDS == S.COMMAND_OPERANDS.get(even, 0):
+                step['command'], step['operands'] = even, step['operands'][:size - EFFECT_SPAWN_OPERANDS]
+                converted += 1
+            else:
+                kept += 1
+        out.append(step)
+    return out, burns, converted, kept
+
+
+def sanitize_step_directory(data: bytearray, fighter_id: int, template_id: int, hook_actions=()) -> dict:
+    """Sanitizes every script reachable from the fighter's step directory, in place.
+
+    The directory is a table of word offsets (in words, from the directory start) by action,
+    as long as the template fighter's table: its first word is the template's action count
+    (the first script follows the table), whereas the fighter's own first word may point at a
+    converted script. Scripts are decoded with the real step format (svc_solo_slice) and
+    re-encoded where they get shorter; no script starts inside another one, which is checked.
+    The scripts of hook_actions lose all their step commands: their motion belongs to the hook.
+    """
+    own = S.long(data, S.STEP_DIRECTORIES + 4 * fighter_id)
+    if own == S.long(data, S.STEP_DIRECTORIES + 4 * template_id):
+        return dict(scripts=0, burns=0, converted=0, kept=0)  # still the template's own scripts
+    base = S.STEP_DIRECTORIES + own
+    count = S.word(data, S.STEP_DIRECTORIES + S.long(data, S.STEP_DIRECTORIES + 4 * template_id))
+    starts = sorted({base + 2 * S.word(data, base + 2 * k) for k in range(count)})
+    hooked = {base + 2 * S.word(data, base + 2 * action) for action in hook_actions}
+    decoded = {start: S.decode_script(data, start) for start in starts}
+    ends = {start: steps[-1]['end'] for start, steps in decoded.items()}
+    for start in starts:
+        if any(other != start and start < other < ends[start] for other in starts):
+            raise ValueError(f'a step script starts inside the script at 0x{start:X}')
+    totals = dict(scripts=len(starts), burns=0, converted=0, kept=0)
+    for start, steps in decoded.items():
+        clean, burns, converted, kept = sanitize_script(steps, strip_commands=start in hooked)
+        totals['burns'] += burns
+        totals['converted'] += converted
+        totals['kept'] += kept
+        if burns or converted:
+            blob = b''.join(S.encode_step(step) for step in clean)
+            if len(blob) > ends[start] - start:
+                raise ValueError('a sanitized script grew')
+            data[start:start + len(blob)] = blob
+    return totals
+
+
+def prepare(source: Path, destination: Path, expected_hash: str, fighter_id: int = 0x30,
+            template_id: int = 0x00, hook_actions=()) -> str:
     data = bytearray(Path(source).read_bytes())
     if hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('source SHA-256 does not match')
-    result = install_neutral_template(data, fighter_id=fighter_id)
+    result = install_neutral_template(data, fighter_id=fighter_id, template_id=template_id,
+                                      hook_actions=hook_actions)
     with Path(destination).open('xb') as f:
         f.write(result)
     return hashlib.sha256(result).hexdigest()

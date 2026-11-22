@@ -49,22 +49,23 @@ def _record_pipeline(monkeypatch, tmp):
     monkeypatch.setattr(B.map_fighter_handlers, 'prepare', copier('handlers'))
     monkeypatch.setattr(B.map_opponent_rows, 'prepare', copier('opponents', 'proxy'))
     monkeypatch.setattr(B.map_hitbox_kinds, 'prepare', copier('hitbox', 'fighter_id'))
+    monkeypatch.setattr(B.neutral_template, 'prepare', copier('neutral', 'template_id'))
 
-    def slice_step(source, destination, expected_hash, svc_prog, svc_hash, source_id, log_path=None):
+    def slice_step(source, destination, expected_hash, svc_prog, svc_hash, source_id, log_path=None, **kwargs):
         calls['slice'] = source_id
         Path(destination).write_bytes(Path(source).read_bytes())
 
     monkeypatch.setattr(B.svc_solo_slice, 'prepare', slice_step)
     monkeypatch.setattr(B.presentation_assets, 'install_presentation_assets', lambda data, fighter_id: (data, ''))
 
-    def plate(program_in, program_out, program_hash, srom_in, srom_out, srom_hash):
+    def plate(program_in, program_out, program_hash, srom_in, srom_out, srom_hash, **kwargs):
         Path(program_out).write_bytes(Path(program_in).read_bytes())
         Path(srom_out).write_bytes(Path(srom_in).read_bytes())
 
     monkeypatch.setattr(B.name_plate, 'prepare', plate)
     monkeypatch.setattr(B.patch_voice_sample, 'patch_candidate_roms', lambda roms, v1: None)
 
-    def graphics(c5, c6, c13, c14, *args):
+    def graphics(c5, c6, c13, c14, *args, **kwargs):
         Path(c13).write_bytes(b'x')
         Path(c14).write_bytes(b'x')
 
@@ -84,7 +85,7 @@ def test_candidate_uses_the_template_fighter_for_code_and_data(monkeypatch):
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
-        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1)
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1, fighter='guile')
     assert B.TEMPLATE_ID == 0x00
     for step in ('tables', 'frames', 'palettes', 'wired', 'hitbox', 'opponents', 'slice'):
         assert calls[step] == B.TEMPLATE_ID, step
@@ -97,7 +98,7 @@ def test_candidate_template_can_be_chosen(monkeypatch):
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
         B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1,
-                               template_id=0x1E)
+                               template_id=0x1E, fighter='guile')
     assert calls['slice'] == 0x1E and calls['handlers'][1]['fighter_id'] == 0x1E
 
 
@@ -107,6 +108,16 @@ def test_a_chain_built_on_another_template_is_refused(monkeypatch):
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
         B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1)
-        with pytest.raises(ValueError, match='template'):
+        with pytest.raises(ValueError, match='was built on'):
             B.build_candidate_roms(control, tmp / 'roms2', tmp / 'chain', prog, c5, c6, svc_v1=v1,
                                    template_id=0x1E)
+
+
+def test_hugo_candidate_installs_the_neutral_template_on_the_template_fighter(monkeypatch):
+    """Hugo runs on the Neutral Template: handler stubs, and the template's shared records only."""
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        tmp = Path(temp)
+        calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1, fighter='hugo')
+    assert calls['neutral'] == B.TEMPLATE_ID
+    assert calls['handlers'][1].get('stub') is True

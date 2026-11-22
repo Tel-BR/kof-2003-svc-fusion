@@ -1,9 +1,10 @@
 /*
- * kof2003_hooks.c — Native C Dispatch Hooks implementation for Hugo & Slot $30
+ * kof2003_hooks.c — Native C Dispatch Hooks for the imported slot $30 (Hugo)
  *
- * Implements ADR 0004: Character-specific gameplay logic for imported fighters
- * runs as clean C code with typed Work RAM and NEO-PVC accessors, tail-calling
- * KOF 2003's shared 68000 engine subroutines.
+ * Implements ADR 0004: character-specific gameplay for imported fighters runs
+ * as C code with typed Work RAM and NEO-PVC accessors, calling KOF 2003's
+ * shared 68000 engine subroutines. See kof2003_hooks.h for the calling
+ * protocol every hook follows.
  *
  * Zero ROM data, zero copyright material.
  */
@@ -12,484 +13,359 @@
 #include <neogeorecomp/bus.h>
 #include <neogeorecomp/cpu.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-static ng_func_t *s_tab = NULL;
+#define HUGO_ID              0x30u
+#define HUGO_CLOSE_RANGE_PX  48   /* close/far split for standing normals (to tune in the Rehearsal) */
+#define HOOK_CYCLES          16   /* cycles charged per native hook entry */
 
-static inline void call_68k(uint32_t addr) {
-    if (s_tab) {
-        ng_func_t fn = s_tab[(addr & 0xFFFFFE) >> 1];
-        if (fn) fn();
-    }
+static ng_func_t *s_tab = NULL;
+static ng_func_t s_orig_command_check = NULL;
+
+/* ---- protocol helpers ---- */
+
+/* Run a 68000 subroutine to completion (never call a recompiled routine directly). */
+static void kof_call_68k(uint32_t addr) { exec_call_68k(addr); }
+
+static void kof_call_with_d0(uint32_t addr, uint16_t d0) {
+    CPU.d[0] = (CPU.d[0] & 0xFFFF0000u) | d0;
+    kof_call_68k(addr);
+}
+
+/* Leave the hook like an RTS. */
+static void kof_return(void) {
+    ng_cycles += HOOK_CYCLES;
+    CPU.pc = ng_pop32();
 }
 
 int kof2003_is_native_hook_pc(uint32_t pc) {
-    return (pc >= KOF_SLOT30_HOOK_BASE_ROM && pc < 0x055400u);
+    pc &= 0xFFFFFEu;
+    return (pc >= KOF_SLOT30_HOOK_BASE_ROM && pc < KOF_SLOT30_HOOK_END_ROM) || pc == KOF_ENGINE_COMMAND_CHECK;
 }
 
-/* Helper to get normalized input history (t frames ago, 0 = newest) */
-static uint8_t get_input_history(int is_p1, int t) {
-    uint32_t ring_base = is_p1 ? KOF_WRAM_P1_INPUT_RING : KOF_WRAM_P2_INPUT_RING;
-    uint16_t head = ng_r16(ring_base);
-    int idx = (head - t) & 63;
-    return ng_r8(ring_base + 2 + idx);
-}
+static int is_p1_object(uint32_t a4) { return (ng_r16(a4 + KOF_OBJ_TEAM_FLAGS) & 5u) != 0; }
 
-/* Check motion inputs */
-static int check_motion_qcf(int is_p1, int window) {
-    /* DOWN -> DOWN_FWD -> FWD */
-    int step = 0;
-    for (int t = 0; t < window; t++) {
-        uint8_t in = get_input_history(is_p1, t);
-        if (step == 0 && (in & KOF_IN_FWD)) step = 1;
-        else if (step == 1 && (in & (KOF_IN_DOWN | KOF_IN_FWD)) == (KOF_IN_DOWN | KOF_IN_FWD)) step = 2;
-        else if (step == 2 && (in & KOF_IN_DOWN)) return 1;
+/* ---- input reading (facing-normalised descriptor and input-change history) ---- */
+
+#define DIRS (KOF_IN_UP | KOF_IN_DOWN | KOF_IN_BACK | KOF_IN_FWD)
+
+/* Looks for the motion's directions, in order, in the input segments of the last `window`
+ * frames: the one in progress (held now), then the completed ones from the history ring,
+ * newest first. Segments with other directions in between are skipped. */
+static int motion_in_history(int is_p1, int window, const uint8_t *steps, int nsteps) {
+    uint32_t desc = is_p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
+    uint32_t ring = is_p1 ? KOF_WRAM_P1_INPUT_RING : KOF_WRAM_P2_INPUT_RING;
+    uint16_t cursor = ng_r16(ring);
+    int k = nsteps - 1, frames = 0;
+    if ((ng_r8(desc + KOF_INPUT_DESC_HELD) & DIRS) == steps[k]) k--;
+    for (int i = 0; i < (int)(KOF_INPUT_RING_BYTES / 2u) && k >= 0 && frames <= window; i++) {
+        uint32_t at = ring + 2u + ((uint32_t)(cursor - 2 * i) & (KOF_INPUT_RING_BYTES - 1u));
+        uint8_t dir = ng_r8(at + 1u) & DIRS;
+        if (dir == steps[k]) k--;
+        frames += ng_r8(at);
     }
-    return 0;
+    return k < 0;
 }
 
-static int check_motion_qcb(int is_p1, int window) {
-    /* DOWN -> DOWN_BACK -> BACK */
-    int step = 0;
-    for (int t = 0; t < window; t++) {
-        uint8_t in = get_input_history(is_p1, t);
-        if (step == 0 && (in & KOF_IN_BACK)) step = 1;
-        else if (step == 1 && (in & (KOF_IN_DOWN | KOF_IN_BACK)) == (KOF_IN_DOWN | KOF_IN_BACK)) step = 2;
-        else if (step == 2 && (in & KOF_IN_DOWN)) return 1;
+#define DF (KOF_IN_DOWN | KOF_IN_FWD)
+#define DB (KOF_IN_DOWN | KOF_IN_BACK)
+static const uint8_t M_QCF[] = {KOF_IN_DOWN, DF, KOF_IN_FWD};
+static const uint8_t M_QCB[] = {KOF_IN_DOWN, DB, KOF_IN_BACK};
+static const uint8_t M_HCB[] = {KOF_IN_FWD, KOF_IN_DOWN, KOF_IN_BACK};
+static const uint8_t M_DP[]  = {KOF_IN_FWD, KOF_IN_DOWN, DF};
+static const uint8_t M_QCF2[] = {KOF_IN_DOWN, DF, KOF_IN_FWD, KOF_IN_DOWN, DF, KOF_IN_FWD};
+#define MOTION(p, w, m) motion_in_history((p), (w), (m), (int)sizeof(m))
+
+/* ---- Hugo's command evaluation (called from the per-frame command check) ---- */
+
+static int spend_stocks(int stocks) {
+    kof_call_with_d0(KOF_FN_SPEND_STOCKS, (uint16_t)stocks);
+    return (int16_t)(CPU.d[0] & 0xFFFFu) == -1;
+}
+
+static int opponent_distance_px(uint32_t a4) {
+    uint32_t a3 = CPU.a[3];
+    kof_call_68k(KOF_FN_LOAD_OPPONENT);
+    uint32_t opp = CPU.a[3];
+    CPU.a[3] = a3;
+    if (opp == 0xFFFFFFFFu) return 9999;
+    int32_t dx = ((int32_t)ng_r32(opp + KOF_OBJ_POS_X) - (int32_t)ng_r32(a4 + KOF_OBJ_POS_X)) >> 16;
+    return dx < 0 ? -dx : dx;
+}
+
+/* Returns the state Hugo's input asks for, or -1. Specials first, then normals. */
+static int hugo_command(uint32_t a4) {
+    int p1 = is_p1_object(a4);
+    uint32_t desc = p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
+    uint8_t held = ng_r8(desc + KOF_INPUT_DESC_HELD), edge = ng_r8(desc + KOF_INPUT_DESC_PRESSED);
+    uint8_t punch = edge & (KOF_IN_A | KOF_IN_C), kick = edge & (KOF_IN_B | KOF_IN_D);
+    if (!(edge & (KOF_IN_A | KOF_IN_B | KOF_IN_C | KOF_IN_D))) return -1;
+
+    if ((edge & (KOF_IN_B | KOF_IN_D)) == (KOF_IN_B | KOF_IN_D) && MOTION(p1, 30, M_QCF2)) return 0x7C; /* Hammer Mountain */
+    if (punch && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7A;  /* Hammer Frenzy */
+    if (kick && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7B;   /* Megaton Press */
+    if (punch && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_C) ? 0x75 : 0x74; /* Moonsault Press */
+    if (kick && MOTION(p1, 18, M_DP)) return (edge & KOF_IN_D) ? 0x77 : 0x76;   /* Shootdown Backbreaker */
+    if (kick && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_D) ? 0x79 : 0x78;  /* Meat Squasher */
+    if (kick && MOTION(p1, 16, M_QCF)) return (edge & KOF_IN_D) ? 0x73 : 0x72;  /* Monster Lariat */
+    if (punch && MOTION(p1, 16, M_QCB)) return (edge & KOF_IN_C) ? 0x71 : 0x70; /* Giant Palm Bomber */
+
+    /* Normals: the universal states, whose action tables Hugo's actions follow. */
+    if ((edge & (KOF_IN_C | KOF_IN_D)) == (KOF_IN_C | KOF_IN_D)) return -1; /* C+D: the universal list handles it */
+    int low = (held & KOF_IN_DOWN) != 0 || (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y) > 0; /* crouching or airborne */
+    if (low) {
+        if (edge & KOF_IN_A) return 0x4C;
+        if (edge & KOF_IN_B) return 0x4F;
+        if (edge & KOF_IN_C) return 0x52;
+        return 0x55;
     }
-    return 0;
+    int close = opponent_distance_px(a4) <= HUGO_CLOSE_RANGE_PX;
+    if (edge & KOF_IN_A) return close ? 0x41 : 0x40;
+    if (edge & KOF_IN_B) return close ? 0x43 : 0x42;
+    if (edge & KOF_IN_C) return close ? 0x46 : 0x45;
+    return close ? 0x49 : 0x48;
 }
 
-static int check_motion_hcb(int is_p1, int window) {
-    /* FWD -> DOWN -> BACK */
-    int step = 0;
-    for (int t = 0; t < window; t++) {
-        uint8_t in = get_input_history(is_p1, t);
-        if (step == 0 && (in & KOF_IN_BACK)) step = 1;
-        else if (step == 1 && (in & KOF_IN_DOWN)) step = 2;
-        else if (step == 2 && (in & KOF_IN_FWD)) return 1;
+/* Native replacement of the per-frame command check $029436 (entered by JSR,
+ * A4 = fighter, A1 = command object; returns D7 != 0 and D0 = state when a
+ * command matched, and the caller then commits +$140). Other fighters run
+ * the original routine untouched. */
+static void hook_command_check(void) {
+    uint32_t a4 = CPU.a[4], a1 = CPU.a[1];
+    if (ng_r16(a4 + KOF_OBJ_FIGHTER_ID) != HUGO_ID) {
+        s_orig_command_check();
+        return;
     }
-    return 0;
-}
-
-static int check_motion_dp(int is_p1, int window) {
-    /* FWD -> DOWN -> DOWN_FWD */
-    int step = 0;
-    for (int t = 0; t < window; t++) {
-        uint8_t in = get_input_history(is_p1, t);
-        if (step == 0 && (in & (KOF_IN_DOWN | KOF_IN_FWD)) == (KOF_IN_DOWN | KOF_IN_FWD)) step = 1;
-        else if (step == 1 && (in & KOF_IN_DOWN)) step = 2;
-        else if (step == 2 && (in & KOF_IN_FWD)) return 1;
+    if (ng_r8(a4 + KOF_OBJ_CANCEL_WINDOW_DC) & 0x80u) { kof_return(); return; }
+    if (ng_r8(a4 + KOF_OBJ_VULN_FLAGS_DB) & 0x0Bu) {
+        ng_w16(a1 + 0x08u, 0xFFFFu);
+        ng_w16(a1 + 0x0Au, 0xFFFFu);
+        ng_w16(a1 + 0x14u, 0x0000u);
+        kof_return();
+        return;
     }
-    return 0;
+    uint32_t saved_a2 = CPU.a[2];
+    if (ng_r16(a1 + 0x0Au) != 0xFFFFu) {
+        /* Template motion lists are not inherited: let the shared matcher take its no-match path. */
+        CPU.a[2] = KOF_SLOT30_CMD_EMPTY_LIST;
+        kof_call_68k(KOF_FN_COMMAND_MATCHER);
+        if (CPU.d[7] & 0xFFFFu) { CPU.a[2] = saved_a2; kof_return(); return; }
+    }
+    uint32_t keep[16];
+    memcpy(keep, CPU.d, sizeof(CPU.d));
+    memcpy(keep + 8, CPU.a, sizeof(CPU.a));
+    int state = hugo_command(a4);
+    memcpy(CPU.d, keep, sizeof(CPU.d));
+    memcpy(CPU.a, keep + 8, sizeof(CPU.a));
+    if (state >= 0) {
+        kof_call_with_d0(KOF_FN_SET_WANTED_STATE, (uint16_t)state);
+        CPU.d[0] = (CPU.d[0] & 0xFFFF0000u) | ng_r16(a4 + KOF_OBJ_WANTED_STATE);
+        CPU.d[7] = 1;
+    } else {
+        /* Universal records only (walk/idle fallbacks, crouch, C+D blowback). */
+        CPU.a[2] = KOF_SLOT30_CMD_MAIN_LIST;
+        kof_call_68k(KOF_FN_COMMAND_MATCHER);
+    }
+    CPU.a[2] = saved_a2;
+    kof_return();
 }
 
-static int check_motion_double_qcf(int is_p1, int window) {
-    int count = 0;
-    int step = 0;
-    for (int t = 0; t < window; t++) {
-        uint8_t in = get_input_history(is_p1, t);
-        if (step == 0 && (in & KOF_IN_FWD)) step = 1;
-        else if (step == 1 && (in & KOF_IN_DOWN)) {
-            count++;
-            if (count >= 2) return 1;
-            step = 0;
+/* ---- Hugo's special states: entry slot (runs once, on commit) + continuation slot ----
+ *
+ * Positions are 16.16 with Y = 0 on the ground and +Y up (+$28), velocities +$34/+$38,
+ * vertical acceleration +$40. The step scripts' own velocity commands run in the frame
+ * epilogue, so a special writes its velocities after the epilogue of its first frame; it
+ * only touches the vertical axis when it leaves the ground, keeps gravity while airborne,
+ * and never returns to neutral off the ground. */
+
+#define GRAVITY ((int32_t)0xFFFFA000)
+
+static int32_t pos_y(uint32_t a4) { return (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y); }
+static int32_t vel_y(uint32_t a4) { return (int32_t)ng_r32(a4 + KOF_OBJ_VEL_Y); }
+
+static void special_begin(uint32_t a4, uint8_t state, uint16_t action, int32_t vx, int32_t vy) {
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    kof_call_with_d0(KOF_FN_INIT_ACTION, action);
+    ng_w32(a4 + KOF_OBJ_HANDLER_PC, KOF_SLOT30_HOOK_CONT(state));
+    kof_call_68k(KOF_FN_FRAME_EPILOGUE);
+    if (vx) ng_w32(a4 + KOF_OBJ_VEL_X, (uint32_t)vx);
+    if (vy) {
+        ng_w32(a4 + KOF_OBJ_VEL_Y, (uint32_t)vy);
+        ng_w32(a4 + KOF_OBJ_ACC_Y, (uint32_t)GRAVITY);
+    }
+}
+
+static void start_action(uint32_t a4, uint16_t action, int32_t vx) {
+    kof_call_with_d0(KOF_FN_INIT_ACTION, action);
+    ng_w32(a4 + KOF_OBJ_VEL_X, (uint32_t)vx);
+}
+
+static int step_finished(void) {
+    kof_call_68k(KOF_FN_STEP_FINISHED);
+    return (CPU.d[0] & 0xFFFFu) != 0;
+}
+
+static void stop_motion(uint32_t a4) {
+    ng_w32(a4 + KOF_OBJ_VEL_X, 0);
+    ng_w32(a4 + KOF_OBJ_VEL_Y, 0);
+    ng_w32(a4 + KOF_OBJ_ACC_Y, 0);
+}
+
+/* Came down: on or below the ground while falling (or resting). */
+static int landed(uint32_t a4) { return pos_y(a4) <= 0 && vel_y(a4) <= 0; }
+
+/* Ends the special: back to neutral on the ground, otherwise fall first. */
+static void finish(uint32_t a4) {
+    if (pos_y(a4) > 0) {
+        if ((int32_t)ng_r32(a4 + KOF_OBJ_ACC_Y) >= 0) ng_w32(a4 + KOF_OBJ_ACC_Y, (uint32_t)GRAVITY);
+        return;
+    }
+    stop_motion(a4);
+    kof_call_with_d0(KOF_FN_SET_WANTED_STATE, 0x0000u);
+    kof_call_with_d0(KOF_FN_COMMIT_STATE, 0x0000u);
+}
+
+static void special_frame_end(void) {
+    kof_call_68k(KOF_FN_FRAME_EPILOGUE);
+    kof_return();
+}
+
+/* $070/$071 Giant Palm Bomber, $072/$073 Monster Lariat, $07C Hammer Mountain: one action, then neutral. */
+#define SIMPLE_SPECIAL(st, action, vx)                                                         \
+    static void hugo_##st##_entry(void) { special_begin(CPU.a[4], st, action, vx, 0); kof_return(); } \
+    static void hugo_##st##_cont(void) {                                                       \
+        kof_call_68k(KOF_FN_ATTACK_PROLOGUE);                                                  \
+        if (step_finished()) finish(CPU.a[4]);                                                 \
+        special_frame_end();                                                                   \
+    }
+SIMPLE_SPECIAL(0x70, 0x00A0u, 0x00018000)
+SIMPLE_SPECIAL(0x71, 0x00A1u, 0x00028000)
+SIMPLE_SPECIAL(0x72, 0x00A2u, 0x00048000)
+SIMPLE_SPECIAL(0x73, 0x00A3u, 0x00060000)
+SIMPLE_SPECIAL(0x7C, 0x00AEu, 0x00078000)
+
+static uint32_t opponent(void) {
+    uint32_t a3 = CPU.a[3];
+    kof_call_68k(KOF_FN_LOAD_OPPONENT);
+    uint32_t opp = CPU.a[3];
+    CPU.a[3] = a3;
+    return opp;
+}
+
+/* Moonsault Press ($074/$075): grab check on the first frame, leap, slam on landing. */
+static void moonsault_entry(uint8_t st) {
+    uint32_t a4 = CPU.a[4], opp = opponent();
+    int grabbed = 0;
+    if (opp != 0xFFFFFFFFu) {
+        int32_t dx = ((int32_t)ng_r32(opp + KOF_OBJ_POS_X) - (int32_t)ng_r32(a4 + KOF_OBJ_POS_X)) >> 16;
+        if (!(ng_r8(a4 + KOF_OBJ_FACING_FLAGS) & 2u)) dx = -dx;
+        grabbed = dx >= -10 && dx <= 56 && pos_y(opp) <= 0x00040000;
+    }
+    if (grabbed) special_begin(a4, st, 0x00A5u, 0x00010000, 0x00068000);
+    else special_begin(a4, st, 0x00A4u, 0, 0);
+    kof_return();
+}
+
+static void moonsault_cont(int heavy) {
+    uint32_t a4 = CPU.a[4];
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (ng_r16(a4 + KOF_OBJ_ACTION) == 0x00A5u) {
+        if (landed(a4)) {
+            start_action(a4, 0x00A6u, 0);
+            stop_motion(a4);
+            /* Prototype damage only: the opponent gets no thrown reaction yet (follow-up). */
+            uint32_t opp = opponent();
+            if (opp != 0xFFFFFFFFu) {
+                uint32_t vitals = is_p1_object(opp) ? KOF_PVC_P1_MEMBER_BASE : KOF_PVC_P2_MEMBER_BASE;
+                int16_t hp = (int16_t)ng_r16(vitals + KOF_PVC_MEM_HP), dmg = heavy ? 42 : 36;
+                ng_w16(vitals + KOF_PVC_MEM_HP, (uint16_t)(hp > dmg ? hp - dmg : 1));
+            }
         }
+    } else if (step_finished()) {
+        finish(a4);
     }
-    return 0;
+    special_frame_end();
 }
+static void hugo_0x74_entry(void) { moonsault_entry(0x74); }
+static void hugo_0x75_entry(void) { moonsault_entry(0x75); }
+static void hugo_0x74_cont(void) { moonsault_cont(0); }
+static void hugo_0x75_cont(void) { moonsault_cont(1); }
 
-/* Hugo Special Move State Handlers */
-
-/* State $070 / $071 — Giant Palm Bomber (Light A / Heavy C) */
-static void hook_hugo_state_gpb(int is_heavy) {
+/* Shootdown Backbreaker ($076/$077): leap, land, recover. */
+static void shootdown_cont(void) {
     uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-    uint16_t target_action = is_heavy ? 0x00A1u : 0x00A0u;
-
-    if (action != target_action) {
-        CPU.d[0] = target_action;
-        call_68k(0x0272FCu); /* init_action_step_script */
-        ng_w32(a4 + KOF_OBJ_VEL_X, is_heavy ? 0x00028000u : 0x00018000u);
-    }
-
-    call_68k(0x026F50u); /* shared_frame_epilogue */
-
-    call_68k(0x0106D8u); /* is_step_script_finished */
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1) {
-        /* Transition back to Idle $000 */
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
-}
-
-static void hook_hugo_state_070(void) { hook_hugo_state_gpb(0); }
-static void hook_hugo_state_071(void) { hook_hugo_state_gpb(1); }
-
-/* State $072 / $073 — Monster Lariat (Light B / Heavy D) */
-static void hook_hugo_state_lariat(int is_heavy) {
-    uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-    uint16_t target_action = is_heavy ? 0x00A3u : 0x00A2u;
-
-    if (action != target_action) {
-        CPU.d[0] = target_action;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_X, is_heavy ? 0x00060000u : 0x00048000u);
-    }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
-}
-
-static void hook_hugo_state_072(void) { hook_hugo_state_lariat(0); }
-static void hook_hugo_state_073(void) { hook_hugo_state_lariat(1); }
-
-/* State $074 / $075 — Moonsault Press (Light A / Heavy C) */
-static void hook_hugo_state_moonsault(int is_heavy) {
-    uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action < 0x00A4u || action > 0x00A6u) {
-        /* Grab attempt on frame 0 */
-        call_68k(0x027420u); /* A3 = opponent */
-        uint32_t a3 = CPU.a[3];
-
-        int32_t my_x = (int32_t)ng_r32(a4 + KOF_OBJ_POS_X);
-        int32_t opp_x = (int32_t)ng_r32(a3 + KOF_OBJ_POS_X);
-        int32_t opp_y = (int32_t)ng_r32(a3 + KOF_OBJ_POS_Y);
-        int32_t dx = (opp_x - my_x) >> 16;
-        if (!(ng_r8(a4 + KOF_OBJ_FACING_FLAGS) & 2)) dx = -dx;
-
-        if (dx >= -10 && dx <= 56 && opp_y <= 0x00040000) {
-            /* Grab Success: leap into air */
-            CPU.d[0] = 0x00A5u;
-            call_68k(0x0272FCu);
-            ng_w32(a4 + KOF_OBJ_VEL_Y, 0x00068000u);
-            ng_w32(a4 + KOF_OBJ_ACC_Y, 0xFFFFA000u); /* gravity */
-            ng_w32(a4 + KOF_OBJ_VEL_X, 0x00010000u);
-            /* Put opponent into reaction state */
-            ng_w16(a3 + KOF_OBJ_STATE, 0x01A0u);
-        } else {
-            /* Whiff */
-            CPU.d[0] = 0x00A4u;
-            call_68k(0x0272FCu);
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (ng_r16(a4 + KOF_OBJ_ACTION) == 0x00A7u) {
+        if (landed(a4)) {
+            start_action(a4, 0x00A8u, 0);
+            stop_motion(a4);
         }
-    } else if (action == 0x00A5u) {
-        /* In air: check landing */
-        int32_t y = (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y);
-        int32_t vy = (int32_t)ng_r32(a4 + KOF_OBJ_VEL_Y);
-        if (y <= 0 && vy <= 0) {
-            /* Slam landing! */
-            CPU.d[0] = 0x00A6u;
-            call_68k(0x0272FCu);
-            ng_w32(a4 + KOF_OBJ_VEL_X, 0);
-            ng_w32(a4 + KOF_OBJ_VEL_Y, 0);
-            ng_w32(a4 + KOF_OBJ_ACC_Y, 0);
-
-            /* Deal throw damage to opponent vitals */
-            call_68k(0x027420u);
-            uint32_t a3 = CPU.a[3];
-            int is_opp_p1 = (ng_r16(a3 + KOF_OBJ_TEAM_FLAGS) & 5) != 0;
-            uint32_t opp_vitals = is_opp_p1 ? KOF_PVC_P1_MEMBER_BASE : KOF_PVC_P2_MEMBER_BASE;
-            int16_t cur_hp = (int16_t)ng_r16(opp_vitals + KOF_PVC_MEM_HP);
-            int16_t dmg = is_heavy ? 42 : 36;
-            if (cur_hp > dmg) ng_w16(opp_vitals + KOF_PVC_MEM_HP, cur_hp - dmg);
-            else ng_w16(opp_vitals + KOF_PVC_MEM_HP, 1);
-        }
+    } else if (step_finished()) {
+        finish(a4);
     }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1 && (action == 0x00A4u || action == 0x00A6u)) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
+    special_frame_end();
 }
+static void hugo_0x76_entry(void) { special_begin(CPU.a[4], 0x76, 0x00A7u, 0x0001C000, 0x0005C000); kof_return(); }
+static void hugo_0x77_entry(void) { special_begin(CPU.a[4], 0x77, 0x00A7u, 0x00028000, 0x00074000); kof_return(); }
+static void hugo_0x76_cont(void) { shootdown_cont(); }
+static void hugo_0x77_cont(void) { shootdown_cont(); }
 
-static void hook_hugo_state_074(void) { hook_hugo_state_moonsault(0); }
-static void hook_hugo_state_075(void) { hook_hugo_state_moonsault(1); }
-
-/* State $076 / $077 — Shootdown Backbreaker (Light B / Heavy D) */
-static void hook_hugo_state_shootdown(int is_heavy) {
+/* Meat Squasher ($078/$079): run until wall contact or the run ends, slam, recover. */
+static void squasher_cont(void) {
     uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action != 0x00A7u && action != 0x00A8u) {
-        CPU.d[0] = 0x00A7u;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_Y, is_heavy ? 0x00074000u : 0x0005C000u);
-        ng_w32(a4 + KOF_OBJ_VEL_X, is_heavy ? 0x00028000u : 0x0001C000u);
-        ng_w32(a4 + KOF_OBJ_ACC_Y, 0xFFFFA000u);
-    } else if (action == 0x00A7u) {
-        int32_t y = (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y);
-        int32_t vy = (int32_t)ng_r32(a4 + KOF_OBJ_VEL_Y);
-        if (y <= 0 && vy <= 0) {
-            CPU.d[0] = 0x00A8u;
-            call_68k(0x0272FCu);
-            ng_w32(a4 + KOF_OBJ_VEL_X, 0);
-            ng_w32(a4 + KOF_OBJ_VEL_Y, 0);
-            ng_w32(a4 + KOF_OBJ_ACC_Y, 0);
-        }
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (ng_r16(a4 + KOF_OBJ_ACTION) == 0x00A9u) {
+        if ((ng_r8(a4 + KOF_OBJ_PHYS_CONTACT_FLAGS) & 0x20u) || step_finished()) start_action(a4, 0x00AAu, 0);
+    } else if (step_finished()) {
+        finish(a4);
     }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1 && action == 0x00A8u) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
+    special_frame_end();
 }
+static void hugo_0x78_entry(void) { special_begin(CPU.a[4], 0x78, 0x00A9u, 0x0005C000, 0); kof_return(); }
+static void hugo_0x79_entry(void) { special_begin(CPU.a[4], 0x79, 0x00A9u, 0x00078000, 0); kof_return(); }
+static void hugo_0x78_cont(void) { squasher_cont(); }
+static void hugo_0x79_cont(void) { squasher_cont(); }
 
-static void hook_hugo_state_076(void) { hook_hugo_state_shootdown(0); }
-static void hook_hugo_state_077(void) { hook_hugo_state_shootdown(1); }
-
-/* State $078 / $079 — Meat Squasher (Light B / Heavy D) */
-static void hook_hugo_state_squasher(int is_heavy) {
+/* Hammer Frenzy ($07A): punch flurry, then finisher. The stock is spent by the command check. */
+static void hugo_0x7A_entry(void) { special_begin(CPU.a[4], 0x7A, 0x00ABu, 0x00030000, 0); kof_return(); }
+static void hugo_0x7A_cont(void) {
     uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action != 0x00A9u && action != 0x00AAu) {
-        CPU.d[0] = 0x00A9u;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_X, is_heavy ? 0x00078000u : 0x0005C000u);
-    } else if (action == 0x00A9u) {
-        /* Check wall or opponent contact */
-        uint8_t phys = ng_r8(a4 + KOF_OBJ_PHYS_CONTACT_FLAGS);
-        if (phys & 0x20u) { /* Wall contact */
-            CPU.d[0] = 0x00AAu;
-            call_68k(0x0272FCu);
-            ng_w32(a4 + KOF_OBJ_VEL_X, 0);
-        }
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) {
+        if (ng_r16(a4 + KOF_OBJ_ACTION) == 0x00ABu) start_action(a4, 0x00ACu, 0);
+        else finish(a4);
     }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1 && action == 0x00AAu) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
+    special_frame_end();
 }
 
-static void hook_hugo_state_078(void) { hook_hugo_state_squasher(0); }
-static void hook_hugo_state_079(void) { hook_hugo_state_squasher(1); }
-
-/* State $07A — Hammer Frenzy (Super ↓↘→↓↘→ + P) */
-static void hook_hugo_state_07A(void) {
+/* Megaton Press ($07B): body press arc, recover on landing. */
+static void hugo_0x7B_entry(void) { special_begin(CPU.a[4], 0x7B, 0x00ADu, 0x00038000, 0x00088000); kof_return(); }
+static void hugo_0x7B_cont(void) {
     uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action != 0x00ABu && action != 0x00ACu) {
-        CPU.d[0] = 1;
-        call_68k(0x028506u); /* spend 1 power stock */
-        CPU.d[0] = 0x00ABu;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_X, 0x00030000u);
-    }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1) {
-        if (action == 0x00ABu) {
-            CPU.d[0] = 0x00ACu;
-            call_68k(0x0272FCu);
-        } else {
-            CPU.d[0] = 0x0000u;
-            call_68k(0x02732Au);
-            call_68k(0x026A3Cu);
-        }
-    }
-}
-
-/* State $07B — Megaton Press (Super ↓↘→↓↘→ + K) */
-static void hook_hugo_state_07B(void) {
-    uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action != 0x00ADu) {
-        CPU.d[0] = 1;
-        call_68k(0x028506u);
-        CPU.d[0] = 0x00ADu;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_Y, 0x00088000u);
-        ng_w32(a4 + KOF_OBJ_VEL_X, 0x00038000u);
-        ng_w32(a4 + KOF_OBJ_ACC_Y, 0xFFFFA000u);
-    }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
-}
-
-/* State $07C — Hammer Mountain (Exceed ↓↘→↓↘→ + BD) */
-static void hook_hugo_state_07C(void) {
-    uint32_t a4 = CPU.a[4];
-    uint16_t action = ng_r16(a4 + KOF_OBJ_ACTION);
-
-    if (action != 0x00AEu) {
-        CPU.d[0] = 0x00AEu;
-        call_68k(0x0272FCu);
-        ng_w32(a4 + KOF_OBJ_VEL_X, 0x00078000u);
-    }
-
-    call_68k(0x026F50u);
-
-    call_68k(0x0106D8u);
-    if ((int16_t)(CPU.d[0] & 0xFFFF) == -1) {
-        CPU.d[0] = 0x0000u;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-    }
-}
-
-/* Command Evaluator on Idle / Ground Movement */
-static int evaluate_hugo_commands(void) {
-    uint32_t a4 = CPU.a[4];
-    int is_p1 = (ng_r16(a4 + KOF_OBJ_TEAM_FLAGS) & 5) != 0;
-    uint32_t inp_desc = is_p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
-    uint8_t edge = ng_r8(inp_desc + 5);
-
-    if (!edge) return 0;
-
-    /* 1. Exceed: Double QCF + BD */
-    if ((edge & (KOF_IN_B | KOF_IN_D)) == (KOF_IN_B | KOF_IN_D) && check_motion_double_qcf(is_p1, 28)) {
-        CPU.d[0] = 0x007Cu;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        hook_hugo_state_07C();
-        return 1;
-    }
-
-    /* 2. Super: Double QCF + P */
-    if ((edge & (KOF_IN_A | KOF_IN_C)) && check_motion_double_qcf(is_p1, 28)) {
-        CPU.d[0] = 0x007Au;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        hook_hugo_state_07A();
-        return 1;
-    }
-
-    /* 3. Super: Double QCF + K */
-    if ((edge & (KOF_IN_B | KOF_IN_D)) && check_motion_double_qcf(is_p1, 28)) {
-        CPU.d[0] = 0x007Bu;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        hook_hugo_state_07B();
-        return 1;
-    }
-
-    /* 4. Moonsault Press: HCB + P */
-    if ((edge & (KOF_IN_A | KOF_IN_C)) && check_motion_hcb(is_p1, 22)) {
-        uint16_t st = (edge & KOF_IN_C) ? 0x0075u : 0x0074u;
-        CPU.d[0] = st;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        if (st == 0x0075u) hook_hugo_state_075(); else hook_hugo_state_074();
-        return 1;
-    }
-
-    /* 5. Shootdown Backbreaker: DP + K */
-    if ((edge & (KOF_IN_B | KOF_IN_D)) && check_motion_dp(is_p1, 18)) {
-        uint16_t st = (edge & KOF_IN_D) ? 0x0077u : 0x0076u;
-        CPU.d[0] = st;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        if (st == 0x0077u) hook_hugo_state_077(); else hook_hugo_state_076();
-        return 1;
-    }
-
-    /* 6. Meat Squasher: HCB + K */
-    if ((edge & (KOF_IN_B | KOF_IN_D)) && check_motion_hcb(is_p1, 22)) {
-        uint16_t st = (edge & KOF_IN_D) ? 0x0079u : 0x0078u;
-        CPU.d[0] = st;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        if (st == 0x0079u) hook_hugo_state_079(); else hook_hugo_state_078();
-        return 1;
-    }
-
-    /* 7. Monster Lariat: QCF + K */
-    if ((edge & (KOF_IN_B | KOF_IN_D)) && check_motion_qcf(is_p1, 16)) {
-        uint16_t st = (edge & KOF_IN_D) ? 0x0073u : 0x0072u;
-        CPU.d[0] = st;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        if (st == 0x0073u) hook_hugo_state_073(); else hook_hugo_state_072();
-        return 1;
-    }
-
-    /* 8. Giant Palm Bomber: QCB + P */
-    if ((edge & (KOF_IN_A | KOF_IN_C)) && check_motion_qcb(is_p1, 16)) {
-        uint16_t st = (edge & KOF_IN_C) ? 0x0071u : 0x0070u;
-        CPU.d[0] = st;
-        call_68k(0x02732Au);
-        call_68k(0x026A3Cu);
-        if (st == 0x0071u) hook_hugo_state_071(); else hook_hugo_state_070();
-        return 1;
-    }
-
-    return 0;
-}
-
-/* Universal State Wrappers that check command inputs before calling engine */
-static void hook_hugo_state_000(void) {
-    if (!evaluate_hugo_commands()) call_68k(0x02580Au);
-}
-
-static void hook_hugo_state_001(void) {
-    if (!evaluate_hugo_commands()) call_68k(0x02589Cu);
-}
-
-static void hook_hugo_state_002(void) {
-    if (!evaluate_hugo_commands()) call_68k(0x0258AAu);
-}
-
-static void hook_hugo_state_005(void) {
-    if (!evaluate_hugo_commands()) call_68k(0x025A60u);
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (landed(a4)) stop_motion(a4);
+    if (step_finished()) finish(a4);
+    special_frame_end();
 }
 
 void kof2003_register_native_hooks(ng_func_t *s_tab_fixed) {
+    static const struct { uint8_t state; ng_func_t entry, cont; } specials[] = {
+        {0x70, hugo_0x70_entry, hugo_0x70_cont}, {0x71, hugo_0x71_entry, hugo_0x71_cont},
+        {0x72, hugo_0x72_entry, hugo_0x72_cont}, {0x73, hugo_0x73_entry, hugo_0x73_cont},
+        {0x74, hugo_0x74_entry, hugo_0x74_cont}, {0x75, hugo_0x75_entry, hugo_0x75_cont},
+        {0x76, hugo_0x76_entry, hugo_0x76_cont}, {0x77, hugo_0x77_entry, hugo_0x77_cont},
+        {0x78, hugo_0x78_entry, hugo_0x78_cont}, {0x79, hugo_0x79_entry, hugo_0x79_cont},
+        {0x7A, hugo_0x7A_entry, hugo_0x7A_cont}, {0x7B, hugo_0x7B_entry, hugo_0x7B_cont},
+        {0x7C, hugo_0x7C_entry, hugo_0x7C_cont},
+    };
     s_tab = s_tab_fixed;
     if (!s_tab) return;
-
-    /* Register Hugo Special Moves ($070..$07C) */
-    s_tab[KOF_SLOT30_HOOK_STATE(0x70) >> 1] = hook_hugo_state_070;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x71) >> 1] = hook_hugo_state_071;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x72) >> 1] = hook_hugo_state_072;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x73) >> 1] = hook_hugo_state_073;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x74) >> 1] = hook_hugo_state_074;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x75) >> 1] = hook_hugo_state_075;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x76) >> 1] = hook_hugo_state_076;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x77) >> 1] = hook_hugo_state_077;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x78) >> 1] = hook_hugo_state_078;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x79) >> 1] = hook_hugo_state_079;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x7A) >> 1] = hook_hugo_state_07A;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x7B) >> 1] = hook_hugo_state_07B;
-    s_tab[KOF_SLOT30_HOOK_STATE(0x7C) >> 1] = hook_hugo_state_07C;
-
-    /* Register Universal State Command Overrides ($000, $001, $002, $005) */
-    s_tab[(0x055320u) >> 1] = hook_hugo_state_000;
-    s_tab[(0x055322u) >> 1] = hook_hugo_state_001;
-    s_tab[(0x055324u) >> 1] = hook_hugo_state_002;
-    s_tab[(0x05532Au) >> 1] = hook_hugo_state_005;
+    for (size_t i = 0; i < sizeof(specials) / sizeof(specials[0]); i++) {
+        s_tab[KOF_SLOT30_HOOK_STATE(specials[i].state) >> 1] = specials[i].entry;
+        s_tab[KOF_SLOT30_HOOK_CONT(specials[i].state) >> 1] = specials[i].cont;
+    }
+    s_orig_command_check = s_tab[KOF_ENGINE_COMMAND_CHECK >> 1];
+    if (s_orig_command_check) s_tab[KOF_ENGINE_COMMAND_CHECK >> 1] = hook_command_check;
+    else fprintf(stderr, "[kof2003-hooks] no native entry at $%06X: slot $30 commands are not hooked\n",
+                 KOF_ENGINE_COMMAND_CHECK);
 }

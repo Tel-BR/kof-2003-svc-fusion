@@ -81,6 +81,10 @@ MEGATON_PRESS = 0xAD
 HAMMER_MOUNTAIN = 0xAE
 BLOWBACK = 0x5E
 
+# Actions of the special moves, whose motion the Native C Dispatch Hooks own (src/kof2003_hooks.c):
+# the Neutral Template strips their step commands so no velocity is inherited from the template.
+HOOK_ACTIONS = tuple(range(GPB_LIGHT, HAMMER_MOUNTAIN + 1))
+
 # Child entity actions from Ash template neutralized to BLANK
 BULLET_FLIGHTS = (0x390, 0x391, 0x397, 0x399)
 BULLET_HITS = (0x398, 0x39A)

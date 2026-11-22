@@ -190,7 +190,8 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     if fighter == 'hugo':
         neutral_bin = chain_dir / 'neutral.bin'
         if not neutral_bin.exists():
-            neutral_template.prepare(cur_pd, neutral_bin, cur_hash, fighter_id=imported_id)
+            neutral_template.prepare(cur_pd, neutral_bin, cur_hash, fighter_id=imported_id,
+                                     template_id=template_id, hook_actions=hugo_moveset.HOOK_ACTIONS)
         cur_pd = neutral_bin
         cur_hash = sha256(cur_pd)
 
@@ -256,6 +257,44 @@ def build_candidate_port(port_src_dir, out_port_dir, odd_name='guile-svc.c13', e
     return game_c
 
 
+# Native C Dispatch Hooks (ADR 0004) need to run a 68000 subroutine to completion from C.
+# The recompiled code is flat (each routine returns to the dispatcher at its first JSR/RTS),
+# so calling a routine's C function directly is wrong. This dispatcher loop, added to the
+# runtime's exec.c, pushes a sentinel return address and runs until the subroutine returns
+# to it at the same stack depth, taking interrupts and interpreting uncovered code as
+# exec_run() does.
+EXEC_CALL_68K = """/* kof2003: run a 68000 subroutine to completion for a Native C Dispatch Hook. */
+void exec_call_68k(uint32_t addr) {
+    uint32_t sp = CPU.a[7], saved_pc = CPU.pc;
+    uint64_t guard = 0;
+    ng_push32(KOF_HOOK_CALL_SENTINEL);
+    CPU.pc = addr;
+    while (!((CPU.pc & 0xFFFFFE) == KOF_HOOK_CALL_SENTINEL && CPU.a[7] == sp)) {
+        if (++guard > 20000000u) {
+            fprintf(stderr, "fatal: native hook call to $%06X did not return\\n", addr);
+            abort();
+        }
+        int level = ng_irq_level();
+        if (level > CPU.ipl || level == 7) take_irq(level);
+        ng_func_t fn = s_interp_only ? NULL : lookup(CPU.pc);
+        if (fn) {
+            uint64_t i0 = ng_icount;
+            fn();
+            exec_native_instrs += ng_icount - i0;
+            exec_native_blocks++;
+        } else {
+            to_musashi();
+            ng_cycles += m68k_execute(1);
+            exec_interp_instrs++;
+            from_musashi();
+        }
+    }
+    CPU.pc = saved_pc;
+}
+
+"""
+
+
 def patch_exec_c(exec_path):
     """Patch exec.c with kof2003_hooks header, hook registration, and verify bypass."""
     text = Path(exec_path).read_text(encoding='utf-8')
@@ -274,6 +313,10 @@ def patch_exec_c(exec_path):
             'static void run_verified(ng_func_t fn) {\n    if (kof2003_is_native_hook_pc(CPU.pc)) {\n        fn();\n        return;\n    }\n',
             1
         )
+        modified = True
+    target_run = 'void exec_run(int64_t until) {\n'
+    if target_run in text and 'void exec_call_68k(' not in text:
+        text = text.replace(target_run, EXEC_CALL_68K + target_run, 1)
         modified = True
     if modified:
         Path(exec_path).write_text(text, encoding='utf-8')

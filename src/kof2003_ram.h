@@ -30,10 +30,20 @@
 #define KOF_WRAM_ROUND_LIVE_FLAG    0x107D60u /* u8 */
 #define KOF_WRAM_MATCH_TIMER        0x107D62u /* u16 */
 
-#define KOF_WRAM_P1_INPUT_DESC      0x107D7Au /* +4 = norm held, +5 = norm edge */
-#define KOF_WRAM_P2_INPUT_DESC      0x107D82u /* +4 = norm held, +5 = norm edge */
-#define KOF_WRAM_P1_INPUT_RING      0x107D8Au /* u16 cursor + u8[64] history */
-#define KOF_WRAM_P2_INPUT_RING      0x107DCCu /* u16 cursor + u8[64] history */
+/* Input descriptors (8 bytes, facing-normalised bits below), measured 2026-11-22 in the
+ * native player: +0 = previous held, +1 = held now, +2 = newly held (one frame late),
+ * +4 = a countdown (NOT input), +5 = buttons pressed, latched for a few frames while
+ * +7 counts down (the command buffer). */
+#define KOF_WRAM_P1_INPUT_DESC      0x107D7Au
+#define KOF_WRAM_P2_INPUT_DESC      0x107D82u
+#define KOF_INPUT_DESC_HELD         1u
+#define KOF_INPUT_DESC_PRESSED      5u
+/* Input history: u16 cursor (byte offset, steps by 2) + 64-byte ring of 2-byte segments
+ * {frames held, input byte}; the segment at the cursor is the last completed one, the
+ * one in progress is the descriptor's held byte. One segment per input change. */
+#define KOF_WRAM_P1_INPUT_RING      0x107D8Au
+#define KOF_WRAM_P2_INPUT_RING      0x107DCCu
+#define KOF_INPUT_RING_BYTES        0x40u
 #define KOF_WRAM_CAM_LEFT_X         0x1087CCu /* s16 */
 #define KOF_WRAM_CAM_RIGHT_X        0x1087CEu /* s16 */
 
