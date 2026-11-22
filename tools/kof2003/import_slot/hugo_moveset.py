@@ -28,10 +28,15 @@ JUMP_RISE = 0x04
 JUMP_FALL = 0x05
 JUMP_LAND = 0x06
 
-CROUCH_DOWN = 0x33
-CROUCH_IDLE = 0x35
-CROUCH_UP = 0x34
+# Crouching Actions (KOF 2003 states $29, $2A, $2B dispatch actions $38, $39, $3A)
+CROUCH_DOWN = 0x38
+CROUCH_IDLE = 0x39
+CROUCH_UP = 0x3A
+CROUCH_DOWN_CROSS = 0x3B
+CROUCH_IDLE_CROSS = 0x3C
+CROUCH_UP_CROSS = 0x3D
 
+# Run & Backstep Actions
 RUN_START = 0x44
 RUN_LOOP = 0x45
 RUN_STOP = 0x46
@@ -39,6 +44,7 @@ BACKSTEP_START = 0x47
 BACKSTEP_HOP = 0x48
 BACKSTEP_LAND = 0x49
 
+# Evasive Rolls
 FORWARD_ROLL_START = 0x4A
 FORWARD_ROLL_ACTIVE = 0x4B
 FORWARD_ROLL_END = 0x4C
@@ -46,6 +52,7 @@ BACK_ROLL_START = 0x4D
 BACK_ROLL_ACTIVE = 0x4E
 BACK_ROLL_END = 0x4F
 
+# Standing Normals (Universal states $40-$49)
 STAND_A_FAR = 0x70
 STAND_A_CLOSE = 0x71
 STAND_B_FAR = 0x78
@@ -56,10 +63,40 @@ STAND_D_FAR = 0x8A
 STAND_D_CLOSE = 0x8B
 STAND_CD = 0x83
 
+# Crouching Normals (Universal states $4C, $4F, $52, $55 ground)
 CROUCH_A = 0x72
+CROUCH_A_FALL = 0x73
 CROUCH_B = 0x7B
+CROUCH_B_FALL = 0x7C
 CROUCH_C = 0x84
+CROUCH_C_FALL = 0x85
 CROUCH_D = 0x8D
+CROUCH_D_FALL = 0x8E
+
+# Jumping Normals (Universal states $4C, $4F, $52, $55, $57 air)
+JUMP_A_NEUTRAL = 0x168
+JUMP_A_NEUTRAL_FALL = 0x169
+JUMP_A_FWD = 0x15C
+JUMP_A_BACK = 0x150
+
+JUMP_B_NEUTRAL = 0x16E
+JUMP_B_NEUTRAL_FALL = 0x16F
+JUMP_B_FWD = 0x15F
+JUMP_B_BACK = 0x153
+
+JUMP_C_NEUTRAL = 0x174
+JUMP_C_NEUTRAL_FALL = 0x175
+JUMP_C_FWD = 0x162
+JUMP_C_BACK = 0x156
+
+JUMP_D_NEUTRAL = 0x17A
+JUMP_D_NEUTRAL_FALL = 0x17B
+JUMP_D_FWD = 0x165
+JUMP_D_BACK = 0x159
+
+JUMP_CD_NEUTRAL = 0x17E
+JUMP_CD_FWD = 0x167
+JUMP_CD_BACK = 0x15B
 
 # Special Moves
 GPB_LIGHT = 0xA0
@@ -97,7 +134,7 @@ def run(first, durations):
     return [(first + 6 * k, d) for k, d in enumerate(durations)]
 
 
-# Hugo SVC Animations
+# Hugo SVC Animations (verified from SVC Table 26 index $0A189C and script table $275AD6)
 IDLE_RECORDS = run(0x23FF8A, [2, 1, 2, 1, 2, 1] + [6] * 14)
 WALK_FWD_RECORDS = run(0x240002, [4] + [3] * 13)
 WALK_BACK_RECORDS = run(0x240056, [5] + [4] * 13)
@@ -107,44 +144,61 @@ JUMP_RISE_RECORDS = run(0x2400B6, [4, 3, 3, 2, 2, 2, 1])
 JUMP_FALL_RECORDS = run(0x2400E0, [4, 3, 3, 2, 2])
 JUMP_LAND_RECORDS = [(0x2400B0, 3)]
 
+# Crouching actions (SVC Anim 0x18, 0x19, 0x1A)
 CROUCH_DOWN_RECORDS = run(0x2401FA, [2, 2, 2])
 CROUCH_IDLE_RECORDS = run(0x24020C, [2, 2, 2])
 CROUCH_UP_RECORDS = run(0x24021E, [5, 5])
 
+# Evasive Roll (SVC Anim 0x17)
 ROLL_RECORDS = run(0x2401BE, [3, 2, 2, 5, 5, 5, 5, 5, 5, 5])
-RUN_LOOP_RECORDS = run(0x2403BC, [5, 4, 4, 3, 3, 3, 3, 3])
 
-STAND_A_FAR_RECORDS = run(0x24029C, [1, 1, 1, 1])
-STAND_A_CLOSE_RECORDS = run(0x2402B4, [2, 1, 1, 1, 1, 1])
-STAND_B_FAR_RECORDS = [(0x2402D8, 2)]
-STAND_B_CLOSE_RECORDS = run(0x2402DE, [2, 1, 1, 1])
-STAND_C_FAR_RECORDS = run(0x2402F6, [2, 1, 1, 1, 1, 1])
-STAND_C_CLOSE_RECORDS = [(0x24031A, 2)]
-STAND_D_FAR_RECORDS = run(0x240320, [1, 1, 1, 1])
-STAND_D_CLOSE_RECORDS = run(0x240338, [2, 1, 1, 1, 1, 1])
+# Adapted Run (adapted sprint loop from Monster Lariat run-up, SVC Anim 0x89/0x4D poses 147-151)
+RUN_LOOP_RECORDS = run(0x240C14, [2, 2, 2, 2, 2])
 
-CROUCH_A_RECORDS = run(0x2403BC, [5, 4, 4, 3, 3, 3, 3, 3])
-CROUCH_B_RECORDS = run(0x2403EC, [6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 11, 5, 5, 5, 5, 5])
-CROUCH_C_RECORDS = run(0x24044C, [8, 7, 7, 7])
-CROUCH_D_RECORDS = run(0x240464, [5, 7, 6])
+# Standing Normals (SVC Anim 0x50, 0x51, 0x59, 0x5A, 0x62, 0x63, 0x6B, 0x6C)
+STAND_A_FAR_RECORDS = run(0x24056C, [3, 2, 1, 3, 2, 2, 2, 1, 1])
+STAND_A_CLOSE_RECORDS = run(0x2405A2, [3, 2, 1, 3, 2, 2, 2, 1, 1])
+STAND_B_FAR_RECORDS = run(0x24065C, [3, 2, 4, 3, 2, 2, 2])
+STAND_B_CLOSE_RECORDS = run(0x240686, [3, 2, 4, 3, 2, 2, 2])
+STAND_C_FAR_RECORDS = run(0x24071C, [2, 2, 2, 2, 2, 2, 2, 2, 7, 2, 2, 2, 2, 2, 2, 1])
+STAND_C_CLOSE_RECORDS = run(0x24077C, [4, 3, 3, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2])
+STAND_D_FAR_RECORDS = run(0x240914, [4, 3, 5, 3, 4, 4, 2, 2, 6, 3, 3, 3, 3, 3, 3])
+STAND_D_CLOSE_RECORDS = run(0x24096E, [3, 3, 3, 3, 3, 4, 3, 2, 2, 3, 3, 1, 4, 4, 4, 4, 4, 4, 3, 2, 2, 2])
 
-GPB_RECORDS = run(0x2404B2, [2, 9, 2, 6, 5, 5, 4])
-LARIAT_LIGHT_RECORDS = run(0x2404DC, [1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 1])
-LARIAT_HEAVY_RECORDS = run(0x240524, [1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 1])
+# Crouching Normals (SVC Anim 0x52, 0x5B, 0x64, 0x6D)
+CROUCH_A_RECORDS = run(0x2405D8, [2, 2, 11, 2, 2, 2, 1])
+CROUCH_B_RECORDS = run(0x2406B0, [2, 2, 16, 2, 2, 1])
+CROUCH_C_RECORDS = run(0x240800, [3, 2, 2, 2, 3, 6, 2, 2, 2, 2, 2, 2])
+CROUCH_D_RECORDS = run(0x2409F2, [3, 1, 1, 1, 2, 2, 2, 4, 4, 2, 2, 2, 1])
 
-MOONSAULT_WHIFF_RECORDS = run(0x2405D8, [3, 3, 3, 3, 3, 3, 4])
-MOONSAULT_LEAP_RECORDS = run(0x24056C, [3, 2, 1, 3, 2, 2, 2, 1, 1])
-MOONSAULT_SLAM_RECORDS = run(0x2405A2, [3, 2, 1, 3, 2, 2, 2, 1, 1])
+# Jumping Normals (SVC Anim 0x54, 0x58, 0x5D, 0x61, 0x66, 0x6A, 0x6F, 0x73)
+JUMP_A_NEUTRAL_RECORDS = run(0x24062C, [3, 2, 1, 2, 2, 2, 2, 2])
+JUMP_A_DIAG_RECORDS = run(0x240602, [2, 2, 11, 2, 2, 2, 1])
+JUMP_B_NEUTRAL_RECORDS = run(0x2406F8, [4, 3, 2, 2, 2, 1])
+JUMP_B_DIAG_RECORDS = run(0x2406D4, [2, 2, 16, 2, 2, 1])
+JUMP_C_NEUTRAL_RECORDS = run(0x240890, [4, 3, 3, 2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2, 6, 4, 5, 6, 4, 4, 3])
+JUMP_C_DIAG_RECORDS = run(0x240848, [2, 2, 2, 2, 3, 6, 2, 2, 2, 2, 2, 2])
+JUMP_D_NEUTRAL_RECORDS = run(0x240A8E, [9, 5, 4, 4, 3, 3, 3, 2])
+JUMP_D_DIAG_RECORDS = run(0x240A40, [3, 1, 1, 1, 2, 2, 2, 4, 4, 2, 2, 2, 1])
 
-SHOOTDOWN_LEAP_RECORDS = run(0x240602, [2, 2, 11, 2, 2, 2, 1])
-SHOOTDOWN_SLAM_RECORDS = run(0x24062C, [3, 2, 1, 2, 2, 2, 2, 2])
+# Specials (SVC Anim 0x74, 0x89, 0x77, 0x82, 0x8B, 0x8C, 0x8F, 0x93)
+GPB_RECORDS = run(0x240ABE, [2, 1, 2, 1, 1, 2, 1, 1, 15, 5, 4, 4])
+LARIAT_LIGHT_RECORDS = run(0x240C14, [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+LARIAT_HEAVY_RECORDS = run(0x240C14, [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
 
-SQUASHER_RUN_RECORDS = run(0x2406B0, [2, 2, 16, 2, 2, 1])
-SQUASHER_SLAM_RECORDS = run(0x24071C, [2, 2, 2, 2, 2, 2, 2, 2, 7, 2, 2, 2, 2, 2, 2, 1])
+MOONSAULT_WHIFF_RECORDS = run(0x240B06, [2, 3, 1, 1, 4, 5, 4, 3, 6, 5, 4, 4])
+MOONSAULT_LEAP_RECORDS = run(0x240B06, [2, 3, 1, 1, 4, 5, 4, 3, 6, 5, 4, 4])
+MOONSAULT_SLAM_RECORDS = run(0x240B06, [2, 3, 1, 1, 4, 5, 4, 3, 6, 5, 4, 4])
 
-HAMMER_FRENZY_PUNCH_RECORDS = run(0x240890, [4, 3, 3, 2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2, 6, 4, 5, 6, 4, 4, 3])
-HAMMER_FRENZY_FINISH_RECORDS = run(0x240914, [4, 3, 5, 3, 4, 4, 2, 2, 6, 3, 3, 3, 3, 3, 3])
-MEGATON_PRESS_RECORDS = run(0x24096E, [3, 3, 3, 3, 3, 4, 3, 2, 2, 3, 3, 1, 4, 4, 4, 4, 4, 4, 3, 2, 2, 2])
+SHOOTDOWN_LEAP_RECORDS = run(0x240B4E, [3, 2, 3, 3, 3, 2, 2, 2])
+SHOOTDOWN_SLAM_RECORDS = [(0x240B7E, 3)]
+
+SQUASHER_RUN_RECORDS = run(0x240C5C, [4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+SQUASHER_SLAM_RECORDS = run(0x240BC6, [2, 1, 1, 1, 1, 5, 4, 3, 3, 3, 3, 3, 3])
+
+HAMMER_FRENZY_PUNCH_RECORDS = run(0x240E36, [4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+HAMMER_FRENZY_FINISH_RECORDS = run(0x240E36, [4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+MEGATON_PRESS_RECORDS = run(0x240D9A, [3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
 HAMMER_MOUNTAIN_RECORDS = run(0x240C9E, [3] + [2] * 20)
 
 HUGO_ACTIONS = {
@@ -159,6 +213,9 @@ HUGO_ACTIONS = {
     CROUCH_DOWN: dict(name='crouch down', records=CROUCH_DOWN_RECORDS, end=END_HOLD),
     CROUCH_IDLE: dict(name='crouch idle', records=CROUCH_IDLE_RECORDS, end=END_RESTART),
     CROUCH_UP: dict(name='crouch up', records=CROUCH_UP_RECORDS, end=END_HOLD),
+    CROUCH_DOWN_CROSS: dict(name='crouch down cross', records=CROUCH_DOWN_RECORDS, end=END_HOLD),
+    CROUCH_IDLE_CROSS: dict(name='crouch idle cross', records=CROUCH_IDLE_RECORDS, end=END_RESTART),
+    CROUCH_UP_CROSS: dict(name='crouch up cross', records=CROUCH_UP_RECORDS, end=END_HOLD),
 
     RUN_START: dict(name='run start', records=RUN_LOOP_RECORDS[:2], end=END_HOLD),
     RUN_LOOP: dict(name='run loop', records=RUN_LOOP_RECORDS, end=END_RESTART),
@@ -187,9 +244,37 @@ HUGO_ACTIONS = {
     STAND_CD: dict(name='stand CD', records=GPB_RECORDS, end=END_HOLD, timing=TEMPLATE),
 
     CROUCH_A: dict(name='crouch A', records=CROUCH_A_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    CROUCH_A_FALL: dict(name='crouch A fall', records=CROUCH_A_RECORDS, end=END_HOLD, timing=TEMPLATE),
     CROUCH_B: dict(name='crouch B', records=CROUCH_B_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    CROUCH_B_FALL: dict(name='crouch B fall', records=CROUCH_B_RECORDS, end=END_HOLD, timing=TEMPLATE),
     CROUCH_C: dict(name='crouch C', records=CROUCH_C_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    CROUCH_C_FALL: dict(name='crouch C fall', records=CROUCH_C_RECORDS, end=END_HOLD, timing=TEMPLATE),
     CROUCH_D: dict(name='crouch D', records=CROUCH_D_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    CROUCH_D_FALL: dict(name='crouch D fall', records=CROUCH_D_RECORDS, end=END_HOLD, timing=TEMPLATE),
+
+    JUMP_A_NEUTRAL: dict(name='jump A neutral', records=JUMP_A_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_A_NEUTRAL_FALL: dict(name='jump A neutral fall', records=JUMP_A_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_A_FWD: dict(name='jump A fwd', records=JUMP_A_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_A_BACK: dict(name='jump A back', records=JUMP_A_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+
+    JUMP_B_NEUTRAL: dict(name='jump B neutral', records=JUMP_B_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_B_NEUTRAL_FALL: dict(name='jump B neutral fall', records=JUMP_B_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_B_FWD: dict(name='jump B fwd', records=JUMP_B_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_B_BACK: dict(name='jump B back', records=JUMP_B_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+
+    JUMP_C_NEUTRAL: dict(name='jump C neutral', records=JUMP_C_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_C_NEUTRAL_FALL: dict(name='jump C neutral fall', records=JUMP_C_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_C_FWD: dict(name='jump C fwd', records=JUMP_C_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_C_BACK: dict(name='jump C back', records=JUMP_C_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+
+    JUMP_D_NEUTRAL: dict(name='jump D neutral', records=JUMP_D_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_D_NEUTRAL_FALL: dict(name='jump D neutral fall', records=JUMP_D_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_D_FWD: dict(name='jump D fwd', records=JUMP_D_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_D_BACK: dict(name='jump D back', records=JUMP_D_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+
+    JUMP_CD_NEUTRAL: dict(name='jump CD neutral', records=JUMP_D_NEUTRAL_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_CD_FWD: dict(name='jump CD fwd', records=JUMP_D_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
+    JUMP_CD_BACK: dict(name='jump CD back', records=JUMP_D_DIAG_RECORDS, end=END_HOLD, timing=TEMPLATE),
 
     GPB_LIGHT: dict(name='Giant Palm Bomber (A)', records=GPB_RECORDS, end=END_HOLD, timing=TEMPLATE),
     GPB_HEAVY: dict(name='Giant Palm Bomber (C)', records=GPB_RECORDS, end=END_HOLD, timing=TEMPLATE),

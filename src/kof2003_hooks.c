@@ -120,8 +120,10 @@ static int hugo_command(uint32_t a4) {
     uint8_t punch = edge & (KOF_IN_A | KOF_IN_C), kick = edge & (KOF_IN_B | KOF_IN_D);
     if (!(edge & (KOF_IN_A | KOF_IN_B | KOF_IN_C | KOF_IN_D))) return -1;
 
+    int air = (ng_r8(a4 + KOF_OBJ_COMBAT_FLAGS_D8) & 4u) != 0 || pos_y(a4) > 0;
+
     /* Ground specials and supers (Hugo has no airborne specials). */
-    if (pos_y(a4) <= 0) {
+    if (!air) {
         if ((edge & (KOF_IN_B | KOF_IN_D)) == (KOF_IN_B | KOF_IN_D) && MOTION(p1, 30, M_QCF2) && spend_stocks(2)) return 0x7C; /* Hammer Mountain (Leader Super) */
         if (punch && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7A;  /* Hammer Frenzy */
         if (kick && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7B;   /* Megaton Press */
@@ -134,7 +136,7 @@ static int hugo_command(uint32_t a4) {
 
     /* Normals: the universal states, whose action tables Hugo's actions follow. */
     if ((edge & (KOF_IN_C | KOF_IN_D)) == (KOF_IN_C | KOF_IN_D)) return -1; /* C+D: the universal list handles it */
-    int low = (held & KOF_IN_DOWN) != 0 || pos_y(a4) > 0; /* crouching or airborne */
+    int low = (held & KOF_IN_DOWN) != 0 || air; /* crouching or airborne */
     if (low) {
         if (edge & KOF_IN_A) return 0x4C;
         if (edge & KOF_IN_B) return 0x4F;

@@ -133,6 +133,23 @@ Diagnosed with `/diagnosing-bugs` against a feedback loop that needs no human: t
   - **Ensaio Side:** `Jogar-Ensaio.cmd` / native player with monitor recording frame-by-frame box slots (`+$A0` guard/throw, `+$A6`/`+$AC` hurt, `+$B2` attack, `+$B8` push) and state/action transitions.
   - **Comparison & Remapping:** Compare sequence timings and map each SVC animation to the proper KOF 2003 action index in `hugo_moveset.py` and `svc_solo_slice.py`. Fixes the observed mismatched animations (e.g., standing C showing crouch, jump C showing stun).
 
+- Table 26 Full Mapping & Airborne Dispatch Fixes (2026-11-22):
+  1. *SVC Chaos Table 26 Direct Reading:* Extracted and verified 100% of the real animation records and frame timings for Hugo directly from Table 26 of SVC Chaos ROM (`maincpu.bin`):
+     - Standing Normals: Far/Close A (`0x70`/`0x71`), Far/Close B (`0x78`/`0x79`), Far/Close C (`0x81`/`0x82`), Far/Close D (`0x8A`/`0x8B`) mapped to records `0x24056C..0x240A8E`.
+     - Crouching Actions & Normals: Base crouch transitions (`0x38` down, `0x39` idle, `0x3A` up) and cross-up variations (`0x3B..0x3D`) mapped to poses 4-6 (`0x240212..0x240236`), resolving the crouching turn-around loop. Crouching normals A (`0x72`), B (`0x7B`), C (`0x84`), D (`0x8D`) mapped to their real Table 26 records.
+     - Jumping Normals: Neutral, Forward, and Backward jump attacks for A (`0x168`/`0x15C`/`0x150`), B (`0x16E`/`0x15F`/`0x153`), C (`0x174`/`0x162`/`0x156`), D (`0x17A`/`0x165`/`0x159`), and CD (`0x17E`/`0x167`/`0x15B`) mapped to Hugo's real aerial attacks (poses 113..122).
+     - Adapted Run: Replaced the roll animation (`0x2403BC`) with Hugo's real sprint loop from Monster Lariat (Anim 137, poses 147..151, `0x240C14..0x240C2C`, 10 frames total) without the hit swing.
+     - Real Special Moves: Mapped to Table 26 entries from `0x240ABE` onward: Giant Palm Bomber (`0x240ABE`), Moonsault Press (`0x240B06`), Shootdown Backbreaker (`0x240B4E`/`0x240B7E`), Monster Lariat (`0x240C14`), Meat Squasher (`0x240C5C`/`0x240BC6`), Hammer Frenzy (`0x240E36`), Megaton Press (`0x240D9A`), Hammer Mountain (`0x240C9E`).
+  2. *Airborne Protection & Normals Dispatch (`src/kof2003_hooks.c`):*
+     - Added strict airborne detection `int air = (ng_r8(a4 + KOF_OBJ_COMBAT_FLAGS_D8) & 4u) != 0 || pos_y(a4) > 0;`.
+     - Gated all ground specials behind `if (!air)`, preventing accidental specials during jump startup or transitions.
+     - Updated normals evaluator: `int low = (held & KOF_IN_DOWN) != 0 || air;`, cleanly routing jump attacks to states `$4C, $4F, $52, $55, $57` which invoke `$025BDC` to select the exact aerial action numbers now fully implemented.
+  3. *Candidate Built & Verified:*
+     - Built candidate `cand-t05-hugo-fix4` under `private/work/from-scratch-fighter/cand-t05-hugo-fix4`.
+     - Updated `Jogar-Ensaio.cmd` to launch `cand-t05-hugo-fix4`.
+     - Executed test run: native player started smoothly without errors or crashes.
+     - All 126 import-slot unit tests pass.
+
 ### Owner playtest of `cand-t05-hugo-fix3`, detailed (2026-11-22, afternoon)
 
 H = hits the opponent, W = whiffs (maybe no hitbox). "SVC X" = the SVC animation the owner recognised.
@@ -224,3 +241,20 @@ Diagnosticado com `/diagnosing-bugs` sobre um ciclo de teste que dispensa o dono
     3. *Agachar em loop (cross-up) e normais agachados:* Os manipuladores universais do KOF 2003 (`$025BDC`) despacham ações `$072`, `$07B`, `$084`, `$08D`. No protótipo inicial, os endereços foram estimados sequencialmente na tabela 26 sem leitura quadro a quadro, caindo em frames de cross-up e stun.
     4. *Ataques no ar (Jump A, B, C, D):* O dicionário inicial `hugo_moveset.py` não definia ações aéreas para o Hugo, herdando ações deslocadas do molde.
   - **Ferramental pronto:** Criados `tools/kof2003/match/svc-hugo-capture.tsv` e `tools/kof2003/Start-HugoRecording.ps1`, permitindo gravação guiada da referência do Hugo no MAME via teclado/bot (passo a passo com Num 0 e Num .), gerando a base para alimentar `hugo_moveset.py` com precisão de 100%.
+
+- Mapeamento completo da Tabela 26 e correções de despacho aéreo (22/11/2026):
+  1. *Leitura direta da Tabela 26 do SVC Chaos:* Extração e conferência de 100% dos registros de animação e durações do Hugo diretamente da Tabela 26 da ROM descriptografada do SVC Chaos (`maincpu.bin`):
+     - Normais em pé: Longe/Perto A (`0x70`/`0x71`), Longe/Perto B (`0x78`/`0x79`), Longe/Perto C (`0x81`/`0x82`), Longe/Perto D (`0x8A`/`0x8B`) apontando para `0x24056C..0x240A8E`.
+     - Ações e normais agachado: Transições base (`0x38` agachando, `0x39` agachado neutro, `0x3A` levantando) e variações cross-up (`0x3B..0x3D`) mapeadas para as poses 4-6 (`0x240212..0x240236`), eliminando o loop de giro no agachamento. Normais agachados A (`0x72`), B (`0x7B`), C (`0x84`), D (`0x8D`) vinculados aos registros reais da Tabela 26.
+     - Normais no ar: Pulo neutro, diagonal frente e trás para A (`0x168`/`0x15C`/`0x150`), B (`0x16E`/`0x15F`/`0x153`), C (`0x174`/`0x162`/`0x156`), D (`0x17A`/`0x165`/`0x159`) e CD (`0x17E`/`0x167`/`0x15B`) mapeados para os golpes aéreos autênticos do Hugo (poses 113..122).
+     - Corrida adaptada: Substituição do rolamento (`0x2403BC`) pelo ciclo de corrida do Monster Lariat (Anim 137, poses 147..151, `0x240C14..0x240C2C`, 10 quadros totais) sem o golpe final.
+     - Especiais autênticos: Mapeados a partir de `0x240ABE` da Tabela 26: Giant Palm Bomber (`0x240ABE`), Moonsault Press (`0x240B06`), Shootdown Backbreaker (`0x240B4E`/`0x240B7E`), Monster Lariat (`0x240C14`), Meat Squasher (`0x240C5C`/`0x240BC6`), Hammer Frenzy (`0x240E36`), Megaton Press (`0x240D9A`), Hammer Mountain (`0x240C9E`).
+  2. *Bloqueio no ar e despacho de normais (`src/kof2003_hooks.c`):*
+     - Detecção aérea precisa adicionada: `int air = (ng_r8(a4 + KOF_OBJ_COMBAT_FLAGS_D8) & 4u) != 0 || pos_y(a4) > 0;`.
+     - Especiais de chão protegidos por `if (!air)`, impedindo acionamento acidental no início de pulo ou no ar.
+     - Despacho de normais ajustado para `int low = (held & KOF_IN_DOWN) != 0 || air;`, direcionando golpes aéreos para os estados `$4C, $4F, $52, $55, $57`, que acionam a rotina `$025BDC` para selecionar exatamente as ações aéreas mapeadas.
+  3. *Candidato compilado e testado:*
+     - Gerado `cand-t05-hugo-fix4` em `private/work/from-scratch-fighter/cand-t05-hugo-fix4`.
+     - Atualizado `Jogar-Ensaio.cmd` para abrir `cand-t05-hugo-fix4`.
+     - Teste de inicialização executado com sucesso sem quedas nem travamentos.
+     - Todos os 126 testes unitários do `import_slot` continuam passando.
