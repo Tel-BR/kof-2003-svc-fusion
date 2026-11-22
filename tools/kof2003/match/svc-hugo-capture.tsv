@@ -1,0 +1,21 @@
+# Roteiro de captura do Hugo no SVC Chaos (svc_p2_bot.lua, P2_STEPS): Num 0 avança, Num . volta.
+# id	texto que aparece na tela	ajuste do passo (p2=modo do P2, on=chaves ligadas)
+select	Ficha e start; escolha o Hugo e uma cor	p2=manual,on=none
+intro	Deixe a intro rodar sem apertar nada	p2=manual
+taunt	Provocação (Start), faça 2 ou 3 vezes	p2=stand,on=p2life+clock
+stand-far	Normais de longe em pé: A, B, C e D (afastado do P2)	p2=stand
+stand-close	Normais de perto em pé: A, B, C e D (colado no P2)	p2=stand
+crouch	Normais agachado: baixo+A, baixo+B, baixo+C e baixo+D	p2=stand
+jump-neutral	Pulo reto (neutro): A, B, C e D	p2=stand
+jump-diag	Pulo diagonal (frente/trás): A, B, C e D	p2=stand
+block-stand	Defesa em pé: fique segurando trás enquanto P2 soca	p2=poke
+block-crouch	Defesa agachado: fique segurando baixo-trás enquanto P2 soca	p2=poke
+hit-stand	Apanhar em pé: fique parado e deixe o P2 bater	p2=poke
+hit-crouch	Apanhar agachado: fique agachado sem defender e tome golpes	p2=poke
+hit-air	Apanhar no ar: pule em direção ao soco do P2	p2=poke
+knockdown	Queda e rolamento: com P2 derrube o Hugo com rasteira	p2=manual
+lariat-run	Monster Lariat (meia-lua trás + soco): faça fraco e forte para capturar a corrida	p2=stand
+specials	Especiais: Giant Palm Bomber, Moonsault Press, Meat Squasher	p2=stand
+supers	Supers: Hammer Frenzy, Megaton Press e Hammer Mountain	p2=stand,on=super+p2life+clock
+roundwin	Vença o round e deixe a pose de vitória rodar até o final	p2=stand,on=p2weak+clock
+win-screen	Deixe a tela de vitória final e frase rodarem	p2=stand,on=none

@@ -215,3 +215,12 @@ Diagnosticado com `/diagnosing-bugs` sobre um ciclo de teste que dispensa o dono
   - **Lado SVC:** MAME com `tools/kof2003/match/svc_capture.lua`. Grava comando, estado, ação, ID de pose, duração e coordenadas de caixas (ataque, corpo, empurrão) por quadro.
   - **Lado Ensaio:** `Jogar-Ensaio.cmd` / player nativo com monitor gravando caixas (`+$A0` guarda/agarrão, `+$A6`/`+$AC` corpo, `+$B2` ataque, `+$B8` empurrão) e transição de estado/ação quadro a quadro.
   - **Comparação e Remapeamento:** Alinhar as durações e apontar cada animação do SVC para o índice correto de ação do KOF 2003 em `hugo_moveset.py` e `svc_solo_slice.py`. Corrige as animações invertidas (ex: C em pé mostrando agachado, C no pulo mostrando stun).
+
+- Validação do teste do dono e diagnóstico dos desalinhamentos restantes (22/11/2026):
+  - **Confirmado pelo dono:** Os comandos no ar foram corrigidos (trava `pos_y(a4) <= 0`) e os brilhos de super funcionaram perfeitamente (azul no regular, vermelho no Leader com 2 barras).
+  - **Causa das animações incorretas remanescentes:**
+    1. *Placa de nome vazia na reserva:* O patch atual apenas injetou as letras na rotina de *In-fight name plate* (HUD ativa durante o round). O banco de reserva (standby tag) e a tela de seleção usam tabelas separadas de tiles.
+    2. *Corrida (cambalhotas):* A ação `0x45` (`RUN_LOOP`) estava apontando provisoriamente para `0x2403BC` (o mesmo bloco provisório de Crouch A). Decidido com o dono: a corrida do Hugo será adaptada a partir da animação da corrida que precede o soco do *Monster Lariat*.
+    3. *Agachar em loop (cross-up) e normais agachados:* Os manipuladores universais do KOF 2003 (`$025BDC`) despacham ações `$072`, `$07B`, `$084`, `$08D`. No protótipo inicial, os endereços foram estimados sequencialmente na tabela 26 sem leitura quadro a quadro, caindo em frames de cross-up e stun.
+    4. *Ataques no ar (Jump A, B, C, D):* O dicionário inicial `hugo_moveset.py` não definia ações aéreas para o Hugo, herdando ações deslocadas do molde.
+  - **Ferramental pronto:** Criados `tools/kof2003/match/svc-hugo-capture.tsv` e `tools/kof2003/Start-HugoRecording.ps1`, permitindo gravação guiada da referência do Hugo no MAME via teclado/bot (passo a passo com Num 0 e Num .), gerando a base para alimentar `hugo_moveset.py` com precisão de 100%.
