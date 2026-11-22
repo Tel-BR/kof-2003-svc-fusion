@@ -118,6 +118,57 @@ The complete canonical universal handler map for `$000`–`$06F` (and key anchor
      - **Post-KO Next-Teammate Entry (`State $03F`, `$0252D6`):** Triggered at `$02461A` when `btst #7, (A2)` (KO) is set on the defeated fighter; plays **`action $384`** (jump-in) -> **`action $385`** (landing) -> **State `$000` (Idle)**.
    - Meanwhile, the outgoing fighter (`$039` or `$061`) leaps backward off-screen (`action $062` or `$067`, `vel_x = -$140000, vel_y = $100000, acc_y = -$010000` at `$0254F4`) and, once `btst #7, (+$0C, A4)` (off-screen) is set at `$02552A`, parks at the inactive `rts` handler **`$025578`**.
 
+#### Evasive Rolls (`$030`, `$031`) and Guard Cancel Rolls (`$032`, `$033`) Flow (`$024886`–`$024A2C`, `$026538`–`$026643`)
+1. **Normal Evasive Roll Input Detection (`$024886`–`$024912`):**
+   - Triggered when the player presses **`A+B` simultaneously (`($6, A0) & $F0 == $30`)** in neutral/cancelable ground states:
+     - Neutral or holding forward -> **State `$030` (Forward Roll)**.
+     - Holding backward (`btst D2, D1 == 0` at `$0248DA`) -> **State `$031` (Backward Roll)**.
+2. **Guard Cancel Roll & Guard Cancel CD Detection (`$024914`–`$024A2C`):**
+   - Evaluated during standing/crouching blockstun (`($D8, A4) & $0800000C == $0800000C` at `$024920`) when the team has at least **1 Power Stock** (`move.w #$1, D0; jsr $0284C8`).
+   - Subroutine `$024990` / `$0249D0` writes a selector `1..3` into `(+$17B, A4)`, indexing word table **`$024A24`** (`$0000, $0032, $0033, $0062`):
+     - `1` (`A+B` neutral or forward): **State `$032` (Guard Cancel Forward Roll)**.
+     - `2` (`A+B` while holding back): **State `$033` (Guard Cancel Backward Roll)**.
+     - `3` (`C+D` while in blockstun): **State `$062` (Guard Cancel CD Blowback, `action $05E`)**.
+   - On match (`$024972`–`$02498A`), sets wanted state via `$02732A`, **spends 1 Power Stock via `jsr $028506`**, and triggers the **white Guard Cancel flash via `jsr $027EE0`**.
+3. **Unified Roll State Handler (`$026538`–`$026643`):**
+   - States `$030`–`$035` share handler **`$026538`**, which indexes the 4-entry pointer table at **`$02661C`** by `(state - $30) & 3` to select the 3-action sequence `(start, active_roll, recovery)`:
+     - **State `$030` (`$02662C`, Normal Forward Roll):** actions **`$04A` -> `$04B` -> `$04C`** -> State `$000` (afterimage `jsr $0286FE` with `D0 = 0`).
+     - **State `$031` (`$026632`, Normal Backward Roll):** actions **`$04D` -> `$04E` -> `$04F`** -> State `$000` (afterimage `D0 = 0`).
+     - **State `$032` (`$026638`, Guard Cancel Forward Roll):** actions **`$050` -> `$051` -> `$052`** -> State `$000` (afterimage `D0 = 8`).
+     - **State `$033` (`$02663E`, Guard Cancel Backward Roll):** actions **`$053` -> `$054` -> `$055`** -> State `$000` (afterimage `D0 = 8`).
+   - *(Note for `universal_actions.py`: in addition to `$04A`–`$04F`, actions **`$050`–`$052`** and **`$053`–`$055`** must also be populated with the forward/backward roll poses so Guard Cancel rolls animate properly instead of showing pose 0).*
+
+#### Forward Run Dash (`$023`) and Backstep (`$024`) Flow (`$024DA0`–`$024E02`, `$0263A0`–`$026537`)
+- **Input Detection (`$024DA0`–`$024E02`):** Double-tap forward (`→→`, command `$31` via `$029D80`) enters **State `$023` (Run)**; double-tap back (`←←`, command `$32`) enters **State `$024` (Backstep)**.
+- **Run (`State $023`, `$0263A0`):** Faces opponent (`$0274C0`), plays **`action $044` (Run Start)** until `$0106D8`, enters **`action $045` (Run Loop)** with a minimum 11-frame lock (`($160, A4) = $000A` at `$0263DC`), continues looping while forward is held (`$02641C`), then plays **`action $046` (Run Stop/Brake)** (`$02642E`) -> **State `$000` (Idle)**.
+- **Backstep (`State $024`, `$02647C`):** Faces opponent (`$0274C0`), plays **`action $047` (Backstep Start)** on the ground until `$0106D8`, launches into **`action $048` (Backstep Air Hop)** (step 0 velocity command supplies backward `vel_x`, upward `vel_y`, and gravity `acc_y`), waits for landing (`btst #4, (+$D4, A4) == 0` at `$0264E6`), then plays **`action $049` (Backstep Landing)** -> **State `$000` (Idle)**.
+
+#### All Four Jump Families (`Normal Jump`, `Short Hop`, `Hyper Hop`, `Super/Long Jump` — `$024E30`–`$024F5E`, `$025DAE`–`$02634F`)
+1. **Pre-Jump Squat & 4-Way Jump Classifier (`$025DAE` and `$024E30`–`$024F5E`):**
+   - Pressing up (`↖`, `↑`, `↗`) enters **Pre-Jump States `$008` (neutral), `$009` (forward), or `$00A` (backward)** (`$025DAE`), which starts **`action $003`**, sets bit 0 of `(+$DF, A4)` ("in pre-jump"), and encodes the horizontal direction in bits 6–7 of `(+$D4, A4)` (`0` = neutral, `1` = forward, `2` = backward via `$025276`).
+   - During the pre-jump frames (`action $003`), routine **`$024E30`** tracks two booleans:
+     - **Long-Jump Impulse (`btst #2, (+$DF, A4)` or `btst #2, (+$D5, A4)`):** Set if the player tapped down (`↓`, command `$30` via `$029D80` at `$024F2E`) immediately before jumping, or jumped out of a forward run (`State $023`).
+     - **Short-Tap Release (`($1, A0) & $01 == 0`):** Tested on the final frame of `action $003` (`$0106D8` true at `$025DEA`, setting bit 1 of `+$DF`). If the player **already released Up** before pre-jump ended, it becomes a **Hop**; if the player **is still holding Up**, it becomes a **Full Jump**.
+   - Indexing table **`$024F52`** (or `$025E28` for normal jump) by `direction = (+$D4 >> 6) & 3` transitions into the exact airborne state:
+     1. **Normal Jump (No impulse + Holding Up -> States `$00B` neutral, `$00C` fwd, `$00D` back; handler `$025E2C`, `+$D7` bit 3):**
+        - *Rise (`vel_y > 0`, table `$025ED4`):* actions **`$004` (neutral), `$008` (fwd), `$00C` (back)**.
+        - *Apex -> Fall (`tst.w (+$38, A4) <= 0` at `$025E72`):* switches to actions **`$005` (neutral), `$009` (fwd), `$00D` (back)**.
+        - *Landing (`btst #4, (+$D4, A4) == 0` -> table `$025EE0`):* **States `$017`, `$018`, `$019`** (`$025EE4`, actions **`$006`, `$00A`, `$00E`**) -> State `$000`.
+     2. **Short Hop (No impulse + Released Up during pre-jump -> States `$00E` neutral, `$00F` fwd, `$010` back; handler `$025F6A`, `+$D7` bit 4):**
+        - *Rise (table `$026012`):* actions **`$028` (neutral), `$02C` (fwd), `$030` (back)**.
+        - *Apex -> Fall (`vel_y <= 0` at `$025FB0`):* actions **`$029` (neutral), `$02D` (fwd), `$031` (back)**.
+        - *Landing (table `$02601E`):* **States `$01A`, `$01B`, `$01C`** (`$026022`, actions **`$02A`, `$02E`, `$032`**) -> State `$000`.
+     3. **Hyper Hop (With `↓`/run impulse + Released Up during pre-jump -> States `$011` neutral, `$012` fwd, `$013` back; handler `$0260A8`, `+$D7` bit 5, spawns shadow trail `jsr $0286FE`):**
+        - *Rise (table `$026166`):* actions **`$01C` (neutral), `$020` (fwd), `$024` (back)**.
+        - *Apex -> Fall (`vel_y <= 0` at `$0260FE`):* actions **`$01D` (neutral), `$021` (fwd), `$025` (back)**.
+        - *Landing (table `$026172`):* **States `$01D`, `$01E`, `$01F`** (`$026176`, actions **`$01E`, `$022`, `$026`**) -> State `$000`.
+     4. **Super Jump / Long Jump (With `↓`/run impulse + Holding Up -> States `$014` neutral, `$015` fwd, `$016` back; handler `$0261FC`, `+$D7` bit 6, spawns shadow trail `jsr $0286FE`):**
+        - *Rise (table `$0262BA`):* actions **`$010` (neutral), `$014` (fwd), `$018` (back)**.
+        - *Apex -> Fall (`vel_y <= 0` at `$026252`):* actions **`$011` (neutral), `$015` (fwd), `$019` (back)**.
+        - *Landing (table `$0262C6`):* **States `$020`, `$021`, `$022`** (`$0262CA`, actions **`$012`, `$016`, `$01A`**) -> State `$000`.
+2. **Where Jump Physics (`vel_x`, `vel_y`, `acc_y`) Live:**
+   - The four airborne jump handlers (`$025E2C`, `$025F6A`, `$0260A8`, `$0261FC`) contain **zero hardcoded velocity constants**; step 0 of each rise action's step script (`$004`, `$008`, `$00C`, `$010`, `$014`, `$018`, `$01C`, `$020`, `$024`, `$028`, `$02C`, `$030`) executes an embedded step velocity/gravity command (`$010EBC` command `$0A` or `$0C`) that sets `(+$34, A4)` (`vel_x`), `(+$38, A4)` (`vel_y`), and `(+$40, A4)` (`acc_y` gravity).
+
 ---
 
 ### 1.3 Register Contracts for KOF 2003 Shared 68000 Helper Subroutines
@@ -687,6 +738,20 @@ Este documento registra os fatos verificados diretamente na P-ROM descriptografa
      - **Fluxo completo do Multi-Shift (`$024504`–`$024678` e `$027438`):** Quando o lutador ativo inicia a troca (`B+C` parceiro 1, `C+D` parceiro 2), ele entra no estado de saída **`$039`** (`$02543E`, ações `$060` -> `$061` -> `$062` salto para fora da tela até estacionar em `$025578`) ou **`$061`** (`$02544E`, Quick Shift, ações `$065` -> `$066` -> `$067`). A rotina `$024536` atualiza o índice do membro ativo em **`$107D1A`/`$107D1B`**, chama **`$027438`** para promover o ponteiro do parceiro de `$107D20`/`$107D24` para o slot ativo **`$107D1C`** (ou `$107D3C` no P2), copia a posição X `(+$24)` do lutador que sai para o parceiro que entra, acorda o parceiro com `$02730E` e define o estado de entrada: **`$038`** (`$0252A6`, entrada normal da borda da tela `X - $140`, ações `$063` pulo -> `$064` pouso -> `$000`), **`$060`** (`$0252BE`, Change Attack / Quick Shift em `X + $30`, ações `$068` ataque aéreo -> `$069` pouso -> `$000`), ou **`$03F`** (`$0252D6`, entrada após KO do companheiro, ações `$384` -> `$385` -> `$000`).
      - **Estado de Guard Break / Guard Crush (`Estado $0D4` -> `$0DC`):** Quando o lutador defende um golpe (`btst #2, (+$DB, A4)` ativo), `$028CCE` grava o dano de guarda (`+$E6`, da tabela `$73E22`) em `(+$26, A2)` e `$0282D2` o desconta da barra de Guard Crush **`(+$24, A2)` (`$2FE924`)**. Ao cair abaixo de `0`, liga o **bit 5 de `(A2)` (`$2FE900`)** e o **bit 0 de `($10, A1)` (`$2FE810`, aviso de HUD)**, fazendo `$03CA72` -> `$03CD7C` colocar o defensor no **Estado `$0D4`** (`$03DAEA`, `A408A[04]` = **`action $22F`**, animação de quebra de defesa) seguido pelo **Estado `$0DC`** (`$03DC1E`, **`action $197`**) -> `$000` (onde `$026C8C` limpa o bit 5 e restaura `$2FE924 = $0070`).
      - **Estado de Stun / Dizzy (`Estado $0D8` -> `$0D9`):** Em golpes recebidos sem defesa (`btst #2, (+$DB, A4) == 0`), `$028D44` grava o dano de tontura (`+$E3`/`+$E4` das tabelas `$72262`/`$72BA2`, escalado por `+$2E`) em `(+$22, A2)` e `$028268` o desconta da barra de Stun **`(+$20, A2)` (`$2FE920`, byte baixo `$2FE921`)**. Ao cair abaixo de `0`, liga o **bit 6 de `(A2)` (`$2FE900`)**, fazendo `$03CA6A` -> `$03CDA4` lançar o lutador no **Estado `$0D8`** (`$03DBAE`) e entrar no **Estado `$0D9`** (`$03DBC6` -> `$03FEB0`, levante `$059`/`$05A` -> `A408A[09]` = **`action $058`**, loop tonto em pé por até 240 quadros em `+$15C`, com recuperação acelerada ao girar a alavanca/apertar botões em `$03FF38`). Ao sair de `$0D9`, `$026C58` limpa o bit 6 e restaura `$2FE920 = $0070`.
+     - **Esquivas Normais (`$030`, `$031`) e Guard Cancel com Esquiva (`$032`, `$033`) (`$024886`–`$024A2C` e `$026538`–`$026643`):**
+       - *Esquiva normal:* Apertar `A+B` (`($6, A0) & $F0 == $30`) no chão entra em **`$030` (frente)** ou, segurando para trás (`$0248DA`), em **`$031` (trás)**.
+       - *Guard Cancel com Esquiva e CD:* Durante o *blockstun* (`($D8, A4) & $0800000C == $0800000C`) com pelo menos 1 estoque (`$0284C8`), `$024990`/`$0249D0` grava `1..3` em `(+$17B, A4)` e indexa a tabela **`$024A24`** (`$0000, $0032, $0033, $0062`), escolhendo **`$032` (GC Roll frente)**, **`$033` (GC Roll trás)** ou **`$062` (GC CD Blowback, `action $05E`)**, gastando 1 estoque via `$028506` e acionando o flash branco via `$027EE0`.
+       - *Handler Unificado (`$026538`):* Indexa a tabela **`$02661C`** por `(state - $30) & 3`: `$030` toca as ações **`$04A` -> `$04B` -> `$04C`** (sombra `$0286FE` `D0 = 0`); `$031` toca **`$04D` -> `$04E` -> `$04F`** (`D0 = 0`); `$032` (GC frente) toca **`$050` -> `$051` -> `$052`** (`D0 = 8`); e `$033` (GC trás) toca **`$053` -> `$054` -> `$055`** (`D0 = 8`).
+     - **Dash: Corrida (`$023`) e Backstep (`$024`) (`$024DA0`–`$024E02`, `$0263A0`–`$026537`):**
+       - *Corrida (`Estado $023`, `$0263A0`, comando `→→` `$31`):* Vira para o oponente (`$0274C0`), toca **`action $044` (início)**, entra em **`action $045` (loop)** com trava mínima de 11 quadros (`+$160 = $0A`) e mantém enquanto frente estiver segurada (`$02641C`), depois freia com **`action $046`** -> Estado `$000`.
+       - *Backstep (`Estado $024`, `$02647C`, comando `←←` `$32`):* Toca **`action $047` (início no chão)**, salta com **`action $048` (pulo para trás)** até tocar o chão (`btst #4, (+$D4, A4) == 0`), pousa com **`action $049`** -> Estado `$000`.
+     - **Os 4 Tipos de Pulo (`Normal Jump`, `Short Hop`, `Hyper Hop`, `Super/Long Jump` — `$024E30`–`$024F5E` e `$025DAE`–`$02634F`):**
+       - Todo pulo começa no **Pre-Jump Squat (`$008` neutro, `$009` frente, `$00A` trás — handler `$025DAE`, `action $003`)**, gravando a direção nos bits 6–7 de `+$D4` (`0` = neutro, `1` = frente, `2` = trás). Durante a `action $003`, `$024E30` verifica se houve toque rápido para baixo (`↓`, comando `$30` em `$024F2E`) ou corrida (`+$D5` bit 2) antes do pulo (**bit 2 de `+$DF` = impulso longo**) e, no último quadro da `action $003` (`$0106D8`), verifica se o jogador ainda segura Cima (`($1, A0) & $01 != 0`) ou já soltou Cima (toque curto), indexando **`$024F52`** / **`$025E28`**:
+         1. *Normal Jump (Sem impulso + Segurando Cima -> Estados `$00B`–`$00D`, `$025E2C`):* subida **`$004`/`$008`/`$00C`** (`$025ED4`), troca no ápice (`vel_y <= 0` em `$025E72`) para descida **`$005`/`$009`/`$00D`**, pouso nos **Estados `$017`–`$019`** (`$025EE4`, ações **`$006`/`$00A`/`$00E`**).
+         2. *Short Hop / Pulinho (Sem impulso + Soltou Cima -> Estados `$00E`–`$010`, `$025F6A`):* subida **`$028`/`$02C`/`$030`** (`$026012`), descida **`$029`/`$02D`/`$031`**, pouso nos **Estados `$01A`–`$01C`** (`$026022`, ações **`$02A`/`$02E`/`$032`**).
+         3. *Hyper Hop (Com impulso `↓`/corrida + Soltou Cima -> Estados `$011`–`$013`, `$0260A8`, sombra `$0286FE`):* subida **`$01C`/`$020`/`$024`** (`$026166`), descida **`$01D`/`$021`/`$025`**, pouso nos **Estados `$01D`–`$01F`** (`$026176`, ações **`$01E`/`$022`/`$026`**).
+         4. *Super Jump / Long Jump (Com impulso `↓`/corrida + Segurando Cima -> Estados `$014`–`$016`, `$0261FC`, sombra `$0286FE`):* subida **`$010`/`$014`/`$018`** (`$0262BA`), descida **`$011`/`$015`/`$019`**, pouso nos **Estados `$020`–`$022`** (`$0262CA`, ações **`$012`/`$016`/`$01A`**).
+       - A velocidade horizontal (`vel_x`), o impulso vertical (`vel_y`) e a gravidade (`acc_y`) de cada um dos 12 pulos vêm do comando de velocidade (`$010EBC`, comandos `$0A`/`$0C`) no **passo 0 do *step-script* da ação de subida** (sem constantes fixas nos handlers `$025E2C`–`$0261FC`).
      - `$040`–`$04B` usam o mesmo handler universal **`$025B54`** (indexando a tabela de ações `$025BBC` por `state - $40`: socos e chutes em pé de perto/longe e variante pesada `$47` -> `action $83`).
      - `$04C`–`$05B` usam o mesmo handler universal **`$025BDC`** (indexando `$025CBE`/`$025D36` por `state - $4C` e o tipo de pulo em `+$D7` para todos os ataques normais agachados e aéreos).
      - `$062` (`$0269F4` -> `action $05E`) é o handler universal do **Guard Cancel CD (Blowback)**.
