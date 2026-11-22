@@ -275,6 +275,38 @@ A Native C Dispatch Hook (`void hook_fn(void)`) reads and writes `cpu.d[0..7]`, 
 
 ---
 
+### 1.4 Fighter Intro Architecture & Pre-Fight Dialogue Dispatching
+
+#### 1. Fighter Object Allocation and Initial Entry State
+When the match begins or a round starts (`$023BEA`):
+- **Active Team Leader (`$023C08`):** The engine reads `+$300` of `$704A2[ID]` — which points to universal **State `$0C0` (`$0409CC`)** — allocates the leader's `"FIGHTER "` object (`$101080` for P1, `$101980` for P2) via `$00FEDE`, and sets initial state `(+$20, A1) = $00C0` and `(+$140, A1) = $00C0`.
+- **Standby Teammates 2 and 3 (`$023D38` and `$023E4E`):** The engine reads `+$304` of `$704A2[ID]` — which points to **State `$0C1` (`$040C50`)** — allocates their objects (`$101380`/`$101680` for P1, `$101C80`/`$101F80` for P2), and places them in dormant off-screen standby (`action = $0000`) until a Multi-Shift tag (`$038`/`$060`) or KO replacement (`$03F`) occurs.
+
+#### 2. State `$0C0` (`$0409CC`) Intro Dispatching Logic
+During State `$0C0`, the active fighter executes the following sequence:
+1. **Default Action Initialization:** By default, State `$0C0` invokes `$0272FC` with **`action D0 = $0370`** (the universal generic round-start entrance animation).
+2. **Special Rival Intro Check:**
+   - State `$0C0` calls `$0407EA` / `$040866` / `$0409E8` / `$040C70`, leading to the rival scan routine at **`$040BCA`**.
+   - At `$040BE2`, the engine reads the opponent active fighter's ID from `(+$1F, A3)` (`move.b ($1F, A3), D1`).
+   - It compares `D1` against the calling fighter's 4-byte row across two 37-entry special intro lookup tables:
+     - **Table 1: `$0A5DB6`** (relocated to 64 rows at `$052C00` via `wire_slot_lookups.py`).
+     - **Table 2: `$0A5E4A`** (relocated to 64 rows at `$052D00` via `wire_slot_lookups.py`).
+3. **Branching: Generic vs Special Rival Intro:**
+   - **Generic Intro:** If no opponent ID matches the rival table entries, the fighter proceeds with `action $0370` (or character-specific variants in the `$370`–`$377` range).
+   - **Special Rival Intro:** If a match is found (e.g., Kyo `$1E` vs Iori `$14`, Terry vs Mary, etc.):
+     - The routine overrides the action ID (e.g., `$0371`, `$0372`, etc.).
+     - Companion props, flame effects, or dialogue entities are spawned via the general child/tool task allocator `$00FEDE` (`TOOLTASK`).
+     - Both fighters synchronize their timing using match coordination flags in Work RAM.
+4. **Relocation & Custom Slot Handling (`map_intro_opponent.py`):**
+   - In unpatched KOF 2003, the rival read at `$040BE2` only expected IDs up to `$24`.
+   - `map_intro_opponent.py` places a trampoline at `$053240` that routes `(+$1F, A3)` through the 64-byte presentation map at `$053100`. This allows imported/custom fighter slots (`$25`–`$3F`) to match rival rows as their proxy source fighter or with custom table rows.
+5. **Handoff to Combat Neutral (Match Start):**
+   - Throughout State `$0C0`, normal player input polling is suppressed.
+   - When the round start manager completes the countdown ("READY... GO!") via `$02732A` / `$026A3C`, State `$0C0` transitions the active leader into **State `$000` (Standing Idle, `$02580A`)**.
+   - Input polling flags (`+$D0`) are enabled, and full player control begins.
+
+---
+
 ## Goal 2 — Sanitized Neutral Template & Native C Dispatch Hook Binding (`src/`)
 
 ### 2.1 Root-Cause Trace of the Ash Crimson (`$00`) Template Quirks
@@ -923,3 +955,34 @@ Este documento registra os fatos verificados diretamente na P-ROM descriptografa
    - **2. Imagem Pequena / Ícone da Vaga da Equipe na Seleção:** **`Grupo $2C` (`file $2D5A92`), `action = ID + $6E`** (`$6E`–`$92`). Uma camada de **`3 × 2` tiles (`48×32` px)** (ou **`2 × 2` tiles = `32×32` px** centralizados para o ícone 4-tiles do SVC), Formato `2` ou `8`, paleta **`102 + ID` (`$66 + ID`)** (ou compartilhando `$1C + 2 * ID`).
    - **3. Faixa de Rosto na Tela de Ordem da Equipe (Order Strip):** **`Grupo $2C` (`file $2D5A92`), `action = ID + $100`** (`$100`–`$124`). Duas camadas de **`2 × 7` tiles (`32×112` px)** recortadas do retrato grande, paletas **`20 + 2 * ID` (`$14 + 2 * ID`)** e **`21 + 2 * ID` (`$15 + 2 * ID`)**.
    - **4. Imagem Grande na Tela de Vitória (`"BUST UP "`):** **`Grupo $2B` (`file $2D3C4E`), `action = ID + $30`** (`$30`–`$54`, criada em `$00E2FE`, `$00E34C`, `$00E4DE` -> `$00E590`, posição X em **`$00E756 + 2 * ID`**, `Y = $0051`). Duas camadas de **`8 × 9` e `8 × 10` tiles (`128×160` px)**, Formato `0`/`1`/`8`, com 8 paletas por lutador (2 por cor A/B/C/D) carregadas em `$00E65C` a partir do índice de paleta **`$0F89 + ID * 8 + cor * 2`** nas vagas de hardware `$12`/`$13` (`slot 0`), `$14`/`$15` (`slot 1`) e `$16`/`$17` (`slot 2`).
+
+---
+
+### Objetivo 5 — Comportamento de Intro de Lutador, Intros Especiais/Rivais e Transição para a Luta
+
+1. **Alocação Inicial do Lutador e Estado de Entrada:**
+   - Ao iniciar a partida (`$023BEA`), a engine aloca o líder ativo da equipe (`$023C08`) lendo o deslocamento **`+$300`** da tabela de manipuladores de estado do lutador (`$704A2[ID]`).
+   - O deslocamento `+$300` aponta universalmente para o **Estado `$0C0` (`$0409CC`)**.
+   - Os parceiros de equipe 2 e 3 são alocados a partir de **`+$304`** (`$704A2[ID]`), que aponta para o **Estado `$0C1` (`$040C50`)**, mantendo-os fora da tela em espera passiva (`action = $0000`) até a troca por Multi-Shift (`$038`/`$060`) ou substituição por KO (`$03F`).
+
+2. **Lógica de Despacho de Intro no Estado `$0C0` (`$0409CC`):**
+   - **Ação Padrão Genérica:** No primeiro quadro do Estado `$0C0`, a engine define a ação padrão como **`action D0 = $0370`** via `$0272FC` (a animação universal de entrada do lutador no início do round).
+   - **Verificação de Intro Especial / Rival:**
+     - O Estado `$0C0` executa `$0407EA` / `$040866` / `$0409E8` / `$040C70`, atingindo a rotina de varredura de oponente em **`$040BCA`**.
+     - Em `$040BE2`, lê o ID do líder oponente em `(+$1F, A3)` (`move.b ($1F, A3), D1`).
+     - Compara `D1` com a linha de 4 bytes do lutador em duas tabelas de intros especiais:
+       - **Tabela 1: `$0A5DB6`** (movida para 64 linhas em `$052C00` via `wire_slot_lookups.py`).
+       - **Tabela 2: `$0A5E4A`** (movida para 64 linhas em `$052D00` via `wire_slot_lookups.py`).
+   - **Desvio para Intro Especial:** Se houver correspondência com o ID rival (como Kyo `$1E` contra Iori `$14`, Terry contra Mary, etc.):
+     - A ação padrão é substituída por uma ação especial (ex.: `$0371`, `$0372`, etc.).
+     - Objetos companheiros, chamas ou balões de fala são gerados através do alocador genérico `$00FEDE` (`TOOLTASK`).
+     - Os lutadores sincronizam o tempo de fala/gesto através de flags de coordenação na Work RAM.
+   - **Suporte a Slots Importados (`map_intro_opponent.py`):**
+     - Na ROM original, a leitura em `$040BE2` só previa IDs até `$24`.
+     - O script `map_intro_opponent.py` instala um trampolim em `$053240` que passa o ID do oponente pelo mapa de apresentação em `$053100`, permitindo que slots customizados (`$25`–`$3F`) ativem as intros de seus personagens proxy ou linhas próprias.
+
+3. **Passagem de Bastão para o Combate Neutro:**
+   - Durante toda a execução do Estado `$0C0`, a leitura de controles de movimento/golpes do jogador permanece bloqueada pela máquina de estados do round.
+   - Assim que o anúncio "READY... GO!" termina (`$02732A` / `$026A3C`), o Estado `$0C0` realiza a transição do líder ativo para o **Estado `$000` (Parado / Idle, `$02580A`)**.
+   - As flags de leitura de direcional e botões (`+$D0`) são ativadas e o controle normal dos jogadores começa.
+
