@@ -109,6 +109,11 @@ GUILE = {
 GUILE['actions'].update(universal_actions.UNIVERSAL_ACTIONS)
 GUILE['actions'].update(guile_moveset.MOVESET)
 
+GUILE_V2 = {
+    'table': guile_moveset.TABLE,
+    'actions': dict(guile_moveset.GUILE_ACTIONS),
+}
+
 HUGO = {
     'table': hugo_moveset.TABLE,
     'actions': dict(hugo_moveset.HUGO_ACTIONS),

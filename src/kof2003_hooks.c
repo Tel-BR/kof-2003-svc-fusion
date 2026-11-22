@@ -17,7 +17,15 @@
 
 #define HUGO_ID              0x30u
 #define HUGO_CLOSE_RANGE_PX  48   /* close/far split for standing normals (to tune in the Rehearsal) */
+#define GUILE_CLOSE_RANGE_PX 36
 #define HOOK_CYCLES          16   /* cycles charged per native hook entry */
+
+static int is_guile(void) {
+    uint32_t tag = ng_r32(0x0555F4u);
+    if (tag == 0x4755494Cu) return 1; /* 'GUIL' */
+    if (tag == 0x4855474Fu) return 0; /* 'HUGO' */
+    return ng_r8(0x053540u) == 5;      /* 5 letters = GUILE */
+}
 
 static ng_func_t *s_tab = NULL;
 static ng_func_t s_orig_command_check = NULL;
@@ -75,6 +83,35 @@ static const uint8_t M_HCB[] = {KOF_IN_FWD, KOF_IN_DOWN, KOF_IN_BACK};
 static const uint8_t M_DP[]  = {KOF_IN_FWD, KOF_IN_DOWN, DF};
 static const uint8_t M_QCF2[] = {KOF_IN_DOWN, DF, KOF_IN_FWD, KOF_IN_DOWN, DF, KOF_IN_FWD};
 #define MOTION(p, w, m) motion_in_history((p), (w), (m), (int)sizeof(m))
+
+/* Checks for a charged direction held for at least min_charge_frames before releasing to release_mask within max_window frames. */
+static int charge_in_history(int is_p1, uint8_t charge_mask, int min_charge_frames, uint8_t release_mask, int max_window) {
+    uint32_t desc = is_p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
+    uint32_t ring = is_p1 ? KOF_WRAM_P1_INPUT_RING : KOF_WRAM_P2_INPUT_RING;
+    uint16_t cursor = ng_r16(ring);
+    uint8_t held = ng_r8(desc + KOF_INPUT_DESC_HELD) & DIRS;
+    int release_found = (held & release_mask) == release_mask;
+    int charge_frames = 0, total_frames = 0;
+    for (int i = 0; i < (int)(KOF_INPUT_RING_BYTES / 2u) && total_frames <= max_window; i++) {
+        uint32_t at = ring + 2u + ((uint32_t)(cursor - 2 * i) & (KOF_INPUT_RING_BYTES - 1u));
+        uint8_t dir = ng_r8(at + 1u) & DIRS;
+        uint8_t dur = ng_r8(at);
+        total_frames += dur;
+        if (!release_found) {
+            if ((dir & release_mask) == release_mask) {
+                release_found = 1;
+            }
+        } else {
+            if ((dir & charge_mask) == charge_mask) {
+                charge_frames += dur;
+                if (charge_frames >= min_charge_frames) return 1;
+            } else if (charge_frames > 0) {
+                break;
+            }
+        }
+    }
+    return 0;
+}
 
 /* ---- Hugo's command evaluation (called from the per-frame command check) ---- */
 
@@ -150,6 +187,73 @@ static int hugo_command(uint32_t a4) {
     return close ? 0x49 : 0x48;
 }
 
+/* Returns the state Guile's input asks for, or -1. Specials first, then normals. */
+static int guile_command(uint32_t a4) {
+    int p1 = is_p1_object(a4);
+    uint32_t desc = p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
+    uint8_t held = ng_r8(desc + KOF_INPUT_DESC_HELD), edge = ng_r8(desc + KOF_INPUT_DESC_PRESSED);
+    uint8_t punch = edge & (KOF_IN_A | KOF_IN_C), kick = edge & (KOF_IN_B | KOF_IN_D);
+    if (!(edge & (KOF_IN_A | KOF_IN_B | KOF_IN_C | KOF_IN_D))) return -1;
+
+    int air = (ng_r8(a4 + KOF_OBJ_COMBAT_FLAGS_D8) & 4u) != 0 || pos_y(a4) > 0;
+
+    /* Ground specials, supers and crouch normals (Guile has no airborne specials). */
+    if (!air) {
+        /* Leader Super: Sonic Hurricane (2 stocks, red flash) */
+        if ((edge & (KOF_IN_A | KOF_IN_C)) == (KOF_IN_A | KOF_IN_C) &&
+            (MOTION(p1, 30, M_QCF2) || charge_in_history(p1, KOF_IN_BACK, 24, KOF_IN_FWD, 45)) &&
+            spend_stocks(2)) {
+            return 0x7A;
+        }
+
+        /* Supers (1 stock, blue flash) */
+        /* Somersault Strike: QCF2 + kick or Charge DB/D then U/UF + kick */
+        if (kick && (MOTION(p1, 30, M_QCF2) || charge_in_history(p1, KOF_IN_DOWN, 24, KOF_IN_UP, 45)) && spend_stocks(1)) {
+            return 0x78;
+        }
+        /* Somersault Slash: QCF2 + punch */
+        if (punch && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) {
+            return 0x79;
+        }
+
+        /* Specials */
+        /* Somersault Kick: Charge Down then Up + kick, or DP + kick, or QCF + kick */
+        if (kick && (charge_in_history(p1, KOF_IN_DOWN, 24, KOF_IN_UP, 45) || MOTION(p1, 18, M_DP) || MOTION(p1, 16, M_QCF))) {
+            return (edge & KOF_IN_D) ? 0x73 : 0x72;
+        }
+        /* Sonic Boom: Charge Back then Forward + punch, or QCF + punch */
+        if (punch && (charge_in_history(p1, KOF_IN_BACK, 24, KOF_IN_FWD, 45) || MOTION(p1, 16, M_QCF))) {
+            return (edge & KOF_IN_C) ? 0x71 : 0x70;
+        }
+
+        /* Ground Crouch Normals: states 0x74-0x77 (isolates from airborne short-hop states $4C..$55) */
+        if (held & KOF_IN_DOWN) {
+            if (edge & KOF_IN_A) return 0x74;
+            if (edge & KOF_IN_B) return 0x75;
+            if (edge & KOF_IN_C) return 0x76;
+            if (edge & KOF_IN_D) return 0x77;
+        }
+    }
+
+    /* Multi-Shift Tag / CD check: C+D is unhandled here, engine handles tag */
+    if ((edge & (KOF_IN_C | KOF_IN_D)) == (KOF_IN_C | KOF_IN_D)) return -1;
+
+    /* Airborne Normals: Universal states $4C, $4F, $52, $55 */
+    if (air) {
+        if (edge & KOF_IN_A) return 0x4C;
+        if (edge & KOF_IN_B) return 0x4F;
+        if (edge & KOF_IN_C) return 0x52;
+        return 0x55;
+    }
+
+    /* Standing Normals: Close vs Far */
+    int close = opponent_distance_px(a4) <= GUILE_CLOSE_RANGE_PX;
+    if (edge & KOF_IN_A) return close ? 0x41 : 0x40;
+    if (edge & KOF_IN_B) return close ? 0x43 : 0x42;
+    if (edge & KOF_IN_C) return close ? 0x46 : 0x45;
+    return close ? 0x49 : 0x48;
+}
+
 /* Native replacement of the per-frame command check $029436 (entered by JSR,
  * A4 = fighter, A1 = command object; returns D7 != 0 and D0 = state when a
  * command matched, and the caller then commits +$140). Other fighters run
@@ -178,7 +282,7 @@ static void hook_command_check(void) {
     uint32_t keep[16];
     memcpy(keep, CPU.d, sizeof(CPU.d));
     memcpy(keep + 8, CPU.a, sizeof(CPU.a));
-    int state = hugo_command(a4);
+    int state = is_guile() ? guile_command(a4) : hugo_command(a4);
     memcpy(CPU.d, keep, sizeof(CPU.d));
     memcpy(CPU.a, keep + 8, sizeof(CPU.a));
     if (state >= 0) {
@@ -390,15 +494,144 @@ static void hugo_0x7C_cont(void) {
     special_frame_end();
 }
 
+/* ---- Guile's state handlers ---- */
+
+/* Sonic Boom ($070 Light A, $071 Heavy C): projectile toss */
+static void guile_boom_cont(void) {
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) finish(CPU.a[4]);
+    special_frame_end();
+}
+static void guile_0x70_entry(void) { special_begin(CPU.a[4], 0x70, 0x00A0u, 0, 0); kof_return(); }
+static void guile_0x71_entry(void) { special_begin(CPU.a[4], 0x71, 0x00A1u, 0, 0); kof_return(); }
+static void guile_0x70_cont(void)  { guile_boom_cont(); }
+static void guile_0x71_cont(void)  { guile_boom_cont(); }
+
+/* Somersault Kick ($072 Light B, $073 Heavy D): rising flash kick, landing recovery */
+static void guile_somersault_cont(uint16_t land_action) {
+    uint32_t a4 = CPU.a[4];
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    uint16_t act = ng_r16(a4 + KOF_OBJ_ACTION);
+    if (act == 0x00A7u || act == 0x00A9u) {
+        if (landed(a4)) {
+            start_action(a4, land_action, 0);
+            stop_motion(a4);
+        }
+    } else if (step_finished()) {
+        finish(a4);
+    }
+    special_frame_end();
+}
+static void guile_0x72_entry(void) { special_begin(CPU.a[4], 0x72, 0x00A7u, 0x00010000, 0x00068000); kof_return(); }
+static void guile_0x73_entry(void) { special_begin(CPU.a[4], 0x73, 0x00A9u, 0x00018000, 0x00080000); kof_return(); }
+static void guile_0x72_cont(void)  { guile_somersault_cont(0x00A8u); }
+static void guile_0x73_cont(void)  { guile_somersault_cont(0x00AAu); }
+
+/* Ground Crouch Normals ($074 Crouch A, $075 Crouch B, $076 Crouch C, $077 Crouch D)
+ * Dispatched to dedicated C states to isolate from airborne short-hop states $4C..$55.
+ * On completion: returns to State 5 (Crouch Idle) if Down is held, else State 0 (Standing Idle). */
+static void guile_crouch_entry(uint8_t st, uint16_t action) {
+    special_begin(CPU.a[4], st, action, 0, 0);
+    kof_return();
+}
+static void guile_crouch_cont(void) {
+    uint32_t a4 = CPU.a[4];
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) {
+        int p1 = is_p1_object(a4);
+        uint32_t desc = p1 ? KOF_WRAM_P1_INPUT_DESC : KOF_WRAM_P2_INPUT_DESC;
+        uint8_t held = ng_r8(desc + KOF_INPUT_DESC_HELD);
+        uint16_t return_state = (held & KOF_IN_DOWN) ? 0x0005u : 0x0000u;
+        stop_motion(a4);
+        kof_call_with_d0(KOF_FN_SET_WANTED_STATE, return_state);
+        kof_call_with_d0(KOF_FN_COMMIT_STATE, return_state);
+    }
+    special_frame_end();
+}
+static void guile_0x74_entry(void) { guile_crouch_entry(0x74, 0x0074u); }
+static void guile_0x75_entry(void) { guile_crouch_entry(0x75, 0x0075u); }
+static void guile_0x76_entry(void) { guile_crouch_entry(0x76, 0x0076u); }
+static void guile_0x77_entry(void) { guile_crouch_entry(0x77, 0x0077u); }
+static void guile_0x74_cont(void)  { guile_crouch_cont(); }
+static void guile_0x75_cont(void)  { guile_crouch_cont(); }
+static void guile_0x76_cont(void)  { guile_crouch_cont(); }
+static void guile_0x77_cont(void)  { guile_crouch_cont(); }
+
+/* Somersault Strike ($078): Super (1 stock, blue flash), rising somersault barrage */
+static void guile_0x78_entry(void) {
+    spawn_super_flash(CPU.a[4], 0);
+    special_begin(CPU.a[4], 0x78, 0x00ABu, 0x00018000, 0x00078000);
+    kof_return();
+}
+static void guile_0x78_cont(void) {
+    uint32_t a4 = CPU.a[4];
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (ng_r16(a4 + KOF_OBJ_ACTION) == 0x00ABu) {
+        if (landed(a4)) {
+            start_action(a4, 0x00ACu, 0);
+            stop_motion(a4);
+        }
+    } else if (step_finished()) {
+        finish(a4);
+    }
+    special_frame_end();
+}
+
+/* Somersault Slash ($079): Super (1 stock, blue flash) */
+static void guile_0x79_entry(void) {
+    spawn_super_flash(CPU.a[4], 0);
+    special_begin(CPU.a[4], 0x79, 0x00B1u, 0, 0);
+    kof_return();
+}
+static void guile_0x79_cont(void) {
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) finish(CPU.a[4]);
+    special_frame_end();
+}
+
+/* Sonic Hurricane ($07A): Leader Super (2 stocks, red flash) */
+static void guile_0x7A_entry(void) {
+    spawn_super_flash(CPU.a[4], 1);
+    special_begin(CPU.a[4], 0x7A, 0x00B0u, 0, 0);
+    kof_return();
+}
+static void guile_0x7A_cont(void) {
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) finish(CPU.a[4]);
+    special_frame_end();
+}
+
+/* Combined dispatchers: route to Guile or Hugo based on candidate tag */
+#define DISPATCH_HOOK(st) \
+    static void hook_##st##_entry(void) { if (is_guile()) guile_##st##_entry(); else hugo_##st##_entry(); } \
+    static void hook_##st##_cont(void)  { if (is_guile()) guile_##st##_cont();  else hugo_##st##_cont(); }
+
+DISPATCH_HOOK(0x70)
+DISPATCH_HOOK(0x71)
+DISPATCH_HOOK(0x72)
+DISPATCH_HOOK(0x73)
+DISPATCH_HOOK(0x74)
+DISPATCH_HOOK(0x75)
+DISPATCH_HOOK(0x76)
+DISPATCH_HOOK(0x77)
+DISPATCH_HOOK(0x78)
+DISPATCH_HOOK(0x79)
+DISPATCH_HOOK(0x7A)
+
+static void hook_0x7B_entry(void) { hugo_0x7B_entry(); }
+static void hook_0x7B_cont(void)  { hugo_0x7B_cont(); }
+static void hook_0x7C_entry(void) { hugo_0x7C_entry(); }
+static void hook_0x7C_cont(void)  { hugo_0x7C_cont(); }
+
 void kof2003_register_native_hooks(ng_func_t *s_tab_fixed) {
     static const struct { uint8_t state; ng_func_t entry, cont; } specials[] = {
-        {0x70, hugo_0x70_entry, hugo_0x70_cont}, {0x71, hugo_0x71_entry, hugo_0x71_cont},
-        {0x72, hugo_0x72_entry, hugo_0x72_cont}, {0x73, hugo_0x73_entry, hugo_0x73_cont},
-        {0x74, hugo_0x74_entry, hugo_0x74_cont}, {0x75, hugo_0x75_entry, hugo_0x75_cont},
-        {0x76, hugo_0x76_entry, hugo_0x76_cont}, {0x77, hugo_0x77_entry, hugo_0x77_cont},
-        {0x78, hugo_0x78_entry, hugo_0x78_cont}, {0x79, hugo_0x79_entry, hugo_0x79_cont},
-        {0x7A, hugo_0x7A_entry, hugo_0x7A_cont}, {0x7B, hugo_0x7B_entry, hugo_0x7B_cont},
-        {0x7C, hugo_0x7C_entry, hugo_0x7C_cont},
+        {0x70, hook_0x70_entry, hook_0x70_cont}, {0x71, hook_0x71_entry, hook_0x71_cont},
+        {0x72, hook_0x72_entry, hook_0x72_cont}, {0x73, hook_0x73_entry, hook_0x73_cont},
+        {0x74, hook_0x74_entry, hook_0x74_cont}, {0x75, hook_0x75_entry, hook_0x75_cont},
+        {0x76, hook_0x76_entry, hook_0x76_cont}, {0x77, hook_0x77_entry, hook_0x77_cont},
+        {0x78, hook_0x78_entry, hook_0x78_cont}, {0x79, hook_0x79_entry, hook_0x79_cont},
+        {0x7A, hook_0x7A_entry, hook_0x7A_cont}, {0x7B, hook_0x7B_entry, hook_0x7B_cont},
+        {0x7C, hook_0x7C_entry, hook_0x7C_cont},
     };
     s_tab = s_tab_fixed;
     if (!s_tab) return;

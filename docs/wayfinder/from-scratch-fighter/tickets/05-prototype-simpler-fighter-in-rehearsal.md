@@ -258,3 +258,43 @@ Diagnosticado com `/diagnosing-bugs` sobre um ciclo de teste que dispensa o dono
      - Atualizado `Jogar-Ensaio.cmd` para abrir `cand-t05-hugo-fix4`.
      - Teste de inicialização executado com sucesso sem quedas nem travamentos.
      - Todos os 126 testes unitários do `import_slot` continuam passando.
+
+- **Neutral Fighter Technology V2 applied to Guile (`cand-t05-guile-v2`, 2026-11-22):**
+  1. *SVC Table 19 Authentic Extraction & Alignment:*
+     - Complete mapping of Guile's Table 19 animation records in `tools/kof2003/import_slot/guile_moveset.py` (91 actions):
+       - Authentic locomotion: True SVC run cycle (`0x44..0x46`), backstep hop and land (`0x47..0x49`), evasive rolls forward/back (`0x4A..0x4F`), and authentic standing/crouching guard (`0x3C..0x3F`).
+       - True ground crouching: Crouch idle, transition, and guard poses verified at ground `y = -95` (eliminating below-screen sinking).
+       - Ground crouching attack isolation: Crouch A (`0x74`), Crouch B (`0x75`), Crouch C (`0x76`), Crouch D (`0x77`) dispatched via dedicated Native C hook states `0x74..0x77`, cleanly resolving the root cause where KOF 2003's `$025BDC` short-hop bitflag (`+$D7` bit 3) was mixing crouching and hop normals. On completion, returns to Crouch Idle (State 5) if Down is held, else Standing Idle (State 0).
+       - Standing normals resolution: Close range threshold `GUILE_CLOSE_RANGE_PX = 36`, Far/Close pairs for A (`0x70`/`0x71`), B (`0x78`/`0x79`), C (`0x81`/`0x82`), D (`0x8A`/`0x8B`), and Guard Cancel CD (`0x83`).
+       - Airborne normals: Dedicated hop, neutral, forward, and backward jump animations for A, B, C, D (`0x72..0x17E`).
+       - Authentic Specials & Supers: Sonic Boom A/C (`0xA0`/`0xA1`), Somersault Kick B/D (`0xA7`/`0xA9`, landing `0xA8`/`0xAA`), Somersault Strike (`0xAB`, landing `0xAC`), Somersault Slash (`0xB1`), Sonic Hurricane (`0xB0`), and child projectile/trail objects.
+  2. *Unified Dual-Fighter Native C Hooks (`src/kof2003_hooks.c`):*
+     - Automatic fighter identification at runtime via fixed-ROM tag (`b'GUIL'` / `b'HUGO'` at `$0555F4`) and name plate tile length (`$053540`).
+     - Authentic charge input detection (`charge_in_history`) with pad-friendly motion fallbacks (QCF / DP / QCF2).
+     - Blue super flash and 1-stock consumption for Somersault Strike and Somersault Slash; red leader super flash and 2-stock consumption for Sonic Hurricane.
+  3. *Pipeline & Rehearsal Verification:*
+     - `build_candidate.py` updated with `GUILE_V2` spec, RTS stub table, and "G-U-I-L-E" plate letters.
+     - Built `cand-t05-guile-v2` in `private/work/from-scratch-fighter/cand-t05-guile-v2`.
+     - Repointed `Jogar-Ensaio.cmd` to `cand-t05-guile-v2`.
+     - Headless match simulation verified over 5,400 frames with exit code 0 and zero fatal errors.
+     - 126/126 unit tests passing (100%).
+
+- **Tecnologia de Lutador Neutro V2 aplicada ao Guile (`cand-t05-guile-v2`, 22/11/2026):**
+  1. *Extração e Alinhamento Autêntico da Tabela 19 do SVC:*
+     - Mapeamento completo dos registros de animação da Tabela 19 do Guile em `tools/kof2003/import_slot/guile_moveset.py` (91 ações):
+       - Locomoção autêntica: Ciclo real de corrida do SVC (`0x44..0x46`), pulo e aterrissagem do backstep (`0x47..0x49`), rolamentos evasivos frente/trás (`0x4A..0x4F`) e guardas em pé/agachado autênticas (`0x3C..0x3F`).
+       - Agachamento rente ao chão: Poses de agachado neutro, transição e guarda conferidas com `y = -95` (eliminando o afundamento abaixo da tela).
+       - Isolamento dos golpes agachados: Crouch A (`0x74`), Crouch B (`0x75`), Crouch C (`0x76`), Crouch D (`0x77`) despachados através de estados dedicados de hook em C `0x74..0x77`, resolvendo a causa-raiz em que a rotina `$025BDC` do KOF 2003 (flag de short hop em `+$D7` bit 3) misturava golpes agachados com short hops. Ao terminar, retorna para Agachado Neutro (Estado 5) se Baixo continuar pressionado, ou Em Pé Neutro (Estado 0).
+       - Resolução de normais em pé: Limiar de proximidade `GUILE_CLOSE_RANGE_PX = 36`, pares Perto/Longe para A (`0x70`/`0x71`), B (`0x78`/`0x79`), C (`0x81`/`0x82`), D (`0x8A`/`0x8B`) e Guard Cancel CD (`0x83`).
+       - Normais aéreos: Animações dedicadas para short hop, pulo reto, diagonal frente e trás para A, B, C, D (`0x72..0x17E`).
+       - Especiais e Supers autênticos: Sonic Boom A/C (`0xA0`/`0xA1`), Somersault Kick B/D (`0xA7`/`0xA9`, aterrissagem `0xA8`/`0xAA`), Somersault Strike (`0xAB`, aterrissagem `0xAC`), Somersault Slash (`0xB1`), Sonic Hurricane (`0xB0`) e projéteis/rastros filhos.
+  2. *Hooks em C Nativos Unificados para Dois Lutadores (`src/kof2003_hooks.c`):*
+     - Identificação automática do lutador em tempo de execução via tag na ROM fixa (`b'GUIL'` / `b'HUGO'` em `$0555F4`) e comprimento da placa de nome (`$053540`).
+     - Detecção autêntica de comando de carga (`charge_in_history`) com atalhos de movimento acessíveis (QCF / DP / QCF2).
+     - Brilho azul de super e consumo de 1 barra para Somersault Strike e Somersault Slash; brilho vermelho de Leader Super e consumo de 2 barras para Sonic Hurricane.
+  3. *Verificação no Pipeline e Ensaio:*
+     - `build_candidate.py` atualizado com a especificação `GUILE_V2`, tabela de stubs RTS e letras da placa "G-U-I-L-E".
+     - Compilado `cand-t05-guile-v2` em `private/work/from-scratch-fighter/cand-t05-guile-v2`.
+     - Atalho `Jogar-Ensaio.cmd` reapontado para `cand-t05-guile-v2`.
+     - Simulação de partida sem tela validada por 5.400 quadros com código de saída 0 e zero erros fatais.
+     - 126 de 126 testes unitários aprovados (100%).

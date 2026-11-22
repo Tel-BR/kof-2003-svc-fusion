@@ -81,7 +81,7 @@ def _record_pipeline(monkeypatch, tmp):
 
 
 def test_candidate_uses_the_template_fighter_for_code_and_data(monkeypatch):
-    """Guile's moves run on Ash's code (owner, ticket 05): every per-fighter step names the template."""
+    """Guile's moves run on Neutral Template: every per-fighter step names the template."""
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
@@ -90,7 +90,8 @@ def test_candidate_uses_the_template_fighter_for_code_and_data(monkeypatch):
     for step in ('tables', 'frames', 'palettes', 'wired', 'hitbox', 'opponents', 'slice'):
         assert calls[step] == B.TEMPLATE_ID, step
     args, kwargs = calls['handlers']
-    assert kwargs.get('fighter_id') == B.TEMPLATE_ID and kwargs.get('stub') is False
+    assert kwargs.get('fighter_id') == B.TEMPLATE_ID and kwargs.get('stub') is True
+    assert calls['neutral'] == B.TEMPLATE_ID
 
 
 def test_candidate_template_can_be_chosen(monkeypatch):

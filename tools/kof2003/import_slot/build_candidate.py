@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PRIVATE = ROOT / 'private'
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import guile_moveset  # noqa: E402
 import hugo_moveset  # noqa: E402
 import map_fighter_handlers  # noqa: E402
 import map_hitbox_kinds  # noqa: E402
@@ -154,10 +155,10 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     cur_pd = intro_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.7 Map fighter handlers: stub if neutral template is used (Hugo), else Ash template routines
+    # 2.7 Map fighter handlers: stub if neutral template is used (Hugo/Guile), else Ash template routines
     handlers_bin = chain_dir / 'handlers.bin'
     if not handlers_bin.exists():
-        stub = (fighter == 'hugo')
+        stub = (fighter in ('hugo', 'guile'))
         map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash, fighter_id=fighter_id, stub=stub)
     cur_pd = handlers_bin
     cur_hash = sha256(cur_pd)
@@ -180,18 +181,21 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     slice_bin = chain_dir / 'slice.bin'
     slice_log = chain_dir / 'slice.log'
     if not slice_bin.exists():
-        spec = svc_solo_slice.HUGO if fighter == 'hugo' else svc_solo_slice.GUILE
+        spec = svc_solo_slice.HUGO if fighter == 'hugo' else svc_solo_slice.GUILE_V2
         svc_solo_slice.prepare(cur_pd, slice_bin, cur_hash, svc_prog, sha256(svc_prog),
                                fighter_id, slice_log, spec=spec)
     cur_pd = slice_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.11 Neutral template & sanitized engine boundary (Hugo)
-    if fighter == 'hugo':
+    # 2.11 Neutral template & sanitized engine boundary (Hugo/Guile)
+    if fighter in ('hugo', 'guile'):
         neutral_bin = chain_dir / 'neutral.bin'
         if not neutral_bin.exists():
+            hook_actions = hugo_moveset.HOOK_ACTIONS if fighter == 'hugo' else guile_moveset.HOOK_ACTIONS
+            fighter_tag = b'HUGO' if fighter == 'hugo' else b'GUIL'
             neutral_template.prepare(cur_pd, neutral_bin, cur_hash, fighter_id=imported_id,
-                                     template_id=template_id, hook_actions=hugo_moveset.HOOK_ACTIONS)
+                                     template_id=template_id, hook_actions=hook_actions,
+                                     fighter_tag=fighter_tag)
         cur_pd = neutral_bin
         cur_hash = sha256(cur_pd)
 
@@ -212,7 +216,7 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
             final_pd.unlink()
         if final_s1.exists():
             final_s1.unlink()
-        letter_sources = hugo_moveset.LETTER_SOURCES if fighter == 'hugo' else None
+        letter_sources = hugo_moveset.LETTER_SOURCES if fighter == 'hugo' else guile_moveset.LETTER_SOURCES
         name_plate.prepare(cur_pd, final_pd, cur_hash, base_s1, final_s1, sha256(base_s1),
                            letter_sources=letter_sources)
 
@@ -226,7 +230,7 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     c13 = out_roms_dir / f'{fighter}-svc.c13'
     c14 = out_roms_dir / f'{fighter}-svc.c14'
     if not c13.exists() or not c14.exists():
-        table = hugo_moveset.TABLE if fighter == 'hugo' else None
+        table = hugo_moveset.TABLE if fighter == 'hugo' else guile_moveset.TABLE
         svc_solo_slice.prepare_graphics(svc_c5, svc_c6, c13, c14, svc_prog, sha256(svc_prog),
                                         sha256(svc_c5), sha256(svc_c6), table=table)
 

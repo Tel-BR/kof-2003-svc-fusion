@@ -68,7 +68,7 @@ def template_command_records(data: bytes, template_id: int) -> list:
 
 
 def install_neutral_template(data: bytearray, fighter_id: int = 0x30, template_id: int = 0x00,
-                             hook_actions=()) -> bytearray:
+                             hook_actions=(), fighter_tag: bytes = b'') -> bytearray:
     """Installs the complete Neutral Template into the P-ROM image for fighter_id."""
     # 1. Neutral RTS Stub Table at $053600..$0545FF (1,024 entries pointing to $03C670)
     for i in range(1024):
@@ -118,6 +118,8 @@ def install_neutral_template(data: bytearray, fighter_id: int = 0x30, template_i
     assert p + 4 <= SLOT30_CMD_EMPTY_LIST
     struct.pack_into('>I', data, p, CMD_END_MARKER)
     struct.pack_into('>I', data, SLOT30_CMD_EMPTY_LIST, CMD_END_MARKER)
+    if fighter_tag:
+        data[SLOT30_CMD_EMPTY_LIST + 4:SLOT30_CMD_EMPTY_LIST + 4 + len(fighter_tag)] = fighter_tag
 
     # 6. Fill 256 synthetic hook slots with RTS ($4E75) at $055200..$0553FF
     for i in range(256):
@@ -206,12 +208,12 @@ def sanitize_step_directory(data: bytearray, fighter_id: int, template_id: int, 
 
 
 def prepare(source: Path, destination: Path, expected_hash: str, fighter_id: int = 0x30,
-            template_id: int = 0x00, hook_actions=()) -> str:
+            template_id: int = 0x00, hook_actions=(), fighter_tag: bytes = b'') -> str:
     data = bytearray(Path(source).read_bytes())
     if hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('source SHA-256 does not match')
     result = install_neutral_template(data, fighter_id=fighter_id, template_id=template_id,
-                                      hook_actions=hook_actions)
+                                      hook_actions=hook_actions, fighter_tag=fighter_tag)
     with Path(destination).open('xb') as f:
         f.write(result)
     return hashlib.sha256(result).hexdigest()
