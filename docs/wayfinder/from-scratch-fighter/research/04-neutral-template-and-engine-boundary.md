@@ -100,7 +100,23 @@ The complete canonical universal handler map for `$000`–`$06F` (and key anchor
 | **`$063`–`$06F`** | `+$18C`–`+$1BC` | `$02580A` | `$000` | Unused slots (point to `$02580A`). |
 | **`$0C0`** | `+$300` | `$0409CC` | `$370`–`$37D` | Active Team Leader round-entry / intro dispatcher (used by `$023C08` on creation). |
 | **`$0C1`** | `+$304` | `$040C50` | `$000` | Inactive Standby Team Partner handler (used by `$023D38`/`$023E4E` on creation). |
-| **`$0C2`–`$2C4`** | `+$308`–`+$B10` | `$040A1E`..`$03F52E` | `$300`–`$38F` | Universal hitstun, blockstun, guard crush, dizzy (`$312`), air hit/juggle, ground bounce, knockdown, safe-fall recovery (`$56`), throw victim reactions, KO, and time-over/win poses. |
+| **`$0D4` / `$0DC`** | `+$350` / `+$370` | `$03DAEA` / `$03DC1E` | **`$22F` -> `$197`** | **Guard Break / Guard Crush State:** Triggered at `$03CA72` -> `$03CD7C` when PVC Guard Crush meter `$2FE924` (`+$24, A2`) drops below 0 while blocking (`btst #2, (+$DB, A4)`), setting bit 5 of `(A2)` (`$2FE900`) and bit 0 of `($10, A1)` (`$2FE810` HUD alert). Plays `A408A[04]` (`action $22F`) -> State `$0DC` (`action $197`) -> State `$000`, where `$026C8C` clears bit 5 of `(A2)` and refills `($24, A2) = $0070`. |
+| **`$0D8` / `$0D9`** | `+$360` / `+$364` | `$03DBAE` / `$03DBC6` | **`$059`/`$05A` -> `$058`** | **Stun / Dizzy State:** Triggered at `$03CA6A` -> `$03CDA4` when PVC Stun meter `$2FE920` (`+$20, A2`, low byte `$2FE921`) drops below 0 on a clean hit, setting bit 6 of `(A2)` (`$2FE900`). Launches via `$0D8` and enters `$0D9` (`$03FEB0`), playing wake-up (`$059`/`$05A`) into `A408A[09]` (**`action $058`**, standing dizzy loop) for up to 240 frames (`+$15C = $F0`), with button/stick mashing (`$03FF38`) accelerating recovery. Leaving `$0D9` (`$026C58`) clears bit 6 of `(A2)` and refills `($20, A2) = $0070`. |
+| **`$0C2`–`$2C4`** | `+$308`–`+$B10` | `$040A1E`..`$03F52E` | `$056`–`$38F` | Universal hitstun, blockstun, air hit/juggle, ground bounce, knockdown, safe-fall recovery (`$0D5` -> `action $056`), throw victim reactions, KO, and time-over/win poses. |
+
+#### Multi-Shift Partner Entry, Swap, and Exit Flow (`$024504`–`$024678`, `$027438`, `$0252A6`–`$025578`)
+1. **Initiating the Tag (`$024504`–`$024532`):** When the active fighter (`A4`) initiates a normal Multi-Shift (`B+C` for partner 1, `C+D` for partner 2; stored in `(+$176, A4)` at `$0246EC`) or a 1-stock Quick Shift / Change Attack:
+   - Outgoing fighter (`A4`) enters **State `$039`** (`$02543E`, normal tag-out: actions `$060` -> `$061` -> `$062`) or **State `$061`** (`$02544E`, Quick Shift tag-out: actions `$065` -> `$066` -> `$067`, with bit 4 of `+$DE` set).
+2. **Swapping the Active Fighter Pointer (`$024536` -> `$0246FA` -> `$027438`):**
+   - Verifies that the requested standby partner is not KO'd (`btst #7, (A2) == 0` in `$2FE900 + idx*$100`).
+   - Writes the incoming partner's member index (`0`, `1`, or `2`) to **`$107D1A`** (P1) or **`$107D1B`** (P2).
+   - Calls **`jsr $027438`**: copies the incoming partner's object pointer from the standby slots (`$107D20`/`$107D24` for P1, `$107D40`/`$107D44` for P2) into the **active fighter pointer slot (`$107D1C` for P1, `$107D3C` for P2)**.
+3. **Waking and Positioning the Incoming Partner (`$024596`–`$024670`):**
+   - Copies the outgoing fighter's world X `(+$24, A4)` into the incoming partner `(+$24, A3)`, switches `A4 = A3`, and calls `jsr $02730E` (wakes incoming partner from standby):
+     - **Normal Tag-In (`State $038`, `$0252A6`):** Offsets incoming X by `-$140` (`+$140` if facing left) to the screen edge (`$025332`), plays **`action $063`** leaping in at `vel_x = $140000, vel_y = $080000, acc_y = -$010000` (`$02536E`), lands with **`action $064`** (`$0253B8`), and transitions to **State `$000` (Idle)**.
+     - **Change Attack / Quick Shift Tag-In (`State $060`, `$0252BE`):** Offsets incoming X by `+$30` (`-$30` if facing left) in front of the outgoing fighter (`$0245E4`), plays jumping attack **`action $068`** along the same parabolic arc, lands with **`action $069`**, and transitions to **State `$000` (Idle)**.
+     - **Post-KO Next-Teammate Entry (`State $03F`, `$0252D6`):** Triggered at `$02461A` when `btst #7, (A2)` (KO) is set on the defeated fighter; plays **`action $384`** (jump-in) -> **`action $385`** (landing) -> **State `$000` (Idle)**.
+   - Meanwhile, the outgoing fighter (`$039` or `$061`) leaps backward off-screen (`action $062` or `$067`, `vel_x = -$140000, vel_y = $100000, acc_y = -$010000` at `$0254F4`) and, once `btst #7, (+$0C, A4)` (off-screen) is set at `$02552A`, parks at the inactive `rts` handler **`$025578`**.
 
 ---
 
@@ -455,18 +471,35 @@ The Neo Geo PVC protection/mapper chip maps 8 KB at `$2FE000`–`$2FFFFF` (`src/
 
 | Offset from `A2` | P1 Member 0 | P2 Member 0 | Type | Verified Field Meaning |
 | :--- | :--- | :--- | :--- | :--- |
-| **`+0x00`** | `$2FE900` | `$2FED00` | `u8` | **Vitals Status Flags:** **bit 5 (`0x20`)** = Dizzy/Stunned (`$028314`); **bit 6 (`0x40`)** = Guard Crushed (`$028292`); **bit 7 (`0x80`)** = KO'd / Defeated (`$028052`, counted by `$028202`). |
+| **`+0x00`** | `$2FE900` | `$2FED00` | `u8` | **Vitals Status Flags:** **bit 5 (`0x20`)** = **Guard Crushed / Guard Broken** (set by `$028314` when `+$24 < 0` while blocking, triggers State `$0D4` at `$03CA72`, cleared on exit by `$026C9E`); **bit 6 (`0x40`)** = **Dizzy / Stunned** (set by `$028292` when `+$20 < 0` on clean hit, triggers State `$0D8` -> `$0D9` at `$03CA6A`, cleared on exit by `$026C6A`); **bit 7 (`0x80`)** = KO'd / Defeated (`$028052`, counted by `$028202`). |
 | **`+0x1C`** | `$2FE91C` | `$2FED1C` | `s16` | **Current HP / Life** (`0x0070` = 112 full health for normal team member; `0x0150` = 336 for solo boss; `0x0000` = KO; clamped by `$0280DC`). |
 | **`+0x1E`** | `$2FE91E` | `$2FED1E` | `s16` | **Pending HP Delta** (negative = damage to subtract, positive = red-health recovery; applied to `+$1C` and zeroed each frame by `$028012`). |
-| **`+0x20`** | `$2FE920` | `$2FED20` | `s16` | **Current Guard Crush Meter** (`0x0070` = 112 full; `< 0` clamps to `0` and sets bit 6 of `+$00` in `$028268`). |
-| **`+0x22`** | `$2FE922` | `$2FED22` | `s16` | **Pending Guard Meter Delta** (applied to `+$20` and zeroed each frame by `$028268`). |
-| **`+0x24`** | `$2FE924` | `$2FED24` | `s16` | **Current Stun / Dizzy Meter** (`0x0070` = 112 full; `< 0` clamps to `0` and sets bit 5 of `+$00` in `$0282D2`). |
-| **`+0x26`** | `$2FE926` | `$2FED26` | `s16` | **Pending Stun Meter Delta** (applied to `+$24` and zeroed each frame by `$0282D2`). |
-| **`+0x28`** | `$2FE928` | `$2FED28` | `u8` | Guard regeneration holdoff countdown timer (`$02822C`). |
-| **`+0x29`** | `$2FE929` | `$2FED29` | `u8` | Guard regeneration interval timer (reloaded from `+$36`, adds `+$37` to `+$20` up to `$0070` in `$028298`). |
-| **`+0x2A`** | `$2FE92A` | `$2FED2A` | `u8` | Stun regeneration interval timer (reloaded from `+$38`, adds `+$39` to `+$24` up to `$0070` in `$028320`). |
-| **`+0x36` / `+0x37`** | `$2FE936` | `$2FED36` | `u8[2]` | Guard regen period (`+$36`) and step amount (`+$37`). |
-| **`+0x38` / `+0x39`** | `$2FE938` | `$2FED38` | `u8[2]` | Stun regen period (`+$38`) and step amount (`+$39`). |
+| **`+0x20`** | `$2FE920` | `$2FED20` | `s16` | **Current Stun / Dizzy Meter** (`0x0070` = 112 full, low byte `$2FE921`; `< 0` clamps to `0` and sets bit 6 of `+$00` in `$028268`). |
+| **`+0x22`** | `$2FE922` | `$2FED22` | `s16` | **Pending Stun / Dizzy Delta** (written by `$028D44` from tables `$72262`/`$72BA2` -> `+$E3`/`+$E4` scaled by `+$2E`; applied to `+$20` and zeroed each frame by `$028268`). |
+| **`+0x24`** | `$2FE924` | `$2FED24` | `s16` | **Current Guard Crush / Guard Break Meter** (`0x0070` = 112 full; drained only when blocking `btst #2, (+$DB, A4)`; `< 0` clamps to `0`, sets bit 5 of `+$00` and bit 0 of `($10, A1)` in `$0282D2`). |
+| **`+0x26`** | `$2FE926` | `$2FED26` | `s16` | **Pending Guard Crush Delta** (written by `$028CF0` from table `$73E22` -> `+$E6` when blocking; applied to `+$24` and zeroed each frame by `$0282D2`). |
+| **`+0x28`** | `$2FE928` | `$2FED28` | `u8` | Stun holdoff / dizzy duration timer (`0xF0` = 240 frames set by `$026C78`, loaded into `(+$15C, A4)` in State `$0D9` at `$03FF12`). |
+| **`+0x29`** | `$2FE929` | `$2FED29` | `u8` | Stun regeneration interval timer (reloaded from `+$36`, adds `+$37` to `+$20` up to `$0070` in `$028298`). |
+| **`+0x2A`** | `$2FE92A` | `$2FED2A` | `u8` | Guard Crush regeneration interval timer (reloaded from `+$38`, adds `+$39` to `+$24` up to `$0070` in `$028320`). |
+| **`+0x2D..+0x2F`** | `$2FE92D` | `$2FED2D` | `u8[3]` | Per-fighter defence scaling factors loaded from `$77A22`/`$77AB6` at `$027E04`: `+$2D` life damage factor, `+$2E` stun damage factor, `+$2F` power/guard factor. |
+| **`+0x36` / `+0x37`** | `$2FE936` | `$2FED36` | `u8[2]` | Stun regen period (`+$36`) and step amount (`+$37`), loaded from `$77AB6`. |
+| **`+0x38` / `+0x39`** | `$2FE938` | `$2FED38` | `u8[2]` | Guard Crush regen period (`+$38`) and step amount (`+$39`), loaded from `$77A22`. |
+
+#### 4. How Power Gauges and Stocks Are Charged (`$0283A4`, `$0283F4`, `$028442`, `$028492`)
+1. **Accumulator & Stock Rollover (`$028442`):**
+   - Each team's power bar has two fields in its NEO-PVC header (`$2FE800` for P1, `$2FEC00` for P2):
+     - **`+$00` (`u16` sub-value):** Accumulates from `0x0000` up to **`0x4800` (`18,432` units = 1 full Power Stock)**.
+     - **`+$04` (`u8` stock count):** Integer number of stored Power Stocks (`0` to `D3` max cap).
+   - When `jsr $028442` is called with an increment `D0.w` for fighter `A4` (and team header `A1`):
+     - **Custom-Mode Suppression (`$028446`):** If `(+$DD, A4) & 7` is non-zero and not `7` (for example, during Ash's Sans-Culotte mode `+$DD & 7 == 1`), `$028442` returns immediately with **zero meter gain**!
+     - Otherwise, it halves `D0.w` (`lsr.w #1, D0` at `$02845A`), calls `$028492` to determine the team's current maximum stock cap `D3` (**`3` stocks** with 3 alive members, **`4` stocks** after 1 teammate is KO'd, **`5` stocks** after 2 teammates are KO'd), and if `stocks < D3`, adds `D0.w` to `(+$00, A1)`.
+     - Whenever `(+$00, A1) >= 0x4800` (`$028472`), it resets `(+$00, A1) = 0x0000` and increments `(+$04, A1)` by `1` (up to `D3`).
+2. **Three Sources of Power Gauge Charging:**
+   - **On Move Startup / Whiff:** Move scripts or attack initialization stage a power increment in `(+$172, A4)` and call `$028442`.
+   - **On Attack Contact (`$0283A4` clean hit / `$0283F4` guarded hit):**
+     - **Defender gain:** Writes base unit `0x0200` to `(+$02, A1_defender)` and calls `$028442` (`0x0200 >> 1 = 0x0100` added to defender's `$2FE800`/`$2FEC00`).
+     - **Attacker gain:** Reads the attack's staged power value `D0.w = (+$172, A3_attacker)` (whose high byte comes from per-fighter 64-byte table **`$075C22[ID][attack_row]`** at `$028C9A`) and calls `$028442` for the attacker's team (`(+$172, A3) >> 1` added to attacker's `$2FE800`/`$2FEC00`).
+   - **Taunt Drain (`$025958`, State `$003`):** Calls `$028442` with a negative delta (`-$0E00`) against the opponent's power gauge.
 
 #### 3. NEO-PVC Hardware Registers (`$2FF000`–`$2FFFFF`, Handled in `src/bus.c`)
 - **`$2FFFE0`–`$2FFFEF`:** Packed 16-bit palette color unpack/pack registers (`pvc_unpack` / `pvc_pack` in `src/bus.c`).
@@ -568,13 +601,13 @@ Because `src/kof2003_ram.h`, `src/kof2003_hooks.h`, and `src/kof2003_hooks.c` co
 #define KOF_PVC_P2_TEAM_HDR         0x2FEC00u
 #define KOF_PVC_P1_MEMBER_BASE      0x2FE900u /* + idx * 0x100 */
 #define KOF_PVC_P2_MEMBER_BASE      0x2FED00u /* + idx * 0x100 */
-#define KOF_PVC_MEM_FLAGS           0x00u     /* u8: bit 5=dizzy, bit 6=guard_crush, bit 7=KO */
+#define KOF_PVC_MEM_FLAGS           0x00u     /* u8: bit 5=guard_crush, bit 6=dizzy/stun, bit 7=KO */
 #define KOF_PVC_MEM_HP              0x1Cu     /* s16 (max 0x0070) */
 #define KOF_PVC_MEM_HP_DELTA        0x1Eu     /* s16 */
-#define KOF_PVC_MEM_GUARD           0x20u     /* s16 (max 0x0070) */
-#define KOF_PVC_MEM_GUARD_DELTA     0x22u     /* s16 */
-#define KOF_PVC_MEM_STUN            0x24u     /* s16 (max 0x0070) */
-#define KOF_PVC_MEM_STUN_DELTA      0x26u     /* s16 */
+#define KOF_PVC_MEM_STUN            0x20u     /* s16 (max 0x0070, low byte $2FE921) */
+#define KOF_PVC_MEM_STUN_DELTA      0x22u     /* s16 */
+#define KOF_PVC_MEM_GUARD           0x24u     /* s16 (max 0x0070, drained while blocking) */
+#define KOF_PVC_MEM_GUARD_DELTA     0x26u     /* s16 */
 
 #endif /* KOF2003_RAM_H */
 ```
@@ -650,8 +683,10 @@ Este documento registra os fatos verificados diretamente na P-ROM descriptografa
      - **Estado `$025` (`+$094`):** `$02580A` (neutro) em 33/37 lutadores; `$026350` (pulo na parede, `action $5B`) apenas nos IDs `$01`, `$13`, `$18` e `$1A`.
      - **Estado `$026` (`+$098`):** `$02580A` em 36/37 lutadores; `$02F10C` apenas no ID `$0B`.
    - **Nos estados `$0C0`–`$2C4` (517 estados):** Todas as 517 entradas são **100% idênticas em todos os 37 lutadores** (`0` diferenças em todo o elenco), cobrindo entrada de round (`$0C0`), espera de parceiro (`$0C1`), *hitstun*, *blockstun*, *guard crush*, tontura (*dizzy*), quedas, agarrões sofridos e KO.
-   - **Ataques Normais e Multi-Shift Universais:**
-     - `$038` (`$0252A6`), `$039` (`$02543E`), `$03F` (`$0252D6`), `$060` (`$0252BE`) e `$061` (`$02544E`) controlam todas as trocas *Multi-Shift* e *Quick Shift*.
+   - **Ataques Normais, Guard Break, Stun e Multi-Shift Universais:**
+     - **Fluxo completo do Multi-Shift (`$024504`–`$024678` e `$027438`):** Quando o lutador ativo inicia a troca (`B+C` parceiro 1, `C+D` parceiro 2), ele entra no estado de saída **`$039`** (`$02543E`, ações `$060` -> `$061` -> `$062` salto para fora da tela até estacionar em `$025578`) ou **`$061`** (`$02544E`, Quick Shift, ações `$065` -> `$066` -> `$067`). A rotina `$024536` atualiza o índice do membro ativo em **`$107D1A`/`$107D1B`**, chama **`$027438`** para promover o ponteiro do parceiro de `$107D20`/`$107D24` para o slot ativo **`$107D1C`** (ou `$107D3C` no P2), copia a posição X `(+$24)` do lutador que sai para o parceiro que entra, acorda o parceiro com `$02730E` e define o estado de entrada: **`$038`** (`$0252A6`, entrada normal da borda da tela `X - $140`, ações `$063` pulo -> `$064` pouso -> `$000`), **`$060`** (`$0252BE`, Change Attack / Quick Shift em `X + $30`, ações `$068` ataque aéreo -> `$069` pouso -> `$000`), ou **`$03F`** (`$0252D6`, entrada após KO do companheiro, ações `$384` -> `$385` -> `$000`).
+     - **Estado de Guard Break / Guard Crush (`Estado $0D4` -> `$0DC`):** Quando o lutador defende um golpe (`btst #2, (+$DB, A4)` ativo), `$028CCE` grava o dano de guarda (`+$E6`, da tabela `$73E22`) em `(+$26, A2)` e `$0282D2` o desconta da barra de Guard Crush **`(+$24, A2)` (`$2FE924`)**. Ao cair abaixo de `0`, liga o **bit 5 de `(A2)` (`$2FE900`)** e o **bit 0 de `($10, A1)` (`$2FE810`, aviso de HUD)**, fazendo `$03CA72` -> `$03CD7C` colocar o defensor no **Estado `$0D4`** (`$03DAEA`, `A408A[04]` = **`action $22F`**, animação de quebra de defesa) seguido pelo **Estado `$0DC`** (`$03DC1E`, **`action $197`**) -> `$000` (onde `$026C8C` limpa o bit 5 e restaura `$2FE924 = $0070`).
+     - **Estado de Stun / Dizzy (`Estado $0D8` -> `$0D9`):** Em golpes recebidos sem defesa (`btst #2, (+$DB, A4) == 0`), `$028D44` grava o dano de tontura (`+$E3`/`+$E4` das tabelas `$72262`/`$72BA2`, escalado por `+$2E`) em `(+$22, A2)` e `$028268` o desconta da barra de Stun **`(+$20, A2)` (`$2FE920`, byte baixo `$2FE921`)**. Ao cair abaixo de `0`, liga o **bit 6 de `(A2)` (`$2FE900`)**, fazendo `$03CA6A` -> `$03CDA4` lançar o lutador no **Estado `$0D8`** (`$03DBAE`) e entrar no **Estado `$0D9`** (`$03DBC6` -> `$03FEB0`, levante `$059`/`$05A` -> `A408A[09]` = **`action $058`**, loop tonto em pé por até 240 quadros em `+$15C`, com recuperação acelerada ao girar a alavanca/apertar botões em `$03FF38`). Ao sair de `$0D9`, `$026C58` limpa o bit 6 e restaura `$2FE920 = $0070`.
      - `$040`–`$04B` usam o mesmo handler universal **`$025B54`** (indexando a tabela de ações `$025BBC` por `state - $40`: socos e chutes em pé de perto/longe e variante pesada `$47` -> `action $83`).
      - `$04C`–`$05B` usam o mesmo handler universal **`$025BDC`** (indexando `$025CBE`/`$025D36` por `state - $4C` e o tipo de pulo em `+$D7` para todos os ataques normais agachados e aéreos).
      - `$062` (`$0269F4` -> `action $05E`) é o handler universal do **Guard Cancel CD (Blowback)**.
@@ -699,6 +734,9 @@ Este documento registra os fatos verificados diretamente na P-ROM descriptografa
 - **Entradas dos Jogadores (`$107D7A`–`$107E0D`):**
   - `$107D7A` (P1) e `$107D82` (P2) contêm as entradas do quadro atual (`+$04` = botões/direções mantidos já normalizados pela orientação `bit 0=CIMA, 1=BAIXO, 2=TRÁS, 3=FRENTE, 4=A, 5=B, 6=C, 7=D`; `+$05` = bordas recém-pressionadas).
   - `$107D8A` (P1) e `$107DCC` (P2) contêm o cursor de 16 bits (`+$00`) seguido pelo **buffer circular de 64 quadros (`+$02..+$41`)** de entradas normalizadas pela orientação.
-- **NEO-PVC RAM (`$2FE800`–`$2FFFFF`):**
-  - **Cabeçalhos de Equipe (`$2FE800` P1, `$2FEC00` P2):** `+$00` barra de poder parcial (`u16`, `0x4800` por estoque), `+$04` estoques de poder (`u8`, `0`..`5`), `+$0F` contador de hits do combo (`u8`), `+$10` flags de tontura/KO da equipe.
-  - **Blocos de Sinais Vitais por Membro (`$2FE900`/`$2FEA00`/`$2FEB00` P1 membros 0..2; `$2FED00`/`$2FEE00`/`$2FEF00` P2 membros 0..2):** `+$00` flags (`bit 5` = tonto, `bit 6` = guarda quebrada, `bit 7` = KO), `+$1C` HP atual (`s16`, máx `$0070` = 112), `+$1E` delta de HP pendente (`s16`), `+$20`/`+$22` barra e delta de Guard Crush (`s16`, máx `$0070`), `+$24`/`+$26` barra e delta de Stun/Dizzy (`s16`, máx `$0070`).
+- **NEO-PVC RAM (`$2FE800`–`$2FFFFF`) e Carregamento da Barra de Power:**
+  - **Cabeçalhos de Equipe (`$2FE800` P1, `$2FEC00` P2) e Rotina de Carga (`$028442`):** `+$00` guarda a sub-barra de poder (`u16`, de `0x0000` até **`0x4800` = 18.432 unidades por estoque**), `+$04` guarda os estoques inteiros (`u8`, limite dinâmico calculado por `$028492`: **`3` estoques** com 3 vivos, **`4` estoques** após 1 KO, **`5` estoques** após 2 KOs), `+$0F` guarda o contador de hits do combo (`u8`), e `+$10` guarda flags de alerta da equipe (`bit 0` = Guard Crush, `bit 1` = KO). A rotina `$028442` divide o ganho `D0.w` por 2 (`lsr.w #1`, exceto quando `(+$DD, A4) & 7` está em modo especial como Sans-Culotte `1`, onde o ganho é bloqueado) e soma em `+$00`:
+    1. *No início/whiff de golpes:* incrementa `(+$172, A4) >> 1`.
+    2. *No contato do golpe (`$0283A4` acerto limpo / `$0283F4` defendido):* o defensor ganha `0x0200 >> 1 = 0x0100`, e o atacante ganha `(+$172, A3_atacante) >> 1` (cujo byte alto vem da tabela de 64 bytes por lutador **`$075C22[ID][attack_row]`** em `$028C9A`).
+    3. *Provocação (`$025958`, Estado `$003`):* drena `-$0E00` da barra do oponente via `$028442`.
+  - **Blocos de Sinais Vitais por Membro (`$2FE900`/`$2FEA00`/`$2FEB00` P1 membros 0..2; `$2FED00`/`$2FEE00`/`$2FEF00` P2 membros 0..2):** `+$00` flags (`bit 5` = Guard Crush -> Estado `$0D4`, `bit 6` = Stun/Dizzy -> Estado `$0D8`/`$0D9`, `bit 7` = KO), `+$1C`/`+$1E` HP atual e delta pendente (`s16`, máx `$0070` = 112), `+$20`/`+$22` barra e delta de **Stun/Dizzy** (`s16`, máx `$0070`, byte baixo `$2FE921`), `+$24`/`+$26` barra e delta de **Guard Crush / Guard Break** (`s16`, máx `$0070`, drenada apenas defendendo).
