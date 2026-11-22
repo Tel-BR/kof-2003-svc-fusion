@@ -58,7 +58,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
                 unsigned address, value;
                 int used;
                 if (sscanf(cursor + 1, "%i=%i%n", (int *)&address, (int *)&value, &used) != 2 ||
-                    address >= 0x10000 || value > 0xff) break;
+                    (address >= 0x10000 && (address < 0x2FE000 || address > 0x2FFFFF)) || value > 0xff) break;
                 poke_address[poke_count] = address;
                 poke_value[poke_count++] = value;
                 cursor = strchr(cursor + 1 + used, ',');
@@ -126,7 +126,11 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
     }
     if (frame == poke_frame) {
         unsigned index;
-        for (index = 0; index < poke_count; index++) ram[poke_address[index]] = (uint8_t)poke_value[index];
+        /* Work RAM offsets below $10000, or NEO-PVC RAM addresses $2FE000-$2FFFFF (gauge, stocks). */
+        for (index = 0; index < poke_count; index++) {
+            if (poke_address[index] < 0x10000) ram[poke_address[index]] = (uint8_t)poke_value[index];
+            else ng_w8(poke_address[index], (uint8_t)poke_value[index]);
+        }
         fprintf(stderr, "[rehearsal-poke] frame=%ld count=%u\n", frame, poke_count);
         fflush(stderr);
     }
