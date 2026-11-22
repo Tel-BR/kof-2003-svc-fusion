@@ -55,6 +55,8 @@ NOP, JSR, RTS = bytes.fromhex('4e71'), bytes.fromhex('4eb9'), bytes.fromhex('4e7
 
 # Guile: G of GATO, U of DUOLON, I of YURI, L and E of LEONA (plate code, letter index).
 GUILE = [(0x1E, 0), (0x02, 1), (0x10, 3), (0x18, 0), (0x18, 1)]
+# Hugo: H of ASH, U of DUOLON, G of GATO, O of DUOLON.
+HUGO = [(0x00, 2), (0x02, 1), (0x1E, 0), (0x02, 2)]
 
 
 def long(value):
@@ -204,7 +206,7 @@ def install_plate(program, srom, letter_sources=GUILE):
     return bytes(result), bytes(new_srom), len(tiles), len(banks)
 
 
-def prepare(program_in, program_out, program_hash, srom_in, srom_out, srom_hash):
+def prepare(program_in, program_out, program_hash, srom_in, srom_out, srom_hash, letter_sources=GUILE):
     private = PRIVATE.resolve(strict=True)
     for path in (program_in, program_out, srom_in, srom_out):
         if not path.resolve().is_relative_to(private):
@@ -214,7 +216,7 @@ def prepare(program_in, program_out, program_hash, srom_in, srom_out, srom_hash)
         raise ValueError('program SHA-256 does not match the supplied identity')
     if hashlib.sha256(srom).hexdigest() != srom_hash.lower():
         raise ValueError('S ROM SHA-256 does not match the supplied identity')
-    new_program, new_srom, count, banks = install_plate(program, srom)
+    new_program, new_srom, count, banks = install_plate(program, srom, letter_sources=letter_sources)
     if program_out.exists() or srom_out.exists():
         raise ValueError('an output already exists')
     with program_out.open('xb') as out:

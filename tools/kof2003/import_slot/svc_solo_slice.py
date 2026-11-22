@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import relocate_frames  # noqa: E402
 import guile_moveset  # noqa: E402
+import hugo_moveset   # noqa: E402
 import universal_actions  # noqa: E402
 
 PRIVATE = Path(__file__).resolve().parents[3] / 'private'
@@ -107,6 +108,11 @@ GUILE = {
 }
 GUILE['actions'].update(universal_actions.UNIVERSAL_ACTIONS)
 GUILE['actions'].update(guile_moveset.MOVESET)
+
+HUGO = {
+    'table': hugo_moveset.TABLE,
+    'actions': dict(hugo_moveset.HUGO_ACTIONS),
+}
 
 
 def word(data, offset):
@@ -695,7 +701,7 @@ def _inside_private(*paths):
             raise ValueError('every input and output must be inside private/')
 
 
-def prepare(source, destination, expected_hash, svc_program, svc_hash, source_id, log_path=None):
+def prepare(source, destination, expected_hash, svc_program, svc_hash, source_id, log_path=None, spec=GUILE):
     _inside_private(source, destination, svc_program, *([log_path] if log_path is not None else []))
     if log_path is not None and log_path.exists():
         raise ValueError('the log file already exists')
@@ -705,7 +711,7 @@ def prepare(source, destination, expected_hash, svc_program, svc_hash, source_id
     raw = svc_program.read_bytes()
     if hashlib.sha256(raw).hexdigest() != svc_hash.lower():
         raise ValueError('SVC program SHA-256 does not match the supplied identity')
-    result, log = install_slice(data, unswap(raw), source_id)
+    result, log = install_slice(data, unswap(raw), source_id, spec=spec)
     with destination.open('xb') as output:
         output.write(result)
     if log_path is not None:
@@ -721,11 +727,13 @@ def _read_checked(path, expected_hash, what):
     return data
 
 
-def prepare_graphics(svc_odd, svc_even, out_odd, out_even, svc_program, svc_hash, odd_hash, even_hash):
+def prepare_graphics(svc_odd, svc_even, out_odd, out_even, svc_program, svc_hash, odd_hash, even_hash, table=None):
+    if table is None:
+        table = GUILE['table']
     _inside_private(svc_odd, svc_even, out_odd, out_even, svc_program)
     raw = _read_checked(svc_program, svc_hash, 'SVC program')
     odd, even = _read_checked(svc_odd, odd_hash, 'graphics chip'), _read_checked(svc_even, even_hash, 'graphics chip')
-    _, _, (first, last) = build_frame_directory(unswap(raw), GUILE['table'])
+    _, _, (first, last) = build_frame_directory(unswap(raw), table)
     images = write_tile_pair(odd, even, first, last)
     for path, image in zip((out_odd, out_even), images):
         with path.open('xb') as output:

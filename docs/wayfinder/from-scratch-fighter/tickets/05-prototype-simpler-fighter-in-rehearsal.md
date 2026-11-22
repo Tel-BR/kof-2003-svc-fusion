@@ -4,7 +4,7 @@ title: "Prototype Hugo in the Rehearsal"
 label: wayfinder:prototype
 mode: HITL
 status: open
-assignee: ""
+assignee: "owner"
 blocked_by: ["02", "03", "04"]
 ---
 

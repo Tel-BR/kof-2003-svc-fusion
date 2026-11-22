@@ -31,6 +31,8 @@ if(NOT EXISTS "${program}" OR NOT EXISTS "${bios}")
 endif()
 
 add_subdirectory("${NEOGEORECOMP_SOURCE}" toolkit)
+target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../src/kof2003_hooks.c")
+target_include_directories(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../src")
 if(KOF2003_REHEARSAL_MONITOR)
     target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/import_slot/rehearsal_monitor.c")
     target_compile_definitions(neogeorecomp PRIVATE KOF2003_REHEARSAL_MONITOR)

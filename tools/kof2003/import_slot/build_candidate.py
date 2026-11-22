@@ -32,12 +32,14 @@ ROOT = Path(__file__).resolve().parents[3]
 PRIVATE = ROOT / 'private'
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import hugo_moveset  # noqa: E402
 import map_fighter_handlers  # noqa: E402
 import map_hitbox_kinds  # noqa: E402
 import map_intro_opponent  # noqa: E402
 import map_opponent_rows  # noqa: E402
 import map_victory_screen  # noqa: E402
 import name_plate  # noqa: E402
+import neutral_template  # noqa: E402
 import patch_voice_sample  # noqa: E402
 import presentation_assets  # noqa: E402
 import rehearsal_descriptor  # noqa: E402
@@ -74,18 +76,20 @@ def check_inside_private(*paths):
 
 
 def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6,
-                         svc_v1=None, template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000):
+                         svc_v1=None, template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000,
+                         fighter='hugo'):
     """Build the complete patched ROM set for the candidate on the given template fighter."""
     fighter_id = template_id
     check_inside_private(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6)
     out_roms_dir.mkdir(parents=True, exist_ok=True)
     chain_dir.mkdir(parents=True, exist_ok=True)
-    # Every cached chain image depends on the template; refuse to mix two templates.
+    # Every cached chain image depends on the template and fighter; refuse to mix.
     marker = chain_dir / 'template.txt'
-    if marker.exists() and marker.read_text().strip() != f'0x{template_id:02X}':
-        raise ValueError(f'chain {chain_dir} was built on template {marker.read_text().strip()}, '
-                         f'not 0x{template_id:02X}; use a new chain directory')
-    marker.write_text(f'0x{template_id:02X}\n')
+    expected_marker = f'0x{template_id:02X}_{fighter}'
+    if marker.exists() and marker.read_text().strip() != expected_marker:
+        raise ValueError(f'chain {chain_dir} was built on {marker.read_text().strip()}, '
+                         f'not {expected_marker}; use a new chain directory')
+    marker.write_text(f'{expected_marker}\n')
 
     # 1. Copy base ROMs (except 271-pd.bin and 271-s1.s1 which will be modified)
     for item in control_dir.iterdir():
@@ -150,10 +154,11 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     cur_pd = intro_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.7 Map fighter handlers: the imported ID runs the template fighter's own routines
+    # 2.7 Map fighter handlers: stub if neutral template is used (Hugo), else Ash template routines
     handlers_bin = chain_dir / 'handlers.bin'
     if not handlers_bin.exists():
-        map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash, fighter_id=fighter_id, stub=False)
+        stub = (fighter == 'hugo')
+        map_fighter_handlers.prepare(cur_pd, handlers_bin, cur_hash, fighter_id=fighter_id, stub=stub)
     cur_pd = handlers_bin
     cur_hash = sha256(cur_pd)
 
@@ -175,12 +180,21 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     slice_bin = chain_dir / 'slice.bin'
     slice_log = chain_dir / 'slice.log'
     if not slice_bin.exists():
+        spec = svc_solo_slice.HUGO if fighter == 'hugo' else svc_solo_slice.GUILE
         svc_solo_slice.prepare(cur_pd, slice_bin, cur_hash, svc_prog, sha256(svc_prog),
-                               fighter_id, slice_log)
+                               fighter_id, slice_log, spec=spec)
     cur_pd = slice_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.11 Presentation assets validation and installation
+    # 2.11 Neutral template & sanitized engine boundary (Hugo)
+    if fighter == 'hugo':
+        neutral_bin = chain_dir / 'neutral.bin'
+        if not neutral_bin.exists():
+            neutral_template.prepare(cur_pd, neutral_bin, cur_hash, fighter_id=imported_id)
+        cur_pd = neutral_bin
+        cur_hash = sha256(cur_pd)
+
+    # 2.12 Presentation assets validation and installation
     pres_bin = chain_dir / 'presentation.bin'
     if not pres_bin.exists():
         data = cur_pd.read_bytes()
@@ -189,7 +203,7 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     cur_pd = pres_bin
     cur_hash = sha256(cur_pd)
 
-    # 2.12 In-fight name plate (spells GUILE on fix layer, decouples plate lookup)
+    # 2.13 In-fight name plate
     final_pd = out_roms_dir / '271-pd.bin'
     final_s1 = out_roms_dir / '271-s1.s1'
     if not final_pd.exists() or not final_s1.exists():
@@ -197,19 +211,25 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
             final_pd.unlink()
         if final_s1.exists():
             final_s1.unlink()
-        name_plate.prepare(cur_pd, final_pd, cur_hash, base_s1, final_s1, sha256(base_s1))
+        letter_sources = hugo_moveset.LETTER_SOURCES if fighter == 'hugo' else None
+        name_plate.prepare(cur_pd, final_pd, cur_hash, base_s1, final_s1, sha256(base_s1),
+                           letter_sources=letter_sources)
 
-    # 2.13 Imported voice sample (Ticket 11)
-    if svc_v1 is None:
-        svc_v1 = PRIVATE / 'work/decryption-mame/results/svc-port/269-v1.v1'
-    patch_voice_sample.patch_candidate_roms(out_roms_dir, svc_v1)
+    # 2.14 Imported voice sample (Ticket 11, Guile only)
+    if fighter == 'guile':
+        if svc_v1 is None:
+            svc_v1 = PRIVATE / 'work/decryption-mame/results/svc-port/269-v1.v1'
+        patch_voice_sample.patch_candidate_roms(out_roms_dir, svc_v1)
 
-    # 3. Graphics pair: extract Guile's tiles into Added Space pair
-    c13 = out_roms_dir / 'guile-svc.c13'
-    c14 = out_roms_dir / 'guile-svc.c14'
+    # 3. Graphics pair: extract fighter tiles into Added Space pair
+    c13 = out_roms_dir / f'{fighter}-svc.c13'
+    c14 = out_roms_dir / f'{fighter}-svc.c14'
     if not c13.exists() or not c14.exists():
+        table = hugo_moveset.TABLE if fighter == 'hugo' else None
         svc_solo_slice.prepare_graphics(svc_c5, svc_c6, c13, c14, svc_prog, sha256(svc_prog),
-                                        sha256(svc_c5), sha256(svc_c6))
+                                        sha256(svc_c5), sha256(svc_c6), table=table)
+
+    return final_pd, final_s1, c13, c14
 
     return final_pd, final_s1, c13, c14
 
@@ -236,11 +256,37 @@ def build_candidate_port(port_src_dir, out_port_dir, odd_name='guile-svc.c13', e
     return game_c
 
 
+def patch_exec_c(exec_path):
+    """Patch exec.c with kof2003_hooks header, hook registration, and verify bypass."""
+    text = Path(exec_path).read_text(encoding='utf-8')
+    modified = False
+    if '#include "kof2003_hooks.h"' not in text:
+        text = '#include "kof2003_hooks.h"\n' + text
+        modified = True
+    target_init = 'm68k_init();'
+    if target_init in text and 'kof2003_register_native_hooks' not in text:
+        text = text.replace(target_init, 'kof2003_register_native_hooks(s_tab_fixed);\n    m68k_init();', 1)
+        modified = True
+    target_verified = 'static void run_verified(ng_func_t fn) {\n'
+    if target_verified in text and 'kof2003_is_native_hook_pc' not in text:
+        text = text.replace(
+            target_verified,
+            'static void run_verified(ng_func_t fn) {\n    if (kof2003_is_native_hook_pc(CPU.pc)) {\n        fn();\n        return;\n    }\n',
+            1
+        )
+        modified = True
+    if modified:
+        Path(exec_path).write_text(text, encoding='utf-8')
+
+
 def build_candidate_runtime(runtime_fix_dir, out_runtime_dir):
-    """Copy patched runtime with PVC byte writes, monitor hook, and manual keys."""
+    """Copy patched runtime with PVC byte writes, monitor hook, manual keys, and C hooks."""
     check_inside_private(runtime_fix_dir, out_runtime_dir)
     if not out_runtime_dir.exists():
         shutil.copytree(runtime_fix_dir, out_runtime_dir)
+    exec_c = out_runtime_dir / 'src' / 'exec.c'
+    if exec_c.exists():
+        patch_exec_c(exec_c)
     return out_runtime_dir
 
 
@@ -301,7 +347,7 @@ def compile_candidate(cand_dir, entries_path, parallel=4):
 
 def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
                     svc_v1=None, port_src=None, runtime_src=None, entries_path=None, parallel=4,
-                    template_id=TEMPLATE_ID):
+                    template_id=TEMPLATE_ID, fighter='hugo'):
     """Main orchestration function to build the complete candidate."""
     if control_dir is None:
         control_dir = PRIVATE / 'work/mvs-control-v0.1.0/roms'
@@ -324,12 +370,15 @@ def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c
     check_inside_private(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f'[1/4] Building candidate ROMs into {out_dir / "roms"}...')
+    print(f'[1/4] Building candidate ROMs ({fighter}) into {out_dir / "roms"}...')
     build_candidate_roms(control_dir, out_dir / 'roms', out_dir / 'chain',
-                         svc_prog, svc_c5, svc_c6, svc_v1=svc_v1, template_id=template_id)
+                         svc_prog, svc_c5, svc_c6, svc_v1=svc_v1, template_id=template_id,
+                         fighter=fighter)
 
+    odd_name = f'{fighter}-svc.c13'
+    even_name = f'{fighter}-svc.c14'
     print(f'[2/4] Building 128 MiB port descriptor into {out_dir / "port"}...')
-    build_candidate_port(port_src, out_dir / 'port')
+    build_candidate_port(port_src, out_dir / 'port', odd_name=odd_name, even_name=even_name)
 
     print(f'[3/4] Setting up runtime into {out_dir / "runtime"}...')
     build_candidate_runtime(runtime_src, out_dir / 'runtime')
@@ -346,10 +395,13 @@ def main():
     parser.add_argument('--parallel', type=int, default=4, help='Parallel compile jobs')
     parser.add_argument('--template-id', type=lambda v: int(v, 0), default=TEMPLATE_ID,
                         help='original fighter whose code and data the import runs on (default Ash, 0x00)')
+    parser.add_argument('--fighter', choices=['hugo', 'guile'], default='hugo',
+                        help='Imported fighter candidate (default: hugo)')
     args = parser.parse_args()
 
     try:
-        exe = build_candidate(args.destination, parallel=args.parallel, template_id=args.template_id)
+        exe = build_candidate(args.destination, parallel=args.parallel, template_id=args.template_id,
+                              fighter=args.fighter)
         print(f'Done: {exe}')
     except Exception as e:
         print(f'Error building candidate: {e}', file=sys.stderr)
