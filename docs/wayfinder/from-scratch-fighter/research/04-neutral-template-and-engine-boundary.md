@@ -709,6 +709,93 @@ int  kof2003_is_native_hook_pc(uint32_t pc);
 
 ---
 
+## Goal 4 — Text, Alphabets, Name Plates, Win Quotes, and Portraits Across All Screens
+
+To allow natural text authoring (`"HUGO"`, `"GUILE"`, win quotes in English/Portuguese) and clean visual integration without borrowing another fighter's identity via `$053100`, KOF 2003's text and portrait pipelines across the **Character Select / Order Select Screen**, **In-Fight HUD**, and **Victory Screen** are mapped below.
+
+### 4.1 The Three Name Plates & Complete Cut-Glyph Alphabet (`A`–`Z`, `'`)
+
+KOF 2003 renders a fighter's name plate in three places:
+
+| Screen / Location | Layer & ROM Source | Table / Directory & Indexing by Fighter `ID` | Format & Dimensions |
+| :--- | :--- | :--- | :--- |
+| **1. In-Fight HUD (Below Lifebar)** | **Fix Layer (`271-s1.s1`)**, pages `$B00` (P1 left-aligned, 6 px margin, attr `$2B00`) and `$C00` (P2 right-aligned, 6 px margin, attr `$2C00`), fix palette `2`. | **`$06E9D0`** (`2 * ID`, 2 bytes per ID -> plate code `$00, $02, ..., $4C`; `$4E+` for imported slots). Screen X position at **`$06EA50[code]`** (`$1F8AC`); tile-code string (`len_byte + tile_codes[]`) at **`$06EA9E + word[$06EA9E + code]`** (`$1ED44`). | 2 to 7 `8×8` fix tiles wide × 1 tile (`8` px) tall (`POSITION_BY_TILES = {2: $7487, 3: $7467, 4: $7447, 5: $7427, 6: $7407, 7: $73E7}`). Free fix tile codes start at **`$B6`–`$FF`** (74 free tiles per page). |
+| **2. Character Select Screen (Under Large Portrait)** | **Sprite C-ROM (`Group $2C`)**, frame dir `file $2D5A92`, step dir `file $629A14`. | **`action = ID + $1B`** (`$1B`–`$3F` for IDs `$00`–`$24`; routed via `$009042` / `$053100`). | `7 × 1` `16×16` sprite tiles (`112×16` px), Format `1` or `8`, palette offset **`$13`** (tiles `$7CBE9`–`$7CC98`, or Added Space `$80000+`). |
+| **3. Victory Screen (`"NAME    "` Banner)** | **Sprite C-ROM (`Group $2B`)**, frame dir `file $2D3C4E`, step dir `file $62932C`. | **`action = ID + $00`** (`$00`–`$24` for IDs `$00`–`$24`, plus `$25` = `"TIZOC"` when region `(-$7A5, A5) != 0` at `$00E820`; spawned at `$00E6DE` -> `$00E81A`). | `7 × 1` `16×16` sprite tiles (`112×16` px), Format `1` or `10`, palette offset **`$10`** (tiles `$7B312`–`$7B3C4`, or Added Space `$80000+`). |
+
+#### Natural String-to-Name-Plate Alphabet Table (Verified via `name_plate.letters()`)
+All 38 original name plates (`codes $00`–`$4A`, whose plain-ASCII reference table lives in fixed ROM at **`$06AB3C`**, 38 records × 14 bytes) split cleanly at outline-only vertical columns (`color 0` or `OUTLINE = 10`) into individual letter glyphs (`len(cuts) == len(name)`):
+
+| Letter | `(Plate Code, Letter Index)` Source | Glyph Width (px) | Alternate Source |
+| :--- | :--- | :--- | :--- |
+| **`A`** | `(0x00, 0)` (`ASH`[0]) | `7` px | `(0x18, 4)` (`LEONA`[4]) |
+| **`B`** | `(0x20, 0)` (`BILLY`[0]) | `7` px | `(0x0E, 2)` (`ROBERT`[2]) |
+| **`C`** | `(0x14, 0)` (`CHANG`[0]) | `7` px | `(0x1C, 0)` (`CLARK`[0]) |
+| **`D`** | `(0x02, 0)` (`DUOLON`[0]) | `7` px | `(0x2E, 0)` (`DAIMON`[0]) |
+| **`E`** | `(0x18, 1)` (`LEONA`[1]) | `7` px | `(0x04, 2)` (`SHEN`[2]) |
+| **`F`** | `(0x0A, 3)` (`GRIFFON`[3]) | `7` px | `(0x1A, 3)` (`RALF`[3]) |
+| **`G`** | `(0x1E, 0)` (`GATO`[0]) | `7` px | `(0x24, 3)` (`KING`[3]) |
+| **`H`** | `(0x00, 2)` (`ASH`[2]) | `7` px | `(0x04, 1)` (`SHEN`[1]) |
+| **`I`** | `(0x10, 3)` (`YURI`[3]) | `4` px | `(0x12, 1)` (`KIM`[1]) |
+| **`J`** | `(0x08, 0)` (`JOE`[0]) | `7` px | `(0x16, 0)` (`JHUN`[0]) |
+| **`K`** | `(0x12, 0)` (`KIM`[0]) | `7` px | `(0x3C, 0)` (`KYO`[0]) |
+| **`L`** | `(0x18, 0)` (`LEONA`[0]) | `7` px | `(0x02, 3)` (`DUOLON`[3]) |
+| **`M`** | `(0x26, 0)` (`MAI`[0]) | `8` px | `(0x12, 2)` (`KIM`[2]) |
+| **`N`** | `(0x18, 3)` (`LEONA`[3]) | `7` px | `(0x02, 5)` (`DUOLON`[5]) |
+| **`O`** | `(0x02, 2)` (`DUOLON`[2]) | `7` px | `(0x18, 2)` (`LEONA`[2]) |
+| **`P`** | `(0x3A, 3)` (`WHIP`[3]) | `7` px | — |
+| **`Q`** | Synthesized from `O` `(0x02, 2)` + bottom-right tail pixel | `7` px | — |
+| **`R`** | `(0x0C, 0)` (`RYO`[0]) | `7` px | `(0x10, 2)` (`YURI`[2]) |
+| **`S`** | `(0x00, 1)` (`ASH`[1]) | `7` px | `(0x04, 0)` (`SHEN`[0]) |
+| **`T`** | `(0x06, 0)` (`TERRY`[0]) | `8` px | `(0x1E, 2)` (`GATO`[2]) |
+| **`U`** | `(0x02, 1)` (`DUOLON`[1]) | `7` px | `(0x10, 1)` (`YURI`[1]) |
+| **`V`** | Synthesized from `U` `(0x02, 1)` with bottom-center apex | `7` px | — |
+| **`W`** | `(0x3A, 0)` (`WHIP`[0]) | `8` px | — |
+| **`X`** | `(0x38, 2)` (`MAXIMA`[2]) | `7` px | — |
+| **`Y`** | `(0x10, 0)` (`YURI`[0]) | `7` px | `(0x3C, 1)` (`KYO`[1]) |
+| **`Z`** | `(0x4A, 2)` (`TIZOC`[2]) | `7` px | `(0x22, 4)` (`YAMAZAKI`[4]) |
+| **`'`** | `(0x36, 1)` (`K'`[1]) | `3` px | — |
+
+With this dictionary mapping `'A'..'Z'` and `"'"` directly to `(plate_code, letter_index)`, typing any string such as `"HUGO"` (`[(0x00, 2), (0x02, 1), (0x1E, 0), (0x02, 2)]`) or `"GUILE"` automatically composes the exact KOF 2003 outlined plate pixels!
+
+---
+
+### 4.2 Victory Screen Win Quotes & Natural ASCII Text Encoding (`file $129EA0` / `far $829EA0`)
+
+On the Victory Screen (`$00E396`–`$00E4DC`):
+1. **Quote Selection (`$00E432`–`$00E44A` and `$00E8F2`–`$00E92A`):**
+   - Each fighter ID has **8 win quote slots (`quote_idx = 0..7`, 8 signed 16-bit word offsets = 16 bytes per fighter)**.
+   - Subroutine `$00E8F2` indexes the opponent-match table at **`$06BDC0`** (`word` offset per winner ID -> pairs of `(quote_idx, opponent_id)` terminated by `$FF`):
+     - If the defeated opponent `(+$148, A4)` matches an entry in `$06BDC0[winner_id]`, it selects that **character-specific win quote (`quote_idx = 4..7`)**.
+     - Otherwise, `$00E91C` calls the RNG (`jsr $0104B6`) masked with `3` (`andi.w #3, D0`) to pick one of the **4 generic win quotes (`quote_idx = 0..3`)**.
+2. **4-Language Win Quote Directory at `far $829EA0` (`file $129EA0` in `271-pd.bin`):**
+   - Indexed by language setting `D0 = (-$7A5, A5) & 3` (`0` = Japanese, `1` = English/USA, `2` = English/Euro, `3` = Spanish/Portuguese):
+     - **Language `0` (Japanese, `file $129EB0`, strings at `file $12A100`):** Rendered by `"MESS CHG"` (`$014CB2`) using 16-bit Kanji/Kana tile indices.
+     - **Languages `1` & `2` (English, `file $12DF5E`, strings at `file $12E1AE`):** 37 fighters × 16 bytes = `592` (`$250`) bytes of signed word offsets relative to `$12DF5E`, rendered by **`"FIX STR "` (`$01A3FE` -> `$01A432`)** with mode `$9001`, starting VRAM tile coordinate `$0417` (`X=20, Y=23`), palette `$70` (`$7000`).
+     - **Language `3` (Spanish / Portuguese, `file $132142`, strings at `file $132392`):** 37 fighters × 16 bytes = `592` (`$250`) bytes of signed word offsets relative to `$132142`, also rendered by **`"FIX STR "` (`$01A3FE`)**.
+3. **Natural ASCII Encoding in `"FIX STR "` (`$01A544`–`$01A7A6`, Font Table `$06E0A2`):**
+   - For Languages `1`, `2`, and `3`, `"FIX STR "` reads **standard 1-byte ASCII characters (`0x20`–`0x7E`: `' '`, `'!'`, `'"'`, `'A'`–`'Z'`, `'a'`–`'z'`, `'0'`–`'9'`, punctuation)**!
+   - At `$01A76C`–`$01A7A6`, each ASCII byte `c` (`0x20`–`0x7E`) indexes the 8-byte-per-character fix-tile glyph table at **`$06E0A2 + (c & 0x7F) * 8`** (which maps each ASCII character to its `1×2` tall `8×16` px Latin font tiles in `271-s1.s1` with palette `$7000`).
+   - **Control Bytes (`>= 0x80`, dispatched at `$01A5F2` via `$01A606`):**
+     - **`\xFF` (`-1`, `$01A61A`):** **Line Break (`\n`)** — moves the cursor down one text line (`+2` fix tiles = 16 px) and resets X to the left margin.
+     - **`\xFD` (`-3`, `$01A688`):** **End of String (`\0`)** — finishes the win quote and terminates the `"FIX STR "` task.
+     - **`\xFB` (`-5`, `$01A6A0`) + `16-bit word`:** Change typewriter frame delay per character.
+     - **`\xFA` (`-6`, `$01A6A8`) + `16-bit word`:** Pause typewriter for `N` frames.
+   - **Result:** Any win quote in English or Portuguese can be compiled from a normal Python string by replacing `"\n"` with `b"\xFF"` and appending `b"\xFD"`!
+
+---
+
+### 4.3 All Four Fighter Portraits & Icons (Large, Small, Order Strip, and Victory Bust-Up)
+
+| Portrait / Icon Asset | Screen & Purpose | Group Directory & Action Formula | Dimensions & Format | Palette Formula & ROM Table |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Selection Large Portrait** | Character Select Screen (main 2-layer character face when cursor hovers/picks). | **`Group $2C`** (`file $2D5A92` / `$629A14`):<br>**`action = ID + $49`** (`$49`–`$6D` for IDs `$00`–`$24`). | 2 sprite layers of **`7 × 8` tiles** (`112×128` px canvas; `56×64` px active face crop), Format `1` (Layer 1) + Format `8`/`10` (Layer 2). | **Layer 1:** `28 + 2 * ID` (`$1C + 2 * ID`)<br>**Layer 2:** `29 + 2 * ID` (`$1D + 2 * ID`)<br>(e.g., `$7C`/`$7D` for ID `$30`). |
+| **2. Selection Small Team-Slot Icon** | Character Select Screen (small badge placed in the 1st/2nd/3rd picked team member box). | **`Group $2C`** (`file $2D5A92` / `$629A14`):<br>**`action = ID + $6E`** (`$6E`–`$92` for IDs `$00`–`$24`). | 1 sprite layer of **`3 × 2` tiles (`48×32` px)** (or **`2 × 2` tiles = `32×32` px** centered for SVC grid icons), Format `2` or `8`. | **`102 + ID` (`$66 + ID`)** (or shares primary portrait palette `$1C + 2 * ID` in `presentation_assets.py`). |
+| **3. Order-Select Face Strip** | Team Order Select Screen (vertical eye/face banner for each of the 3 team members). | **`Group $2C`** (`file $2D5A92` / `$629A14`):<br>**`action = ID + $100`** (`$100`–`$124` for IDs `$00`–`$24`). | 2 sprite layers of **`2 × 7` tiles (`32×112` px)** cropped from the large portrait tiles, Format `1` or `8`. | **Layer 1:** `20 + 2 * ID` (`$14 + 2 * ID`)<br>**Layer 2:** `21 + 2 * ID` (`$15 + 2 * ID`)<br>(e.g., `$74`/`$75` for ID `$30`). |
+| **4. Victory Screen Large Portrait (`"BUST UP "`)** | Post-Match Victory Screen (large illustration for the winning fighter `slot 0` and teammates `slots 1..2`). | **`Group $2B`** (`file $2D3C4E` / `$62932C`):<br>**`action = ID + $30`** (`$30`–`$54` for IDs `$00`–`$24`; spawned at `$00E2FE`, `$00E34C`, `$00E4DE` -> `$00E590`). Screen X from **`$00E756 + 2 * ID`**, `Y = $0051`. | 2 sprite layers of **`8 × 9` and `8 × 10` tiles (`128×160` px)**, Format `0` / `1` / `8`. | Loaded at `$00E65C`–`$00E6A2` into hardware palettes `$12`/`$13` (`slot 0`), `$14`/`$15` (`slot 1`), `$16`/`$17` (`slot 2`) from palette ROM index **`$0F89 + ID * 8 + colour * 2`** (2 palettes per colour A/B/C/D = 8 palettes per fighter). |
+
+---
+
 ## Resumo e Especificação (PT-BR)
 
 ### Resumo Executivo
@@ -805,3 +892,34 @@ Este documento registra os fatos verificados diretamente na P-ROM descriptografa
     2. *No contato do golpe (`$0283A4` acerto limpo / `$0283F4` defendido):* o defensor ganha `0x0200 >> 1 = 0x0100`, e o atacante ganha `(+$172, A3_atacante) >> 1` (cujo byte alto vem da tabela de 64 bytes por lutador **`$075C22[ID][attack_row]`** em `$028C9A`).
     3. *Provocação (`$025958`, Estado `$003`):* drena `-$0E00` da barra do oponente via `$028442`.
   - **Blocos de Sinais Vitais por Membro (`$2FE900`/`$2FEA00`/`$2FEB00` P1 membros 0..2; `$2FED00`/`$2FEE00`/`$2FEF00` P2 membros 0..2):** `+$00` flags (`bit 5` = Guard Crush -> Estado `$0D4`, `bit 6` = Stun/Dizzy -> Estado `$0D8`/`$0D9`, `bit 7` = KO), `+$1C`/`+$1E` HP atual e delta pendente (`s16`, máx `$0070` = 112), `+$20`/`+$22` barra e delta de **Stun/Dizzy** (`s16`, máx `$0070`, byte baixo `$2FE921`), `+$24`/`+$26` barra e delta de **Guard Crush / Guard Break** (`s16`, máx `$0070`, drenada apenas defendendo).
+
+---
+
+### Objetivo 4 — Textos, Alfabetos, Placas de Nome, Textos de Vitória e Retratos (Grande, Pequeno e Vitória)
+
+1. **As Três Placas de Nome e o Alfabeto Completo (`A`–`Z`, `'`):**
+   - **1. Placa de Nome na Luta, Abaixo da Lifebar (Camada Fixa `271-s1.s1`):**
+     - Mapeada em `tools/kof2003/import_slot/name_plate.py`: `$01F864` lê o código da placa em **`$06E9D0`** (`2 * ID`, códigos `$00, $02, ..., $4C` para os originais; `$4E+` para importados); `$01F8AC` lê a posição X em **`$06EA50[code]`** (`{2: $7487, 3: $7467, 4: $7447, 5: $7427, 6: $7407, 7: $73E7}`); e `$01ED44` desenha a string de tiles de **`$06EA9E + word[$06EA9E + code]`** nas páginas `$B00` (P1, alinhado a 6 px da esquerda, atributo `$2B00`) e `$C00` (P2, alinhado a 6 px da direita, atributo `$2C00`), usando os códigos de tiles livres **`$B6`–`$FF`** (74 tiles livres por página).
+     - Todas as 38 placas originais (`$00`–`$4A`, listadas em ASCII em **`$06AB3C`**) são fatiadas automaticamente por `name_plate.letters()` nas colunas de contorno (`cor 10`), fornecendo o alfabeto completo (`A` em `ASH[0]`, `B` em `BILLY[0]`, `C` em `CHANG[0]`, `D` em `DUOLON[0]`, `E` em `LEONA[1]`, `F` em `GRIFFON[3]`, `G` em `GATO[0]`, `H` em `ASH[2]`, `I` em `YURI[3]`, `J` em `JOE[0]`, `K` em `KIM[0]`, `L` em `LEONA[0]`, `M` em `MAI[0]`, `N` em `LEONA[3]`, `O` em `DUOLON[2]`, `P` em `WHIP[3]`, `R` em `RYO[0]`, `S` em `ASH[1]`, `T` em `TERRY[0]`, `U` em `DUOLON[1]`, `W` em `WHIP[0]`, `X` em `MAXIMA[2]`, `Y` em `YURI[0]`, `Z` em `TIZOC[2]`, `'` em `K'[1]`, com `Q` e `V` derivados de `O` e `U`). Basta informar uma string Python (como `"HUGO"` ou `"GUILE"`) para montar a placa automaticamente.
+   - **2. Placa de Nome na Tela de Seleção (`Grupo $2C`, abaixo do retrato grande):**
+     - Diretório de quadros em `file $2D5A92`, diretório de passos em `file $629A14`: **`action = ID + $1B`** (`$1B`–`$3F` para IDs `$00`–`$24`).
+     - Sprite de **`7 × 1` tiles (`112×16` px)**, Formato `1` ou `8`, paleta **`$13`** (tiles `$7CBE9`–`$7CC98`, ou no Espaço Acrescentado `$80000+`).
+   - **3. Placa de Nome na Tela de Vitória (`Grupo $2B`, objeto `"NAME    "`):**
+     - Diretório de quadros em `file $2D3C4E`, diretório de passos em `file $62932C`: **`action = ID + $00`** (`$00`–`$24` para IDs `$00`–`$24`, mais `$25` = `"TIZOC"` fora do Japão em `$00E820`; criado em `$00E6DE` -> `$00E81A`).
+     - Sprite de **`7 × 1` tiles (`112×16` px)**, Formato `1` ou `10`, paleta **`$10`** (tiles `$7B312`–`$7B3C4`, ou no Espaço Acrescentado `$80000+`).
+
+2. **Texto de Vitória (Win Quotes) na Tela de Vitória (`file $129EA0` / `far $829EA0`, objeto `"FIX STR "` em `$01A3FE`):**
+   - **Seleção da Frase (`$00E432`–`$00E44A` e `$00E8F2`–`$00E92A`):** Cada lutador tem **8 frases de vitória (`0..7`, 8 offsets de 16 bits com sinal = 16 bytes por lutador)**. A rotina `$00E8F2` consulta **`$06BDC0[ID_vencedor]`** para ver se há frase específica (`4..7`) contra o oponente derrotado `(+$148, A4)`; se não houver, `$00E91C` sorteia uma das **4 frases genéricas (`0..3`)** via RNG (`$0104B6`).
+   - **Tabelas por Idioma em `file $129EA0` (`far $829EA0`, indexadas por `(-$7A5, A5) & 3`):**
+     - Idioma `0` (Japonês): tabela em `file $129EB0`, strings em `file $12A100` (renderizadas por `"MESS CHG"` em `$014CB2`).
+     - Idiomas `1` e `2` (Inglês EUA/Euro): tabela em **`file $12DF5E`**, strings em **`file $12E1AE`** (renderizadas por **`"FIX STR "` em `$01A3FE` -> `$01A76C`**).
+     - Idioma `3` (Espanhol / Português): tabela em **`file $132142`**, strings em **`file $132392`** (renderizadas por **`"FIX STR "` em `$01A3FE` -> `$01A76C`**).
+   - **Codificação ASCII Natural (`$01A544`–`$01A7A6`, fonte em `$06E0A2`):**
+     - Nos idiomas ocidentais (`1`, `2` e `3`), as frases são **texto ASCII puro de 1 byte por caractere (`0x20`–`0x7E`: espaço, letras maiúsculas `A`–`Z`, minúsculas `a`–`z`, números `0`–`9` e pontuação `! ? . , ' " -`)**! Cada byte `c` indexa a tabela de glifos `1×2` tiles (`8×16` px) em **`$06E0A2 + (c & 0x7F) * 8`** com paleta `$7000`.
+     - **Bytes de Controle:** **`\xFF`** = quebra de linha (`\n`, desce 2 linhas de tiles fixos em `$01A61A`); **`\xFD`** = fim do texto (`\0`, encerra a string em `$01A688`); **`\xFB` + word** = velocidade da máquina de escrever; **`\xFA` + word** = pausa em quadros.
+
+3. **As Quatro Imagens do Jogador (Grande na Seleção, Pequena/Ícone, Faixa de Ordem e Grande na Vitória):**
+   - **1. Imagem Grande na Tela de Seleção (Retrato / Portrait):** **`Grupo $2C` (`file $2D5A92`), `action = ID + $49`** (`$49`–`$6D`). Duas camadas de **`7 × 8` tiles** (`112×128` px de grade; janela ativa de `56×64` px), Formato `1` (Camada 1) + Formato `8`/`10` (Camada 2), paletas **`28 + 2 * ID` (`$1C + 2 * ID`)** e **`29 + 2 * ID` (`$1D + 2 * ID`)**.
+   - **2. Imagem Pequena / Ícone da Vaga da Equipe na Seleção:** **`Grupo $2C` (`file $2D5A92`), `action = ID + $6E`** (`$6E`–`$92`). Uma camada de **`3 × 2` tiles (`48×32` px)** (ou **`2 × 2` tiles = `32×32` px** centralizados para o ícone 4-tiles do SVC), Formato `2` ou `8`, paleta **`102 + ID` (`$66 + ID`)** (ou compartilhando `$1C + 2 * ID`).
+   - **3. Faixa de Rosto na Tela de Ordem da Equipe (Order Strip):** **`Grupo $2C` (`file $2D5A92`), `action = ID + $100`** (`$100`–`$124`). Duas camadas de **`2 × 7` tiles (`32×112` px)** recortadas do retrato grande, paletas **`20 + 2 * ID` (`$14 + 2 * ID`)** e **`21 + 2 * ID` (`$15 + 2 * ID`)**.
+   - **4. Imagem Grande na Tela de Vitória (`"BUST UP "`):** **`Grupo $2B` (`file $2D3C4E`), `action = ID + $30`** (`$30`–`$54`, criada em `$00E2FE`, `$00E34C`, `$00E4DE` -> `$00E590`, posição X em **`$00E756 + 2 * ID`**, `Y = $0051`). Duas camadas de **`8 × 9` e `8 × 10` tiles (`128×160` px)**, Formato `0`/`1`/`8`, com 8 paletas por lutador (2 por cor A/B/C/D) carregadas em `$00E65C` a partir do índice de paleta **`$0F89 + ID * 8 + cor * 2`** nas vagas de hardware `$12`/`$13` (`slot 0`), `$14`/`$15` (`slot 1`) e `$16`/`$17` (`slot 2`).
