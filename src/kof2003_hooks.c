@@ -83,6 +83,25 @@ static int spend_stocks(int stocks) {
     return (int16_t)(CPU.d[0] & 0xFFFFu) == -1;
 }
 
+static int32_t pos_y(uint32_t a4) { return (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y); }
+
+/* Spawns the super freeze and flash (TOOLTASK $002C for super, $002D for leader super). */
+static void spawn_super_flash(uint32_t a4, int is_leader) {
+    uint32_t saved_d0 = CPU.d[0];
+    uint32_t saved_d1 = CPU.d[1];
+    uint32_t saved_d2 = CPU.d[2];
+    uint32_t saved_a4 = CPU.a[4];
+    CPU.d[0] = (CPU.d[0] & 0xFFFF0000u) | (is_leader ? 0x002Du : 0x002Cu);
+    CPU.d[1] = (CPU.d[1] & 0xFFFF0000u) | 0;
+    CPU.d[2] = (CPU.d[2] & 0xFFFF0000u) | 0;
+    CPU.a[4] = a4;
+    kof_call_68k(KOF_FN_SPAWN_EFFECT);
+    CPU.d[0] = saved_d0;
+    CPU.d[1] = saved_d1;
+    CPU.d[2] = saved_d2;
+    CPU.a[4] = saved_a4;
+}
+
 static int opponent_distance_px(uint32_t a4) {
     uint32_t a3 = CPU.a[3];
     kof_call_68k(KOF_FN_LOAD_OPPONENT);
@@ -101,18 +120,21 @@ static int hugo_command(uint32_t a4) {
     uint8_t punch = edge & (KOF_IN_A | KOF_IN_C), kick = edge & (KOF_IN_B | KOF_IN_D);
     if (!(edge & (KOF_IN_A | KOF_IN_B | KOF_IN_C | KOF_IN_D))) return -1;
 
-    if ((edge & (KOF_IN_B | KOF_IN_D)) == (KOF_IN_B | KOF_IN_D) && MOTION(p1, 30, M_QCF2)) return 0x7C; /* Hammer Mountain */
-    if (punch && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7A;  /* Hammer Frenzy */
-    if (kick && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7B;   /* Megaton Press */
-    if (punch && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_C) ? 0x75 : 0x74; /* Moonsault Press */
-    if (kick && MOTION(p1, 18, M_DP)) return (edge & KOF_IN_D) ? 0x77 : 0x76;   /* Shootdown Backbreaker */
-    if (kick && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_D) ? 0x79 : 0x78;  /* Meat Squasher */
-    if (kick && MOTION(p1, 16, M_QCF)) return (edge & KOF_IN_D) ? 0x73 : 0x72;  /* Monster Lariat */
-    if (punch && MOTION(p1, 16, M_QCB)) return (edge & KOF_IN_C) ? 0x71 : 0x70; /* Giant Palm Bomber */
+    /* Ground specials and supers (Hugo has no airborne specials). */
+    if (pos_y(a4) <= 0) {
+        if ((edge & (KOF_IN_B | KOF_IN_D)) == (KOF_IN_B | KOF_IN_D) && MOTION(p1, 30, M_QCF2) && spend_stocks(2)) return 0x7C; /* Hammer Mountain (Leader Super) */
+        if (punch && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7A;  /* Hammer Frenzy */
+        if (kick && MOTION(p1, 30, M_QCF2) && spend_stocks(1)) return 0x7B;   /* Megaton Press */
+        if (punch && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_C) ? 0x75 : 0x74; /* Moonsault Press */
+        if (kick && MOTION(p1, 18, M_DP)) return (edge & KOF_IN_D) ? 0x77 : 0x76;   /* Shootdown Backbreaker */
+        if (kick && MOTION(p1, 22, M_HCB)) return (edge & KOF_IN_D) ? 0x79 : 0x78;  /* Meat Squasher */
+        if (kick && MOTION(p1, 16, M_QCF)) return (edge & KOF_IN_D) ? 0x73 : 0x72;  /* Monster Lariat */
+        if (punch && MOTION(p1, 16, M_QCB)) return (edge & KOF_IN_C) ? 0x71 : 0x70; /* Giant Palm Bomber */
+    }
 
     /* Normals: the universal states, whose action tables Hugo's actions follow. */
     if ((edge & (KOF_IN_C | KOF_IN_D)) == (KOF_IN_C | KOF_IN_D)) return -1; /* C+D: the universal list handles it */
-    int low = (held & KOF_IN_DOWN) != 0 || (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y) > 0; /* crouching or airborne */
+    int low = (held & KOF_IN_DOWN) != 0 || pos_y(a4) > 0; /* crouching or airborne */
     if (low) {
         if (edge & KOF_IN_A) return 0x4C;
         if (edge & KOF_IN_B) return 0x4F;
@@ -180,7 +202,6 @@ static void hook_command_check(void) {
 
 #define GRAVITY ((int32_t)0xFFFFA000)
 
-static int32_t pos_y(uint32_t a4) { return (int32_t)ng_r32(a4 + KOF_OBJ_POS_Y); }
 static int32_t vel_y(uint32_t a4) { return (int32_t)ng_r32(a4 + KOF_OBJ_VEL_Y); }
 
 static void special_begin(uint32_t a4, uint8_t state, uint16_t action, int32_t vx, int32_t vy) {
@@ -230,7 +251,7 @@ static void special_frame_end(void) {
     kof_return();
 }
 
-/* $070/$071 Giant Palm Bomber, $072/$073 Monster Lariat, $07C Hammer Mountain: one action, then neutral. */
+/* $070/$071 Giant Palm Bomber, $072/$073 Monster Lariat: one action, then neutral. */
 #define SIMPLE_SPECIAL(st, action, vx)                                                         \
     static void hugo_##st##_entry(void) { special_begin(CPU.a[4], st, action, vx, 0); kof_return(); } \
     static void hugo_##st##_cont(void) {                                                       \
@@ -242,7 +263,6 @@ SIMPLE_SPECIAL(0x70, 0x00A0u, 0x00018000)
 SIMPLE_SPECIAL(0x71, 0x00A1u, 0x00028000)
 SIMPLE_SPECIAL(0x72, 0x00A2u, 0x00048000)
 SIMPLE_SPECIAL(0x73, 0x00A3u, 0x00060000)
-SIMPLE_SPECIAL(0x7C, 0x00AEu, 0x00078000)
 
 static uint32_t opponent(void) {
     uint32_t a3 = CPU.a[3];
@@ -327,7 +347,11 @@ static void hugo_0x78_cont(void) { squasher_cont(); }
 static void hugo_0x79_cont(void) { squasher_cont(); }
 
 /* Hammer Frenzy ($07A): punch flurry, then finisher. The stock is spent by the command check. */
-static void hugo_0x7A_entry(void) { special_begin(CPU.a[4], 0x7A, 0x00ABu, 0x00030000, 0); kof_return(); }
+static void hugo_0x7A_entry(void) {
+    spawn_super_flash(CPU.a[4], 0);
+    special_begin(CPU.a[4], 0x7A, 0x00ABu, 0x00030000, 0);
+    kof_return();
+}
 static void hugo_0x7A_cont(void) {
     uint32_t a4 = CPU.a[4];
     kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
@@ -339,12 +363,28 @@ static void hugo_0x7A_cont(void) {
 }
 
 /* Megaton Press ($07B): body press arc, recover on landing. */
-static void hugo_0x7B_entry(void) { special_begin(CPU.a[4], 0x7B, 0x00ADu, 0x00038000, 0x00088000); kof_return(); }
+static void hugo_0x7B_entry(void) {
+    spawn_super_flash(CPU.a[4], 0);
+    special_begin(CPU.a[4], 0x7B, 0x00ADu, 0x00038000, 0x00088000);
+    kof_return();
+}
 static void hugo_0x7B_cont(void) {
     uint32_t a4 = CPU.a[4];
     kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
     if (landed(a4)) stop_motion(a4);
     if (step_finished()) finish(a4);
+    special_frame_end();
+}
+
+/* Hammer Mountain ($07C): Leader Super (one action, then neutral) */
+static void hugo_0x7C_entry(void) {
+    spawn_super_flash(CPU.a[4], 1);
+    special_begin(CPU.a[4], 0x7C, 0x00AEu, 0x00078000, 0);
+    kof_return();
+}
+static void hugo_0x7C_cont(void) {
+    kof_call_68k(KOF_FN_ATTACK_PROLOGUE);
+    if (step_finished()) finish(CPU.a[4]);
     special_frame_end();
 }
 

@@ -92,8 +92,66 @@ Diagnosed with `/diagnosing-bugs` against a feedback loop that needs no human: t
 - Supers were only checked without stock (they fall back to a normal); 11 template steps with command `$05` keep their effect spawn.
 - A static check of the imported fighter's tables against everything the universal handlers can request (the checklist's main recommendation) would have caught defect 3 before a playtest.
 - Owner playtest of `cand-t05-hugo-fix3` (2026-11-22 15:28): Hugo appears and is playable, and supers start and spend the gauge, but the super flash (screen freeze with a blue glow for supers, red for the Leader Super) does not appear; some commands play the right animation for a different command. Next step agreed in principle: a paired capture, the owner performing a listed set of moves in SVC (MAME capture) and in the Rehearsal while the agent records and compares command → state → action per move.
-- Super flash, findings so far (2026-11-22): with stocks poked (`KOF_REHEARSAL_POKE=5300:0x2FE804=3`) and Kyo forced into P1 (`KOF_REHEARSAL_FORCE=0x30:0x1e`), Kyo's qcf×2+A enters state `$09C` and qcb-hcf+A state `$095`, both with the full flash (darkened screen, glow trail). The flash shows up as short-lived child objects: `TOOLTASK` (word `+$20 = $002C`) about 4 frames after the `$09C` state change, and `FIX WRIT`/`PALETTE` objects on the `$095` match frame. When the shared matcher accepts a record it also spends stocks from the command object's `+$15` bits 4–6 and runs `$029BA6`, which picks one of 8 routines by `+$15` bits 0–2 (four of them set `+$D6` bits 4–7). Hugo's native command check spends stocks but skips that path and has no move script, so neither source of the flash runs. The table at `$054940` that holds `$03DE46` is slot `$30`'s own state table (reaction states), not the flash spawner. Next: find the routine that creates the flash objects (RAM diff around the flash frame, or the move-script interpreter `$02A600`) and call it from the super hooks; blue for supers, red for the Leader Super.
-- Paired capture scope (owner, 2026-11-22): first round covers intro, taunt, win pose, standing/crouching/jumping normals, standing and crouching guard, being hit standing/crouching/in the air, knockdown, and the KOF adaptations (run, evasive roll); specials come later. Both sides record **hitboxes, hurtboxes, guard and push boxes per frame**: SVC already through `tools/kof2003/match/svc_capture.lua`; the Rehearsal needs the monitor to print the active fighters' box slots (`+$A0` guard/throw, `+$A6`/`+$AC` hurt, `+$B2` attack, `+$B8` push, 6 bytes each) and a converter to KOF's coordinates. This matters now: Hugo's converted actions still carry the template's (Ash's) boxes ("mask/flags/boxes from source step" in the slice log).
+- Super flash resolved (2026-11-22): The super effect creation routine is `$0414DE` (`KOF_FN_SPAWN_EFFECT`), which takes:
+  - `D0.w`: effect ID (`$002C` for standard Super Flash, `$002D` for Leader Super Flash)
+  - `D1.w`: X offset (0)
+  - `D2.w`: Y offset (0)
+  - `A4`: fighter object pointer
+  It allocates and spawns a `TOOLTASK` object (`$002C` with sound `$B4` and action `$59` for blue super flash; `$002D` with sound `$B5` and action `$5B` for red leader super flash), which freezes the engine (`ori.b #$E0, (-$357,A5)`), dims/flashes the palette (`move.l #$7FFF7FFF, ($13C6,A5); move.b #$FF, ($13C5,A5)`), plays the burst animation, and restores the palette and timing when finished.
+  In `src/kof2003_hooks.c` / `.h`, `spawn_super_flash(a4, is_leader)` is called directly from `hugo_0x7A_entry` (Hammer Frenzy, blue), `hugo_0x7B_entry` (Megaton Press, blue), and `hugo_0x7C_entry` (Hammer Mountain, red). Hammer Mountain requires `spend_stocks(2)`. A grounded check `pos_y(a4) <= 0` was also added so ground specials/supers can no longer be triggered while airborne.
+  Verified with `run.ps1` (`-Poke '5300:0x2FE804=3'`, `-Objects 0x30`): at frame 5415 `TOOLTASK 002c` spawned, and at frame 5815 `TOOLTASK 002d` spawned; both completed cleanly (`exit=0 fatal=[]`). Screenshots captured: `private/work/from-scratch-fighter/diag/hugo-flash-super.png` and `hugo-flash-leader.png`. All 126 unit tests pass.
+
+- Paired capture protocol (SVC + Ensaio, 2026-11-22):
+  Scope for Round 1:
+  1. Intro (start of round, before round 1 call)
+  2. Taunt (Start button)
+  3. Win pose (round end)
+  4. Standing normals:
+     - Far A, Far B, Far C, Far D
+     - Close A, Close B, Close C, Close D
+  5. Crouching normals:
+     - Crouch A, Crouch B, Crouch C, Crouch D
+  6. Jumping normals:
+     - Neutral jump A, B, C, D
+     - Diagonal jump (forward/backward) A, B, C, D
+  7. Guard:
+     - Standing guard (block high/mid)
+     - Crouching guard (block low)
+  8. Get-hit reactions:
+     - Hit standing (high/mid hit)
+     - Hit crouching (low hit)
+     - Hit in the air (juggle/air reset)
+  9. Knockdown:
+     - Hard knockdown / sweep (crouch D) / blowback (C+D)
+     - Wake-up / get-up roll
+  10. Movement adaptations:
+      - Forward run (dash / adaptation proposal: Lariat run-up)
+      - Evasive roll forward and backward (A+B)
+
+  Recording pipeline:
+  - **SVC Side:** MAME with `tools/kof2003/match/svc_capture.lua`. Records Hugo's command, state, action, pose ID, frame duration, and box coordinates (attack, hurt, push).
+  - **Ensaio Side:** `Jogar-Ensaio.cmd` / native player with monitor recording frame-by-frame box slots (`+$A0` guard/throw, `+$A6`/`+$AC` hurt, `+$B2` attack, `+$B8` push) and state/action transitions.
+  - **Comparison & Remapping:** Compare sequence timings and map each SVC animation to the proper KOF 2003 action index in `hugo_moveset.py` and `svc_solo_slice.py`. Fixes the observed mismatched animations (e.g., standing C showing crouch, jump C showing stun).
+
+### Owner playtest of `cand-t05-hugo-fix3`, detailed (2026-11-22, afternoon)
+
+H = hits the opponent, W = whiffs (maybe no hitbox). "SVC X" = the SVC animation the owner recognised.
+
+- Name plate: shows HUGO only while he fights and is on screen; empty when he is not fighting.
+- Stance (idle): good, but seems to miss frames (Hugo's SVC idle is longer than most).
+- Walk forward/back and backdash: perfect. Run: Hugo does forward rolls. Proposal (owner): for Hugo only, the run can reuse the run-up of his Lariat-type special.
+- Standing A and standing D: SVC dash pose, without moving (H). Standing B: SVC back-jump take-off, without moving (H). Standing C: crouch pose (W).
+- Jump A: rolls back and lands on his hands (SVC ukemi/recovery?) (H). Jump B: SVC whiffed normal throw (H). Jump C: exactly SVC stun (H). Jump D: crouched, looking down, turning his head (recovering from something) (H).
+- Crouch: loops the crouching turn-around (cross-up) animation (W). Every button (A/B/C/D) plays the standing turn-around animation (W).
+- hcb+A/C: SVC jump A, on the ground or in the air; sometimes SVC standing A while rising (H). hcb+B/D: SVC jump B, ground or air, travels far forward (H).
+- Quarter circle (direction not stated) + A/C: a chest bump (guard-cancel move?), also works in the air (W). Quarter circle + B/D: slower whiffed-grab animation (command grab?), B faster than D, moves forward (H).
+- qcf×2+A/C: SVC crouching C, spends a stock, plays Ash's super voice, no super flash, also in the air (H). qcf×2+B/D: SVC standing D (or jump D), spends a stock, no flash, also in the air (W).
+
+Reading: the action numbers the hooks and universal states request land on the wrong converted animations (an index shift or wrong mapping in `hugo_moveset`/the slice), and air checks are missing for specials/supers. This is the input for the paired capture below.
+
+### Session log 2026-11-22 (afternoon): super flash
+
+Work in progress; each step is written here as it lands, so this is also the handoff.
 
 ### Diagnóstico e correções (22/11/2026, PT-BR)
 
@@ -117,5 +175,43 @@ Diagnosticado com `/diagnosing-bugs` sobre um ciclo de teste que dispensa o dono
 - Supers só foram testados sem barra; 11 passos com comando `$05` mantêm o efeito.
 - Falta a verificação estática das tabelas do importado contra o que os handlers universais pedem.
 - Teste do dono no `cand-t05-hugo-fix3` (22/11, 15:28): o Hugo aparece e é jogável, e os supers saem e gastam a barra, mas falta a tela congelada antes do super (brilho azul no super, vermelho no Leader Super); alguns comandos tocam a animação certa de outro comando. O próximo passo combinado em princípio é uma captura pareada: o dono executa uma lista de golpes no SVC (captura do MAME) e no Ensaio, e o agente grava e compara comando → estado → ação em cada golpe.
-- Tela do super, achados até agora (22/11): com barra colocada por poke e o Kyo forçado no P1, os supers dele (`$09C` e `$095`) mostram o efeito completo, que aparece como objetos filhos de vida curta (`TOOLTASK` com `+$20 = $002C`, `FIX WRIT`, `PALETTE`). O casador do motor, ao aceitar um registro, gasta a barra pelo `+$15` do objeto de comando e roda `$029BA6`; a checagem em C do Hugo gasta a barra mas pula esse caminho, e o Hugo não tem move script, então nenhuma das duas origens do efeito roda. Próximo passo: achar a rotina que cria esses objetos e chamá-la dos ganchos de super (azul no super, vermelho no Leader Super).
-- Escopo da captura em par (dono, 22/11): a primeira rodada cobre intro, provocação, vitória, normais em pé/agachado/pulo, defesa em pé e agachado, ser atingido em pé/agachado/no ar, queda, corrida e esquiva; especiais depois. Os dois lados gravam **caixas de golpe, de corpo, de defesa e de empurrão por quadro**: o SVC já pelo `svc_capture.lua`; no Ensaio falta o monitor imprimir as caixas dos lutadores ativos (`+$A0`, `+$A6`/`+$AC`, `+$B2`, `+$B8`, 6 bytes cada) e um conversor de coordenadas. Isso importa já: as ações convertidas do Hugo ainda usam as caixas do molde (Ash).
+- Tela do super resolvida (22/11/2026): A rotina de criação do efeito é `$0414DE` (`KOF_FN_SPAWN_EFFECT`), que recebe:
+  - `D0.w`: ID do efeito (`$002C` para Super normal, `$002D` para Leader Super)
+  - `D1.w`: deslocamento X (0)
+  - `D2.w`: deslocamento Y (0)
+  - `A4`: ponteiro do objeto do lutador
+  Ela aloca e inicializa o objeto filho `TOOLTASK` (`$002C` com som `$B4` e ação `$59` no super azul; `$002D` com som `$B5` e ação `$5B` no Leader Super vermelho), que congela o motor (`ori.b #$E0, (-$357,A5)`), escurece a paleta (`move.l #$7FFF7FFF, ($13C6,A5); move.b #$FF, ($13C5,A5)`), executa a animação de clarão/círculo e restaura o tempo e a paleta ao terminar.
+  Em `src/kof2003_hooks.c` / `.h`, `spawn_super_flash(a4, is_leader)` é chamada diretamente das entradas do Hammer Frenzy (`0x7A`, azul), Megaton Press (`0x7B`, azul) e Hammer Mountain (`0x7C`, vermelho). O Leader Super passou a exigir `spend_stocks(2)`. Foi adicionada também a trava de chão `pos_y(a4) <= 0`, impedindo que golpes especiais e supers saiam no ar.
+  Verificado via `run.ps1` (`-Poke '5300:0x2FE804=3'`, `-Objects 0x30`): no quadro 5415 o `TOOLTASK 002c` foi criado, e no quadro 5815 o `TOOLTASK 002d` foi criado; ambos concluíram sem erro (`exit=0 fatal=[]`). Capturas de tela gravadas: `private/work/from-scratch-fighter/diag/hugo-flash-super.png` e `hugo-flash-leader.png`. Todos os 126 testes unitários passam.
+
+- Roteiro da captura em par (SVC + Ensaio, 22/11/2026):
+  Escopo da Rodada 1:
+  1. Intro (início da luta, antes do anúncio do round 1)
+  2. Provocação (botão Start)
+  3. Vitória (pose ao vencer o round)
+  4. Normais em pé:
+     - Longe: A, B, C, D
+     - Perto: A, B, C, D
+  5. Normais agachado:
+     - Baixo + A, Baixo + B, Baixo + C, Baixo + D
+  6. Normais no pulo:
+     - Pulo neutro (reto): A, B, C, D
+     - Pulo diagonal (frente/trás): A, B, C, D
+  7. Guarda/Defesa:
+     - Defesa em pé (trás / guarda alta e média)
+     - Defesa agachado (baixo-trás / guarda baixa)
+  8. Ser atingido (reações a dano):
+     - Atingido em pé (alto/médio)
+     - Atingido agachado (baixo)
+     - Atingido no ar (juggle / reset aéreo)
+  9. Queda:
+     - Queda pesada / rasteira (baixo + D) / golpe com C+D
+     - Recuperação no chão / rolamento ao cair
+  10. Movimentação adaptada:
+      - Corrida para frente (proposta: animação da corrida do Lariat)
+      - Esquiva / rolamento para frente e para trás (A+B)
+
+  Fluxo de gravação:
+  - **Lado SVC:** MAME com `tools/kof2003/match/svc_capture.lua`. Grava comando, estado, ação, ID de pose, duração e coordenadas de caixas (ataque, corpo, empurrão) por quadro.
+  - **Lado Ensaio:** `Jogar-Ensaio.cmd` / player nativo com monitor gravando caixas (`+$A0` guarda/agarrão, `+$A6`/`+$AC` corpo, `+$B2` ataque, `+$B8` empurrão) e transição de estado/ação quadro a quadro.
+  - **Comparação e Remapeamento:** Alinhar as durações e apontar cada animação do SVC para o índice correto de ação do KOF 2003 em `hugo_moveset.py` e `svc_solo_slice.py`. Corrige as animações invertidas (ex: C em pé mostrando agachado, C no pulo mostrando stun).

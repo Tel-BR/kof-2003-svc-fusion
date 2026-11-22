@@ -59,6 +59,7 @@
 #define KOF_FN_LOAD_OPPONENT        0x027420u /* opponent -> A3 */
 #define KOF_FN_SPEND_STOCKS         0x028506u /* D0.b stocks -> D0.w = -1 on success */
 #define KOF_FN_COMMAND_MATCHER      0x029510u /* A2 = list -> D7 = 1 and D0 = state on a match */
+#define KOF_FN_SPAWN_EFFECT         0x0414DEu /* D0.w effect ID (0x2C super, 0x2D leader), D1.w x, D2.w y, A4 fighter */
 
 /* Provided by the candidate runtime's exec.c (build_candidate.patch_exec_c). */
 void exec_call_68k(uint32_t addr);

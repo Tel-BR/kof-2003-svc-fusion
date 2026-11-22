@@ -19,6 +19,8 @@ HARNESS = r'''
 #include <string.h>
 static uint8_t ram[65536];
 uint8_t *bus_wram(void) { return ram; }
+uint8_t *ng_wmap[256];
+void ng_w8_slow(uint32_t a, uint8_t v) { (void)a; (void)v; }
 void kof_rehearsal_monitor(long, const ng_input_t *);
 int main(int argc, char **argv) {
     ng_input_t input = {0};
