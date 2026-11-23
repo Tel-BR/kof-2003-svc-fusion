@@ -307,3 +307,24 @@ def test_install_compiled_fighter_in_mock_prom():
     # Check written script blob matches
     written_blob = mock_prom[target_offset:target_offset + len(compiled.script_blob)]
     assert written_blob == compiled.script_blob
+
+
+@pytest.mark.skipif(not SVC_ROM_PATH.exists(), reason="SVC Chaos maincpu.bin not present in private/")
+def test_compile_fighter_complete_with_specials():
+    """Verify that compile_fighter compiles universal states and special actions for Guile and Hugo."""
+    rom = E.load_svc_rom(SVC_ROM_PATH)
+    guile = E.extract_fighter(rom, 19)
+    compiled_g = C.compile_fighter(guile)
+    assert compiled_g.total_actions == 158
+    assert 0x00A0 in compiled_g.actions  # Sonic Boom A
+    assert 0x00A1 in compiled_g.actions  # Sonic Boom C
+    assert 0x00A7 in compiled_g.actions  # Somersault Kick B
+    assert 0x0390 in compiled_g.actions  # Sonic Boom Projectile
+
+    hugo = E.extract_fighter(rom, 26)
+    compiled_h = C.compile_fighter(hugo)
+    assert compiled_h.total_actions == 152
+    assert 0x00A0 in compiled_h.actions  # Giant Palm Bomber Light
+    assert 0x00A2 in compiled_h.actions  # Monster Lariat Light
+    assert 0x00A5 in compiled_h.actions  # Moonsault Leap
+    assert 0x00AD in compiled_h.actions  # Megaton Press

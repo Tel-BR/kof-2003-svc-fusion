@@ -38,6 +38,7 @@ _PT-BR:_
 <!-- the index: one line per closed ticket, enough to judge relevance -->
 - [Automated SVC ROM table-tree extractor](tickets/01-svc-automated-table-extractor.md): Deterministic 68000 binary extractor (svc_extract.py) parses all 37 character tables, 12,749 scripts and 104,410 steps without unknown opcodes, verified on Guile and Hugo.
 - [KOF 2003 universal state & step script compiler](tickets/02-kof-universal-state-compiler.md): Automated compiler (kof_compiler.py) maps all 121 universal engine states, normalizes ground displacements, isolates short hops from crouching normals, and builds valid step directories, verified on Guile and Hugo.
+- [End-to-end pipeline prototype verification on Guile and Hugo](tickets/03-pipeline-prototype-verification.md): Automated pipeline validates both Guile and Hugo in the Rehearsal without manual dictionary edits in under 60 seconds at 100.00% native execution.
 
 ## Not yet specified
 

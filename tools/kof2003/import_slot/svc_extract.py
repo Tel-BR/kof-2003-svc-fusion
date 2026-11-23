@@ -614,6 +614,7 @@ def main() -> None:
     parser.add_argument('--rom', type=Path, default=Path('private/work/decryption-mame/results/svc-program-mame/maincpu.bin'),
                         help='Path to decrypted SVC Chaos maincpu.bin')
     parser.add_argument('--table', type=int, choices=range(37), help='Extract single Table ID (0..36)')
+    parser.add_argument('--fighter', type=str, help='Extract single fighter by name (e.g. guile, hugo)')
     parser.add_argument('--all', action='store_true', help='Extract all Tables 0..36')
     parser.add_argument('--validate', action='store_true', help='Run verification suite on Guile and Hugo')
     parser.add_argument('--summary', action='store_true', help='Print extraction summary table')
@@ -627,6 +628,76 @@ def main() -> None:
     print(f"Loading ROM from {args.rom}...")
     rom = load_svc_rom(args.rom)
     print(f"Loaded {len(rom):,} bytes.")
+
+    table_id = args.table
+    if args.fighter:
+        fighter_norm = args.fighter.strip().lower()
+        fighter_map = {
+            'guile': 19,
+            'hugo': 26,
+            'ash': 36,
+            'kyo': 0,
+            'iori': 1,
+            'ryo': 2,
+            'terry': 3,
+            'mai': 4,
+            'kasumi': 5,
+            'kim': 6,
+            'karate': 7,
+            'choi': 8,
+            'earthquake': 9,
+            'genjuro': 10,
+            'shiki': 11,
+            'geese': 12,
+            'mars': 13,
+            'goenitz': 14,
+            'athena': 15,
+            'ryu': 16,
+            'ken': 17,
+            'chunli': 18,
+            'chun-li': 18,
+            'dhalsim': 20,
+            'boxer': 21,
+            'balrog': 21,
+            'claw': 22,
+            'vega': 22,
+            'sagat': 23,
+            'dictator': 24,
+            'bison': 24,
+            'gouki': 25,
+            'akuma': 25,
+            'tessa': 27,
+            'tabasa': 27,
+            'zero': 28,
+            'demitri': 29,
+            'dan': 30,
+            'redarremer': 31,
+        }
+        if fighter_norm in fighter_map:
+            table_id = fighter_map[fighter_norm]
+        else:
+            for tid, name in ROSTER_NAMES.items():
+                if fighter_norm in name.lower():
+                    table_id = tid
+                    break
+            else:
+                print(f"Error: Unknown fighter '{args.fighter}'", file=sys.stderr)
+                sys.exit(1)
+
+    if table_id is not None:
+        print(f"\nExtracting Table {table_id} ({ROSTER_NAMES.get(table_id, 'Unknown')})...")
+        fighter = extract_fighter(rom, table_id)
+        uniq_anims = len(set(fighter.animations.values()))
+        print(f"Extracted {len(fighter.records)} records, {len(fighter.pose_pointers)} poses, {uniq_anims} unique animations.")
+        if table_id == 19:
+            guile_res = validate_guile(fighter)
+            print(f"  Guile Validation: {guile_res['status']} ({guile_res['unique_animations']} unique animations)")
+            print(f"  Idle frames: {guile_res['idle_frames']}, Walk Fwd: {guile_res['walk_fwd_frames']}, Walk Back: {guile_res['walk_back_frames']}")
+        elif table_id == 26:
+            hugo_res = validate_hugo(fighter)
+            print(f"  Hugo Validation:  {hugo_res['status']} ({hugo_res['unique_animations']} unique animations)")
+            print(f"  Idle frames: {hugo_res['idle_frames']}, Walk Fwd: {hugo_res['walk_fwd_frames']}, Walk Back: {hugo_res['walk_back_frames']}")
+        return
 
     if args.validate or (not args.table and not args.all):
         print("\nValidating Guile (Table 19)...")

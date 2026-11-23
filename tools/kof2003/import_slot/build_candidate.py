@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import guile_moveset  # noqa: E402
 import hugo_moveset  # noqa: E402
+import kof_compiler  # noqa: E402
 import map_fighter_handlers  # noqa: E402
 import map_hitbox_kinds  # noqa: E402
 import map_intro_opponent  # noqa: E402
@@ -78,7 +79,7 @@ def check_inside_private(*paths):
 
 def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6,
                          svc_v1=None, template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000,
-                         fighter='hugo'):
+                         fighter='hugo', pipeline='automated'):
     """Build the complete patched ROM set for the candidate on the given template fighter."""
     fighter_id = template_id
     check_inside_private(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6)
@@ -181,9 +182,19 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
     slice_bin = chain_dir / 'slice.bin'
     slice_log = chain_dir / 'slice.log'
     if not slice_bin.exists():
-        spec = svc_solo_slice.HUGO if fighter == 'hugo' else svc_solo_slice.GUILE_V2
-        svc_solo_slice.prepare(cur_pd, slice_bin, cur_hash, svc_prog, sha256(svc_prog),
-                               fighter_id, slice_log, spec=spec)
+        if pipeline == 'automated' and svc_prog.stat().st_size >= 0x800000:
+            table_id = 19 if fighter == 'guile' else 26
+            raw_svc = svc_prog.read_bytes()
+            cur_data = bytearray(cur_pd.read_bytes())
+            patched, log_lines, compiled = kof_compiler.install_fighter_slice(
+                cur_data, raw_svc, table_id=table_id, fighter_id=imported_id
+            )
+            slice_bin.write_bytes(patched)
+            slice_log.write_text('\n'.join(log_lines) + '\n', encoding='utf-8')
+        else:
+            spec = svc_solo_slice.HUGO if fighter == 'hugo' else svc_solo_slice.GUILE_V2
+            svc_solo_slice.prepare(cur_pd, slice_bin, cur_hash, svc_prog, sha256(svc_prog),
+                                   fighter_id, slice_log, spec=spec)
     cur_pd = slice_bin
     cur_hash = sha256(cur_pd)
 
@@ -392,9 +403,9 @@ def compile_candidate(cand_dir, entries_path, parallel=4):
     return exe
 
 
-def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
+def build_candidate(out_dir=None, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
                     svc_v1=None, port_src=None, runtime_src=None, entries_path=None, parallel=4,
-                    template_id=TEMPLATE_ID, fighter='hugo'):
+                    template_id=TEMPLATE_ID, fighter='hugo', pipeline='automated'):
     """Main orchestration function to build the complete candidate."""
     if control_dir is None:
         control_dir = PRIVATE / 'work/mvs-control-v0.1.0/roms'
@@ -413,14 +424,17 @@ def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c
     if entries_path is None:
         entries_path = PRIVATE / 'work/first-import/native-t13/entries.txt'
 
+    if out_dir is None:
+        out_dir = PRIVATE / 'work/definitive-pipeline' / f'cand-{fighter}'
+
     out_dir = Path(out_dir)
     check_inside_private(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f'[1/4] Building candidate ROMs ({fighter}) into {out_dir / "roms"}...')
+    print(f'[1/4] Building candidate ROMs ({fighter}, pipeline={pipeline}) into {out_dir / "roms"}...')
     build_candidate_roms(control_dir, out_dir / 'roms', out_dir / 'chain',
                          svc_prog, svc_c5, svc_c6, svc_v1=svc_v1, template_id=template_id,
-                         fighter=fighter)
+                         fighter=fighter, pipeline=pipeline)
 
     odd_name = f'{fighter}-svc.c13'
     even_name = f'{fighter}-svc.c14'
@@ -433,22 +447,59 @@ def build_candidate(out_dir, control_dir=None, svc_prog=None, svc_c5=None, svc_c
     print(f'[4/4] Compiling native player in {out_dir / "build"}...')
     exe = compile_candidate(out_dir, entries_path, parallel=parallel)
     print(f'Candidate built successfully: {exe}')
+
+    # Generate Jogar-Ensaio-{fighter}.ps1 inside the candidate directory
+    ps1_path = out_dir / f'Jogar-Ensaio-{fighter}.ps1'
+    fighter_title = fighter.capitalize()
+    ps1_content = f'''# Abre o candidato do pipeline definitivo ({fighter_title} no ID $30)
+# no player nativo build\\KOF 2003.exe, com janela. Fica em private/, nunca vai para o git.
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+foreach ($name in 'KOF_REHEARSAL_FORCE', 'KOF_REHEARSAL_POKE', 'KOF_REHEARSAL_DUMP', 'KOF_REHEARSAL_P2_TEAM',
+                  'KOF_REHEARSAL_TRACE', 'KOF_REHEARSAL_LONE_ID', 'KOF_DBG_PCTRACE', 'KOF_T17', 'KOF_T17R') {{
+    Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+}}
+$env:KOF_REHEARSAL_MONITOR = '1'
+$logDir = "$here\\logs"
+if (-not (Test-Path $logDir)) {{ New-Item -ItemType Directory -Path $logDir | Out-Null }}
+$log = "$logDir\\sessao-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
+Write-Host "Abrindo o jogo ({fighter_title} gerado pelo pipeline definitivo no `$30). Registro da sessao: $log"
+$game = Start-Process -FilePath "$here\\build\\KOF 2003.exe" -Wait -PassThru -RedirectStandardError $log `
+    -ArgumentList @('--rom-path', "`"$here\\roms`"", '--bios', 'sp-s2.sp1')
+Write-Host "Jogo encerrado (codigo $($game.ExitCode))."
+'''
+    ps1_path.write_text(ps1_content, encoding='utf-8')
+
+    # Update root Jogar-Ensaio.cmd to point to this candidate launcher
+    cmd_path = ROOT / 'Jogar-Ensaio.cmd'
+    rel_ps1 = ps1_path.relative_to(ROOT)
+    cmd_content = f'''@echo off
+rem Atalho pessoal (ignorado pelo git): abre o candidato do Ensaio gerado pelo pipeline definitivo ({rel_ps1}).
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0{rel_ps1}"
+if errorlevel 1 pause
+'''
+    cmd_path.write_text(cmd_content, encoding='utf-8')
+    print(f'Repointed Jogar-Ensaio.cmd -> {rel_ps1}')
+
     return exe
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('destination', type=Path, help='Output candidate directory (must be in private/)')
+    parser.add_argument('destination', type=Path, nargs='?', default=None,
+                        help='Output candidate directory (must be in private/, default: private/work/definitive-pipeline/cand-<fighter>)')
     parser.add_argument('--parallel', type=int, default=4, help='Parallel compile jobs')
     parser.add_argument('--template-id', type=lambda v: int(v, 0), default=TEMPLATE_ID,
                         help='original fighter whose code and data the import runs on (default Ash, 0x00)')
     parser.add_argument('--fighter', choices=['hugo', 'guile'], default='hugo',
                         help='Imported fighter candidate (default: hugo)')
+    parser.add_argument('--pipeline', choices=['automated', 'manual'], default='automated',
+                        help='Pipeline mode (default: automated)')
     args = parser.parse_args()
 
     try:
         exe = build_candidate(args.destination, parallel=args.parallel, template_id=args.template_id,
-                              fighter=args.fighter)
+                              fighter=args.fighter, pipeline=args.pipeline)
         print(f'Done: {exe}')
     except Exception as e:
         print(f'Error building candidate: {e}', file=sys.stderr)
