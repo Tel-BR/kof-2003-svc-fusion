@@ -1,5 +1,10 @@
 """Guile's moveset definitions for KOF 2003 Slot $30 (Ticket 05).
 
+[DEPRECATED / ARCHIVED by ADR 0005]:
+Manual Python dictionary moveset definition. Superseded by automated deterministic binary
+extraction via svc_extract.py and template-free native C state machines (ADR 0005).
+Do NOT use as a pattern for new fighters.
+
 Defines Guile (SVC Table 19 / $13) animation records, timings, and action mappings.
 All record addresses are 68000 addresses in SVC Chaos ROM; durations are frames.
 Guile is a charge projectile and charge flash-kick fighter.

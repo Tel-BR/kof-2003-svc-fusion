@@ -1,5 +1,11 @@
 """Neutral Template & Sanitized Engine Boundary for KOF 2003 Imported Fighters (Ticket 04 & 05).
 
+[DEPRECATED / ARCHIVED by ADR 0005]:
+This module represents the legacy "Template Fighter" approach that borrowed Ash Crimson's
+engine structures. It is superseded by template-free native C state machines (ADR 0005)
+and should NOT be used for new imports (such as Ryu). Kept strictly for backward
+compatibility with historical tests.
+
 Implements ADR 0004:
 Builds a character-agnostic Neutral Template in free fixed ROM ($054600..$0553FF):
   - 1,024-entry RTS stub table at $053600..$0545FF (neutralizes Routine Tables 1 and 2).

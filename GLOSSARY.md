@@ -73,11 +73,17 @@ _Avoid_: missing voice, skipped sample
 _PT-BR — **Voz pendente**: voz própria de um personagem importado que o SVC toca mas que não coube no espaço de som livre, então o lutador fica sem ela até o espaço crescer; fica anotada num registro por lutador para poder ser acrescentada depois. Evitar: voz faltando, amostra pulada._
 
 
-**Template Fighter**:
-The original KOF 2003 fighter whose command lists, move scripts, own routines, hit data and boxes an Imported Character runs on, while drawing the donor's art; the import inherits the template's move behaviour unless it is removed.
+**Template Fighter** *(Deprecated)*:
+An obsolete paradigm (abandoned in ADR 0005) where an original KOF 2003 fighter's command lists, move scripts, own routines, hit data, and boxes were borrowed by an Imported Character while drawing the donor's art. Proved to produce compromised hybrid fighters (e.g. Ash-Guile). Replaced by template-free native C state machines.
 _Avoid_: source fighter, base character, clone source
 
-_PT-BR — **Lutador-molde**: o lutador original do KOF 2003 cujas listas de comandos, scripts de golpe, rotinas próprias, dados de acerto e caixas o personagem importado usa, desenhando a arte do doador; o importado herda o comportamento dos golpes do molde, a não ser que ele seja removido. Evitar: lutador de origem, personagem base, origem do clone._
+_PT-BR — **Lutador-molde** *(Descontinuado)*: paradigma obsoleto (abandonado na ADR 0005) no qual as listas de comandos, scripts de golpe, rotinas próprias, dados de acerto e caixas de um lutador original do KOF 2003 eram pegos emprestados por um personagem importado enquanto desenhava a arte do doador. Provou gerar lutadores híbridos e comprometidos (ex.: Ash-Guile). Substituído por máquinas de estado nativas em C sem molde. Evitar: lutador de origem, personagem base, origem do clone._
+
+**Curated Tier**:
+The focused roster of 4–8 iconic, high-impact fighters (beginning with Ryu) selected under ADR 0005 to receive full artisanal native C state engines, authentic VROM audio profiles, and genuine SROM art assets.
+_Avoid_: partial roster, cut content
+
+_PT-BR — **Elenco Curado**: o elenco focado de 4 a 8 lutadores icônicos de alto impacto (iniciando por Ryu) selecionado sob a ADR 0005 para receber motores de estado nativos em C completos e artesanais, perfis sonoros autênticos na VROM e ativos de arte genuínos na SROM. Evitar: elenco parcial, corte de conteúdo._
 
 **Native Dispatch Hook**:
 A custom C routine registered in the native player's dispatcher that intercepts a fighter routine address to run an Imported Character's own move, projectile, state, or physics logic directly in C instead of running a Template Fighter's or hand-patched 68000 routine.

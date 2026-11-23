@@ -1,5 +1,14 @@
 # Import playbook: bringing an SVC Exclusive Character into KOF 2003
 
+> [!CAUTION]
+> **ARCHIVED / DEPRECATED (SUPERSEDED BY ADR 0005)**
+> This playbook documents the legacy "Template Fighter" (`Lutador-molde`) approach (wrapping an imported character inside an existing KOF 2003 fighter's 68000 routines, such as Ash Crimson `$00`). Empirical testing in the Rehearsal proved that template cloning creates compromised, uncanny hybrids that inherit the template's audio dispatch, conflicting internal engine flags, and inappropriate move behavior.
+> Under **ADR 0005**, this approach is officially retired. All future imports for the Curated Tier (beginning with **Ryu**, Table 16) use template-free native C state machines, clean binary data from `svc_extract.py`, authentic VROM voice profiles, and genuine SROM art.
+>
+> _PT-BR: **ARQUIVADO / DESCONTINUADO (SUBSTITUÍDO PELA ADR 0005)**_
+> _Este playbook documenta a abordagem legada de "Lutador-molde" (envelopar um personagem importado no código 68000 de outro lutador original do KOF 2003, como Ash Crimson `$00`). Testes empíricos no Ensaio comprovaram que a clonagem de molde gera híbridos desajeitados e imperfeitos que herdam o áudio, flags internas conflitantes e comportamentos estranhos do molde._
+> _Sob a **ADR 0005**, esta abordagem foi oficialmente aposentada. Todas as importações futuras para o Elenco Curado (iniciando por **Ryu**, Tabela 16) utilizam máquinas de estado nativas em C sem molde, dados binários puros do `svc_extract.py`, bancos de voz autênticos na VROM e arte genuína na SROM._
+
 What the first import (Guile at ID `$30`, tickets 04 and 05) taught us, written so the next fighter takes days, not weeks. Read it with [slot anatomy](slot-anatomy.md) (where every per-ID table lives) and the [sound ledger](sound-ledger.md). Addresses are KOF 2003 68000 addresses unless they say SVC. No game data here: only addresses, sizes, counts and rules.
 
 ## 1. The architecture in one picture

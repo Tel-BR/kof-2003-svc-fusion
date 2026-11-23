@@ -1,5 +1,10 @@
 """Hugo's moveset definitions for KOF 2003 Slot $30 (Ticket 05).
 
+[DEPRECATED / ARCHIVED by ADR 0005]:
+Manual Python dictionary moveset definition. Superseded by automated deterministic binary
+extraction via svc_extract.py and template-free native C state machines (ADR 0005).
+Do NOT use as a pattern for new fighters.
+
 Defines Hugo (SVC Table 26 / $1A) animation records, timings, and action mappings.
 All record addresses are 68000 addresses in SVC Chaos ROM; durations are frames.
 Hugo is a projectile-free strike and command-grab fighter.
