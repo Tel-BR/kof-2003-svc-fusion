@@ -1,11 +1,15 @@
 ---
 title: "Ryu as the first template-free Curated Tier fighter in Imported Slot $30"
-triage: ready-for-agent
+triage: wontfix
 ---
 
 # Ryu as the first template-free Curated Tier fighter in Imported Slot $30
 
 _PT-BR: a versão em português fica logo depois da versão em inglês._
+
+> **Superseded (2026-11-23).** The owner replaced the one-fighter-at-a-time plan with a phased import of three fighters at once (the Special Operations trio: Guile, Dhalsim, Chun-Li), mapped under `docs/wayfinder/`. The decisions of 2026-11-23 recorded here still hold: Route B for sound, the Exceed as a Leader Super, and SVC comparison limited to the shared repertoire. No tickets were cut from this spec.
+>
+> _**Substituída (23/11/2026).** O dono trocou o plano de um lutador por vez por uma importação em etapas de três lutadores ao mesmo tempo (o trio de Operações Especiais: Guile, Dhalsim, Chun-Li), mapeada em `docs/wayfinder/`. As decisões de 23/11/2026 registradas aqui continuam valendo: Rota B no som, Exceed como Leader Super e comparação com o SVC só no repertório comum. Nenhum ticket foi gerado a partir desta spec._
 
 ## Problem Statement
 
