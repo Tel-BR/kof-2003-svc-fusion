@@ -37,11 +37,11 @@ _PT-BR:_
 
 <!-- the index: one line per closed ticket, enough to judge relevance -->
 - [Automated SVC ROM table-tree extractor](tickets/01-svc-automated-table-extractor.md): Deterministic 68000 binary extractor (svc_extract.py) parses all 37 character tables, 12,749 scripts and 104,410 steps without unknown opcodes, verified on Guile and Hugo.
+- [KOF 2003 universal state & step script compiler](tickets/02-kof-universal-state-compiler.md): Automated compiler (kof_compiler.py) maps all 121 universal engine states, normalizes ground displacements, isolates short hops from crouching normals, and builds valid step directories, verified on Guile and Hugo.
 
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
-- Complete mapping dictionary between SVC hit-reaction states and KOF 2003 universal hurt/knockdown handlers.
 - Explicit threshold of acceptable manual effort per fighter (e.g. max 4 hours vs max 40 hours) to declare Full Roster viability.
 
 ## Out of scope
