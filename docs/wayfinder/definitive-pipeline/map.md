@@ -1,7 +1,7 @@
 ---
 label: wayfinder:map
 title: "Map: Definitive Automated Pipeline & Feasibility Gate / Mapa: Pipeline Automatizado Definitivo e Marco de Viabilidade"
-status: open
+status: closed
 ---
 
 # Map: Definitive Automated Pipeline & Feasibility Gate
@@ -39,11 +39,12 @@ _PT-BR:_
 - [Automated SVC ROM table-tree extractor](tickets/01-svc-automated-table-extractor.md): Deterministic 68000 binary extractor (svc_extract.py) parses all 37 character tables, 12,749 scripts and 104,410 steps without unknown opcodes, verified on Guile and Hugo.
 - [KOF 2003 universal state & step script compiler](tickets/02-kof-universal-state-compiler.md): Automated compiler (kof_compiler.py) maps all 121 universal engine states, normalizes ground displacements, isolates short hops from crouching normals, and builds valid step directories, verified on Guile and Hugo.
 - [End-to-end pipeline prototype verification on Guile and Hugo](tickets/03-pipeline-prototype-verification.md): Automated pipeline validates both Guile and Hugo in the Rehearsal without manual dictionary edits in under 60 seconds at 100.00% native execution.
+- [Definitive feasibility gate: full roster vs curated tier vs archival](tickets/04-definitive-feasibility-gate.md): Owner selected Option B (Curated Tier of 4–8 high-impact fighters) executed cleanly without Template Fighters, using dedicated C state engines, authentic VROM audio, and native SROM art (ADR 0005).
 
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
-- Explicit threshold of acceptable manual effort per fighter (e.g. max 4 hours vs max 40 hours) to declare Full Roster viability.
+- None remaining. All map objectives completed and strategic direction established.
 
 ## Out of scope
 

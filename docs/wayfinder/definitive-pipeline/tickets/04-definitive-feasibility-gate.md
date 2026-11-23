@@ -3,8 +3,8 @@ id: "04"
 title: "Definitive feasibility gate: full roster vs curated tier vs archival"
 label: wayfinder:grilling
 mode: HITL
-status: open
-assignee: ""
+status: closed
+assignee: antigravity
 blocked_by: ["03"]
 ---
 
@@ -51,3 +51,51 @@ Com base nas evidências empíricas, no grau de automação das ferramentas e no
 | **Effort per Fighter** | < 4 hours | 1–2 days | > 1 week per fighter |
 | **Combat Fidelity** | Flawless Neo Geo feel | Flawless on selected tier | Persistent engine glitches |
 | **Maintenance Burden** | Sustainable | Manageable | Exhausting / Unsustainable |
+
+## Resolution
+
+**Approved: Option B — Curated Tier (High-Impact Fighters), executed "the right way" without shortcuts or scaffolding.**
+
+The owner reviewed the technical findings from the Ticket 03 prototype in the Rehearsal and decisively selected Option B, rejecting template hacks and shortcuts. The automated template pipeline (`neutral_template.py`, based on Ash Crimson Slot `$00`, composite letter splicing in SROM, and partial sound sample patching) proved that trying to force a fighter into an existing template creates an uncanny, compromised hybrid rather than an authentic arcade experience.
+
+### Core Architectural Mandate for the Curated Tier:
+
+1. **Abolish Template Fighters (`Lutador-molde`):**
+   - No imported fighter shall inherit or borrow another fighter's state dispatch, command tables, or audio routing. Slot `$30` (and subsequent imported slots) must be configured from scratch with dedicated entry points.
+2. **Dedicated Native C State Engines:**
+   - Write clean, maintainable C state machines (e.g. `src/fighters/guile_state.c`) that evaluate genuine player input (charge directions, motions), manage action transitions, and interface with KOF 2003's shared engine subsystems cleanly.
+3. **Pure Binary Extraction as Ground Truth:**
+   - Keep `svc_extract.py` as the deterministic extraction tool for animations, poses, sprite layers, collision boxes, and frame durations directly from the SVC Chaos ROM, eliminating artisanal Python dictionary hacks.
+4. **Authentic VROM Sound Banks:**
+   - Import the complete voice profile of each curated fighter (light/heavy grunts, jump cries, special shouts, win quotes, round start dialogue) into KOF 2003's VROM and map them to dedicated character audio dispatch tables, eliminating any sound bleeding from base game fighters.
+5. **Authentic SROM Art & UI:**
+   - Draw genuine tile fonts and character select portraits directly into the SROM tables, discarding stitched nameplate workarounds.
+6. **Curated Roster Scope:**
+   - Concentrate engineering on a focused, high-impact roster (beginning with Guile and Hugo, followed by iconic picks such as Ken, Chun-Li, Sagat, and Boxer) where full artisanal polish delivers authentic Neo Geo arcade quality.
+
+Recorded in [ADR 0005: Curated Tier and Template-Free Native Fighter Architecture](../../../adr/0005-curated-tier-and-template-free-architecture.md).
+
+_PT-BR:_
+
+## Resolução
+
+**Aprovado: Opção B — Elenco Curado (Lutadores de Alto Impacto), executado "do jeito certo", sem atalhos nem andaimes.**
+
+O dono do repositório avaliou os resultados técnicos do protótipo do Ticket 03 no Ensaio e escolheu decisivamente a Opção B, rejeitando gambiarras e atalhos de moldes. O pipeline de molde automatizado (`neutral_template.py`, baseado no Ash Crimson Slot `$00`, montagem de letras recortadas na SROM e injeção parcial de áudio) provou que forçar um lutador sobre a carcaça de outro gera um híbrido bizarro e desajeitado em vez de uma experiência autêntica de arcade.
+
+### Mandato Arquitetural Obrigatório para o Elenco Curado:
+
+1. **Abolir os Lutadores-molde:**
+   - Nenhum personagem importado herdará ou tomará emprestado o despacho de estados, tabelas de comando ou roteamento de áudio de outro lutador. O Slot `$30` (e futuros slots importados) deve ser estruturado do zero com pontos de entrada dedicados.
+2. **Máquinas de Estado Nativas em C Dedicadas:**
+   - Escrever máquinas de estado limpas e sustentáveis em C (ex.: `src/fighters/guile_state.c`) que leiam os inputs reais do jogador (cargas de direção, movimentos), gerenciem transições de ação e conversem de forma limpa com os subsistemas compartilhados do KOF 2003.
+3. **Extração Binária Pura como Fonte da Verdade:**
+   - Manter o `svc_extract.py` como ferramenta determinística de extração para animações, poses, camadas de sprites, caixas de colisão e durações de quadros diretamente da ROM do SVC Chaos, eliminando de vez dicionários manuais em Python.
+4. **Bancos de Som Autênticos na VROM:**
+   - Importar o perfil sonoro completo de cada lutador curado (gritos de dor leve/pesado, pulos, gritos de golpes especiais, frases de vitória e diálogos de abertura) para a VROM do KOF 2003, associados a tabelas de áudio próprias, eliminando qualquer vazamento de áudio do jogo base.
+5. **Arte e Interface Autênticas na SROM:**
+   - Inserir fontes de tiles reais e portraits de seleção autênticos diretamente nas tabelas da SROM, descartando montagens de letras recortadas de outros nomes.
+6. **Escopo do Elenco Curado:**
+   - Concentrar o esforço de engenharia em um elenco selecionado e de alto impacto (começando por Guile e Hugo, seguidos por ícones como Ken, Chun-Li, Sagat e Boxer), onde o acabamento artesanal garanta qualidade genuína de arcade Neo Geo.
+
+Registrado em [ADR 0005: Elenco Curado e Arquitetura de Lutadores Nativos Sem Molde](../../../adr/0005-curated-tier-and-template-free-architecture.md).
