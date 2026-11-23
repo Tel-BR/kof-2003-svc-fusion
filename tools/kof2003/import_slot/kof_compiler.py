@@ -206,53 +206,64 @@ ACT_QUICK_SHIFT_EXIT_3 = 0x067
 ACT_SHIFT_ATTACK_ENTRY = 0x068
 ACT_SHIFT_ATTACK_LAND  = 0x069
 
-# Standing Normals (Universal states $40..$4B)
-ACT_STAND_A_FAR        = 0x070
-ACT_STAND_A_CLOSE      = 0x071
-ACT_STAND_B_FAR        = 0x078
-ACT_STAND_B_CLOSE      = 0x079
-ACT_STAND_C_FAR        = 0x081
-ACT_STAND_C_CLOSE      = 0x082
-ACT_STAND_CD           = 0x083
-ACT_STAND_D_FAR        = 0x08A
-ACT_STAND_D_CLOSE      = 0x08B
+# Ground Normals (Universal states $40..$4B, handled by $025B54 indexing table $025BBC)
+ACT_STAND_A_FAR        = 0x070  # State $40
+ACT_STAND_A_CLOSE      = 0x071  # State $41
+ACT_CROUCH_A           = 0x078  # State $42
+ACT_STAND_B_FAR        = 0x079  # State $43
+ACT_STAND_B_CLOSE      = 0x07A  # State $44
+ACT_CROUCH_B           = 0x081  # State $45
+ACT_STAND_C_FAR        = 0x082  # State $46
+ACT_STAND_C_CLOSE      = 0x083  # State $47
+ACT_STAND_CD           = 0x083  # Guard Cancel CD / Blowback (or 0x05E)
+ACT_CROUCH_C           = 0x08A  # State $48
+ACT_STAND_D_FAR        = 0x08B  # State $49
+ACT_STAND_D_CLOSE      = 0x08C  # State $4A
+ACT_CROUCH_D           = 0x093  # State $4B
 
-# Ground Crouching Normals (Native C Hook Isolated: 0x74..0x77)
-ACT_CROUCH_A_ISOLATED  = 0x074
-ACT_CROUCH_B_ISOLATED  = 0x075
-ACT_CROUCH_C_ISOLATED  = 0x076
-ACT_CROUCH_D_ISOLATED  = 0x077
+# Airborne Hop Normals (State $4C..$50 with D1=0 in $025BDC)
+ACT_HOP_A_RISE         = 0x072  # State $4C rising (D1=0)
+ACT_HOP_A_FALL         = 0x073  # State $4C falling (D1=0)
+ACT_HOP_B_RISE         = 0x074  # State $4D rising (D1=0)
+ACT_HOP_B_FALL         = 0x075  # State $4D falling (D1=0)
+ACT_HOP_C_RISE         = 0x076  # State $4E rising (D1=0)
+ACT_HOP_C_FALL         = 0x077  # State $4E falling (D1=0)
+ACT_HOP_D_RISE         = 0x07B  # State $4F rising (D1=0)
+ACT_HOP_D_FALL         = 0x07C  # State $4F falling (D1=0)
+ACT_HOP_CD_RISE        = 0x07D  # State $50 rising (D1=0)
+ACT_HOP_CD_FALL        = 0x07E  # State $50 falling (D1=0)
 
-# Airborne Hop Normals (0x025BDC with D1=0)
-ACT_HOP_A              = 0x072
-ACT_HOP_B              = 0x07B
-ACT_HOP_C              = 0x084
-ACT_HOP_D              = 0x08D
+# Backward-compatibility aliases
+ACT_HOP_A              = ACT_HOP_A_RISE
+ACT_HOP_B              = ACT_HOP_B_RISE
+ACT_HOP_C              = ACT_HOP_C_RISE
+ACT_HOP_D              = ACT_HOP_D_RISE
 
-# Directional Airborne Normals
-ACT_JUMP_A_FWD         = 0x15C
-ACT_JUMP_A_BACK        = 0x150
-ACT_JUMP_A_NEUTRAL     = 0x168
-ACT_JUMP_A_NEUTRAL_F   = 0x169
+# Directional Airborne Normals (Universal states $4C..$50, handled by $025BDC)
+ACT_JUMP_A_FWD         = 0x15C  # State $4C (D1=4)
+ACT_JUMP_A_BACK        = 0x150  # State $4C (D1=6)
+ACT_JUMP_A_NEUTRAL     = 0x168  # State $4C rising (D1=2)
+ACT_JUMP_A_NEUTRAL_F   = 0x169  # State $4C falling (D1=2)
 
-ACT_JUMP_B_FWD         = 0x15F
-ACT_JUMP_B_BACK        = 0x153
-ACT_JUMP_B_NEUTRAL     = 0x16E
-ACT_JUMP_B_NEUTRAL_F   = 0x16F
+ACT_JUMP_B_FWD         = 0x15D  # State $4D (D1=4)
+ACT_JUMP_B_BACK        = 0x151  # State $4D (D1=6)
+ACT_JUMP_B_NEUTRAL     = 0x16A  # State $4D rising (D1=2)
+ACT_JUMP_B_NEUTRAL_F   = 0x16B  # State $4D falling (D1=2)
 
-ACT_JUMP_C_FWD         = 0x162
-ACT_JUMP_C_BACK        = 0x156
-ACT_JUMP_C_NEUTRAL     = 0x174
-ACT_JUMP_C_NEUTRAL_F   = 0x175
+ACT_JUMP_C_FWD         = 0x15E  # State $4E (D1=4)
+ACT_JUMP_C_BACK        = 0x152  # State $4E (D1=6)
+ACT_JUMP_C_NEUTRAL     = 0x16C  # State $4E rising (D1=2)
+ACT_JUMP_C_NEUTRAL_F   = 0x16D  # State $4E falling (D1=2)
 
-ACT_JUMP_D_FWD         = 0x165
-ACT_JUMP_D_BACK        = 0x159
-ACT_JUMP_D_NEUTRAL     = 0x17A
-ACT_JUMP_D_NEUTRAL_F   = 0x17B
+ACT_JUMP_D_FWD         = 0x15F  # State $4F (D1=4)
+ACT_JUMP_D_BACK        = 0x153  # State $4F (D1=6)
+ACT_JUMP_D_NEUTRAL     = 0x16E  # State $4F rising (D1=2)
+ACT_JUMP_D_NEUTRAL_F   = 0x16F  # State $4F falling (D1=2)
 
-ACT_JUMP_CD_FWD        = 0x167
-ACT_JUMP_CD_BACK       = 0x15B
-ACT_JUMP_CD_NEUTRAL    = 0x17E
+ACT_JUMP_CD_FWD        = 0x160  # State $50 (D1=4)
+ACT_JUMP_CD_BACK       = 0x154  # State $50 (D1=6)
+ACT_JUMP_CD_NEUTRAL    = 0x170  # State $50 rising (D1=2)
+ACT_JUMP_CD_NEUTRAL_F  = 0x171  # State $50 falling (D1=2)
 
 # Reaction and Special States
 ACT_GUARD_BREAK_HIT    = 0x22F
@@ -407,35 +418,27 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         add(s, f'Unused Tag Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
     add(0x03F, 'Teammate KO Next Entry', H_TAG_KO_ENTRY, [ACT_TAG_KO_NEXT_ENTRY, ACT_TAG_KO_NEXT_LAND], [0x05, 0x06])
 
-    # 12. Standing Normals ($040..$04B)
+    # 12. Ground Normals ($040..$04B - Handled by $025B54 indexing table $025BBC)
     add(0x040, 'Far A (Light Punch)', H_STAND_NORMALS, [ACT_STAND_A_FAR], [0x51, 0x4F])
     add(0x041, 'Close A (Light Punch)', H_STAND_NORMALS, [ACT_STAND_A_CLOSE], [0x4F, 0x51])
-    add(0x042, 'Far B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_FAR], [0x54, 0x52])
-    add(0x043, 'Close B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_CLOSE], [0x52, 0x54])
-    add(0x044, 'Special Standing Normal B2', H_STAND_NORMALS, [0x07A], [0x54, 0x52])
-    add(0x045, 'Far C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_FAR], [0x5B, 0x5A])
-    add(0x046, 'Close C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_CLOSE], [0x5A, 0x5B])
-    add(0x047, 'Standing CD Blowback Attack', H_STAND_NORMALS, [ACT_STAND_CD], [0x5E, 0x83, 0x5A])
-    add(0x048, 'Far D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_FAR], [0x5D, 0x5C])
-    add(0x049, 'Close D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_CLOSE], [0x5C, 0x5D])
-    add(0x04A, 'Special Standing Normal D2', H_STAND_NORMALS, [0x08C], [0x5D, 0x5C])
-    add(0x04B, 'Special Standing Normal Variant', H_STAND_NORMALS, [0x093], [0x5C, 0x5D])
+    add(0x042, 'Crouch A (Light Punch)', H_STAND_NORMALS, [ACT_CROUCH_A], [0x58])
+    add(0x043, 'Far B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_FAR], [0x54, 0x52])
+    add(0x044, 'Close B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_CLOSE], [0x52, 0x54])
+    add(0x045, 'Crouch B (Light Kick)', H_STAND_NORMALS, [ACT_CROUCH_B], [0x61])
+    add(0x046, 'Far C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_FAR], [0x5B, 0x5A])
+    add(0x047, 'Close C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_CLOSE, ACT_STAND_CD], [0x5A, 0x5B, 0x5E])
+    add(0x048, 'Crouch C (Heavy Punch)', H_STAND_NORMALS, [ACT_CROUCH_C], [0x62])
+    add(0x049, 'Far D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_FAR], [0x5D, 0x5C])
+    add(0x04A, 'Close D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_CLOSE], [0x5C, 0x5D])
+    add(0x04B, 'Crouch D (Heavy Kick / Sweep)', H_STAND_NORMALS, [ACT_CROUCH_D], [0x63])
 
-    # 13. Crouching & Airborne Normals ($04C..$05B) - with Short Hop / Crouch Normal Separation
-    add(0x04C, 'Crouch A / Hop A', H_CROUCH_JUMP_NOR, [ACT_CROUCH_A_ISOLATED, ACT_HOP_A], [0x58, 0x66])
-    add(0x04D, 'Crouch B / Hop B', H_CROUCH_JUMP_NOR, [ACT_CROUCH_B_ISOLATED, ACT_HOP_B], [0x61, 0x6A])
-    add(0x04E, 'Crouch C / Hop C', H_CROUCH_JUMP_NOR, [ACT_CROUCH_C_ISOLATED, ACT_HOP_C], [0x62, 0x6B])
-    add(0x04F, 'Crouch D / Hop D', H_CROUCH_JUMP_NOR, [ACT_CROUCH_D_ISOLATED, ACT_HOP_D], [0x63, 0x6C])
-    add(0x050, 'Jump A Neutral/Fwd/Back', H_CROUCH_JUMP_NOR, [ACT_JUMP_A_NEUTRAL, ACT_JUMP_A_FWD, ACT_JUMP_A_BACK], [0x66])
-    add(0x051, 'Jump A Neutral Fall', H_CROUCH_JUMP_NOR, [ACT_JUMP_A_NEUTRAL_F], [0x66])
-    add(0x052, 'Jump B Neutral/Fwd/Back', H_CROUCH_JUMP_NOR, [ACT_JUMP_B_NEUTRAL, ACT_JUMP_B_FWD, ACT_JUMP_B_BACK], [0x6A])
-    add(0x053, 'Jump B Neutral Fall', H_CROUCH_JUMP_NOR, [ACT_JUMP_B_NEUTRAL_F], [0x6A])
-    add(0x054, 'Jump C Neutral/Fwd/Back', H_CROUCH_JUMP_NOR, [ACT_JUMP_C_NEUTRAL, ACT_JUMP_C_FWD, ACT_JUMP_C_BACK], [0x6B])
-    add(0x055, 'Jump C Neutral Fall', H_CROUCH_JUMP_NOR, [ACT_JUMP_C_NEUTRAL_F], [0x6B])
-    add(0x056, 'Jump D Neutral/Fwd/Back', H_CROUCH_JUMP_NOR, [ACT_JUMP_D_NEUTRAL, ACT_JUMP_D_FWD, ACT_JUMP_D_BACK], [0x6C])
-    add(0x057, 'Jump D Neutral Fall', H_CROUCH_JUMP_NOR, [ACT_JUMP_D_NEUTRAL_F], [0x6C])
-    add(0x058, 'Jump CD Neutral/Fwd/Back', H_CROUCH_JUMP_NOR, [ACT_JUMP_CD_NEUTRAL, ACT_JUMP_CD_FWD, ACT_JUMP_CD_BACK], [0x6B, 0x6C])
-    for s in range(0x059, 0x060):
+    # 13. Airborne Normals ($04C..$05B - Handled by $025BDC indexing $025CBE/$025D36)
+    add(0x04C, 'Jump A (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_A_RISE, ACT_HOP_A_FALL, ACT_JUMP_A_NEUTRAL, ACT_JUMP_A_NEUTRAL_F, ACT_JUMP_A_FWD, ACT_JUMP_A_BACK], [0x66])
+    add(0x04D, 'Jump B (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_B_RISE, ACT_HOP_B_FALL, ACT_JUMP_B_NEUTRAL, ACT_JUMP_B_NEUTRAL_F, ACT_JUMP_B_FWD, ACT_JUMP_B_BACK], [0x6A])
+    add(0x04E, 'Jump C (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_C_RISE, ACT_HOP_C_FALL, ACT_JUMP_C_NEUTRAL, ACT_JUMP_C_NEUTRAL_F, ACT_JUMP_C_FWD, ACT_JUMP_C_BACK], [0x6B])
+    add(0x04F, 'Jump D (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_D_RISE, ACT_HOP_D_FALL, ACT_JUMP_D_NEUTRAL, ACT_JUMP_D_NEUTRAL_F, ACT_JUMP_D_FWD, ACT_JUMP_D_BACK], [0x6C])
+    add(0x050, 'Jump CD (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_CD_RISE, ACT_HOP_CD_FALL, ACT_JUMP_CD_NEUTRAL, ACT_JUMP_CD_NEUTRAL_F, ACT_JUMP_CD_FWD, ACT_JUMP_CD_BACK], [0x6B, 0x6C])
+    for s in range(0x051, 0x060):
         add(s, f'Unused Jump Normal Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 14. Advanced Shift & Guard Cancel CD ($060..$06F)

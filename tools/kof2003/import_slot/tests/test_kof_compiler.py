@@ -166,9 +166,9 @@ def test_short_hop_and_crouch_normal_separation():
 
     compiled = C.compile_fighter_universal_states(fighter)
 
-    # Crouching normal actions (Native C hook isolated)
-    crouch_actions = [C.ACT_CROUCH_A_ISOLATED, C.ACT_CROUCH_B_ISOLATED, C.ACT_CROUCH_C_ISOLATED, C.ACT_CROUCH_D_ISOLATED]
-    # Airborne hop actions
+    # Crouching normal actions (Native KOF 2003 Ground actions: 0x078, 0x081, 0x08A, 0x093)
+    crouch_actions = [C.ACT_CROUCH_A, C.ACT_CROUCH_B, C.ACT_CROUCH_C, C.ACT_CROUCH_D]
+    # Airborne hop actions (0x072, 0x074, 0x076, 0x07B)
     hop_actions = [C.ACT_HOP_A, C.ACT_HOP_B, C.ACT_HOP_C, C.ACT_HOP_D]
 
     crouch_offsets = [compiled.directory_words[a] for a in crouch_actions]
