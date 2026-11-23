@@ -23,7 +23,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li (Tabelas 19, 20 e 18 do SVC) jogáveis no KOF 2
 - **Patterns vs particulars.** At the end of every stage, what repeats across the three becomes the Stage Playbook (tools, the stage's tests, a written procedure and a stage skill kept in the repository, readable by any agent); what belongs to one fighter becomes that fighter's Fighter Declaration.
 - **Stage counts**, per stage and per fighter, recorded when each implementation ticket closes: tests written (red/green), edits after the first green, owner rejections, and facts left inferred instead of verified. The second round should show fewer edits, rejections and inferences.
 - **Owner proof.** The agent drives red/green wherever it can. The owner judges what only eyes and ears can, at one of three levels chosen per stage: a screenshot; a side-by-side SVC vs KOF 2003 comparison clip (made by a dedicated tool, so it costs no tokens); or opening the game through the Rehearsal shortcut.
-- **Carried decisions (2026-11-23, from the superseded [Ryu spec](../../specs/ryu-curated-fighter/spec.md)):** Route B for sound (reclaim the KOF 2003 V pages no descriptor points to); the Exceed becomes a Leader Super (decided for Guile in the guile-adelheid map, ticket 34); behaviour is compared against SVC only on the Shared Repertoire.
+- **Carried decisions (2026-11-23, from the superseded [Ryu spec](../../specs/ryu-curated-fighter/spec.md)):** Route B for sound (reclaim the KOF 2003 V pages no descriptor points to; reopened by research 05, see ticket 09); the Exceed becomes a Leader Super (decided for Guile in the guile-adelheid map, ticket 34); behaviour is compared against SVC only on the Shared Repertoire.
 - **Architecture:** ADR 0004 (ROM data tables + Native Dispatch Hooks) and ADR 0005 (Curated Tier, no Template Fighter). Selection cells follow guile-adelheid ticket 07 (new cells below the hidden rows, no grid thumbnails yet, on/off switch). Imported IDs follow guile-adelheid ticket 06 (`$30`-`$3E`, import order).
 - **Fact:** the import tools hard-code ID `$30` today (one imported fighter). The trio needs `$30`-`$32`.
 - **Skills per session:** `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets, `prototype` for prototype tickets, `to-spec` when a stage ticket closes. One ticket per session (research excepted). Talk to the owner in Brazilian Portuguese; questions through the interactive tool, with causes and consequences.
@@ -35,7 +35,7 @@ _PT-BR:_
 - _**Padrão e particularidade.** No fim de cada etapa, o que se repete entre os três vira o Roteiro da etapa (ferramentas, os testes da etapa, um procedimento escrito e uma skill da etapa guardada no repositório, legível por qualquer agente); o que é de um só lutador vira a Declaração do lutador._
 - _**Contagens da etapa**, por etapa e por lutador, anotadas ao fechar cada ticket de implementação: testes escritos (red/green), edições depois do primeiro verde, reprovações do dono e fatos deixados como inferidos em vez de verificados. A segunda rodada deve ter menos edições, reprovações e inferências._
 - _**Prova do dono.** O agente faz red/green sempre que puder. O dono julga o que só olhos e ouvidos julgam, num de três níveis escolhido por etapa: um print; um clipe comparativo lado a lado SVC vs KOF 2003 (feito por ferramenta própria, para não gastar tokens); ou abrindo o jogo pelo atalho do Ensaio._
-- _**Decisões herdadas (23/11/2026, da [spec do Ryu](../../specs/ryu-curated-fighter/spec.md) substituída):** Rota B no som (reaproveitar as páginas da V do KOF 2003 sem descritor); o Exceed vira Leader Super (decidido para o Guile no mapa guile-adelheid, ticket 34); o comportamento só é comparado com o SVC no Repertório Comum._
+- _**Decisões herdadas (23/11/2026, da [spec do Ryu](../../specs/ryu-curated-fighter/spec.md) substituída):** Rota B no som (reaproveitar as páginas da V do KOF 2003 sem descritor; reaberta pela pesquisa 05, ver ticket 09); o Exceed vira Leader Super (decidido para o Guile no mapa guile-adelheid, ticket 34); o comportamento só é comparado com o SVC no Repertório Comum._
 - _**Arquitetura:** ADR 0004 (tabelas de dados na ROM + Ganchos nativos de despacho) e ADR 0005 (Elenco Curado, sem Lutador-molde). As células de seleção seguem o ticket 07 do mapa guile-adelheid (células novas abaixo das linhas escondidas, sem miniaturas na grade por ora, chave liga/desliga). Os IDs importados seguem o ticket 06 do mesmo mapa (`$30`-`$3E`, ordem de importação)._
 - _**Fato:** as ferramentas de importação fixam o ID `$30` hoje (um lutador importado). O trio precisa de `$30`-`$32`._
 - _**Skills por sessão:** `grilling` + `domain-modeling` nos tickets de grilling, `research` nos de pesquisa, `prototype` nos de protótipo, `to-spec` quando um ticket de etapa fecha. Um ticket por sessão (exceto pesquisa). Fale com o dono em português do Brasil; perguntas pela ferramenta interativa, com causas e consequências._
@@ -45,13 +45,16 @@ _PT-BR:_
 
 <!-- the index: one line per closed ticket, enough to judge relevance -->
 
+- [What the import tools need to fill IDs $31 and $32](tickets/01-what-slots-31-and-32-need.md): Stage-1 structures already reach `$31`-`$3F`; the tools and contents only reach `$30` and must split into install-once / fill-one-ID with `--id`; selection art offsets collide for all three IDs (needs per-ID art tables); fixed room exists at `$55600`/`$56600`; Chun-Li's tiles span two SVC graphics pairs.
+- [Whether any KOF 2003 sound reader touches the V pages Route B would reclaim](tickets/05-route-b-pages-unread.md): Yes: a tenth M1 sample table (group 8, `$6AAC`, reader `$0296`) plays 6,172 of the 6,441 pages (58 runs, MAME-confirmed); only 269 pages in 7 runs are safe, conditionally, and just 205 pages (52,480 bytes) are new room beyond the tail. Route B as sized by research 32 does not exist.
+- [Inventory the trio's SVC sound profiles by Import Stage](tickets/06-trio-sound-inventory.md): 97 own ranges, 2,360 pages; 97 of 111 free M1 rows and 105 of 1,093 positions; per-stage page budget from intro (131) to victory (217). Fits research 32's 6,441 pages but, after research 05, not the 269 safe ones; only 14 rows left for the Shotos.
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
 - **Every Import Stage after selection** (pre-fight and intro, idle stance, movement and boxes, normals, reactions, throws, specials and projectiles, supers and Leader Super, KOF systems, victory). Each graduates into its own stage ticket only after the previous stage is approved.
 - **Dhalsim's divergent physics and body:** floaty jump arc (the ADR 0004 example of a universal state overridden in C), stretching limbs that move hurtboxes, teleport with no KOF counterpart. Sharpens at the movement, normals and specials stages.
 - **Guile's charge supers:** still undescribed since guile-adelheid ticket 35; due at the supers stage.
-- **Guile's two attack voices already in the free V tail:** keep them there or move them under Route B, once the Route B proof and the trio's sound inventory are in.
 - **Which proof level each stage uses** (screenshot, comparison clip, in-game), decided inside each stage ticket.
 - **Closing the Import Round:** what the owner checks before calling the trio done and opening the Shotos round.
 
@@ -59,7 +62,6 @@ _PT-BR:_
 - _**Toda etapa depois da seleção** (pré-luta e intro, postura parada, movimentação e caixas, normais, reações, arremessos, especiais e projéteis, supers e Leader Super, sistemas do KOF, vitória). Cada uma vira ticket de etapa só depois que a anterior for aprovada._
 - _**Física e corpo divergentes do Dhalsim:** arco de pulo flutuante (o exemplo da ADR 0004 de estado universal sobrescrito em C), membros que esticam e movem as caixas de dano, teleporte sem equivalente no KOF. Fica nítido nas etapas de movimentação, normais e especiais._
 - _**Supers de carga do Guile:** ainda não descritos desde o ticket 35 do mapa guile-adelheid; entram na etapa de supers._
-- _**As duas vozes de ataque do Guile já na cauda livre da V:** ficam lá ou passam para a Rota B, quando a prova da Rota B e o inventário de som do trio estiverem prontos._
 - _**Qual nível de prova cada etapa usa** (print, clipe comparativo, jogo aberto), decidido dentro de cada ticket de etapa._
 - _**Fechamento da rodada:** o que o dono confere antes de dar o trio por pronto e abrir a rodada dos Shotos._
 
