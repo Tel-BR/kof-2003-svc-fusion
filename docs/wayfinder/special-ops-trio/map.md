@@ -1,0 +1,71 @@
+---
+label: wayfinder:map
+title: "Map: Special Operations trio, imported stage by stage / Mapa: trio Operações Especiais, importado etapa por etapa"
+status: open
+---
+
+# Map: Special Operations trio, imported stage by stage
+
+_Mapa: trio Operações Especiais, importado etapa por etapa. Cada seção traz o inglês primeiro e o português do Brasil logo depois._
+
+Tickets live in [`tickets/`](./tickets/), one file per ticket. See "Wayfinding operations" in `docs/agents/issue-tracker.md` for how to query the frontier, claim, and resolve.
+
+## Destination
+
+Guile, Dhalsim and Chun-Li (SVC Tables 19, 20 and 18) playable in KOF 2003 through every Import Stage of the first Import Round, built template-free (ADR 0005), each stage specified only after the previous one is implemented and approved by the owner, and each stage leaving a Stage Playbook and the four stage counts, so that the Shotos (Ryu, Ken, Dan) can run as the second Import Round.
+
+_PT-BR: Guile, Dhalsim e Chun-Li (Tabelas 19, 20 e 18 do SVC) jogáveis no KOF 2003 em todas as etapas da primeira rodada de importação, feitos sem molde (ADR 0005), cada etapa especificada só depois que a anterior foi implementada e aprovada pelo dono, e cada etapa deixando um Roteiro da etapa e as quatro contagens, para os Shotos (Ryu, Ken, Dan) rodarem como a segunda rodada._
+
+## Notes
+
+- **Living roadmap (overrides "plan, don't do").** This map stays open through the whole Import Round. Each Import Stage is a ticket that resolves into a spec (`/to-spec`), implemented outside the map (`/to-tickets` → `/implement` with `/tdd` and `/code-review`). The next stage graduates from the fog only after the previous stage is implemented, its Stage Playbook written and the owner has approved it.
+- **Stage order (owner, 2026-11-23):** selection (portraits and names) → pre-fight (leader and order) and intro → idle stance (every frame against SVC) → movement (ground and air speed) and boxes → normals → reactions (hit, guard, knockdown, wake-up, dizzy) → throws → specials and projectiles → supers and Leader Super → KOF systems (rolls, Guard Cancel, Multi-Shift, MAX) → victory (pose and screen). Sound enters inside each stage, not as a stage of its own.
+- **Patterns vs particulars.** At the end of every stage, what repeats across the three becomes the Stage Playbook (tools, the stage's tests, a written procedure and a stage skill kept in the repository, readable by any agent); what belongs to one fighter becomes that fighter's Fighter Declaration.
+- **Stage counts**, per stage and per fighter, recorded when each implementation ticket closes: tests written (red/green), edits after the first green, owner rejections, and facts left inferred instead of verified. The second round should show fewer edits, rejections and inferences.
+- **Owner proof.** The agent drives red/green wherever it can. The owner judges what only eyes and ears can, at one of three levels chosen per stage: a screenshot; a side-by-side SVC vs KOF 2003 comparison clip (made by a dedicated tool, so it costs no tokens); or opening the game through the Rehearsal shortcut.
+- **Carried decisions (2026-11-23, from the superseded [Ryu spec](../../specs/ryu-curated-fighter/spec.md)):** Route B for sound (reclaim the KOF 2003 V pages no descriptor points to); the Exceed becomes a Leader Super (decided for Guile in the guile-adelheid map, ticket 34); behaviour is compared against SVC only on the Shared Repertoire.
+- **Architecture:** ADR 0004 (ROM data tables + Native Dispatch Hooks) and ADR 0005 (Curated Tier, no Template Fighter). Selection cells follow guile-adelheid ticket 07 (new cells below the hidden rows, no grid thumbnails yet, on/off switch). Imported IDs follow guile-adelheid ticket 06 (`$30`-`$3E`, import order).
+- **Fact:** the import tools hard-code ID `$30` today (one imported fighter). The trio needs `$30`-`$32`.
+- **Skills per session:** `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets, `prototype` for prototype tickets, `to-spec` when a stage ticket closes. One ticket per session (research excepted). Talk to the owner in Brazilian Portuguese; questions through the interactive tool, with causes and consequences.
+- **Hard rule:** no game data in git (`AGENTS.md`).
+
+_PT-BR:_
+- _**Roteiro vivo (substitui o "planejar, não fazer").** O mapa fica aberto a rodada inteira. Cada etapa é um ticket que vira spec (`/to-spec`), implementada fora do mapa (`/to-tickets` → `/implement` com `/tdd` e `/code-review`). A etapa seguinte sai da névoa só depois que a anterior foi implementada, teve o Roteiro da etapa escrito e foi aprovada pelo dono._
+- _**Ordem das etapas (dono, 23/11/2026):** seleção (portraits e nomes) → pré-luta (líder e ordem) e intro → postura parada (cada quadro contra o SVC) → movimentação (velocidade no chão e no ar) e caixas → normais → reações (apanhar, defender, cair, levantar, tontura) → arremessos → especiais e projéteis → supers e Leader Super → sistemas do KOF (esquivas, Guard Cancel, Multi-Shift, MAX) → vitória (pose e tela). O som entra dentro de cada etapa, não como etapa própria._
+- _**Padrão e particularidade.** No fim de cada etapa, o que se repete entre os três vira o Roteiro da etapa (ferramentas, os testes da etapa, um procedimento escrito e uma skill da etapa guardada no repositório, legível por qualquer agente); o que é de um só lutador vira a Declaração do lutador._
+- _**Contagens da etapa**, por etapa e por lutador, anotadas ao fechar cada ticket de implementação: testes escritos (red/green), edições depois do primeiro verde, reprovações do dono e fatos deixados como inferidos em vez de verificados. A segunda rodada deve ter menos edições, reprovações e inferências._
+- _**Prova do dono.** O agente faz red/green sempre que puder. O dono julga o que só olhos e ouvidos julgam, num de três níveis escolhido por etapa: um print; um clipe comparativo lado a lado SVC vs KOF 2003 (feito por ferramenta própria, para não gastar tokens); ou abrindo o jogo pelo atalho do Ensaio._
+- _**Decisões herdadas (23/11/2026, da [spec do Ryu](../../specs/ryu-curated-fighter/spec.md) substituída):** Rota B no som (reaproveitar as páginas da V do KOF 2003 sem descritor); o Exceed vira Leader Super (decidido para o Guile no mapa guile-adelheid, ticket 34); o comportamento só é comparado com o SVC no Repertório Comum._
+- _**Arquitetura:** ADR 0004 (tabelas de dados na ROM + Ganchos nativos de despacho) e ADR 0005 (Elenco Curado, sem Lutador-molde). As células de seleção seguem o ticket 07 do mapa guile-adelheid (células novas abaixo das linhas escondidas, sem miniaturas na grade por ora, chave liga/desliga). Os IDs importados seguem o ticket 06 do mesmo mapa (`$30`-`$3E`, ordem de importação)._
+- _**Fato:** as ferramentas de importação fixam o ID `$30` hoje (um lutador importado). O trio precisa de `$30`-`$32`._
+- _**Skills por sessão:** `grilling` + `domain-modeling` nos tickets de grilling, `research` nos de pesquisa, `prototype` nos de protótipo, `to-spec` quando um ticket de etapa fecha. Um ticket por sessão (exceto pesquisa). Fale com o dono em português do Brasil; perguntas pela ferramenta interativa, com causas e consequências._
+- _**Regra obrigatória:** nada dos jogos no git (`AGENTS.md`)._
+
+## Decisions so far
+
+<!-- the index: one line per closed ticket, enough to judge relevance -->
+
+## Not yet specified
+
+<!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
+- **Every Import Stage after selection** (pre-fight and intro, idle stance, movement and boxes, normals, reactions, throws, specials and projectiles, supers and Leader Super, KOF systems, victory). Each graduates into its own stage ticket only after the previous stage is approved.
+- **Dhalsim's divergent physics and body:** floaty jump arc (the ADR 0004 example of a universal state overridden in C), stretching limbs that move hurtboxes, teleport with no KOF counterpart. Sharpens at the movement, normals and specials stages.
+- **Guile's charge supers:** still undescribed since guile-adelheid ticket 35; due at the supers stage.
+- **Guile's two attack voices already in the free V tail:** keep them there or move them under Route B, once the Route B proof and the trio's sound inventory are in.
+- **Which proof level each stage uses** (screenshot, comparison clip, in-game), decided inside each stage ticket.
+- **Closing the Import Round:** what the owner checks before calling the trio done and opening the Shotos round.
+
+_PT-BR:_
+- _**Toda etapa depois da seleção** (pré-luta e intro, postura parada, movimentação e caixas, normais, reações, arremessos, especiais e projéteis, supers e Leader Super, sistemas do KOF, vitória). Cada uma vira ticket de etapa só depois que a anterior for aprovada._
+- _**Física e corpo divergentes do Dhalsim:** arco de pulo flutuante (o exemplo da ADR 0004 de estado universal sobrescrito em C), membros que esticam e movem as caixas de dano, teleporte sem equivalente no KOF. Fica nítido nas etapas de movimentação, normais e especiais._
+- _**Supers de carga do Guile:** ainda não descritos desde o ticket 35 do mapa guile-adelheid; entram na etapa de supers._
+- _**As duas vozes de ataque do Guile já na cauda livre da V:** ficam lá ou passam para a Rota B, quando a prova da Rota B e o inventário de som do trio estiverem prontos._
+- _**Qual nível de prova cada etapa usa** (print, clipe comparativo, jogo aberto), decidido dentro de cada ticket de etapa._
+- _**Fechamento da rodada:** o que o dono confere antes de dar o trio por pronto e abrir a rodada dos Shotos._
+
+## Out of scope
+
+<!-- Ruled beyond the destination -->
+- The second Import Round (Shotos: Ryu, Ken, Dan) itself: it gets its own map once this one closes. / _A segunda rodada (Shotos: Ryu, Ken, Dan) em si: ganha mapa próprio quando este fechar._
+- Any other team of the drafts, the selection-screen redesign and grid thumbnails (guile-adelheid ticket 07). / _Qualquer outro time dos rascunhos, o redesenho da tela de seleção e as miniaturas da grade (ticket 07 do mapa guile-adelheid)._
+- Audio Routes E and F, the local Versus mode with SVC rules, online rollback. / _As rotas de áudio E e F, o Versus local com regras do SVC, o online com rollback._

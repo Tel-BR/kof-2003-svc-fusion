@@ -73,6 +73,38 @@ _Avoid_: missing voice, skipped sample
 _PT-BR — **Voz pendente**: voz própria de um personagem importado que o SVC toca mas que não coube no espaço de som livre, então o lutador fica sem ela até o espaço crescer; fica anotada num registro por lutador para poder ser acrescentada depois. Evitar: voz faltando, amostra pulada._
 
 
+### Import process / Processo de importação
+
+**Import Stage**:
+One slice of an Imported Character's journey into the Base Game, such as selection, idle stance or basic movement, done for every fighter of an Import Round before the next slice starts.
+_Avoid_: phase, milestone, step
+
+_PT-BR — **Etapa de importação**: um pedaço do caminho de um personagem importado para o jogo base, como seleção, postura parada ou movimentação básica, feito para todos os lutadores de uma rodada antes de começar o pedaço seguinte. Evitar: fase, marco, passo._
+
+**Import Round**:
+A group of three Imported Characters taken together through every Import Stage, so that what repeats across them can be told apart from what belongs to one fighter.
+_Avoid_: batch, wave, sprint
+
+_PT-BR — **Rodada de importação**: um grupo de três personagens importados levados juntos por todas as etapas, para separar o que se repete entre eles do que é de um só lutador. Evitar: lote, onda, sprint._
+
+**Stage Playbook**:
+What repeats in an Import Stage across fighters, kept as tools, the stage's tests and a written procedure, so that the next Import Round only runs it.
+_Avoid_: recipe, template, pattern file
+
+_PT-BR — **Roteiro da etapa**: o que se repete numa etapa entre os lutadores, guardado como ferramentas, os testes da etapa e um procedimento escrito, para a rodada seguinte só executá-lo. Evitar: receita, molde, arquivo de padrões._
+
+**Fighter Declaration**:
+What belongs to one Imported Character in an Import Stage and must be stated for that fighter alone, because no Stage Playbook can derive it.
+_Avoid_: override, special case, per-fighter hack
+
+_PT-BR — **Declaração do lutador**: o que é de um só personagem importado numa etapa e precisa ser dito só para ele, porque nenhum roteiro da etapa consegue deduzir. Evitar: exceção, caso especial, gambiarra por lutador._
+
+**Shared Repertoire**:
+The actions both games have, and the only ones an Imported Character's behaviour is compared on against SVC captures; anything exclusive to one game is checked on its own side.
+_Avoid_: common moves, overlap
+
+_PT-BR — **Repertório Comum**: as ações que os dois jogos têm, e as únicas em que o comportamento de um personagem importado é comparado com capturas do SVC; o que é exclusivo de um jogo é conferido só no seu lado. Evitar: golpes comuns, sobreposição._
+
 **Template Fighter** *(Deprecated)*:
 An obsolete paradigm (abandoned in ADR 0005) where an original KOF 2003 fighter's command lists, move scripts, own routines, hit data, and boxes were borrowed by an Imported Character while drawing the donor's art. Proved to produce compromised hybrid fighters (e.g. Ash-Guile). Replaced by template-free native C state machines.
 _Avoid_: source fighter, base character, clone source
