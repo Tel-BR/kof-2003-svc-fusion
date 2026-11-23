@@ -36,11 +36,11 @@ _PT-BR:_
 ## Decisions so far
 
 <!-- the index: one line per closed ticket, enough to judge relevance -->
+- [Automated SVC ROM table-tree extractor](tickets/01-svc-automated-table-extractor.md): Deterministic 68000 binary extractor (svc_extract.py) parses all 37 character tables, 12,749 scripts and 104,410 steps without unknown opcodes, verified on Guile and Hugo.
 
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
-- Exact bitfield specifications of SVC multi-layer sprite flags (bit 13 / bit 15) across all 36 tables.
 - Complete mapping dictionary between SVC hit-reaction states and KOF 2003 universal hurt/knockdown handlers.
 - Explicit threshold of acceptable manual effort per fighter (e.g. max 4 hours vs max 40 hours) to declare Full Roster viability.
 
