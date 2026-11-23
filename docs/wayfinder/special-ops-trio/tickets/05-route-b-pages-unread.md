@@ -4,7 +4,7 @@ title: "Whether any KOF 2003 sound reader touches the V pages Route B would recl
 label: wayfinder:research
 mode: AFK
 status: open
-assignee: ""
+assignee: claude-research
 blocked_by: []
 ---
 

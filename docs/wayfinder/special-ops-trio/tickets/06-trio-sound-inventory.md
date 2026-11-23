@@ -4,7 +4,7 @@ title: "Inventory the trio's SVC sound profiles by Import Stage"
 label: wayfinder:research
 mode: AFK
 status: open
-assignee: ""
+assignee: claude-research
 blocked_by: []
 ---
 

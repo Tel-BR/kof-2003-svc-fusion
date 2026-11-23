@@ -4,7 +4,7 @@ title: "What the import tools need to fill IDs $31 and $32"
 label: wayfinder:research
 mode: AFK
 status: open
-assignee: ""
+assignee: claude-research
 blocked_by: []
 ---
 
