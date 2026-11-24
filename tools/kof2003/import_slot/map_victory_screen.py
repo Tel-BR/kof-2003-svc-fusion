@@ -1,5 +1,10 @@
 """Map the winner team's fighter IDs on the victory screen through the presentation map.
 
+[DEPRECATED / ARCHIVED PROTOTYPE - DO NOT REUSE]:
+Rerouting victory screens to the template/source fighter (Kyo $1E) was an initial diagnostic hack.
+Under ADR 0005, imported fighters receive authentic victory screens, portraits, and win quotes.
+See docs/legacy/guile-hugo-prototypes-archival.md. Kept strictly for backward test compatibility.
+
 Run after wire_slot_lookups.py. It writes a new private program image; the input
 is never changed. The victory screen copies the winning team's three bytes
 (colour bits in 7-6, fighter ID in 5-0) from the match team list into its own

@@ -1,5 +1,12 @@
 """Give the imported ID $30 its own in-fight name plate, spelt with the game's own plate letters.
 
+[DEPRECATED / ARCHIVED PROTOTYPE - DO NOT REUSE]:
+The letter-splicing method implemented here (cutting letters out of other fighters' plates,
+e.g. GUILE = [(0x1E, 0), (0x02, 1), ...]) was officially rejected by the owner and ADR 0005.
+It is superseded by the declared KOF 2003 Name Alphabet (special-ops-trio ticket 02), which
+extracts the true glyph font and draws missing glyphs (hyphen) in matching style.
+See docs/legacy/guile-hugo-prototypes-archival.md. Kept strictly for backward test compatibility.
+
 The plate under each life bar is a run of fix-layer tiles: $1F864 fills, for the six team
 slots, a name code read from the byte table $6E9D0 (two bytes per ID); $1F8AC reads the
 plate's screen position from the word table $6EA50 by that code; and the text engine at

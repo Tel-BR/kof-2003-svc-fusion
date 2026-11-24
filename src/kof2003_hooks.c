@@ -7,6 +7,13 @@
  * protocol every hook follows.
  *
  * Zero ROM data, zero copyright material.
+ *
+ * [DEPRECATED / ARCHIVED PROTOTYPE PATTERN]:
+ * The tag sniffing (is_guile(), inspecting RAM tags or name lengths) and dual
+ * Guile/Hugo routing within a single slot ($30) in this file represents legacy
+ * prototype scaffolding. Under ADR 0005, every fighter in the Curated Tier
+ * receives their own dedicated module in src/fighters/, and slot ID strictly
+ * dictates fighter identity. See docs/legacy/guile-hugo-prototypes-archival.md.
  */
 
 #include "kof2003_hooks.h"

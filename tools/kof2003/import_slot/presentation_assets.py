@@ -1,5 +1,18 @@
 """Guile's character-select and order-select presentation assets (Issue 04, Phase 4).
 
+[DEPRECATED / ARCHIVED PROTOTYPE - DO NOT REUSE]:
+This script was an initial prototype for Guile's presentation assets on Slot $30.
+It has four major known defects that are superseded by the Selection Import Stage:
+1. SVC_GRID_ICON_TILES ($6CD96..$6CD9B) are SVC cursor tiles, NOT the character icon.
+   Replaced by true selection grid icons in SVC tilemap $2AFCA0.
+2. The 80x96 px pre-fight dialogue crop is replaced by SVC Table 40 post-match victory
+   screen illustrations (112x128 px) with sub-tile dx shift packing into Added Space.
+3. Palette formula 28 + 2*ID collides with original team-slot icon palettes (102..138)
+   in Character Select table $060DEA. Replaced by verified free slots (140..145, 150..152, 229..231).
+4. Group $2C hardcoded ID + offset formulas collide with native animations.
+   Replaced by four 64-entry lookup tables routing imported IDs to banked space >= 512.
+See docs/legacy/guile-hugo-prototypes-archival.md. Kept strictly for backward test compatibility.
+
 Wayfinder 12 decided how Guile's presentation assets fit KOF 2003's selection screen:
 * Large portrait (56x64 px, two 7x8-tile layers): unscaled 56x64 px crop from
   Guile's SVC pre-fight dialogue face (80x96 px, tiles $42B8A-$42BA3 in SVC,

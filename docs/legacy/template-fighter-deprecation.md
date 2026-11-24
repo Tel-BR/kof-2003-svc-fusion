@@ -2,6 +2,8 @@
 
 This document records the formal retirement and archival of the **Template Fighter (`Lutador-molde`)** and **Kyo-Clone** development patterns, superseded by [ADR 0005: Curated Tier and Template-Free Native Fighter Architecture](../adr/0005-curated-tier-and-template-free-architecture.md).
 
+For the complete, itemized catalog of all retired prototype tools, scripts, C hooks, and banned anti-patterns from the Guile/Hugo prototype phase, see [Archival Record: Guile and Hugo Prototype Phase and Banned Methods](guile-hugo-prototypes-archival.md).
+
 ## What Was Archived and Why
 
 ### 1. The "Kyo-Clone" Rehearsal (`tools/kof2003/import_slot/kyo-lone-match.txt`, etc.)
@@ -40,6 +42,8 @@ _PT-BR:_
 # Registro de Arquivamento: Descontinuação do Lutador-Molde e dos Andaimes do Kyo-Clone
 
 Este documento registra o arquivamento formal dos padrões de desenvolvimento de **Lutador-molde** e do **Ensaio do Kyo-Clone**, substituídos pela [ADR 0005: Elenco Curado e Arquitetura de Lutadores Nativos Sem Molde](../adr/0005-curated-tier-and-template-free-architecture.md).
+
+Para o catálogo completo e detalhado de todas as ferramentas de protótipo aposentadas, scripts, ganchos em C e métodos banidos da fase de protótipos de Guile e Hugo, veja [Registro de Arquivamento: Fase de Protótipos de Guile e Hugo e Métodos Banidos](guile-hugo-prototypes-archival.md).
 
 ## O Que Foi Arquivado e Por Quê
 
