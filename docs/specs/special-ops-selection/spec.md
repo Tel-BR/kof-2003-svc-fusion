@@ -204,7 +204,7 @@ A deterministic pytest battery verifies ROM binary structures and tool interface
 ## Further Notes
 
 - **Chun-Li Graphics Set Consideration:** While Chun-Li's in-match combat sprites span SVC Graphics Pairs 1 and 2, her post-match victory illustration sits entirely in SVC Graphics Pair 3, and her selection icon sits in Pair 0. Her selection assets do not encounter cross-pair extraction restrictions.
-- **Future Vertical Grid Expansion:** Adding Row 11 fits at `Y_top = 192..207` on the standard display. When the Shotos add Row 12 in the second Import Round, shifting the grid origin from `Y_top = 32` to `Y_top = 16` (`-16` px) will comfortably accommodate Rows 11 and 12 simultaneously.
+- **Future Vertical Grid Expansion:** The grid already starts at `Y_top = 16`; Row 11 occupies `192..207` and the footer clock occupies `208..223`. Adding Row 12 requires a new layout decision that reserves space for the clock. Do not apply another `32→16` shift or place the new row over the footer.
 
 ---
 
@@ -407,7 +407,7 @@ Uma bateria de testes determinística no pytest verifica as estruturas binárias
 ## Notas
 
 - **Pares Gráficos da Chun-Li:** Enquanto os sprites de luta da Chun-Li cruzam os Pares Gráficos 1 e 2 do SVC, sua ilustração de vitória está inteiramente no Par Gráfico 3 e seu ícone de seleção no Par 0, não sofrendo restrições de corte entre arquivos.
-- **Expansão Vertical Futura da Grade:** A Linha 11 cabe em `Y_top = 192..207`. Quando os Shotos adicionarem a Linha 12 na segunda rodada, subir a origem da grade de `Y_top = 32` para `Y_top = 16` (`-16` px) acomodará confortavelmente as Linhas 11 e 12 simultaneamente.
+- **Expansão Vertical Futura da Grade:** A grade já começa em `Y_top = 16`; a Linha 11 ocupa `192..207` e o relógio ocupa `208..223`. Adicionar a Linha 12 exige uma nova decisão de layout que preserve espaço para o relógio. Não repetir o deslocamento `32→16` nem colocar a nova linha sobre o rodapé.
 
 ## Verified source corrections (2026-11-24)
 
