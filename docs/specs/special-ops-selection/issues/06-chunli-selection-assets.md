@@ -1,6 +1,8 @@
 ---
 title: "Chun-Li (Slot $32) selection presentation assets and Fighter Declaration"
 triage: ready-for-agent
+assignee: codex-chunli
+status: in-progress
 ---
 
 # 06 Chun-Li (Slot $32) selection presentation assets and Fighter Declaration
@@ -49,8 +51,8 @@ _PT-BR: Implementar os ativos completos de apresentação de seleção para a Ch
 - [ ] Name label `CHUN-LI` displays at `X = 12, Y = 145` with authentic hyphen (palette 19).
 - [ ] Picking Slot `$32` displays Chun-Li's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `152`.
 - [ ] Order Select displays Chun-Li's `32×112` px order strip with palettes `120`/`121`.
-- [ ] Fighter Declaration initiated at `docs/fighters/chunli.md` detailing tiles, crop offsets, and palette entries.
-- [ ] Pytest unit test battery passes for Chun-Li's selection ROM assets and tool idempotence.
+- [x] Fighter Declaration initiated at `docs/fighters/chunli.md` detailing tiles, crop offsets, and palette entries.
+- [x] Pytest unit test battery passes for Chun-Li's selection ROM assets and tool idempotence.
 
 _PT-BR:_
 
@@ -59,5 +61,31 @@ _PT-BR:_
 - _[ ] Rótulo de nome `CHUN-LI` aparece em `X = 12, Y = 145` com o hífen autêntico (paleta 19)._
 - _[ ] Escolher o Slot `$32` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `152`._
 - _[ ] Tela de ordem exibe a faixa de `32×112` px da Chun-Li com as paletas `120`/`121`._
-- _[ ] Declaração da lutadora iniciada em `docs/fighters/chunli.md` com tiles, janelas de recorte e paletas._
-- _[ ] Bateria de testes pytest passa conferindo os ativos de seleção da Chun-Li na ROM e a idempotência da ferramenta._
+- _[x] Declaração da lutadora iniciada em `docs/fighters/chunli.md` com tiles, janelas de recorte e paletas._
+- _[x] Bateria de testes pytest passa conferindo os ativos de seleção da Chun-Li na ROM e a idempotência da ferramenta._
+
+## Implementation record — 2026-11-24
+
+Claimed by `codex-chunli`. Clean extraction lives in `selection_chunli.py`, with
+the shared declared `selection_alphabet.py`; neither imports prototype modules.
+TDD began with absent public modules (red), then real-ROM asset tests (green).
+Ten tests pass across `test_selection_chunli.py` and `test_selection_alphabet.py`.
+`selection_install.py --id 0x32` and Python compilation pass; installation is
+byte-identical when repeated. Outputs stay in
+`private/work/special-ops-selection/chunli-build/`.
+
+Owner-authorized source corrections: the real Chun-Li icon is TL `$C201`,
+TR `$C20D`, BL `$C202`, BR `$C20E`, palette `$26C2`; the original literal was Ryu.
+Table 40 animation `$CE` held step points to record 235, descriptor `$3ED618`
+(`15×8`), not `$3ED5AC`; the overlay remains `$3ED630`, `dx=+39`. See the
+[Fighter Declaration](../../../fighters/chunli.md) for evidence and learning.
+Native P1/P2 and order screenshots remain the final acceptance gate coordinated
+by the parent integration session; source previews are not marked as visual proof.
+
+_PT-BR: Claim de `codex-chunli`. Extração limpa e alfabeto declarado implementados
+sem módulos de protótipo. O ciclo começou vermelho com as interfaces ausentes e
+ficou verde com dez testes de ROM real; a CLI `--id 0x32`, a compilação e a
+reinstalação idêntica passaram. O dono autorizou corrigir o ícone que era de Ryu
+e usar o descritor sustentado `$3ED618` identificado na Tabela 40. As provas
+nativas de P1/P2 e ordem continuam como critério final da integração. Contagens:
+153 tiles, quatro paletas únicas, zero páginas VROM e zero linhas M1._

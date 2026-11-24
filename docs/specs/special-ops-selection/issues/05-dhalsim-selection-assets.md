@@ -1,6 +1,8 @@
 ---
 title: "Dhalsim (Slot $31) selection presentation assets and Fighter Declaration"
 triage: ready-for-agent
+assignee: codex-dhalsim
+status: in-progress
 ---
 
 # 05 Dhalsim (Slot $31) selection presentation assets and Fighter Declaration
@@ -17,7 +19,7 @@ triage: ready-for-agent
 > 3. **DO NOT use Template Fighter logic, Ash Crimson wrappers, or tag-sniffing hooks**.
 >
 > All assets must be implemented cleanly from scratch using:
-> - True SVC selection grid icon from tilemap `$2AFCA0` (`$0C201`–`$0C20E`, palette `$26C2`).
+> - True SVC selection grid icon from tilemap `$2AFCA0` (TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`, palette `$26C4`; owner-confirmed correction recorded below).
 > - SVC post-match victory illustration Table 40 (`$071418`, Pair 3, L1 `15×8` at `$3ED75A`, L2 `9×8` at `$3ED772`, `dx = +55` px).
 > - Verified free palette slots: `230` (grid cell), `142`/`143` (portrait), `151` (team icon), `118`/`119` (order strip).
 > - The relocated Group `$2C` directory and lookup tables from Ticket 02.
@@ -30,7 +32,7 @@ triage: ready-for-agent
 Implement the complete selection presentation assets for Dhalsim (Slot `$31`, SVC Table 20) using parameterized tooling (`--id 0x31`):
 1. Center grid `24×16` px thumbnail in `BACK DIR` `$012F52` (sub-ID 3 map `$13`, column 1 of Row 11) using a head crop of standing idle Frame 0, 2 Added Space tiles, and free palette slot `230` in `$060DEA`.
 2. Large selection portrait (`7×8` tiles, `112×128` px) and order-select strip (`2×7` tiles, `32×112` px) cropped from SVC Table 40 (`Cols 3..9` L1, `Cols 0..6` L2 with `dx = +55` px shift packing into Added Space), using default A/C illustration palettes mapped to free slots `142`/`143` in `$060DEA` and `118`/`119` in `$060FEA`.
-3. Picked team-slot icon (`32×32` px) from SVC tilemap `$2AFCA0` (`$0C201`–`$0C20E`, palette `$26C2`) positioned in `3×2`-tile team boxes (`Y = 160`) using free palette slot `151` in `$060DEA`.
+3. Picked team-slot icon (`32×32` px) from SVC tilemap `$2AFCA0` (TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`, palette `$26C4`) positioned in `3×2`-tile team boxes (`Y = 160`) using free palette slot `151` in `$060DEA`.
 4. Selection name label `DHALSIM` mapped via the Group `$2C` lookup table.
 5. Create Dhalsim's centralized Fighter Declaration at `docs/fighters/dhalsim.md` recording all selection stage parameters.
 
@@ -49,8 +51,8 @@ _PT-BR: Implementar os ativos completos de apresentação de seleção para o Dh
 - [ ] Name label `DHALSIM` displays at `X = 12, Y = 145` (palette 19).
 - [ ] Picking Slot `$31` displays Dhalsim's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `151`.
 - [ ] Order Select displays Dhalsim's `32×112` px order strip with palettes `118`/`119`.
-- [ ] Fighter Declaration initiated at `docs/fighters/dhalsim.md` detailing tiles, crop offsets, and palette entries.
-- [ ] Pytest unit test battery passes for Dhalsim's selection ROM assets and tool idempotence.
+- [x] Fighter Declaration initiated at `docs/fighters/dhalsim.md` detailing tiles, crop offsets, and palette entries.
+- [x] Pytest unit test battery passes for Dhalsim's selection ROM assets and tool idempotence.
 
 _PT-BR:_
 
@@ -59,5 +61,31 @@ _PT-BR:_
 - _[ ] Rótulo de nome `DHALSIM` aparece em `X = 12, Y = 145` (paleta 19)._
 - _[ ] Escolher o Slot `$31` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `151`._
 - _[ ] Tela de ordem exibe a faixa de `32×112` px do Dhalsim com as paletas `118`/`119`._
-- _[ ] Declaração do lutador iniciada em `docs/fighters/dhalsim.md` com tiles, janelas de recorte e paletas._
-- _[ ] Bateria de testes pytest passa conferindo os ativos de seleção do Dhalsim na ROM e a idempotência da ferramenta._
+- _[x] Declaração do lutador iniciada em `docs/fighters/dhalsim.md` com tiles, janelas de recorte e paletas._
+- _[x] Bateria de testes pytest passa conferindo os ativos de seleção do Dhalsim na ROM e a idempotência da ferramenta._
+
+## Implementation record — 2026-11-24
+
+Claimed by `codex-dhalsim`. Clean implementation: `tools/kof2003/import_slot/selection_dhalsim.py`, using the new shared `selection_source.py`; declaration: [Dhalsim](../../../fighters/dhalsim.md). No archived prototype module or method was reused.
+
+**Owner-approved source correction:** the originally prescribed icon tiles `$0C201/$0C202/$0C20D/$0C20E`, palette `$26C2`, depict **Chun-Li**, not Dhalsim. Decoding all twelve Capcom icons and matching them to MAME `svc` frame 640 and its VRAM log identifies Dhalsim at screen `X=240,Y=88`, VRAM columns 194/195, palette `$D4`: TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`, ROM palette `$26C4` at `$5AFDB8`. Source tilemap `$2AFCA0` is four columns of thirteen four-byte entries without a dimensions header. Tilemap offsets in TL/TR/BL/BR order are `$2AFCB4/$2AFCE8/$2AFCB8/$2AFCEC`.
+
+Cause: the earlier research assigned character identities by roster order, without verifying the face drawn by each icon. Lesson: verify tilemap position, loaded palette and screenshot identity together; a valid tile address alone does not establish character identity. The owner explicitly authorized correcting proven source mismatches on 2026-11-24. Only addresses, counts and algorithms are recorded in git.
+
+The agent's first montage interpretation also misidentified Sagat (`$0C21D/$26C7`, eyepatch) as Dhalsim. The owner corrected it before commit with `$0C203/$26C4`, verified against Dhalsim's red forehead markings and the Table 40 face. Production parameters and tests now use that owner-confirmed identity. This correction is retained so future sessions do not revive the intermediate wrong mapping.
+
+Private proof: `private/work/guile-adelheid-slot/05-guile-svc-inventory/runs/sel/f00640.png` and `sprites.tsv`; fresh complete icon montage, corrected Dhalsim icon and extraction previews under `private/work/special-ops-selection/dhalsim/`. The declaration records all crop coordinates and source palettes, including idle head window `(29,14,22,14)` and Table 40 sub-tile remainder `7`.
+
+TDD: the new module initially failed import; its first real-ROM test then exposed an empty idle canvas in the shared extractor, fixed by constructing a real luminance transparency mask. A second red test rejected the wrongly attributed icon palette before the source correction. `python -m pytest tools/kof2003/import_slot/tests/test_selection_dhalsim.py -q` passes **4 real-ROM tests**, covering the bordered head crop, genuine icon, held illustration alignment, source palettes and repeatable extraction. `py_compile` passes. Final per-ID CLI installation/idempotence and candidate P1/P2/team/order screenshots must still be recorded before closing visual acceptance criteria.
+
+_PT-BR: Claim de `codex-dhalsim`. Implementação limpa em `selection_dhalsim.py`, extração compartilhada nova em `selection_source.py` e [Declaração do Dhalsim](../../../fighters/dhalsim.md). Nenhum método arquivado foi reutilizado._
+
+_O dono autorizou corrigir os dados de origem comprovadamente errados: os tiles e paleta originalmente atribuídos ao Dhalsim desenham Chun-Li. O ícone real usa TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`, paleta ROM `$26C4` em `$5AFDB8`, conforme ROM, captura MAME no quadro 640 e log de VRAM. O erro veio de atribuir nomes pela ordem do elenco sem conferir o rosto renderizado. O aprendizado é cruzar posição no mapa, paleta carregada e identidade visual._
+
+_As evidências privadas estão nos caminhos acima; nenhum conteúdo protegido foi versionado. TDD detectou primeiro o módulo ausente, depois a máscara que deixava a cabeça invisível e a paleta de ícone incorreta. Os quatro testes de ROM real estão verdes, cobrindo miniatura com borda, ícone correto, alinhamento da ilustração, paletas e repetibilidade. Ainda faltam registrar a instalação CLI com `--id 0x31`/idempotência e as capturas P1/P2/time/ordem do candidato antes de encerrar os critérios visuais._
+
+_O agente também confundiu inicialmente Sagat (`$0C21D/$26C7`, tapa-olho) com Dhalsim ao ler a montagem. O dono corrigiu antes do commit com `$0C203/$26C4`, conferido pelas marcas vermelhas na testa e pelo rosto da Tabela 40. Perfil e testes usam a identidade confirmada pelo dono; o registro evita ressuscitar o mapeamento intermediário errado._
+
+CLI follow-up: **5 tests pass**, including subprocess execution of the shared installer with `--id 0x31` against real owner-supplied KOF/SVC binaries. The resulting Character Select palette slot `151` resolves to the source palette at `$5AFDB8`. Reinstalling from the first output program and Added Space yields identical SHA-256 for `program.bin`, `added-sprites.bin` and `metadata.json`. The complete source-art comparison is private: `private/work/special-ops-selection/dhalsim/trio-source-comparison.png`. Candidate runtime visual acceptance remains open.
+
+_PT-BR: **5 testes passam**, incluindo subprocesso real do instalador com `--id 0x31`. A paleta `151` do programa gerado aponta para a paleta doadora em `$5AFDB8`. Reinstalar sobre o programa e Espaço acrescentado gerados produz hashes idênticos dos três arquivos de saída. A comparação completa da arte do trio fica no caminho privado acima; a aceitação visual no candidato ainda está aberta._

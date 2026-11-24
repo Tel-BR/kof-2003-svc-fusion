@@ -1,0 +1,45 @@
+# Dhalsim — Fighter Declaration
+
+Selection stage: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [specification](../specs/special-ops-selection/spec.md). Slot `$31`, SVC fighter Table `20`; name `DHALSIM`. Extraction is clean, uses owner-supplied binaries, and imports no archived prototype module. Combat stages are not implemented by this declaration.
+
+## Selection parameters
+
+| Asset | Source and geometry | Destination palette |
+|---|---|---|
+| Center grid | Standing idle Animation `0`, Frame `0`, Record `0` (`$533444`), pose `$36E588`, `80×128` px. Head crop `(29,14,22,14)` relative to the idle canvas, enclosed by a one-pixel colour-15 border: `24×16` px, two Added Space tiles | Character Select `230` |
+| Large portrait | Table 40 held illustration, L1 `$3ED75A` (`15×8` tiles), L2 `$3ED772` (`9×8`); window `x=48..159`, `y=0..127` in L1 coordinates. L2 origin `dx=+55`, so L2 begins at output `x=7` | Character Select `142/143` |
+| Order strip | Same source layers, window `x=80..111`, `y=0..111`. L2 source begins at `x=25`, retaining the sub-tile offset | Order Select `118/119` |
+| Picked team icon | Real SVC `$2AFCA0` tilemap: TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`. `32×32` px, formatted in the stage's `3×2` team frame | Character Select `151` |
+| Name | KOF 2003 selection Name Alphabet, `DHALSIM`, `112×16` px at `X=12,Y=145` for P1, native P2 presentation | `19` |
+
+Grid source palette: SVC `$0B00`, file `$578538`. Illustration source palettes: `$23F0/$23F1`, files `$5AA338/$5AA358` (A/C). Real icon source palette: `$26C4`, file `$5AFDB8`. The tool preserves source indices and packs L2 pixels into whole-tile grids before installation. Grid placement is Row 11, column 1, cell 34, `BACK DIR` sub-ID 3/map `$13`.
+
+No VROM pages or M1 descriptor rows are allocated. No Ash routines, templates, dialogue-face crops, cursor graphics, or individual fighter-name plate fragments are used.
+
+## Evidence and correction
+
+The original ticket incorrectly identified `$0C201/$0C202/$0C20D/$0C20E`, palette `$26C2`, as Dhalsim. Those tiles depict **Chun-Li**. The owner approved correcting proven source parameters on 2026-11-24. The correct Dhalsim icon is in tilemap columns 0–1, rows 5–6, with file offsets `$2AFCB4/$2AFCE8/$2AFCB8/$2AFCEC` in TL/TR/BL/BR order. The map is an array of four columns of thirteen four-byte entries, with no geometry header.
+
+Verification used decrypted source ROMs, the existing MAME `svc` selection capture at frame 640 and its VRAM log, plus a newly decoded montage of every Capcom icon. The screenshot shows Dhalsim at screen `X=240,Y=88`; VRAM columns 194/195 use palette `$D4`, corresponding to ROM palette `$26C4`. The earlier research assigned identities by roster order instead of checking the rendered face. Future imports must match tilemap position, loaded palette and screenshot identity together.
+
+During this implementation, the first interpretation of the montage incorrectly called the `$0C21D/$26C7` face Dhalsim; that face is **Sagat**, recognizable by his eyepatch. Before commit, the owner supplied `$0C203/$26C4`, which matches Dhalsim's red forehead markings and the Table 40 illustration. The profile and regression test use the owner-confirmed Dhalsim icon. A decoded montage establishes the available faces; its character labels still need independent verification.
+
+Private evidence: `private/work/guile-adelheid-slot/05-guile-svc-inventory/runs/sel/f00640.png`, `sprites.tsv`, and `private/work/special-ops-selection/dhalsim/all-capcom-icons.png`. Fresh portrait, strip, grid and corrected-icon previews are in the latter directory. These extraction previews do **not** certify final KOF P1/P2, team-box or Order Select rendering; candidate screenshots remain required before visual acceptance.
+
+Reproducible interface: `selection_dhalsim.build_assets(program, graphics)` and the shared installer with `--id 0x31`. All generated art and program images remain under ignored `private/`.
+
+## Declaração em português
+
+Etapa de seleção: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md) e [spec](../specs/special-ops-selection/spec.md). Slot `$31`, Tabela `20` do SVC, nome `DHALSIM`. A extração é limpa, usa binários fornecidos pelo dono e não importa módulos dos protótipos arquivados. Esta declaração não implementa etapas de combate.
+
+Os parâmetros estão na tabela acima: miniatura de `24×16` px recortada da cabeça da pose parada, janela `(29,14,22,14)`, borda na cor 15 e paleta `230`; retrato de `112×128` px com paletas `142/143`; faixa da ordem de `32×112` px com `118/119`; ícone real de `32×32` px com `151`; e nome composto pelo Alfabeto de Nomes com paleta `19`. A Camada 2 da ilustração é compactada em pixels com deslocamento `dx=+55`, preservando os sete pixels restantes do alinhamento. A miniatura ocupa Linha 11, coluna 1, célula 34, mapa `$13` do `BACK DIR`.
+
+Paletas do SVC: pose parada `$0B00` em `$578538`, ilustração A/C `$23F0/$23F1` em `$5AA338/$5AA358`, ícone real `$26C4` em `$5AFDB8`. Nenhuma página de VROM ou linha M1 é consumida. Não há rotinas do Ash, moldes, recortes de diálogo, gráficos de cursor ou fragmentos de placas de nomes.
+
+O ticket original atribuiu ao Dhalsim os tiles `$0C201/$0C202/$0C20D/$0C20E`, paleta `$26C2`, que desenham **Chun-Li**. O dono autorizou corrigir os parâmetros comprovadamente errados em 24/11/2026. O ícone real do Dhalsim usa TL `$0C203`, TR `$0C20F`, BL `$0C204`, BR `$0C210`, nas colunas 0–1 e linhas 5–6 do mapa `$2AFCA0`. O mapa não tem cabeçalho de dimensões: são quatro colunas de treze entradas de quatro bytes.
+
+A comprovação cruzou ROM, captura MAME no quadro 640 e log de VRAM, além de uma montagem nova de todos os ícones Capcom. O Dhalsim aparece em `X=240,Y=88`, com paleta RAM `$D4`, correspondente à paleta ROM `$26C4`. A pesquisa anterior inferiu identidade pela ordem dos personagens; o aprendizado é conferir posição no mapa, paleta carregada e rosto na captura em conjunto.
+
+Nesta implementação, a primeira leitura da montagem chamou incorretamente de Dhalsim o rosto `$0C21D/$26C7`, que é **Sagat**, reconhecível pelo tapa-olho. Antes do commit, o dono informou `$0C203/$26C4`, que corresponde às marcas vermelhas na testa do Dhalsim e à ilustração da Tabela 40. O perfil e o teste de regressão usam o ícone confirmado pelo dono. A montagem decodificada comprova os rostos disponíveis; associar cada rosto ao nome ainda exige conferência independente.
+
+As evidências ficam nos caminhos privados listados acima. As prévias extraídas conferem a arte doadora; a aceitação visual final ainda exige capturas do candidato KOF em P1/P2, nas caixas de time e na seleção de ordem. A interface reproduzível é `selection_dhalsim.build_assets(program, graphics)` e o instalador compartilhado com `--id 0x31`. Arte e imagens geradas permanecem em `private/`.

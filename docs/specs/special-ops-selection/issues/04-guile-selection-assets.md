@@ -1,6 +1,7 @@
 ---
 title: "Guile (Slot $30) selection presentation assets and Fighter Declaration"
 triage: ready-for-agent
+assignee: codex-guile
 ---
 
 # 04 Guile (Slot $30) selection presentation assets and Fighter Declaration
@@ -53,8 +54,8 @@ _PT-BR: Implementar os ativos completos de apresentação de seleção para o Gu
 - [ ] Name label `GUILE` displays at `X = 12, Y = 145` (palette 19).
 - [ ] Picking Slot `$30` displays Guile's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `150`.
 - [ ] Order Select displays Guile's `32×112` px order strip with palettes `116`/`117`.
-- [ ] Fighter Declaration initiated at `docs/fighters/guile.md` detailing tiles, crop offsets, and palette entries.
-- [ ] Pytest unit test battery passes for Guile's selection ROM assets and tool idempotence.
+- [x] Fighter Declaration initiated at `docs/fighters/guile.md` detailing tiles, crop offsets, and palette entries.
+- [x] Pytest unit test battery passes for Guile's selection ROM assets and tool idempotence.
 
 _PT-BR:_
 
@@ -63,5 +64,36 @@ _PT-BR:_
 - _[ ] Rótulo de nome `GUILE` aparece em `X = 12, Y = 145` (paleta 19)._
 - _[ ] Escolher o Slot `$30` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `150`._
 - _[ ] Tela de ordem exibe a faixa de `32×112` px do Guile com as paletas `116`/`117`._
-- _[ ] Declaração do lutador iniciada em `docs/fighters/guile.md` com tiles, janelas de recorte e paletas._
-- _[ ] Bateria de testes pytest passa conferindo os ativos de seleção do Guile na ROM e a idempotência da ferramenta._
+- _[x] Declaração do lutador iniciada em `docs/fighters/guile.md` com tiles, janelas de recorte e paletas._
+- _[x] Bateria de testes pytest passa conferindo os ativos de seleção do Guile na ROM e a idempotência da ferramenta._
+
+
+## Implementation record — 2026-11-24
+
+Claimed by `codex-guile`. New clean modules `selection_guile.py` and
+`selection_source.py` extract the specified Table 40 illustrations, first idle
+head crop and true tilemap icon directly from the owner's decrypted SVC files.
+No archived presentation, template, moveset or letter-splicing module is imported
+or adapted. Parameters and budget are centralized in
+[Guile's Fighter Declaration](../../../fighters/guile.md).
+
+TDD: the initial test failed because the module did not exist. Five real-ROM
+extraction/integration tests now pass, including the 2 px L2 leading gap, deterministic output,
+and icon bytes matched to the actual `$2AFCA0` map entries at `$2AFD10`, `$2AFD14`,
+`$2AFD44`, `$2AFD48`. The real-ROM installer/idempotence test now passes, including native direct-index
+step/frame dereferencing and the installed palette/format for each asset family.
+The shared CLI was executed with `--id 0x30` and repeated against its generated
+program and Added Space files; both outputs were byte-identical. Automated
+game screenshots remain required; private extraction previews alone do not prove
+the P1/P2 hover, picked team boxes or Order Select acceptance criteria.
+
+Budget before deduplication: 153 Added Space tiles including name, four distinct
+32-byte palettes, zero VROM pages, zero M1 descriptor rows. All generated artwork,
+ROMs and previews are private and must never be staged.
+
+_PT-BR: Ticket assumido por `codex-guile`. Os módulos novos extraem diretamente
+os dados reais das ROMs privadas, sem reutilizar os protótipos. Cinco testes reais
+de extração e integração passaram após o vermelho inicial. A CLI `--id 0x30`
+e sua repetição sobre o programa e os tiles gerados produziram saídas idênticas.
+As capturas automatizadas do jogo continuam sendo a exigência visual. Os
+parâmetros e as contagens ficam na Declaração do Guile; nada dos jogos vai ao git._

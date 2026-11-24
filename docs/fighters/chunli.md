@@ -1,0 +1,88 @@
+# Chun-Li — Fighter Declaration
+
+Selection stage, Slot `$32`, donor SVC Table 18. Combat, voices and intros are
+outside this declaration's current stage. [Specification](../specs/special-ops-selection/spec.md),
+[ticket 06](../specs/special-ops-selection/issues/06-chunli-selection-assets.md).
+
+## Selection sources and destinations
+
+| Asset | Source / geometry | Destination |
+|---|---|---|
+| Grid cell | Standing idle animation 0, first displayed frame; head window `(42,15,22,14)` in the `80×112` idle canvas, inside a colour-15 border | `24×16`, Row 11 col 2, cell 35, 2 Added Space tiles; selection palette 231 |
+| Portrait | Table 40, animation `$CE` held record 235, L1 descriptor `$3ED618` (`15×8`); L2 animation `$CF` held record 237, descriptor `$3ED630` (`8×8`), `dx=+39` | `112×128`; L1 crop x=64, L2 crop x=25; selection palettes 144/145 |
+| Order strip | Same held illustration; L1 crop x=96, L2 crop x=57, y=0 | `32×112`; order palettes 120/121 |
+| Team icon | SVC grid `$2AFCA0`, Pair 0; TL `$0C201`, TR `$0C20D`, BL `$0C202`, BR `$0C20E`; source palette `$26C2` at `$5AFD78` | `32×32` in a `3×2` frame with first column empty; selection palette 152 |
+| Name | Reusable KOF 2003 selection Name Alphabet plus authored hyphen | `CHUN-LI`, `112×16`, native palette 19, origin `(12,145)` on P1 |
+
+Illustration colours use the default A/C pair `$23E8`/`$23E9` at `$5AA238` and
+`$5AA258`. Palette data is read from private ROMs. Added graphics begin at tile
+`$80200`; the current install allocates 153 tiles, four unique palette records,
+zero VROM pages and zero M1 rows. Shared code dispatches all four presentation
+families through lookup tables; no Ash template, tag sniffing or legacy methods
+participate in this stage.
+
+## Verified corrections to the original specification
+
+The owner authorized corrections to demonstrably wrong source parameters on
+2026-11-24. The original icon tiles `$0C1FF` onward depict Ryu, while the original
+Dhalsim-listed icon tiles depict Chun-Li. The corrected grid identity and quadrant
+order were checked against the native SVC selection screen and the full grid
+montage under `private/work/special-ops-selection/dhalsim/`.
+
+Following Table 40 animation `$CE` to its held step identifies `$3ED618`, not the
+originally specified `$3ED5AC`. Step 0 uses record 234 at `$3ED608`; step 1 uses
+record 235 at `$3ED618`. The original file offset is therefore not the required
+held illustration. Full-frame extraction and sub-tile alignment use the held
+descriptor; they do not stretch the slide-in crop.
+
+The Name Alphabet declares one reusable glyph specimen per letter from native
+Group `$2C` labels; each name is spelled from that dictionary. Source glyph
+coordinates are metadata, and all extracted pixels stay private. The short
+hyphen is new project art. Native label specimens have varying letter spacing,
+so using one assumed advance for every source word cuts glyphs incorrectly.
+
+## Validation and remaining acceptance
+
+Ten real-ROM tests passed for Chun-Li and the shared alphabet, including exact
+icon quadrant sources, held-pose crops, the `+39` pixel overlay, required name
+spellings and byte-identical reinstallation. `selection_install.py --id 0x32`
+generated `private/work/special-ops-selection/chunli-build/`; compilation checks
+passed. Source-rendered previews were inspected privately. These previews do not
+replace the specification's native-player/MAME P1/P2 and order-screen screenshots;
+that final acceptance is coordinated by the integration session.
+
+---
+
+# Chun-Li — Declaração da lutadora
+
+Etapa de seleção, Slot `$32`, Tabela 18 do SVC. Luta, vozes e introduções ficam fora
+da etapa atual. A tabela acima registra as fontes e destinos sem guardar dados de
+jogo: miniatura da cabeça do primeiro quadro da pose parada, retrato e faixa da
+ilustração de vitória sustentada, ícone verdadeiro da grade do SVC e nome escrito
+pelo Alfabeto de Nomes do KOF 2003 com hífen próprio.
+
+A miniatura usa a janela `(42,15,22,14)` da pose parada de `80×112`, com borda na
+cor 15 e paleta 231. O retrato usa `$3ED618`/`$3ED630`, compactação `dx=+39` e
+paletas 144/145; a faixa usa as mesmas fontes com paletas 120/121. O ícone usa
+`$0C201/$0C20D/$0C202/$0C20E`, nas posições superior esquerda/direita e inferior
+esquerda/direita, com origem `$26C2` e destino 152. O nome `CHUN-LI` usa a paleta 19.
+
+O dono autorizou corrigir parâmetros comprovadamente errados em 24/11/2026: o
+ícone originalmente indicado para Chun-Li era de Ryu; o indicado para Dhalsim era
+de Chun-Li. A ordem correta dos quadrantes foi conferida na tela nativa do SVC.
+Seguir a animação `$CE` da Tabela 40 também comprovou o descritor sustentado em
+`$3ED618`, em lugar do `$3ED5AC` original. O passo 0 usa o registro 234 em `$3ED608`;
+o passo 1 usa o registro 235 em `$3ED618`. Esses aprendizados evitam repetir
+identidades trocadas ou usar a ilustração de entrada em vez da pose sustentada.
+
+O alfabeto é declarado uma vez, com um glifo por letra extraído dos rótulos nativos
+do Grupo `$2C`, e reutilizado por qualquer nome. Não há receita de fragmentos por
+nome importado. Os rótulos originais têm espaçamento variável; supor um único
+avanço para todas as palavras cortava glifos. O hífen é arte nova do projeto.
+
+Passaram dez testes com ROMs reais para Chun-Li e o alfabeto, incluindo recortes,
+quadrantes, deslocamento e reinstalação idêntica. A CLI `--id 0x32` gerou
+`private/work/special-ops-selection/chunli-build/`. A alocação atual usa 153 tiles a
+partir de `$80200`, quatro paletas únicas e nenhum recurso de áudio. Os previews
+de fonte foram inspecionados em `private/`; a aceitação visual final depende das
+capturas do player/MAME em P1/P2 e na ordem, coordenadas pela sessão de integração.

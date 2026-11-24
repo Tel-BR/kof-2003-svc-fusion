@@ -110,7 +110,7 @@ Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) are integrated cleanly into 
 - **Verified Layer Windows:**
   - Guile (`$30`): Portrait spans Layer 1 cols `3..9` (`13×8` at `$3ED69C`) and Layer 2 cols `0..6` (`9×6` at `$3ED738`, `dx = +50` px). Order strip spans Layer 1 cols `4..5` (rows `0..6`) and Layer 2 cols `1..2`.
   - Dhalsim (`$31`): Portrait spans Layer 1 cols `3..9` (`15×8` at `$3ED75A`) and Layer 2 cols `0..6` (`9×8` at `$3ED772`, `dx = +55` px). Order strip spans Layer 1 cols `5..6` (rows `0..6`) and Layer 2 cols `2..3`.
-  - Chun-Li (`$32`): Portrait spans Layer 1 cols `4..10` (`11×8` at `$3ED5AC`) and Layer 2 cols `1..7` (`8×8` at `$3ED630`, `dx = +39` px). Order strip spans Layer 1 cols `6..7` (rows `0..6`) and Layer 2 cols `4..5`.
+  - Chun-Li (`$32`): Portrait spans Layer 1 cols `4..10` (`15×8` at `$3ED618`) and Layer 2 cols `1..7` (`8×8` at `$3ED630`, `dx = +39` px). Order strip spans Layer 1 cols `6..7` (rows `0..6`) and Layer 2 cols `4..5`.
 - **Sub-Tile Offset Pre-Packing:** Because SVC Layer 2 has horizontal offsets (`dx = +50, +55, +39` px; `dx mod 16 = 2, 7, 7` px) relative to Layer 1, while KOF 2003 Group `$2C` multi-layer animation steps share a common sprite origin `(X = 6, Y = 32)`, the extraction tool shifts and re-packs Layer 2 pixel data directly into aligned `7×8` and `2×7` tile grids in the Added Space (`$80000+`).
 - **Palette Mapping:** Artwork displays using default A/C victory illustration palette pairs (`$23EC`/`$23ED` Guile, `$23F0`/`$23F1` Dhalsim, `$23E8`/`$23E9` Chun-Li at `$5A9938+`).
 - **Stage Table Entries:**
@@ -121,8 +121,8 @@ Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) are integrated cleanly into 
 
 - **Art Source:** Drawn from SVC Chaos's authentic selection grid icons in tilemap `$2AFCA0` (SVC Graphics Pair 0):
   - Guile (`$30`): Tiles `$0C219, $0C21A, $0C225, $0C226`, palette `$26C3` (`$5AFD98`).
-  - Dhalsim (`$31`): Tiles `$0C201, $0C202, $0C20D, $0C20E`, palette `$26C2` (`$5AFD78`).
-  - Chun-Li (`$32`): Tiles `$0C1FF, $0C200, $0C20B, $0C20C`, palette `$26C0` (`$5AFD38`).
+  - Dhalsim (`$31`): Tiles `$0C203, $0C204, $0C20F, $0C210`, palette `$26C4` (`$5AFDB8`).
+  - Chun-Li (`$32`): Tiles `$0C201, $0C202, $0C20D, $0C20E`, palette `$26C2` (`$5AFD78`).
 - **Frame Layout:** Icons measure `32×32` px (`2×2` tiles) and are centered inside KOF 2003's `3×2`-tile (`48×32` px) team-slot boxes (`X = 12/48/84` P1, `X = 274/238/202` P2, `Y = 160`) with an unmapped first tile column (`masks = [0x00, 0x03, 0x03]`).
 - **Palette Allocation:** Mapped to free slots `150`–`152` (`102 + ID` = `$96`–`$98` at `$060F16`–`$060F1B`) in Character Select table `$060DEA`.
 
@@ -313,7 +313,7 @@ Guile (`$30`), Dhalsim (`$31`) e Chun-Li (`$32`) são integrados de forma limpa 
 - **Janelas de Recorte Comprovadas:**
   - Guile (`$30`): Retrato usa colunas `3..9` da Camada 1 (`13×8` em `$3ED69C`) e colunas `0..6` da Camada 2 (`9×6` em `$3ED738`, `dx = +50` px). Faixa de ordem usa colunas `4..5` da Camada 1 (linhas `0..6`) e colunas `1..2` da Camada 2.
   - Dhalsim (`$31`): Retrato usa colunas `3..9` da Camada 1 (`15×8` em `$3ED75A`) e colunas `0..6` da Camada 2 (`9×8` em `$3ED772`, `dx = +55` px). Faixa de ordem usa colunas `5..6` da Camada 1 (linhas `0..6`) e colunas `2..3` da Camada 2.
-  - Chun-Li (`$32`): Retrato usa colunas `4..10` da Camada 1 (`11×8` em `$3ED5AC`) e colunas `1..7` da Camada 2 (`8×8` em `$3ED630`, `dx = +39` px). Faixa de ordem usa colunas `6..7` da Camada 1 (linhas `0..6`) e colunas `4..5` da Camada 2.
+  - Chun-Li (`$32`): Retrato usa colunas `4..10` da Camada 1 (`15×8` em `$3ED618`) e colunas `1..7` da Camada 2 (`8×8` em `$3ED630`, `dx = +39` px). Faixa de ordem usa colunas `6..7` da Camada 1 (linhas `0..6`) e colunas `4..5` da Camada 2.
 - **Alinhamento e Compactação Sub-Tile:** Como a Camada 2 no SVC possui deslocamentos em pixels (`dx = +50, +55, +39` px; `dx mod 16 = 2, 7, 7` px) sobre a Camada 1, enquanto os quadros multicamada do Grupo `$2C` do KOF 2003 compartilham uma única origem `(X = 6, Y = 32)`, a ferramenta de extração desloca e compacta os pixels da Camada 2 diretamente em grids alinhados de `7×8` e `2×7` tiles no Espaço acrescentado (`$80000+`).
 - **Paletas Utilizadas:** Arte exibida no par titular A/C das ilustrações de vitória (`$23EC`/`$23ED` Guile, `$23F0`/`$23F1` Dhalsim, `$23E8`/`$23E9` Chun-Li em `$5A9938+`).
 - **Entradas nas Tabelas de Estágio:**
@@ -324,8 +324,8 @@ Guile (`$30`), Dhalsim (`$31`) e Chun-Li (`$32`) são integrados de forma limpa 
 
 - **Fonte da Arte:** Verdadeiros ícones da grade de seleção do SVC Chaos no tilemap `$2AFCA0` (Par Gráfico 0):
   - Guile (`$30`): Tiles `$0C219, $0C21A, $0C225, $0C226`, paleta `$26C3` (`$5AFD98`).
-  - Dhalsim (`$31`): Tiles `$0C201, $0C202, $0C20D, $0C20E`, paleta `$26C2` (`$5AFD78`).
-  - Chun-Li (`$32`): Tiles `$0C1FF, $0C200, $0C20B, $0C20C`, paleta `$26C0` (`$5AFD38`).
+  - Dhalsim (`$31`): Tiles `$0C203, $0C204, $0C20F, $0C210`, paleta `$26C4` (`$5AFDB8`).
+  - Chun-Li (`$32`): Tiles `$0C201, $0C202, $0C20D, $0C20E`, paleta `$26C2` (`$5AFD78`).
 - **Estrutura dos Quadros:** Ícones medem `32×32` px (`2×2` tiles) e ficam centralizados nas caixas de time de `3×2` tiles (`48×32` px) do KOF 2003 (`X = 12/48/84` P1, `X = 274/238/202` P2, `Y = 160`) com a primeira coluna vazia (`masks = [0x00, 0x03, 0x03]`).
 - **Alocação de Paleta:** Mapeados para os slots livres `150`–`152` (`102 + ID` = `$96`–`$98` em `$060F16`–`$060F1B`) da tabela da seleção `$060DEA`.
 
@@ -408,3 +408,19 @@ Uma bateria de testes determinística no pytest verifica as estruturas binárias
 
 - **Pares Gráficos da Chun-Li:** Enquanto os sprites de luta da Chun-Li cruzam os Pares Gráficos 1 e 2 do SVC, sua ilustração de vitória está inteiramente no Par Gráfico 3 e seu ícone de seleção no Par 0, não sofrendo restrições de corte entre arquivos.
 - **Expansão Vertical Futura da Grade:** A Linha 11 cabe em `Y_top = 208..223`. Quando os Shotos adicionarem a Linha 12 na segunda rodada, subir a origem da grade de `Y_top = 32` para `Y_top = 16` (`-16` px) acomodará confortavelmente as Linhas 11 e 12 simultaneamente.
+
+## Verified source corrections (2026-11-24)
+
+The owner authorized correcting proven source-address errors and retaining their causes and lessons. The SVC map at `$2AFCA0` is column-major and has no separate header; reading it as a header-bearing map led to wrong fighter identities. Dhalsim uses tiles `$0C203/$0C204/$0C20F/$0C210`, palette `$26C4` at `$5AFDB8`; Chun-Li uses `$0C201/$0C202/$0C20D/$0C20E`, palette `$26C2` at `$5AFD78`. Guile's icon parameters remain correct. An intermediate agent identification of `$0C21D/$26C7` as Dhalsim was also wrong: that is Sagat; the owner supplied the correction. Never accept identity from tile geometry or a plausible palette alone: show labeled donor previews and confirm against the actual character.
+
+Chun-Li's held Table 40 Layer 1 is `$3ED618` (`15×8`), reached through animation `$CE`, held step 1; the previously listed `$3ED5AC` descriptor does not identify that held layer. Layer 2 remains `$3ED630`. Follow the binary step chain instead of selecting a nearby descriptor by address. The authentic portraits and strips still use the specified crop windows and sub-tile shifts.
+
+Private evidence: `private/work/special-ops-selection/dhalsim/trio-source-comparison.png`, the per-fighter previews and the runtime capture records referenced in tickets 04–06. No images or source bytes are tracked.
+
+_PT-BR:_
+
+_O dono autorizou corrigir endereços comprovadamente errados e registrar causa e aprendizado. O mapa do SVC em `$2AFCA0` é organizado por colunas e não tem cabeçalho separado; tratá-lo como mapa com cabeçalho levou à identificação de personagens errados. Dhalsim usa `$0C203/$0C204/$0C20F/$0C210`, paleta `$26C4` em `$5AFDB8`; Chun-Li usa `$0C201/$0C202/$0C20D/$0C20E`, paleta `$26C2` em `$5AFD78`. O ícone do Guile estava correto. A identificação intermediária de `$0C21D/$26C7` como Dhalsim também estava errada: era Sagat; o dono forneceu a correção. Geometria e paleta plausível não confirmam identidade: é preciso mostrar prévias identificadas e conferir o personagem real._
+
+_A Camada 1 da pose mantida da Tabela 40 da Chun-Li está em `$3ED618` (`15×8`), seguindo a animação `$CE`, passo mantido 1; o descritor anteriormente listado em `$3ED5AC` não identifica essa camada. A Camada 2 continua em `$3ED630`. O aprendizado é seguir a cadeia binária de passos, em vez de escolher um descritor próximo pelo endereço. As janelas de recorte e deslocamentos sub-tile especificados continuam válidos._
+
+_As provas ficam em `private/work/special-ops-selection/dhalsim/trio-source-comparison.png`, nas prévias de cada lutador e nos registros de captura referenciados nos tickets 04–06. Nenhuma imagem ou byte de origem é versionado._

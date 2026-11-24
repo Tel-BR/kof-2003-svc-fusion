@@ -1,0 +1,278 @@
+"""Clean selection-only ROM installer. Game data is supplied and kept privately.
+
+This module deliberately has no dependency on the retired import pipeline.
+Combat data is neither synthesized nor borrowed by this stage.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import sys
+
+PROGRAM_SIZE = 0x900000
+FRAME_DIRECTORY = 0x721000
+STEP_DIRECTORY = 0x730000
+MAPPING = 0x54000
+LOOKUPS = dict(zip(('name', 'portrait', 'icon', 'order'), range(0x54800, 0x54A00, 128)))
+GRID_MAPS = {0x12: 0x2FAF00, 0x13: 0x2FB000}
+MARKER = 0x54FF0
+SIGNATURE = b'SEL-STAGE-V1'
+PRIVATE = Path(__file__).resolve().parents[3] / 'private'
+
+
+def word(data, offset):
+    return int.from_bytes(data[offset:offset + 2], 'big')
+
+
+def long(data, offset):
+    return int.from_bytes(data[offset:offset + 4], 'big')
+
+
+def put_word(data, offset, value):
+    data[offset:offset + 2] = int(value).to_bytes(2, 'big')
+
+
+def put_long(data, offset, value):
+    data[offset:offset + 4] = int(value).to_bytes(4, 'big')
+
+
+def _empty(data, start, end):
+    if data[start:end] != b'\xff' * (end - start):
+        raise ValueError(f'occupied selection storage at 0x{start:X}')
+
+
+def _copy_directory(result, source, base, destination, size):
+    """Keep original records intact, widening only the pointer directory."""
+    old = base + long(source, base + 0x2C * 4)
+    count = word(source, old)
+    if not 1 < count <= 1024 or max(word(source, old + i * 2) for i in range(1, count)) * 2 >= size:
+        raise ValueError('unexpected original Group $2C directory')
+    copied = destination + 2048
+    body_size = size - count * 2
+    result[copied:copied + body_size] = source[old + count * 2:old + size]
+    result[destination:destination + 2048] = bytes(2048)
+    put_word(result, destination, 1024)
+    # Word zero doubles as the first pointer and the animation/frame count.
+    # There is no separate count header before the pointer array.
+    for index in range(count):
+        put_word(result, destination + index * 2, word(source, old + index * 2) + 1024 - count)
+
+
+def _lookup_routine(table):
+    # Authored 68000: save a0, mask ID, index a 64-word table, store animation.
+    return (bytes.fromhex('2f080240003fd04041f9') + table.to_bytes(4, 'big') +
+            bytes.fromhex('30300000205f394000224e75'))
+
+
+def install_shared(program: bytes) -> bytes:
+    """Install collision-free shared selection machinery, once or repeatedly."""
+    if len(program) != PROGRAM_SIZE:
+        raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
+    if program[MARKER:MARKER + len(SIGNATURE)] == SIGNATURE:
+        return program
+    for start, end in ((0x52A20, 0x52B80), (MAPPING, 0x55000), (0x720000, 0x740000), (0x1F0000, 0x1F0300), (0x2FAF00, 0x2FB100)):
+        _empty(program, start, end)
+    if program[0x9523] != 10 or word(program, 0x9556) != 10:
+        raise ValueError('expected original selection navigation')
+    result = bytearray(program)
+    # Relocated 42-cell table; original rows retain their coordinates and IDs.
+    result[0x52A20:0x52A20 + 33 * 6] = program[0x9856:0x9856 + 33 * 6]
+    for column in range(3):
+        cell = 0x52A20 + (33 + column) * 6
+        for offset, value in ((0, 132 + 24 * column), (2, 38), (4, 0x30 + column)):
+            put_word(result, cell + offset, value)
+    for index in range(6):
+        old, new = 0x9856 + (33 + index) * 6, 0x52A20 + (36 + index) * 6
+        result[new:new + 6] = program[old:old + 6]
+        put_word(result, new + 2, (word(program, old + 2) - 16) & 0xFFFF)
+    result[0x9523] = 11
+    put_word(result, 0x9556, 11)
+    # Developer-only boss rows also move down one row.
+    result[0x952F] = 13
+    put_word(result, 0x9568, 13)
+    put_word(result, 0x95DA, 41)
+    result[0x95E1] = 41
+    # Replace PC-relative table load with an authored trampoline.
+    helper = bytes.fromhex('47f9') + (0x52A20).to_bytes(4, 'big')
+    helper += bytes.fromhex('3973000000244ef9') + (0x9608).to_bytes(4, 'big')
+    result[0x52B40:0x52B40 + len(helper)] = helper
+    result[0x95FE:0x9608] = bytes.fromhex('4ef9') + (0x52B40).to_bytes(4, 'big') + bytes.fromhex('4e714e71')
+    _copy_directory(result, program, 0x200000, FRAME_DIRECTORY, 0x4000)
+    _copy_directory(result, program, 0x380000, STEP_DIRECTORY, 0x2100)
+    # Step readers already support arbitrary banked Group directories.
+    put_long(result, 0x380000 + 0x2C * 4, STEP_DIRECTORY - 0x380000)
+    original_mapping = long(program, 0xB8C90 + 0x2C * 4)
+    for index in range(1024):
+        put_word(result, MAPPING + index * 2, word(program, original_mapping + index * 2) if index < 512 else index)
+    put_long(result, 0xB8C90 + 0x2C * 4, MAPPING)
+    # Selection Group $2C gets a dedicated frame bank. Other Groups stay original.
+    put_long(result, 0x720000 + 0x2C * 4, FRAME_DIRECTORY - 0x720000)
+    bank_helper = 0x54B00
+    bank_code = bytes.fromhex('0c6c002c001e6608203c006200004e75203c001000004e75')
+    result[bank_helper:bank_helper + len(bank_code)] = bank_code
+    for site in (0x10AB8, 0x10BF8, 0x10D26, 0xF85D4, 0xF8704, 0xF8834):
+        result[site:site + 6] = bytes.fromhex('4eb9') + bank_helper.to_bytes(4, 'big')
+    for number, (family, offset, site) in enumerate(zip(LOOKUPS, (0x1B, 0x49, 0x6E, 0x100), (0x9068, 0x914A, 0x9270, 0x9E04))):
+        table = LOOKUPS[family]
+        for fighter_id in range(64):
+            animation = offset + fighter_id if fighter_id < 0x30 else 512 + (fighter_id - 0x30) * 4 + number
+            put_word(result, table + fighter_id * 2, animation)
+        routine, code = 0x54A00 + number * 0x30, _lookup_routine(table)
+        result[routine:routine + len(code)] = code
+        result[site:site + 8] = bytes.fromhex('4eb9') + routine.to_bytes(4, 'big') + bytes.fromhex('4e71')
+    # BACK OBJ maps are moved, preserving original cells rather than overwriting
+    # the adjacent maps. Original map offsets are word units of four bytes.
+    for map_id, columns, source in ((0x12, 5, 0x2DD328), (0x13, 2, 0x2DD408)):
+        destination = GRID_MAPS[map_id]
+        put_word(result, destination, columns)
+        put_word(result, destination + 2, 12)
+        for column in range(columns):
+            target = destination + 4 + column * 12 * 4
+            original = source + 4 + column * 11 * 4
+            result[target:target + 44] = program[original:original + 44]
+            result[target + 44:target + 48] = bytes(4)
+        put_word(result, 0x2D99A8 + map_id * 2, (destination - 0x2D99A8) // 4)
+    result[MARKER:MARKER + len(SIGNATURE)] = SIGNATURE
+    return bytes(result)
+
+
+def _frame(palette, columns, rows, tile, masks=None):
+    # Native Format 1: a sequential tile stream and one occupancy byte/column.
+    masks = masks or [((1 << rows) - 1) << (8 - rows)] * columns
+    return bytes((palette, 1, columns, rows)) + (tile >> 16).to_bytes(2, 'big') + (tile & 0xFFFF).to_bytes(2, 'big') + bytes(masks)
+
+
+def _step(frame_indices):
+    result = bytearray.fromhex('010000030000')
+    for index, frame in enumerate(frame_indices):
+        result += (frame | (0x800 if index < len(frame_indices) - 1 else 0)).to_bytes(2, 'big') + bytes(2)
+    return result
+
+
+def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_image, profile: dict):
+    """Populate one slot; preserve every other slot and allow byte-identical reruns."""
+    from PIL import Image
+    from selection_source import encode_tiles
+
+    if program[MARKER:MARKER + len(SIGNATURE)] != SIGNATURE:
+        raise ValueError('install shared selection machinery first')
+    slot = profile['slot_id']
+    if slot not in (0x30, 0x31, 0x32):
+        raise ValueError('unsupported selection slot')
+    ordinal = slot - 0x30
+    result = bytearray(program)
+    graphics = bytearray(added_graphics)
+    needed = (ordinal + 1) * 256 * 128
+    if len(graphics) < needed:
+        graphics.extend(bytes(needed - len(graphics)))
+    tile_cursor = 0x80000 + ordinal * 256
+
+    def tiles(image):
+        nonlocal tile_cursor
+        first = tile_cursor
+        encoded = encode_tiles(image)
+        offset = (first - 0x80000) * 128
+        graphics[offset:offset + len(encoded)] = encoded
+        tile_cursor += len(encoded) // 128
+        return first
+
+    left = Image.new('P', (16, 16))
+    left.paste(assets['grid'].crop((0, 0, 16, 16)))
+    right = Image.new('P', (16, 16))
+    right.paste(assets['grid'].crop((16, 0, 24, 16)))
+    grid_tiles = (tiles(left), tiles(right))
+    map_id, columns = ((0x12, (0, 1)), (0x13, (0, 1)), (0x12, (3, 4)))[ordinal]
+    for column, tile in zip(columns, grid_tiles):
+        address = GRID_MAPS[map_id] + 4 + (column * 12 + 11) * 4
+        put_word(result, address, tile & 0xFFFF)
+        put_word(result, address + 2, (profile['grid_palette'] << 8) | ((tile >> 12) & 0xF0))
+
+    records = [
+        _frame(19, 7, 1, tiles(name_image)),
+        *[_frame(pal, 7, 8, tiles(image)) for pal, image in zip(profile['portrait_palettes'], assets['portrait_layers'])],
+        _frame(profile['icon_palette'], 3, 2, tiles(assets['icon']), [0, 0xC0, 0xC0]),
+        *[_frame(pal, 2, 7, tiles(image)) for pal, image in zip(profile['order_palettes'], assets['order_layers'])],
+    ]
+    frame_indices = list(range(900 + ordinal * 8, 906 + ordinal * 8))
+    cursor = 0x728000 + ordinal * 0x1000
+    for index, record in zip(frame_indices, records):
+        put_word(result, FRAME_DIRECTORY + index * 2, (cursor - FRAME_DIRECTORY) // 2)
+        result[cursor:cursor + len(record)] = record
+        cursor += (len(record) + 1) & ~1
+    families = ((frame_indices[0],), tuple(frame_indices[1:3]), (frame_indices[3],), tuple(frame_indices[4:6]))
+    cursor = 0x734000 + ordinal * 0x100
+    for family_number, indices in enumerate(families):
+        animation = 512 + ordinal * 4 + family_number
+        put_word(result, STEP_DIRECTORY + animation * 2, (cursor - STEP_DIRECTORY) // 2)
+        record = _step(indices)
+        result[cursor:cursor + len(record)] = record
+        cursor += (len(record) + 1) & ~1
+
+    palette_slots = [(0x60DEA, profile['grid_palette'], assets['palettes']['grid']),
+                     (0x60DEA, profile['icon_palette'], assets['palettes']['icon'])]
+    palette_slots += [(table, slot, palette) for table, key, values in
+                      ((0x60DEA, 'portrait_palettes', assets['palettes']['portrait']),
+                       (0x60FEA, 'order_palettes', assets['palettes']['order']))
+                      for slot, palette in zip(profile[key], values)]
+    unique = []
+    for table, destination_slot, palette in palette_slots:
+        if len(palette) != 32 or not any(palette[2:]):
+            raise ValueError('empty or malformed donor palette')
+        if palette not in unique:
+            unique.append(palette)
+        index = 0x7800 + ordinal * 8 + unique.index(palette)
+        address = 0x100000 + index * 32
+        result[address:address + 32] = palette
+        put_word(result, table + destination_slot * 2, index)
+    metadata = {**assets['metadata'], 'tiles': tile_cursor - (0x80000 + ordinal * 256),
+                'first_tile': 0x80000 + ordinal * 256, 'palette_count': len(unique),
+                'vrom_pages': 0, 'm1_rows': 0, 'visual_acceptance': False}
+    return bytes(result), bytes(graphics), metadata
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--install-shared', action='store_true')
+    mode.add_argument('--id', type=lambda v: int(v, 0), choices=(0x30, 0x31, 0x32))
+    parser.add_argument('--program', type=Path, required=True)
+    parser.add_argument('--svc-program', type=Path)
+    parser.add_argument('--svc-graphics', type=Path)
+    parser.add_argument('--kof-graphics', type=Path)
+    parser.add_argument('--added-graphics', type=Path)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        paths = [args.program, args.output] + [p for p in (args.svc_program, args.svc_graphics, args.kof_graphics, args.added_graphics) if p]
+        if any(not path.resolve().is_relative_to(PRIVATE.resolve()) for path in paths):
+            raise ValueError('all inputs and outputs must stay under private/')
+        program = install_shared(args.program.read_bytes())
+        added = args.added_graphics.read_bytes() if args.added_graphics else b''
+        metadata = {'shared': True, 'visual_acceptance': False}
+        if args.id is not None:
+            if not all((args.svc_program, args.svc_graphics, args.kof_graphics)):
+                parser.error('--id requires donor program/graphics and KOF graphics')
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from selection_source import prepare_assets
+            from selection_alphabet import render_name
+            profile = importlib.import_module('selection_' + {0x30: 'guile', 0x31: 'dhalsim', 0x32: 'chunli'}[args.id]).PROFILE
+            from svc_extract import load_svc_rom
+            assets = prepare_assets(profile, load_svc_rom(args.svc_program), args.svc_graphics.read_bytes())
+            name = render_name(args.program.read_bytes(), args.kof_graphics.read_bytes(), profile['name'])
+            program, added, metadata = install_fighter(program, added, assets, name, profile)
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / 'program.bin').write_bytes(program)
+        (args.output / 'added-sprites.bin').write_bytes(added)
+        (args.output / 'metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
+        print(json.dumps({'program_sha256': hashlib.sha256(program).hexdigest(), **metadata}))
+        return 0
+    except (ValueError, OSError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
