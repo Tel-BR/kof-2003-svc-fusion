@@ -209,7 +209,7 @@ def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_im
     records = [
         _frame(19, 7, 1, tiles(name_image)),
         *[_frame(pal, 7, 8, tiles(image)) for pal, image in zip(profile['portrait_palettes'], assets['portrait_layers'])],
-        _frame(profile['icon_palette'], 3, 2, tiles(assets['icon']), [0, 0xC0, 0xC0]),
+        _frame(profile['icon_palette'], 3, 2, tiles(assets['icon']), [0xC0, 0xC0, 0xC0] if assets['icon'].size == (48, 32) else [0, 0xC0, 0xC0]),
         *[_frame(pal, 2, 7, tiles(image)) for pal, image in zip(profile['order_palettes'], assets['order_layers'])],
     ]
     frame_indices = list(range(900 + ordinal * 8, 906 + ordinal * 8))
@@ -259,6 +259,7 @@ def main(argv=None):
     parser.add_argument('--svc-graphics', type=Path)
     parser.add_argument('--kof-graphics', type=Path)
     parser.add_argument('--added-graphics', type=Path)
+    parser.add_argument('--team', default=None, help='Apply team styling (e.g. special_ops)')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
     try:
@@ -277,6 +278,9 @@ def main(argv=None):
             profile = importlib.import_module('selection_' + {0x30: 'guile', 0x31: 'dhalsim', 0x32: 'chunli'}[args.id]).PROFILE
             from svc_extract import load_svc_rom
             assets = prepare_assets(profile, load_svc_rom(args.svc_program), args.svc_graphics.read_bytes())
+            if args.team:
+                from selection_theme import apply_team_theme
+                assets = apply_team_theme(assets, args.team)
             name = render_name(args.program.read_bytes(), args.kof_graphics.read_bytes(), profile['name'])
             program, added, metadata = install_fighter(program, added, assets, name, profile)
         args.output.mkdir(parents=True, exist_ok=True)

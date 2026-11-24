@@ -4,6 +4,7 @@ from selection_source import prepare_assets
 PROFILE = {
     "slot_id": 0x32,
     "name": "CHUN-LI",
+    "team": "special_ops",
     "svc_table": 18,
     "grid_palette": 231,
     "portrait_palettes": (144, 145),

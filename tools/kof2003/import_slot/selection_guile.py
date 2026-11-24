@@ -2,6 +2,7 @@
 from selection_source import prepare_assets
 PROFILE = {
     "slot_id":0x30, "name":"GUILE", "svc_table":19,
+    "team":"special_ops",
     "grid_palette":229,"portrait_palettes":(140,141),
     "order_palettes":(116,117),"icon_palette":150,
     "victory_frames":(0x3ED69C,0x3ED738),"victory_dx":50,

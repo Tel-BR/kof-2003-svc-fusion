@@ -9,6 +9,7 @@ from __future__ import annotations
 PROFILE = {
     "slot_id": 0x31,
     "name": "DHALSIM",
+    "team": "special_ops",
     "svc_table": 20,
     "grid_palette": 230,
     "portrait_palettes": (142, 143),
