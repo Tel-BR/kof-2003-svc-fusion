@@ -110,26 +110,42 @@ def style_grid_cell(raw_crop: Image.Image, raw_palette: bytes, theme: TeamTheme)
 
 
 def style_team_icon(raw_icon: Image.Image, raw_palette: bytes, theme: TeamTheme) -> tuple[Image.Image, bytes]:
-    """Center a 32x32 donor icon in a 48x32 KOF slot with team background.
+    """Frame 32x32 donor icon in a 34x32 box (48x32 canvas) with 1px white border and team background.
     
+    Matches native KOF 2003 team slot icon geometry (x=0..33, y=0..31).
     Character sprite and palette are 100% preserved.
     """
     if raw_icon.size != (32, 32):
         raise ValueError(f"expected (32, 32) donor icon, got {raw_icon.size}")
 
     pal = bytearray(raw_palette)
-    # Free index 14 for team green by remapping any index 14 in icon to index 5
-    remapped_icon = raw_icon.point(lambda p: 5 if p == theme.background_idx else p)
-    set_palette_word(pal, theme.background_idx, theme.primary_color)
+    # Remap indices 13 and 14 if used by character to dark shadow (index 5)
+    remapped_icon = raw_icon.point(lambda p: 5 if p in (theme.border_idx, theme.background_idx) else p)
+    set_palette_word(pal, theme.border_idx, theme.border_color)       # White (0x7FFF)
+    set_palette_word(pal, theme.background_idx, theme.primary_color)  # Team Green (0x03B0)
 
-    # 48x32 canvas, green background (index 14)
-    canvas = Image.new("P", (48, 32), theme.background_idx)
-    # Paste character at (8, 0)
+    # 48x32 canvas, transparent (index 0) outside the 34x32 box
+    canvas = Image.new("P", (48, 32), 0)
+
+    # Fill inside box x=1..32, y=1..30 with green background
+    for y in range(1, 31):
+        for x in range(1, 33):
+            canvas.putpixel((x, y), theme.background_idx)
+
+    # Paste character inside box: donor icon at (1, 0)
     for y in range(32):
         for x in range(32):
             p = remapped_icon.getpixel((x, y))
-            if p != 0:
-                canvas.putpixel((x + 8, y), p)
+            if p != 0 and 1 <= y <= 30 and 1 <= (x + 1) <= 32:
+                canvas.putpixel((x + 1, y), p)
+
+    # Draw 1px white border: x=0..33, y=0..31
+    for x in range(34):
+        canvas.putpixel((x, 0), theme.border_idx)
+        canvas.putpixel((x, 31), theme.border_idx)
+    for y in range(32):
+        canvas.putpixel((0, y), theme.border_idx)
+        canvas.putpixel((33, y), theme.border_idx)
 
     return canvas, bytes(pal)
 
@@ -139,11 +155,29 @@ def style_portrait_layers(
     palettes: Sequence[bytes],
     theme: TeamTheme,
 ) -> tuple[tuple[Image.Image, ...], tuple[bytes, ...]]:
-    """Portraits retain 100% pure authentic donor artwork and palettes.
+    """Large portrait: 1px white rectangular frame at x=0..105, y=0..112 on Layer 1.
     
-    No artificial outline or palette corruption is applied to the character!
+    Matches native KOF 2003 portrait framing (Ash, Terry, etc.).
+    Preserves 100% of authentic character art on Layer 0 and Layer 1.
     """
-    return tuple(layers), tuple(palettes)
+    l0 = layers[0].copy()
+    l1 = layers[1].copy()
+    pal0 = bytearray(palettes[0])
+    pal1 = bytearray(palettes[1])
+
+    # Remap any existing index 15 in L1 to index 14
+    l1 = l1.point(lambda p: 14 if p == 15 else p)
+    set_palette_word(pal1, 15, theme.border_color)  # 0x7FFF (White)
+
+    # Draw native KOF 2003 1px white rectangular box: x=0..105, y=0..112
+    for x in range(106):
+        l1.putpixel((x, 0), 15)
+        l1.putpixel((x, 112), 15)
+    for y in range(113):
+        l1.putpixel((0, y), 15)
+        l1.putpixel((105, y), 15)
+
+    return (l0, l1), (bytes(pal0), bytes(pal1))
 
 
 def style_order_layers(

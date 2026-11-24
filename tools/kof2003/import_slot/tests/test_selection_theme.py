@@ -89,26 +89,46 @@ def test_style_team_icon():
     styled_icon, new_pal = style_team_icon(raw_icon, raw_pal, theme)
 
     assert styled_icon.size == (48, 32)
-    # Character centered at (8, 0), so x=8..23 -> x=16..31
-    assert styled_icon.getpixel((16, 8)) == 5
-    # Margins should be 14 (team green)
-    assert styled_icon.getpixel((0, 0)) == 14
-    assert styled_icon.getpixel((47, 31)) == 14
+    # Character pasted at (1, 0), so x=8..23 -> x=9..24
+    assert styled_icon.getpixel((9, 8)) == 5
+    # White 1px border at x=0..33, y=0..31
+    for x in range(34):
+        assert styled_icon.getpixel((x, 0)) == theme.border_idx
+        assert styled_icon.getpixel((x, 31)) == theme.border_idx
+    for y in range(32):
+        assert styled_icon.getpixel((0, y)) == theme.border_idx
+        assert styled_icon.getpixel((33, y)) == theme.border_idx
+    # Inside box background is team green (14)
+    assert styled_icon.getpixel((2, 2)) == 14
+    # Margins outside x=34..47 are transparent (0)
+    assert styled_icon.getpixel((40, 16)) == 0
 
     pal_words = [int.from_bytes(new_pal[i:i + 2], "big") for i in range(0, 32, 2)]
+    assert pal_words[13] == theme.border_color
     assert pal_words[14] == theme.primary_color
 
 
-def test_style_portrait_layers_preserves_pure_artwork():
+def test_style_portrait_layers_adds_native_white_frame():
     theme = get_theme("special_ops")
     l0 = Image.new("P", (112, 128), 0)
     l1 = Image.new("P", (112, 128), 0)
+    # Add a mock character pixel in L0 and L1
+    l0.putpixel((50, 50), 3)
+    l1.putpixel((50, 50), 7)
     p0 = bytes(32)
     p1 = bytes(32)
     styled_layers, new_pals = style_portrait_layers((l0, l1), (p0, p1), theme)
 
-    # Must be 100% pure unchanged donor layers and palettes
-    assert styled_layers[0] is l0
-    assert styled_layers[1] is l1
-    assert new_pals[0] == p0
-    assert new_pals[1] == p1
+    # Layer 0 must remain pure character artwork
+    assert styled_layers[0].getpixel((50, 50)) == 3
+    # Layer 1 must have 1px white border (index 15) at x=0..105, y=0..112
+    for x in range(106):
+        assert styled_layers[1].getpixel((x, 0)) == 15
+        assert styled_layers[1].getpixel((x, 112)) == 15
+    for y in range(113):
+        assert styled_layers[1].getpixel((0, y)) == 15
+        assert styled_layers[1].getpixel((105, y)) == 15
+
+    # Palette 1 must have index 15 as 0x7FFF (White)
+    pal_words = [int.from_bytes(new_pals[1][i:i + 2], "big") for i in range(0, 32, 2)]
+    assert pal_words[15] == theme.border_color
