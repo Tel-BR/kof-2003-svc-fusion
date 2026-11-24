@@ -7,6 +7,10 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!CAUTION]
+> **ARCHITECTURE DIRECTIVE: ELIMINATE PROTOTYPE FORMULA COLLISIONS**
+> The prototype approach in `presentation_assets.py` used linear `ID + offset` additions that collided with native animations (e.g. portraits colliding with team icons). This ticket permanently replaces that legacy method with four 64-entry word lookup tables and banked directory space (`>= 512`). Do NOT reuse any formula from `presentation_assets.py`. See [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md).
+
 ## What to build
 
 Replace the hardcoded `ID + offset` lookups across native selection subroutines with four 64-entry word lookup tables (name labels, large portraits, picked team-slot icons, and order-select strips). Map original fighters (`$00`–`$24`) to their native animation indices, while mapping imported IDs (`$30`–`$3E`) to new entries (`>= 512`) in a relocated Group `$2C` directory placed in free banked ROM space (`$716FB8`–`$8FFFFF`), safely within the 1,024-entry limit. This permanently eliminates Group `$2C` animation collisions.

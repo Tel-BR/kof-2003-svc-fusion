@@ -7,6 +7,10 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!NOTE]
+> **ARCHITECTURE DIRECTIVE: NO LEGACY PROTOTYPE SHORTCUTS**
+> All changes must support the full trio (`$30`, `$31`, `$32`) cleanly. Do NOT hardcode single-ID `$30` assumptions from the early Guile prototype (`selection_table.py` legacy code). See [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md) and ADR 0005.
+
 ## What to build
 
 Relocate and expand KOF 2003's selection cell table to accommodate the Special Operations trio in Row 11 (cells 33, 34, 35) directly beneath the common fighters (Row 10) and above the shifted hidden boss rows (Rows 12–13, cells 36–41). Update cursor row navigation limits and wrapping logic in ROM so that normal Down navigation reaches Row 11 from Row 10 and wraps to Row 0 without requiring developer mode, while preserving the Random cell rule (drawing only from the 32 original common fighters) and the imported-cell enable switch.

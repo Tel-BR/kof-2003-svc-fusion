@@ -7,6 +7,24 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!CAUTION]
+> **CRITICAL DIRECTIVE: DO NOT REUSE LEGACY GUILE/HUGO PROTOTYPE CODE OR METHODS**
+> All previous prototype methods from the Guile/Hugo phase (`presentation_assets.py`, `guile_moveset.py`, `neutral_template.py`, letter-splicing in `name_plate.py`, and `is_guile()` in `src/kof2003_hooks.c`) are **officially deprecated and strictly BANNED** (see [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md) and ADR 0005).
+>
+> **Strict Bans for this Ticket:**
+> 1. **DO NOT copy patterns from `presentation_assets.py`**: Do NOT use `80×96` px dialogue face crops, cursor tiles, or colliding palette formula `28 + 2·ID`.
+> 2. **DO NOT splice letters from other fighters' plates**: Use the declared KOF 2003 Name Alphabet from Ticket 03.
+> 3. **DO NOT use Template Fighter logic, Ash Crimson wrappers, or tag-sniffing hooks**.
+>
+> All assets must be implemented cleanly from scratch using:
+> - True SVC selection grid icon from tilemap `$2AFCA0` (`$0C201`–`$0C20E`, palette `$26C2`).
+> - SVC post-match victory illustration Table 40 (`$071418`, Pair 3, L1 `15×8` at `$3ED75A`, L2 `9×8` at `$3ED772`, `dx = +55` px).
+> - Verified free palette slots: `230` (grid cell), `142`/`143` (portrait), `151` (team icon), `118`/`119` (order strip).
+> - The relocated Group `$2C` directory and lookup tables from Ticket 02.
+>
+> _PT-BR: **DIRETRIZ CRÍTICA: NÃO REUTILIZAR CÓDIGO OU MÉTODOS DO PROTÓTIPO LEGADO DE GUILE/HUGO**_
+> _Todos os métodos de protótipo da fase anterior de Guile/Hugo (`presentation_assets.py`, `guile_moveset.py`, `neutral_template.py`, `name_plate.py` recorte e ganchos em C) estão **oficialmente descontinuados e terminantemente BANIDOS** (ver [docs/legacy/guile-hugo-prototypes-archival.md](../../../legacy/guile-hugo-prototypes-archival.md) e ADR 0005). Proibido usar moldes, fórmulas antigas de paleta (`28 + 2·ID`), recortes de diálogo ou de placas. Toda a implementação do Dhalsim deve ser feita do zero com os ativos autênticos catalogados na spec._
+
 ## What to build
 
 Implement the complete selection presentation assets for Dhalsim (Slot `$31`, SVC Table 20) using parameterized tooling (`--id 0x31`):

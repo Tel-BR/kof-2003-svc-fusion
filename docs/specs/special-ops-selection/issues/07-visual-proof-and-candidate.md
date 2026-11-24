@@ -7,6 +7,14 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!CAUTION]
+> **ARCHITECTURE DIRECTIVE: NO TEMPLATE FIGHTER OR PROTOTYPE HARNESSES**
+> The selection candidate must be built cleanly without `neutral_template.py`, Ash Crimson template scaffolding, or prototype tag-sniffing hooks. The automated visual screenshots must be inspected to ensure:
+> 1. No cursor tiles used as character icons (must show genuine SVC character icons).
+> 2. No layer tearing or horizontal offset distortion on portraits.
+> 3. No corrupted palettes on team-slot icons or original fighters.
+> See [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md) and ADR 0005.
+
 ## What to build
 
 Consolidate the complete selection candidate build under `private/work/special-ops-trio/cand-selection/`, implement the automated Lua headless MAME/native player screenshot runner capturing the 3 owner proof PNGs (grid overview, P1/P2 pick of all three fighters, and order select), and repoint the repository root shortcut `Jogar-Ensaio.cmd` at the new selection candidate.

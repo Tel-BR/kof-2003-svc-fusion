@@ -7,6 +7,10 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!NOTE]
+> **ARCHITECTURE DIRECTIVE: CANONICAL STANDARDS ONLY**
+> The Playbook (`docs/playbooks/selection.md`) and Stage Skill (`.agents/skills/import-stage-selection/SKILL.md`) must document exclusively the clean ADR 0005 pattern. All superseded prototype methods (`presentation_assets.py`, letter-splicing, template borrowing) must be recorded as banned anti-patterns. See [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md).
+
 ## What to build
 
 Produce the canonical Stage Playbook documenting the repeatable selection pattern at `docs/playbooks/selection.md` (6 canonical sections), author the lean Stage Skill at `.agents/skills/import-stage-selection/SKILL.md` (3 sections, progressive disclosure), and initialize the central stage count tracking table at `docs/playbooks/stage-counts.md`, recording the metrics (tests written, edits after first green, owner rejections, facts inferred) across the three fighters of Round 1.

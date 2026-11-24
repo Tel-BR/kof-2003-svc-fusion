@@ -7,6 +7,10 @@ triage: ready-for-agent
 
 [Parent specification](../spec.md)
 
+> [!CAUTION]
+> **ARCHITECTURE DIRECTIVE: NO LETTER SPLICING**
+> Splicing letters out of other fighters' plates (as done in prototype `name_plate.py`: `GUILE = [(0x1E, 0)...]`, `HUGO = [...]`) was officially rejected by the owner and ADR 0005. Do NOT copy or adapt the letter-splicing logic. Names must be composed cleanly from the extracted Name Alphabet and the newly drawn hyphen glyph. See [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md).
+
 ## What to build
 
 Build the declared KOF 2003 selection Name Alphabet dictionary once from native Group `$2C` name labels (`$1B`–`$3F`). Author a genuine hyphen glyph matching the font's baseline, height, and outline metrics. Implement a generator tool that spells arbitrary imported character names (producing `GUILE`, `DHALSIM`, and `CHUN-LI`) as `7×1`-tile (`112×16` px) sprite frame records at `X = 12, Y = 145` (palette 19), retiring letter-splicing hacks permanently.

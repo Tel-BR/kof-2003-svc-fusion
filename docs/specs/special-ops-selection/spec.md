@@ -7,6 +7,11 @@ triage: ready-for-agent
 
 _PT-BR: a versão em português fica logo depois da versão em inglês._
 
+> [!CAUTION]
+> **STRICT DIRECTIVE: DO NOT REUSE LEGACY GUILE/HUGO PROTOTYPE LOGIC**
+> All tools and patterns from the prototype phase (`presentation_assets.py`, `guile_moveset.py`, `neutral_template.py`, letter-splicing in `name_plate.py`, and tag-sniffing in `src/kof2003_hooks.c`) are **officially deprecated and strictly BANNED**.
+> See [Archival Record: Guile and Hugo Prototype Phase and Banned Methods](../../legacy/guile-hugo-prototypes-archival.md) and ADR 0005. Every asset for Guile, Dhalsim, and Chun-Li must be constructed cleanly from authentic SVC ROM data and genuine KOF 2003 font alphabets without template borrowing or colliding formulas.
+
 ## Problem Statement
 
 Following the architectural reset of ADR 0005, the project imports characters cleanly without Template Fighters (`Lutador-molde`) in structured, three-fighter Import Rounds. The Special Operations trio—Guile (Slot `$30`), Dhalsim (Slot `$31`), and Chun-Li (Slot `$32`)—forms the first Import Round. The very first stage of their integration is character selection.
@@ -204,6 +209,11 @@ A deterministic pytest battery verifies ROM binary structures and tool interface
 ---
 
 # Etapa de Importação da Seleção para o Trio Operações Especiais
+
+> [!CAUTION]
+> **DIRETRIZ ESTRITA: NÃO REUTILIZAR LÓGICA DO PROTÓTIPO LEGADO DE GUILE/HUGO**
+> Todas as ferramentas e padrões da fase de protótipos (`presentation_assets.py`, `guile_moveset.py`, `neutral_template.py`, recorte de letras em `name_plate.py` e tag-sniffing em `src/kof2003_hooks.c`) estão **oficialmente descontinuados e terminantemente BANIDOS**.
+> Veja [Registro de Arquivamento: Fase de Protótipos de Guile e Hugo e Métodos Banidos](../../legacy/guile-hugo-prototypes-archival.md) e ADR 0005. Todos os ativos de Guile, Dhalsim e Chun-Li devem ser construídos do zero a partir dos dados autênticos da ROM do SVC e dos alfabetos de fonte genuínos do KOF 2003, sem moldes herdados ou fórmulas com colisão.
 
 ## Problema
 
