@@ -105,6 +105,12 @@ _Avoid_: common moves, overlap
 
 _PT-BR — **Repertório Comum**: as ações que os dois jogos têm, e as únicas em que o comportamento de um personagem importado é comparado com capturas do SVC; o que é exclusivo de um jogo é conferido só no seu lado. Evitar: golpes comuns, sobreposição._
 
+**Name Alphabet**:
+One glyph per letter in one of the Base Game's name fonts (the selection name label or the match HUD name plate), from which every Imported Character's name is spelt; a glyph the font lacks is drawn to match.
+_Avoid_: borrowed letters, spliced plate, letter cutting
+
+_PT-BR — **Alfabeto de nomes**: um glifo por letra numa das fontes de nome do jogo base (o nome da seleção ou a placa de nome do placar), com o qual se escreve o nome de todo personagem importado; o glifo que a fonte não tiver é desenhado no mesmo estilo. Evitar: letras emprestadas, placa costurada, recorte de letras._
+
 **Template Fighter** *(Deprecated)*:
 An obsolete paradigm (abandoned in ADR 0005) where an original KOF 2003 fighter's command lists, move scripts, own routines, hit data, and boxes were borrowed by an Imported Character while drawing the donor's art. Proved to produce compromised hybrid fighters (e.g. Ash-Guile). Replaced by template-free native C state machines.
 _Avoid_: source fighter, base character, clone source

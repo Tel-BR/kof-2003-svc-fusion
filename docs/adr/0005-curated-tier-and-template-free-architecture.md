@@ -10,6 +10,8 @@ Each curated fighter receives:
 3. Complete VROM sound profiles (grunts, special shouts, win quotes) routed to character-specific sound codes.
 4. Native SROM character select portraits and typography.
 
+> **Note (2026-11-23, [special-ops-trio ticket 02](../wayfinder/special-ops-trio/tickets/02-trio-name-lettering.md)):** an imported fighter's name, in the selection label and the HUD plate, is spelt from a **name alphabet** built once from KOF 2003's own font (one glyph per letter, plus any glyph drawn to match). That counts as genuine typography. What this ADR rejects is a plate patched name by name from pieces of other fighters' plates.
+
 Feature work advances directly from this architectural baseline into formal specifications (`docs/specs/`) and implementation tickets.
 
 ## Elenco Curado e Arquitetura de Lutadores Nativos Sem Molde
@@ -23,5 +25,7 @@ Cada lutador curado recebe:
 2. Integração direta das tabelas binárias de animação e caixas extraídas deterministicamente da ROM do SVC Chaos.
 3. Perfis sonoros completos na VROM (gemidos, gritos de especiais, falas de vitória) direcionados para códigos de som próprios do personagem.
 4. Portraits de seleção de personagem e tipografia nativos na SROM.
+
+> **Nota (23/11/2026, [ticket 02 do special-ops-trio](../wayfinder/special-ops-trio/tickets/02-trio-name-lettering.md)):** o nome de um lutador importado, na seleção e na placa do placar, é escrito com um **alfabeto de nomes** montado uma vez a partir da fonte do próprio KOF 2003 (um glifo por letra, mais algum glifo desenhado no mesmo estilo). Isso conta como tipografia genuína. O que esta ADR rejeita é a placa remendada nome a nome com pedaços das placas de outros lutadores.
 
 O desenvolvimento avança diretamente a partir desta diretriz arquitetural para as especificações formais (`docs/specs/`) e tickets de implementação.
