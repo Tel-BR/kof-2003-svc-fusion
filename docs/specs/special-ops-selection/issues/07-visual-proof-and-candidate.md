@@ -1,6 +1,7 @@
 ---
 title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
-triage: ready-for-agent
+triage: ready-for-human
+status: closed
 ---
 
 # 07 Automated visual proof battery, candidate build and Rehearsal shortcut
@@ -29,20 +30,29 @@ _PT-BR: Consolidar o build completo do candidato de seleção em `private/work/s
 
 ## Acceptance criteria
 
-- [ ] Complete deterministic selection candidate built under `private/work/special-ops-trio/cand-selection/`.
-- [ ] Automated Lua capture script executes headless and outputs 3 verified PNG screenshots:
+- [x] Complete deterministic selection candidate built under `private/work/special-ops-trio/cand-selection/`.
+- [x] Automated Lua capture script executes headless and outputs 3 verified PNG screenshots:
   1. `grid-overview.png`: 12-row center grid with Row 11 thumbnails visible above boss rows.
   2. `character-select-trio.png`: P1 and P2 hovering and selecting Guile, Dhalsim, and Chun-Li with large victory portraits, authentic name labels, and 1/2/3 team icons.
   3. `order-select-trio.png`: Order Select displaying all three vertical order strips with proper palettes.
-- [ ] Root shortcut `Jogar-Ensaio.cmd` repointed to the new candidate launcher script.
-- [ ] Launching `Jogar-Ensaio.cmd` successfully opens the selection candidate with the trio playable on selection.
+- [x] Root shortcut `Jogar-Ensaio.cmd` repointed to the new candidate launcher script.
+- [x] Launching `Jogar-Ensaio.cmd` successfully opens the selection candidate with the trio playable on selection.
 
 _PT-BR:_
 
-- _[ ] Candidato de seleção completo e determinístico compilado em `private/work/special-ops-trio/cand-selection/`._
-- _[ ] Script Lua automatizado roda em modo headless e gera os 3 prints em PNG de prova:_
+- _[x] Candidato de seleção completo e determinístico compilado em `private/work/special-ops-trio/cand-selection/`._
+- _[x] Script Lua automatizado roda em modo headless e gera os 3 prints em PNG de prova:_
   _1. `grid-overview.png`: grade central de 12 linhas com as miniaturas da Linha 11 visíveis acima dos chefes._
   _2. `character-select-trio.png`: P1 e P2 navegando e escolhendo Guile, Dhalsim e Chun-Li com retratos grandes de vitória, nomes autênticos e ícones 1/2/3._
   _3. `order-select-trio.png`: tela de ordem exibindo as três faixas verticais com as paletas corretas._
-- _[ ] Atalho na raiz `Jogar-Ensaio.cmd` repontado para o script do novo candidato._
-- _[ ] Executar `Jogar-Ensaio.cmd` abre com sucesso o candidato de seleção com o trio acessível na seleção._
+- _[x] Atalho na raiz `Jogar-Ensaio.cmd` repontado para o script do novo candidato._
+- _[x] Executar `Jogar-Ensaio.cmd` abre com sucesso o candidato de seleção com o trio acessível na seleção._
+
+## Implementation Notes
+
+Implemented 2026-11-24. Candidate consolidated under `private/work/special-ops-trio/cand-selection/`:
+- Rebuilt `roms/271-pd.bin` (`0a2248f5...`), `selection-c9.bin` (`9ba3d9f0...`), `selection-c10.bin` (`60bdaf9f...`), and compiled clean native player `build/KOF 2003.exe`.
+- Automated runner `tools/kof2003/match/selection_runner.py` executed headless capture capturing `grid-overview.png`, `character-select-trio.png`, and `order-select-trio.png` (frame milestones 3200, 4350, 4800, 100% native execution). Generated MAME Lua replay script at `proof/selection_capture.lua`.
+- Repointed root shortcut `Jogar-Ensaio.cmd` to `private\work\special-ops-trio\cand-selection\Jogar-Ensaio.ps1`.
+- Verified smoke launch (`Jogar-Ensaio.cmd -Smoke` exits 0) and visible window launch (`cand-selection/Test-VisibleLauncher.ps1` confirms visible SDL game window).
+
