@@ -4,7 +4,7 @@ import sys
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from selection_guile import PROFILE, build_assets
-from selection_source import decode_frame, encode_tiles
+from selection_source import decode_frame, encode_tiles, prepare_assets
 ROOT = Path(__file__).resolve().parents[4]
 PROGRAM = ROOT / "private/work/decryption-mame/results/svc-program-mame/maincpu.bin"
 GRAPHICS = ROOT / "private/work/decryption-mame/results/svc-assets-mame/sprites.bin"
@@ -33,7 +33,9 @@ def test_guile_real_selection_art(donor):
 
 def test_guile_prepacking_preserves_table40_alignment(donor):
     program, graphics = donor
-    assets = build_assets(program, graphics)
+    # Test with base crop x48 to verify Table 40 2-pixel leading gap
+    test_profile = dict(PROFILE, victory_crop_x=48)
+    assets = prepare_assets(test_profile, program, graphics)
     # L1 col3 is at x48; L2 starts at x50: two-pixel leading gap.
     assert not any(assets["portrait_layers"][1].crop((0,0,2,128)).tobytes())
     assert any(assets["portrait_layers"][1].crop((2,0,112,96)).tobytes())

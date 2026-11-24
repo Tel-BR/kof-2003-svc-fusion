@@ -39,14 +39,18 @@ def test_icon_uses_verified_chunli_grid_quadrants_not_ryu_or_cursor(donor):
 
 
 def test_held_victory_layers_preserve_the_39_pixel_offset(donor):
+    from selection_chunli import PROFILE
     assets = build_assets(*donor)
     held = render_frame(*donor, 0x3ED618)
     overlay = render_frame(*donor, 0x3ED630)
-    assert assets["portrait_layers"][0].tobytes() == held.crop((64, 0, 176, 128)).tobytes()
-    # Layer 2 begins 39 px after L1, so the portrait's x=64 begins at
-    # overlay x=25, and the order strip's x=96 begins at overlay x=57.
-    assert assets["portrait_layers"][1].tobytes() == overlay.crop((25, 0, 137, 128)).tobytes()
-    assert assets["order_layers"][1].tobytes() == overlay.crop((57, 0, 89, 112)).tobytes()
+    assert assets["portrait_layers"][0].tobytes() == held.crop((PROFILE["victory_crop_x"], 0, PROFILE["victory_crop_x"] + 112, 128)).tobytes()
+    # Layer 2 begins 39 px after L1, so portrait begins at overlay x = victory_crop_x - dx,
+    # and order strip begins at overlay x = order_crop_x - dx.
+    dx = PROFILE["victory_dx"]
+    port_x = PROFILE["victory_crop_x"] - dx
+    assert assets["portrait_layers"][1].tobytes() == overlay.crop((port_x, 0, port_x + 112, 128)).tobytes()
+    order_x = PROFILE["order_crop_x"] - dx
+    assert assets["order_layers"][1].tobytes() == overlay.crop((order_x, 0, order_x + 32, 112)).tobytes()
 
 
 def test_chunli_installation_is_idempotent_and_uses_own_bank_entries(donor):
