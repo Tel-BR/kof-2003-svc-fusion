@@ -86,3 +86,18 @@ quadrantes, deslocamento e reinstalação idêntica. A CLI `--id 0x32` gerou
 partir de `$80200`, quatro paletas únicas e nenhum recurso de áudio. Os previews
 de fonte foram inspecionados em `private/`; a aceitação visual final depende das
 capturas do player/MAME em P1/P2 e na ordem, coordenadas pela sessão de integração.
+
+## Integrated candidate verification (2026-11-24)
+
+The earlier extraction-only status above is superseded by the
+[native integration record](../specs/special-ops-selection/verification.md).
+The owner approved the source preview; native captures now cover P1/P2 names and
+portraits, picked icons and Order Select. All three CLI IDs passed final idempotence.
+The candidate uses the owner-approved raised grid and footer clock. Full per-box
+screenshot-matrix automation remains in ticket 07.
+
+_PT-BR: O status intermediário de extração acima foi substituído pelo registro de
+integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na escolha e
+ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
+rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
+no ticket 07._

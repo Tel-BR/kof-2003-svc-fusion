@@ -1,8 +1,8 @@
 ---
 title: "Dhalsim (Slot $31) selection presentation assets and Fighter Declaration"
-triage: ready-for-agent
+triage: ready-for-human
 assignee: codex-dhalsim
-status: in-progress
+status: closed
 ---
 
 # 05 Dhalsim (Slot $31) selection presentation assets and Fighter Declaration
@@ -46,21 +46,21 @@ _PT-BR: Implementar os ativos completos de apresentação de seleção para o Dh
 
 ## Acceptance criteria
 
-- [ ] Row 11 col 1 displays Dhalsim's `24×16` px thumbnail with 1 px colour-15 border and palette `230`.
-- [ ] Hovering over Slot `$31` displays Dhalsim's `112×128` px victory-cropped portrait on P1 and P2 without layer tearing or distortion.
-- [ ] Name label `DHALSIM` displays at `X = 12, Y = 145` (palette 19).
-- [ ] Picking Slot `$31` displays Dhalsim's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `151`.
-- [ ] Order Select displays Dhalsim's `32×112` px order strip with palettes `118`/`119`.
+- [x] Row 11 col 1 displays Dhalsim's `24×16` px thumbnail with 1 px colour-15 border and palette `230`.
+- [x] Hovering over Slot `$31` displays Dhalsim's `112×128` px victory-cropped portrait on P1 and P2 without layer tearing or distortion.
+- [x] Name label `DHALSIM` displays at `X = 12, Y = 145` (palette 19).
+- [x] Picking Slot `$31` displays Dhalsim's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `151`.
+- [x] Order Select displays Dhalsim's `32×112` px order strip with palettes `118`/`119`.
 - [x] Fighter Declaration initiated at `docs/fighters/dhalsim.md` detailing tiles, crop offsets, and palette entries.
 - [x] Pytest unit test battery passes for Dhalsim's selection ROM assets and tool idempotence.
 
 _PT-BR:_
 
-- _[ ] Linha 11 col 1 exibe a miniatura `24×16` px do Dhalsim com borda de 1 px na cor 15 e paleta `230`._
-- _[ ] Posicionar o cursor no Slot `$31` exibe o retrato `112×128` px do Dhalsim em P1 e P2 sem rasgos na sobreposição das camadas._
-- _[ ] Rótulo de nome `DHALSIM` aparece em `X = 12, Y = 145` (paleta 19)._
-- _[ ] Escolher o Slot `$31` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `151`._
-- _[ ] Tela de ordem exibe a faixa de `32×112` px do Dhalsim com as paletas `118`/`119`._
+- _[x] Linha 11 col 1 exibe a miniatura `24×16` px do Dhalsim com borda de 1 px na cor 15 e paleta `230`._
+- _[x] Posicionar o cursor no Slot `$31` exibe o retrato `112×128` px do Dhalsim em P1 e P2 sem rasgos na sobreposição das camadas._
+- _[x] Rótulo de nome `DHALSIM` aparece em `X = 12, Y = 145` (paleta 19)._
+- _[x] Escolher o Slot `$31` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `151`._
+- _[x] Tela de ordem exibe a faixa de `32×112` px do Dhalsim com as paletas `118`/`119`._
 - _[x] Declaração do lutador iniciada em `docs/fighters/dhalsim.md` com tiles, janelas de recorte e paletas._
 - _[x] Bateria de testes pytest passa conferindo os ativos de seleção do Dhalsim na ROM e a idempotência da ferramenta._
 
@@ -89,3 +89,36 @@ _O agente também confundiu inicialmente Sagat (`$0C21D/$26C7`, tapa-olho) com D
 CLI follow-up: **5 tests pass**, including subprocess execution of the shared installer with `--id 0x31` against real owner-supplied KOF/SVC binaries. The resulting Character Select palette slot `151` resolves to the source palette at `$5AFDB8`. Reinstalling from the first output program and Added Space yields identical SHA-256 for `program.bin`, `added-sprites.bin` and `metadata.json`. The complete source-art comparison is private: `private/work/special-ops-selection/dhalsim/trio-source-comparison.png`. Candidate runtime visual acceptance remains open.
 
 _PT-BR: **5 testes passam**, incluindo subprocesso real do instalador com `--id 0x31`. A paleta `151` do programa gerado aponta para a paleta doadora em `$5AFDB8`. Reinstalar sobre o programa e Espaço acrescentado gerados produz hashes idênticos dos três arquivos de saída. A comparação completa da arte do trio fica no caminho privado acima; a aceitação visual no candidato ainda está aberta._
+
+## Resolution — native integration (2026-11-24)
+
+Selection assets are installed and the acceptance behavior is implemented. See the
+[verification record](../verification.md) for actual P1/P2 screenshots, native order
+strips, CLI idempotence, regression results, private candidate identities and the
+remaining reusable capture matrix in ticket 07. The source-art preview was approved
+by the owner. The final candidate has the raised grid and footer TIME COUNT requested
+by the owner. The shortcut starts it successfully. No game data or prototype methods
+were added to tracked files.
+
+Integration metrics, shared by the three tickets: 22 selection test cases; four
+red/green integration corrections (directory index zero, held-step terminator,
+foreground label, bottom-anchored grid). The owner corrected one source identity
+(Dhalsim/Sagat) and rejected one inverted grid adjustment. One visual coverage case
+per fighter remains inferred from the common native frame routing rather than a
+separate still: all box positions before the final-pick transition. Ticket 07 owns
+that reusable capture matrix; this is not reported as screenshot-proven.
+
+_PT-BR: Os ativos foram instalados e o comportamento de aceitação foi implementado.
+O registro de verificação acima reúne capturas P1/P2 e ordem, idempotência, testes,
+identidade do candidato e a matriz reutilizável de capturas que fica no ticket 07.
+O dono aprovou as prévias da arte. O candidato final tem grade elevada e TIME COUNT
+no rodapé, e o atalho passou na inicialização. Nenhum dado de jogo ou método dos
+protótipos foi adicionado aos arquivos versionados._
+
+_As métricas compartilhadas são 22 casos de teste e quatro correções de integração
+com red/green: índice zero do diretório, terminador da pose mantida, nome em primeiro
+plano e âncora da grade. O dono corrigiu uma identidade de origem (Dhalsim/Sagat) e
+reprovou o ajuste invertido da grade. Um caso de cobertura visual por lutador segue
+inferido do mesmo quadro nativo: todas as posições das caixas antes da transição
+da última escolha. Essa matriz fica no ticket 07; não foi declarada comprovada
+por um print separado._

@@ -43,3 +43,18 @@ A comprovação cruzou ROM, captura MAME no quadro 640 e log de VRAM, além de u
 Nesta implementação, a primeira leitura da montagem chamou incorretamente de Dhalsim o rosto `$0C21D/$26C7`, que é **Sagat**, reconhecível pelo tapa-olho. Antes do commit, o dono informou `$0C203/$26C4`, que corresponde às marcas vermelhas na testa do Dhalsim e à ilustração da Tabela 40. O perfil e o teste de regressão usam o ícone confirmado pelo dono. A montagem decodificada comprova os rostos disponíveis; associar cada rosto ao nome ainda exige conferência independente.
 
 As evidências ficam nos caminhos privados listados acima. As prévias extraídas conferem a arte doadora; a aceitação visual final ainda exige capturas do candidato KOF em P1/P2, nas caixas de time e na seleção de ordem. A interface reproduzível é `selection_dhalsim.build_assets(program, graphics)` e o instalador compartilhado com `--id 0x31`. Arte e imagens geradas permanecem em `private/`.
+
+## Integrated candidate verification (2026-11-24)
+
+The earlier extraction-only status above is superseded by the
+[native integration record](../specs/special-ops-selection/verification.md).
+The owner approved the source preview; native captures now cover P1/P2 names and
+portraits, picked icons and Order Select. All three CLI IDs passed final idempotence.
+The candidate uses the owner-approved raised grid and footer clock. Full per-box
+screenshot-matrix automation remains in ticket 07.
+
+_PT-BR: O status intermediário de extração acima foi substituído pelo registro de
+integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na escolha e
+ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
+rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
+no ticket 07._

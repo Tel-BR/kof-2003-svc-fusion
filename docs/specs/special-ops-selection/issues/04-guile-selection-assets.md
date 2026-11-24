@@ -1,7 +1,8 @@
 ---
 title: "Guile (Slot $30) selection presentation assets and Fighter Declaration"
-triage: ready-for-agent
+triage: ready-for-human
 assignee: codex-guile
+status: closed
 ---
 
 # 04 Guile (Slot $30) selection presentation assets and Fighter Declaration
@@ -49,21 +50,21 @@ _PT-BR: Implementar os ativos completos de apresentação de seleção para o Gu
 
 ## Acceptance criteria
 
-- [ ] Row 11 col 0 displays Guile's `24×16` px thumbnail with 1 px colour-15 border and palette `229`.
-- [ ] Hovering over Slot `$30` displays Guile's `112×128` px victory-cropped portrait on P1 and P2 without layer tearing or distortion.
-- [ ] Name label `GUILE` displays at `X = 12, Y = 145` (palette 19).
-- [ ] Picking Slot `$30` displays Guile's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `150`.
-- [ ] Order Select displays Guile's `32×112` px order strip with palettes `116`/`117`.
+- [x] Row 11 col 0 displays Guile's `24×16` px thumbnail with 1 px colour-15 border and palette `229`.
+- [x] Hovering over Slot `$30` displays Guile's `112×128` px victory-cropped portrait on P1 and P2 without layer tearing or distortion.
+- [x] Name label `GUILE` displays at `X = 12, Y = 145` (palette 19).
+- [x] Picking Slot `$30` displays Guile's genuine `32×32` px SVC icon in team boxes `1/2/3` with palette `150`.
+- [x] Order Select displays Guile's `32×112` px order strip with palettes `116`/`117`.
 - [x] Fighter Declaration initiated at `docs/fighters/guile.md` detailing tiles, crop offsets, and palette entries.
 - [x] Pytest unit test battery passes for Guile's selection ROM assets and tool idempotence.
 
 _PT-BR:_
 
-- _[ ] Linha 11 col 0 exibe a miniatura `24×16` px do Guile com borda de 1 px na cor 15 e paleta `229`._
-- _[ ] Posicionar o cursor no Slot `$30` exibe o retrato `112×128` px do Guile em P1 e P2 sem rasgos na sobreposição das camadas._
-- _[ ] Rótulo de nome `GUILE` aparece em `X = 12, Y = 145` (paleta 19)._
-- _[ ] Escolher o Slot `$30` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `150`._
-- _[ ] Tela de ordem exibe a faixa de `32×112` px do Guile com as paletas `116`/`117`._
+- _[x] Linha 11 col 0 exibe a miniatura `24×16` px do Guile com borda de 1 px na cor 15 e paleta `229`._
+- _[x] Posicionar o cursor no Slot `$30` exibe o retrato `112×128` px do Guile em P1 e P2 sem rasgos na sobreposição das camadas._
+- _[x] Rótulo de nome `GUILE` aparece em `X = 12, Y = 145` (paleta 19)._
+- _[x] Escolher o Slot `$30` exibe o ícone genuíno `32×32` px do SVC nas caixas `1/2/3` com a paleta `150`._
+- _[x] Tela de ordem exibe a faixa de `32×112` px do Guile com as paletas `116`/`117`._
 - _[x] Declaração do lutador iniciada em `docs/fighters/guile.md` com tiles, janelas de recorte e paletas._
 - _[x] Bateria de testes pytest passa conferindo os ativos de seleção do Guile na ROM e a idempotência da ferramenta._
 
@@ -97,3 +98,36 @@ de extração e integração passaram após o vermelho inicial. A CLI `--id 0x30
 e sua repetição sobre o programa e os tiles gerados produziram saídas idênticas.
 As capturas automatizadas do jogo continuam sendo a exigência visual. Os
 parâmetros e as contagens ficam na Declaração do Guile; nada dos jogos vai ao git._
+
+## Resolution — native integration (2026-11-24)
+
+Selection assets are installed and the acceptance behavior is implemented. See the
+[verification record](../verification.md) for actual P1/P2 screenshots, native order
+strips, CLI idempotence, regression results, private candidate identities and the
+remaining reusable capture matrix in ticket 07. The source-art preview was approved
+by the owner. The final candidate has the raised grid and footer TIME COUNT requested
+by the owner. The shortcut starts it successfully. No game data or prototype methods
+were added to tracked files.
+
+Integration metrics, shared by the three tickets: 22 selection test cases; four
+red/green integration corrections (directory index zero, held-step terminator,
+foreground label, bottom-anchored grid). The owner corrected one source identity
+(Dhalsim/Sagat) and rejected one inverted grid adjustment. One visual coverage case
+per fighter remains inferred from the common native frame routing rather than a
+separate still: all box positions before the final-pick transition. Ticket 07 owns
+that reusable capture matrix; this is not reported as screenshot-proven.
+
+_PT-BR: Os ativos foram instalados e o comportamento de aceitação foi implementado.
+O registro de verificação acima reúne capturas P1/P2 e ordem, idempotência, testes,
+identidade do candidato e a matriz reutilizável de capturas que fica no ticket 07.
+O dono aprovou as prévias da arte. O candidato final tem grade elevada e TIME COUNT
+no rodapé, e o atalho passou na inicialização. Nenhum dado de jogo ou método dos
+protótipos foi adicionado aos arquivos versionados._
+
+_As métricas compartilhadas são 22 casos de teste e quatro correções de integração
+com red/green: índice zero do diretório, terminador da pose mantida, nome em primeiro
+plano e âncora da grade. O dono corrigiu uma identidade de origem (Dhalsim/Sagat) e
+reprovou o ajuste invertido da grade. Um caso de cobertura visual por lutador segue
+inferido do mesmo quadro nativo: todas as posições das caixas antes da transição
+da última escolha. Essa matriz fica no ticket 07; não foi declarada comprovada
+por um print separado._

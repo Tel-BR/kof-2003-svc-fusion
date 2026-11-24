@@ -29,7 +29,7 @@ Without a dedicated, fully specified selection Import Stage, the trio cannot be 
 
 Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) are integrated cleanly into KOF 2003's character selection and order selection screens as Row 11 (cells 33, 34, 35) directly beneath the common fighters (Row 10: K', Maxima, Whip) and immediately above the shifted hidden boss rows (Rows 12–13: Kusanagi, Adelheid, Mukai, Chizuru, Maki, second random):
 
-- **Grid Navigation & Layout:** Cell coordinates at relocated table `$052A20` position the trio at `X = 132, 156, 180` and `Y_table = 38` (`Y_top = 208..223`). Normal cursor navigation bounds at `$9523` and `$9556` expand to row index `11`, allowing players to press Down from Row 10 to reach the trio and press Down from Row 11 to wrap smoothly to Row 0 without needing developer mode (`BIOS_DEVMODE`). Upper cell bounds at `$95DA` and `$95E1` are updated to index `41` to accommodate the shifted boss rows. The random cell logic remains restricted to the 32 original fighters.
+- **Grid Navigation & Layout:** Cell coordinates at relocated table `$052A20` position the trio at `X = 132, 156, 180` and `Y_table = 54` (`Y_top = 192..207`). Normal cursor navigation bounds at `$9523` and `$9556` expand to row index `11`, allowing players to press Down from Row 10 to reach the trio and press Down from Row 11 to wrap smoothly to Row 0 without needing developer mode (`BIOS_DEVMODE`). Upper cell bounds at `$95DA` and `$95E1` are updated to index `41` to accommodate the shifted boss rows. The random cell logic remains restricted to the 32 original fighters.
 - **Center Grid Thumbnails:** Two background tilemaps in `BACK DIR` `$012F52` (sub-ID 2, map `$12` at `$2DD328`, extended to `5×12` tiles; and sub-ID 3, map `$13` at `$2DD408`, extended to `2×12` tiles) display `24×16` px thumbnails for each fighter. Each cell features a 1 px border in colour index 15 (`$F`) enclosing a `22×14` px inner face cropped from each fighter's in-match standing idle Frame 0 sprite, rendered via 6 new C-ROM tiles in the Added Space and free stage palette slots `229`, `230`, `231` in `$060DEA`.
 - **Large Selection Portraits & Order Strips:** High-resolution `7×8`-tile (`112×128` px) selection portraits and `2×7`-tile (`32×112` px) order-select strips are cropped from SVC Chaos post-match victory screen illustrations (Table 40, held pose, SVC Graphics Pair 3). Sub-tile layer offsets (`dx = +50, +55, +39` px) between the two SVC sprite layers are pre-shifted and packed into aligned tiles in the Added Space (`$80000+`). They display using default A/C victory illustration palette pairs mapped to verified free palette slots in Character Select (`140`–`145` in `$060DEA`) and Order Select (`116`–`121` in `$060FEA`).
 - **Picked Team-Slot Icons:** The trio's true `32×32` px (`2×2`-tile) selection grid icons from SVC Chaos tilemap `$2AFCA0` are placed inside KOF 2003's `3×2`-tile (`48×32` px) team boxes (`Y = 160`) with an empty first column, utilizing verified free palette slots `150`–`152` (`102+ID`) in `$060DEA`.
@@ -85,10 +85,10 @@ Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) are integrated cleanly into 
 
 - **Relocated Coordinate Table:** The cell table at relocated ROM address `$052A20` defines 42 total cells (33 original common cells `0`–`32`, 3 new trio cells `33`–`35`, and 6 shifted boss cells `36`–`41`).
 - **Row 11 Cell Placement:**
-  - Guile (Slot `$30`, cell 33): Col 0, `X = 132`, `Y_table = 38` (`Y_top = 208..223`).
-  - Dhalsim (Slot `$31`, cell 34): Col 1, `X = 156`, `Y_table = 38` (`Y_top = 208..223`).
-  - Chun-Li (Slot `$32`, cell 35): Col 2, `X = 180`, `Y_table = 38` (`Y_top = 208..223`).
-- **Vertical Screen Budget:** The vertical grid origin remains anchored at `Y_top = 32`. Row 11 fits neatly at `Y_top = 208..223` on the standard `320×224` screen without colliding with the `TIME COUNT` HUD or shifting the 33 original cells.
+  - Guile (Slot `$30`, cell 33): Col 0, `X = 132`, `Y_table = 54` (`Y_top = 192..207`).
+  - Dhalsim (Slot `$31`, cell 34): Col 1, `X = 156`, `Y_table = 54` (`Y_top = 192..207`).
+  - Chun-Li (Slot `$32`, cell 35): Col 2, `X = 180`, `Y_table = 54` (`Y_top = 192..207`).
+- **Vertical Screen Budget:** By the owner's 2026-11-24 decision, the grid origin is `Y_top = 16`. Every grid row and its cursor move up 16 px. Row 11 occupies `Y_top = 192..207`, leaving the centered `TIME COUNT` label and digits in the footer (`208..223`).
 - **Cursor Boundary Adjustments:**
   - Standard maximum visible row indices in program ROM at `$9523` and `$9556` rise from `10` to `11`.
   - Normal Down-navigation moves from Row 10 into Row 11, and Down from Row 11 wraps back to Row 0. Developer mode (`BIOS_DEVMODE`) is not required for the trio.
@@ -98,7 +98,7 @@ Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) are integrated cleanly into 
 ### 2. Center Grid Cell Thumbnails
 
 - **Tilemap Expansion in `BACK DIR` `$012F52`:**
-  - Center grid background tilemaps are updated in ROM: Sub-ID 2 (`$013098`, `X = 124, Y = 32`, map `$12` at `$2DD328`) expands from `5×11` to `5×12` tiles. Sub-ID 3 (`$0130DA`, `X = 148, Y = 32`, map `$13` at `$2DD408`) expands from `2×11` to `2×12` tiles.
+  - Center grid background tilemaps are updated in ROM: Sub-ID 2 (`$013098`, `X = 124, raw Y = 32`, map `$12` at `$2DD328`) expands from `5×11` to `5×12` tiles. Sub-ID 3 (`$0130DA`, `X = 148, raw Y = 32`, map `$13` at `$2DD408`) expands from `2×11` to `2×12` tiles.
 - **Cell Pixel Anatomy:** Each cell measures `24×16` px and spans 1.5 horizontal tiles (a left tile of 16 px and a right half-tile of 8 px). The right half-tile places pixel columns `0..7` in bytes `32..63`, while pixel columns `8..15` (bytes `0..31`) are filled with colour index 0 (transparent) so the overlapping middle column chain at `X = 148` displays without clipping.
 - **Border & Face Window:** Each cell features a 1 px border in colour index 15 (`$F`) enclosing an inner window of `22×14` px.
 - **Art Source & Graphics Space:** The inner face is populated with a `22×14` px crop from each character's in-match standing idle Frame 0 sprite. This requires 6 new C-ROM tiles (2 tiles per fighter) stored in the Added Space (`$80000+`).
@@ -204,7 +204,7 @@ A deterministic pytest battery verifies ROM binary structures and tool interface
 ## Further Notes
 
 - **Chun-Li Graphics Set Consideration:** While Chun-Li's in-match combat sprites span SVC Graphics Pairs 1 and 2, her post-match victory illustration sits entirely in SVC Graphics Pair 3, and her selection icon sits in Pair 0. Her selection assets do not encounter cross-pair extraction restrictions.
-- **Future Vertical Grid Expansion:** Adding Row 11 fits at `Y_top = 208..223` on the standard display. When the Shotos add Row 12 in the second Import Round, shifting the grid origin from `Y_top = 32` to `Y_top = 16` (`-16` px) will comfortably accommodate Rows 11 and 12 simultaneously.
+- **Future Vertical Grid Expansion:** Adding Row 11 fits at `Y_top = 192..207` on the standard display. When the Shotos add Row 12 in the second Import Round, shifting the grid origin from `Y_top = 32` to `Y_top = 16` (`-16` px) will comfortably accommodate Rows 11 and 12 simultaneously.
 
 ---
 
@@ -232,7 +232,7 @@ Sem uma etapa de seleção dedicada e formalmente especificada, o trio não pode
 
 Guile (`$30`), Dhalsim (`$31`) e Chun-Li (`$32`) são integrados de forma limpa nas telas de seleção de personagem e seleção de ordem do KOF 2003 na Linha 11 (células 33, 34 e 35), posicionada logo abaixo da última linha de lutadores comuns (Linha 10: K', Maxima, Whip) e imediatamente acima das linhas deslocadas dos chefes ocultos (Linhas 12–13: Kusanagi, Adelheid, Mukai, Chizuru, Maki e segundo aleatório):
 
-- **Navegação e Posição da Grade:** A tabela de coordenadas realocada em `$052A20` posiciona o trio em `X = 132, 156, 180` e `Y_table = 38` (`Y_top = 208..223`). Os limites de navegação normal do cursor em `$9523` e `$9556` sobem para o índice de linha `11`, permitindo apertar Para Baixo na Linha 10 para alcançar o trio e Para Baixo na Linha 11 para dar a volta suavemente para a Linha 0, sem necessidade de modo desenvolvedor (`BIOS_DEVMODE`). Os limites superiores em `$95DA` e `$95E1` são atualizados para o índice `41` para acomodar os chefes deslocados. A célula aleatória continua restrita aos 32 lutadores originais.
+- **Navegação e Posição da Grade:** A tabela de coordenadas realocada em `$052A20` posiciona o trio em `X = 132, 156, 180` e `Y_table = 54` (`Y_top = 192..207`). Os limites de navegação normal do cursor em `$9523` e `$9556` sobem para o índice de linha `11`, permitindo apertar Para Baixo na Linha 10 para alcançar o trio e Para Baixo na Linha 11 para dar a volta suavemente para a Linha 0, sem necessidade de modo desenvolvedor (`BIOS_DEVMODE`). Os limites superiores em `$95DA` e `$95E1` são atualizados para o índice `41` para acomodar os chefes deslocados. A célula aleatória continua restrita aos 32 lutadores originais.
 - **Miniaturas da Grade Central:** Dois mapas de tiles em `BACK DIR` `$012F52` (sub-ID 2, mapa `$12` em `$2DD328`, ampliado para `5×12` tiles; e sub-ID 3, mapa `$13` em `$2DD408`, ampliado para `2×12` tiles) exibem miniaturas de `24×16` px para cada lutador. Cada célula tem uma borda de 1 px na cor de índice 15 (`$F`) envolvendo uma janela interna de `22×14` px recortada do sprite de luta parado no chão (quadro 0) de cada lutador, desenhada com 6 novos tiles na C-ROM do Espaço acrescentado e paletas livres `229`, `230` e `231` em `$060DEA`.
 - **Retratos Grandes de Seleção e Faixas de Ordem:** Retratos grandes de alta resolução em `7×8` tiles (`112×128` px) e faixas verticais de `2×7` tiles (`32×112` px) para a seleção de ordem são recortados das ilustrações da tela de vitória pós-luta do SVC Chaos (Tabela 40, pose sustentada, Par Gráfico 3). Deslocamentos horizontais sub-tile (`dx = +50, +55, +39` px) entre as duas camadas do SVC são pré-deslocados e compactados diretamente em grids alinhados no Espaço acrescentado (`$80000+`). Usam o par de paletas titular (A/C) da ilustração de vitória, alocado nos slots livres comprovados da tela de seleção (`140`–`145` em `$060DEA`) e da seleção de ordem (`116`–`121` em `$060FEA`).
 - **Ícones das Vagas do Time:** Os verdadeiros ícones de seleção de `32×32` px (`2×2` tiles) do tilemap `$2AFCA0` do SVC Chaos são posicionados nas caixas de time `3×2` tiles (`48×32` px) do KOF 2003 (`Y = 160`) com a primeira coluna vazia, usando os slots livres comprovados `150`–`152` (`102+ID`) em `$060DEA`.
@@ -288,10 +288,10 @@ Guile (`$30`), Dhalsim (`$31`) e Chun-Li (`$32`) são integrados de forma limpa 
 
 - **Tabela de Coordenadas Realocada:** A tabela no endereço realocado `$052A20` define 42 células (33 células comuns originais `0`–`32`, 3 novas células do trio `33`–`35` e 6 células de chefes deslocadas `36`–`41`).
 - **Posição das Células da Linha 11:**
-  - Guile (Slot `$30`, célula 33): Coluna 0, `X = 132`, `Y_table = 38` (`Y_top = 208..223`).
-  - Dhalsim (Slot `$31`, célula 34): Coluna 1, `X = 156`, `Y_table = 38` (`Y_top = 208..223`).
-  - Chun-Li (Slot `$32`, célula 35): Coluna 2, `X = 180`, `Y_table = 38` (`Y_top = 208..223`).
-- **Espaço Vertical na Tela:** A origem da grade permanece fixada em `Y_top = 32`. A Linha 11 cabe perfeitamente em `Y_top = 208..223` na resolução padrão `320×224`, sem encavalar no marcador `TIME COUNT` nem exigir mover as 33 células originais.
+  - Guile (Slot `$30`, célula 33): Coluna 0, `X = 132`, `Y_table = 54` (`Y_top = 192..207`).
+  - Dhalsim (Slot `$31`, célula 34): Coluna 1, `X = 156`, `Y_table = 54` (`Y_top = 192..207`).
+  - Chun-Li (Slot `$32`, célula 35): Coluna 2, `X = 180`, `Y_table = 54` (`Y_top = 192..207`).
+- **Espaço Vertical na Tela:** Por decisão do dono em 24/11/2026, a origem da grade fica em `Y_top = 16`. Todas as linhas e seus cursores sobem 16 px. A Linha 11 ocupa `Y_top = 192..207`, deixando `TIME COUNT` e os dígitos centralizados no rodapé (`208..223`).
 - **Limites do Cursor na ROM:**
   - O índice de linha máximo no código em `$9523` e `$9556` sobe de `10` para `11`.
   - Apertar Para Baixo na Linha 10 leva à Linha 11, e Para Baixo na Linha 11 volta à Linha 0. Não é necessário modo de desenvolvedor (`BIOS_DEVMODE`).
@@ -301,7 +301,7 @@ Guile (`$30`), Dhalsim (`$31`) e Chun-Li (`$32`) são integrados de forma limpa 
 ### 2. Miniaturas das Células da Grade Central
 
 - **Ampliação dos Mapas em `BACK DIR` `$012F52`:**
-  - Os mapas de fundo da grade central são ampliados na ROM: Sub-ID 2 (`$013098`, `X = 124, Y = 32`, mapa `$12` em `$2DD328`) cresce de `5×11` para `5×12` tiles. Sub-ID 3 (`$0130DA`, `X = 148, Y = 32`, mapa `$13` em `$2DD408`) cresce de `2×11` para `2×12` tiles.
+  - Os mapas de fundo da grade central são ampliados na ROM: Sub-ID 2 (`$013098`, `X = 124, raw Y = 32`, mapa `$12` em `$2DD328`) cresce de `5×11` para `5×12` tiles. Sub-ID 3 (`$0130DA`, `X = 148, raw Y = 32`, mapa `$13` em `$2DD408`) cresce de `2×11` para `2×12` tiles.
 - **Anatomia em Pixels da Célula:** Cada célula mede `24×16` px e ocupa 1,5 tile horizontal (um tile esquerdo de 16 px e meio tile direito de 8 px). O meio tile direito coloca as colunas de pixel `0..7` nos bytes `32..63`, enquanto as colunas `8..15` (bytes `0..31`) recebem a cor 0 (transparente), permitindo que a coluna central sobreposta em `X = 148` desenhe sem cortes.
 - **Borda e Janela de Rosto:** Cada célula tem borda de 1 px na cor de índice 15 (`$F`) em torno de uma janela interna de `22×14` px.
 - **Fonte da Arte e Espaço Gráfico:** A janela interna é preenchida com um recorte de `22×14` px da cabeça do quadro 0 da pose parada em luta de cada personagem. Isso requer 6 novos tiles na C-ROM gravados no Espaço acrescentado (`$80000+`).
@@ -407,7 +407,7 @@ Uma bateria de testes determinística no pytest verifica as estruturas binárias
 ## Notas
 
 - **Pares Gráficos da Chun-Li:** Enquanto os sprites de luta da Chun-Li cruzam os Pares Gráficos 1 e 2 do SVC, sua ilustração de vitória está inteiramente no Par Gráfico 3 e seu ícone de seleção no Par 0, não sofrendo restrições de corte entre arquivos.
-- **Expansão Vertical Futura da Grade:** A Linha 11 cabe em `Y_top = 208..223`. Quando os Shotos adicionarem a Linha 12 na segunda rodada, subir a origem da grade de `Y_top = 32` para `Y_top = 16` (`-16` px) acomodará confortavelmente as Linhas 11 e 12 simultaneamente.
+- **Expansão Vertical Futura da Grade:** A Linha 11 cabe em `Y_top = 192..207`. Quando os Shotos adicionarem a Linha 12 na segunda rodada, subir a origem da grade de `Y_top = 32` para `Y_top = 16` (`-16` px) acomodará confortavelmente as Linhas 11 e 12 simultaneamente.
 
 ## Verified source corrections (2026-11-24)
 
@@ -424,3 +424,15 @@ _O dono autorizou corrigir endereços comprovadamente errados e registrar causa 
 _A Camada 1 da pose mantida da Tabela 40 da Chun-Li está em `$3ED618` (`15×8`), seguindo a animação `$CE`, passo mantido 1; o descritor anteriormente listado em `$3ED5AC` não identifica essa camada. A Camada 2 continua em `$3ED630`. O aprendizado é seguir a cadeia binária de passos, em vez de escolher um descritor próximo pelo endereço. As janelas de recorte e deslocamentos sub-tile especificados continuam válidos._
 
 _As provas ficam em `private/work/special-ops-selection/dhalsim/trio-source-comparison.png`, nas prévias de cada lutador e nos registros de captura referenciados nos tickets 04–06. Nenhuma imagem ou byte de origem é versionado._
+
+## Owner-approved footer and name overlay (2026-11-24)
+
+The owner approved all three donor-art previews, then requested TIME COUNT below all fighters and chose to move the center grid up 16 px. Grid BACK objects retain raw Y=32 (the twelfth row lifts their top by 16 px because they are bottom-anchored), the trio cursor-table Y is 54, and native clock objects move down 192 px. This supersedes the earlier decision to leave all original grid coordinates unchanged. A future row must revisit the footer budget. The owner also requested a future keyboard-arrow crop-adjustment tool; it is recorded in the trio map, outside these tickets.
+
+Runtime captures exposed two native presentation requirements: a held step needs its terminating control word, and the name must draw ahead of the full-height donor portrait. New held records use native control `$8000`; names use `$9000` (native foreground-queue bit 4), and native font palette colour 2 supplies an opaque black label background. Frame masks remain MSB-first (`$80` for a one-row name; `$C0` for a two-row icon), as verified in native ROM records. The illustrative low-bit masks `[0,3,3]` describe occupied rows, not encoded mask bytes.
+
+_PT-BR: O dono aprovou as três prévias e depois pediu TIME COUNT abaixo de todos, escolhendo subir a grade central 16 px. Os objetos BACK mantêm Y bruto=32 (a 12ª linha sobe o topo 16 px porque o fundo é ancorado pela base), o trio usa Y=54 na tabela de cursor e os objetos nativos do relógio descem 192 px. Isso substitui a decisão anterior de manter as coordenadas de todas as células originais. Uma linha futura terá de rever o espaço do rodapé. A ferramenta futura de ajuste com setas está registrada no mapa, fora destes tickets._
+
+_As capturas revelaram dois requisitos nativos: terminar os registros de pose mantida com o controle próprio e desenhar o nome à frente da arte completa. As poses usam `$8000`; os nomes usam `$9000` (bit 4 da fila de primeiro plano) e a cor 2 da paleta nativa da fonte fornece fundo preto opaco. As máscaras codificadas continuam com bits altos (`$80` no nome, `$C0` no ícone), como verificado na ROM. A notação `[0,3,3]` descrevia linhas ocupadas, não os bytes codificados._
+
+Runtime lesson: decreasing BACK OBJ raw Y to 16 moved the expanded grid down, contrary to the requested visual direction. Screenshot inspection caught this; retaining raw Y=32 with the taller map places its top at screen Y=16. Tests now distinguish the encoded bottom anchor from the visual top. / _Aprendizado: reduzir Y bruto do BACK OBJ para 16 desceu a grade ampliada, no sentido contrário ao pedido. A inspeção da captura pegou o erro; manter Y bruto=32 no mapa mais alto posiciona o topo visual em Y=16. Os testes distinguem agora a âncora codificada do topo na tela._

@@ -67,6 +67,11 @@ def test_guile_installation_is_idempotent_in_real_rom(donor):
         address = LOOKUPS[family] + 2*0x30
         animation = int.from_bytes(first[address:address+2],"big")
         assert 512 <= animation < 1024
+        step_dir = 0x730000
+        step = step_dir + 2 * int.from_bytes(first[step_dir + 2*animation:step_dir + 2*animation + 2], 'big')
+        layer_count = 2 if family in ('portrait', 'order') else 1
+        control = step + 6 + 4 * layer_count
+        assert int.from_bytes(first[control:control + 2], 'big') == (0x9000 if family == 'name' else 0x8000)
         # Engine index zero doubles as the directory extent; indices are direct.
         pointer = int.from_bytes(first[STEP_DIRECTORY+2*animation:STEP_DIRECTORY+2*(animation+1)],"big")
         step = STEP_DIRECTORY + 2*pointer

@@ -55,6 +55,8 @@ _PT-BR:_
 
 - **Selection implementation evidence (2026-11-24):** tickets [04](../../specs/special-ops-selection/issues/04-guile-selection-assets.md), [05](../../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [06](../../specs/special-ops-selection/issues/06-chunli-selection-assets.md) carry the clean per-ID pipeline and source corrections. The owner approved the donor portraits, strips, icons and head crops for all three. Runtime visual gates remain separate. Owner layout decision: move the center grid up 16 px and center TIME COUNT in the footer. Future request: a manual crop tool using keyboard arrows, to refine framing; this is a follow-up, not part of the current asset tickets. / _Os tickets registram pipeline limpo e correções de fontes; o dono aprovou as prévias dos três. A prova visual rodando é separada. Decisão: subir a grade central 16 px e centralizar TIME COUNT no rodapé. Pedido futuro: ferramenta para ajustar recortes com as setas, fora dos tickets atuais._
 
+- [Trio selection verification](../../specs/special-ops-selection/verification.md): tickets 04–06 implemented; native P1/P2 and order captures available, final grid raised 16 px with footer TIME COUNT, clean Rehearsal launcher checked. Ticket 07 retains reusable capture-matrix consolidation. / _Tickets 04–06 implementados; provas nativas P1/P2 e ordem disponíveis, grade elevada 16 px, relógio no rodapé e atalho limpo conferido. A consolidação da matriz reutilizável fica no ticket 07._
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->

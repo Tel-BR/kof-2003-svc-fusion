@@ -80,14 +80,25 @@ def install_shared(program: bytes) -> bytes:
     result = bytearray(program)
     # Relocated 42-cell table; original rows retain their coordinates and IDs.
     result[0x52A20:0x52A20 + 33 * 6] = program[0x9856:0x9856 + 33 * 6]
+    for index in range(33):
+        cell = 0x52A20 + index * 6
+        put_word(result, cell + 2, (word(result, cell + 2) + 16) & 0xFFFF)
     for column in range(3):
         cell = 0x52A20 + (33 + column) * 6
-        for offset, value in ((0, 132 + 24 * column), (2, 38), (4, 0x30 + column)):
+        for offset, value in ((0, 132 + 24 * column), (2, 54), (4, 0x30 + column)):
             put_word(result, cell + offset, value)
     for index in range(6):
         old, new = 0x9856 + (33 + index) * 6, 0x52A20 + (36 + index) * 6
         result[new:new + 6] = program[old:old + 6]
-        put_word(result, new + 2, (word(program, old + 2) - 16) & 0xFFFF)
+        put_word(result, new + 2, word(program, old + 2))
+    # Owner-approved footer layout: move the grid/cursors up one cell and
+    # move both native clock objects down 192 px to the newly freed strip.
+    # BACK OBJ is bottom-anchored; its added twelfth row lifts the top by 16
+    # at the original raw Y=32. Cursor coordinates above follow that lift.
+    put_word(result, 0x130A2, 32)
+    put_word(result, 0x130E4, 32)
+    put_word(result, 0x8E10, 33)
+    put_word(result, 0x8E60, 33)
     result[0x9523] = 11
     put_word(result, 0x9556, 11)
     # Developer-only boss rows also move down one row.
@@ -145,11 +156,13 @@ def _frame(palette, columns, rows, tile, masks=None):
     return bytes((palette, 1, columns, rows)) + (tile >> 16).to_bytes(2, 'big') + (tile & 0xFFFF).to_bytes(2, 'big') + bytes(masks)
 
 
-def _step(frame_indices):
+def _step(frame_indices, foreground=False):
     result = bytearray.fromhex('010000030000')
     for index, frame in enumerate(frame_indices):
         result += (frame | (0x800 if index < len(frame_indices) - 1 else 0)).to_bytes(2, 'big') + bytes(2)
-    return result
+    # Native held-pose terminator: otherwise the engine walks into the next
+    # allocation after one tick and the portrait disappears.
+    return result + (0x9000 if foreground else 0x8000).to_bytes(2, 'big')
 
 
 def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_image, profile: dict):
@@ -190,6 +203,9 @@ def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_im
         put_word(result, address, tile & 0xFFFF)
         put_word(result, address + 2, (profile['grid_palette'] << 8) | ((tile >> 12) & 0xF0))
 
+    # Palette 19 colour 2 is native opaque black. Together with the foreground
+    # queue bit, it keeps the label readable over the donor's full-height art.
+    name_image = name_image.point(lambda index: 2 if index == 0 else index)
     records = [
         _frame(19, 7, 1, tiles(name_image)),
         *[_frame(pal, 7, 8, tiles(image)) for pal, image in zip(profile['portrait_palettes'], assets['portrait_layers'])],
@@ -207,7 +223,7 @@ def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_im
     for family_number, indices in enumerate(families):
         animation = 512 + ordinal * 4 + family_number
         put_word(result, STEP_DIRECTORY + animation * 2, (cursor - STEP_DIRECTORY) // 2)
-        record = _step(indices)
+        record = _step(indices, foreground=family_number == 0)
         result[cursor:cursor + len(record)] = record
         cursor += (len(record) + 1) & ~1
 

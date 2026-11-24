@@ -74,3 +74,14 @@ dos dumps originais. Os fontes vêm dos arquivos fixados do port `196b3f8` e run
 Mudanças no programa exigem regeneração e recompilação. Prévias extraídas e testes
 binários não substituem capturas do candidato rodando; os tickets registram os
 critérios separadamente. As correções de fontes estão documentadas na spec.
+
+Current native results and source identities are recorded in
+`docs/specs/special-ops-selection/verification.md`. The final launcher is
+`private/work/special-ops-selection/candidate/Jogar-Ensaio.ps1`; invoke the root
+shortcut with `-Smoke` for a noninteractive startup check. The grid top is Y=16
+with TIME COUNT in the footer; the bottom-anchored BACK OBJ raw Y remains 32.
+
+_PT-BR: Os resultados e hashes estão no registro de verificação indicado acima.
+O lançador final é `candidate/Jogar-Ensaio.ps1`; o atalho aceita `-Smoke` para
+conferir a inicialização sem janela. O topo visual da grade fica em Y=16, com o
+relógio no rodapé, mantendo Y bruto=32 no BACK OBJ ancorado pela base._

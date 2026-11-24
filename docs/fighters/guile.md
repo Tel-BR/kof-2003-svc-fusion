@@ -1,4 +1,4 @@
-# Guile â€” Fighter Declaration
+# Guile — Fighter Declaration
 
 ## Selection stage
 
@@ -9,12 +9,12 @@ install combat states or inherit an original fighter. The clean source profile i
 
 | Asset | Authentic donor and crop | Destination |
 |---|---|---|
-| Grid thumbnail | SVC Table 19, standing animation 0, first displayed frame; canvas `80Ã—112`, head window `(22,20,22,14)` | `24Ã—16`, 1 px colour-15 border, selection palette `229`, Row 11 col 0 |
-| Portrait L1 | SVC Table 40, `$3ED69C`, `13Ã—8`; crop x `48..159`, y `0..127` | `7Ã—8`, selection palette `140` |
-| Portrait L2 | SVC Table 40, `$3ED738`, `9Ã—6`; source origin x `+50`, y `0`; shared crop x `48..159` | `7Ã—8`, selection palette `141`, exact 2 px leading gap |
-| Order L1/L2 | Same illustrations; shared crop x `64..95`, y `0..111`, retaining L2 origin x `+50` | `2Ã—7` per layer, order palettes `116`/`117` |
-| Picked icon | SVC tilemap `$2AFCA0`, TL `$0C219`, TR `$0C225`, BL `$0C21A`, BR `$0C226` | `32Ã—32`, selection palette `150`; first column empty in `3Ã—2` team box |
-| Name | KOF 2003 declared Name Alphabet, text `GUILE` | `7Ã—1`, palette `19`, P1 x `12`, y `145`; native P2 mirroring |
+| Grid thumbnail | SVC Table 19, standing animation 0, first displayed frame; canvas `80×112`, head window `(22,20,22,14)` | `24×16`, 1 px colour-15 border, selection palette `229`, Row 11 col 0 |
+| Portrait L1 | SVC Table 40, `$3ED69C`, `13×8`; crop x `48..159`, y `0..127` | `7×8`, selection palette `140` |
+| Portrait L2 | SVC Table 40, `$3ED738`, `9×6`; source origin x `+50`, y `0`; shared crop x `48..159` | `7×8`, selection palette `141`, exact 2 px leading gap |
+| Order L1/L2 | Same illustrations; shared crop x `64..95`, y `0..111`, retaining L2 origin x `+50` | `2×7` per layer, order palettes `116`/`117` |
+| Picked icon | SVC tilemap `$2AFCA0`, TL `$0C219`, TR `$0C225`, BL `$0C21A`, BR `$0C226` | `32×32`, selection palette `150`; first column empty in `3×2` team box |
+| Name | KOF 2003 declared Name Alphabet, text `GUILE` | `7×1`, palette `19`, P1 x `12`, y `145`; native P2 mirroring |
 
 Portrait/order tiles come from SVC Graphics Pair 3; the icon comes from Pair 0.
 
@@ -50,26 +50,41 @@ The MAME/native-player P1/P2 hover, all three picked boxes and Order Select
 screenshots remain the visual acceptance gate of ticket 07. Do not mark that gate
 complete from source-art previews or unit tests alone.
 
-## DeclaraÃ§Ã£o do lutador â€” etapa de seleÃ§Ã£o
+## Declaração do lutador — etapa de seleção
 
-O slot `$30` identifica Guile. Esta declaraÃ§Ã£o cobre somente a seleÃ§Ã£o, sem
+O slot `$30` identifica Guile. Esta declaração cobre somente a seleção, sem
 instalar estados de luta nem herdar outro personagem. O perfil limpo fica em
-`selection_guile.py`, e a decodificaÃ§Ã£o compartilhada em `selection_source.py`.
-Valem a ADR 0005 e a proibiÃ§Ã£o dos mÃ©todos do protÃ³tipo arquivado.
+`selection_guile.py`, e a decodificação compartilhada em `selection_source.py`.
+Valem a ADR 0005 e a proibição dos métodos do protótipo arquivado.
 
-A miniatura usa o primeiro quadro parado da Tabela 19 do SVC, janela de cabeÃ§a
-`(22,20,22,14)` no canvas `80Ã—112`, borda de 1 px na cor 15 e paleta `229`.
+A miniatura usa o primeiro quadro parado da Tabela 19 do SVC, janela de cabeça
+`(22,20,22,14)` no canvas `80×112`, borda de 1 px na cor 15 e paleta `229`.
 O retrato vem das duas camadas da Tabela 40 em `$3ED69C` e `$3ED738`, com recorte
 comum x `48..159` e origem real da segunda camada em `+50` px, preservando o
 intervalo inicial de 2 px. A faixa usa x `64..95` e altura de 112 px, mantendo
 os fragmentos de colunas das duas camadas. Paletas: `140`/`141` para o retrato e
-`116`/`117` para a faixa. O Ã­cone verdadeiro mede `32Ã—32`, usa paleta `150` e os
+`116`/`117` para a faixa. O ícone verdadeiro mede `32×32`, usa paleta `150` e os
 quatro tiles da tabela acima em ordem de leitura. O nome `GUILE` vem do Alfabeto
-de Nomes declarado, mede `112Ã—16` e usa paleta `19` em x `12`, y `145`.
+de Nomes declarado, mede `112×16` e usa paleta `19` em x `12`, y `145`.
 
-Sem deduplicaÃ§Ã£o, sÃ£o 153 tiles incluindo o nome, 4 paletas distintas de 32 bytes,
-zero pÃ¡ginas de VROM e zero linhas M1. Todos os dados derivados permanecem em
-`private/`. Os testes passaram contra as ROMs reais e verificam extraÃ§Ã£o,
-alinhamento e determinismo. As prÃ©vias privadas sÃ£o diagnÃ³sticos da extraÃ§Ã£o;
-a aceitaÃ§Ã£o visual ainda exige as capturas do jogo de P1/P2, caixas 1/2/3 e
-seleÃ§Ã£o de ordem do ticket 07.
+Sem deduplicação, são 153 tiles incluindo o nome, 4 paletas distintas de 32 bytes,
+zero páginas de VROM e zero linhas M1. Todos os dados derivados permanecem em
+`private/`. Os testes passaram contra as ROMs reais e verificam extração,
+alinhamento e determinismo. As prévias privadas são diagnósticos da extração;
+a aceitação visual ainda exige as capturas do jogo de P1/P2, caixas 1/2/3 e
+seleção de ordem do ticket 07.
+
+## Integrated candidate verification (2026-11-24)
+
+The earlier extraction-only status above is superseded by the
+[native integration record](../specs/special-ops-selection/verification.md).
+The owner approved the source preview; native captures now cover P1/P2 names and
+portraits, picked icons and Order Select. All three CLI IDs passed final idempotence.
+The candidate uses the owner-approved raised grid and footer clock. Full per-box
+screenshot-matrix automation remains in ticket 07.
+
+_PT-BR: O status intermediário de extração acima foi substituído pelo registro de
+integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na escolha e
+ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
+rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
+no ticket 07._
