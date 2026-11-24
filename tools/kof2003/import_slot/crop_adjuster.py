@@ -474,13 +474,26 @@ class CropAdjusterApp(tk.Tk):
         text = re.sub(r'("order_crop_x":\s*)\d+', f'\\g<1>{ox}', text)
 
         filepath.write_text(text, encoding="utf-8")
-        self.status_bar.config(text=f"✓ Salvo com sucesso em selection_{fighter_key}.py! [Head: ({hx},{hy}), Vic: {vx}, Ord: {ox}]")
+
+        # Automatically rebuild ROMs in the candidate so Jogar-Ensaio is immediately updated
+        roms_msg = ""
+        prepare_script = PRIVATE / "work/special-ops-trio/cand-selection/prepare.py"
+        if prepare_script.exists():
+            try:
+                import subprocess
+                subprocess.run([sys.executable, str(prepare_script)], check=True, capture_output=True)
+                roms_msg = "\n✓ ROMs do Ensaio atualizadas automaticamente!"
+            except Exception as e:
+                roms_msg = f"\n(Aviso ao atualizar ROMs: {e})"
+
+        self.status_bar.config(text=f"✓ Salvo em selection_{fighter_key}.py! [Head: ({hx},{hy}), Vic: {vx}, Ord: {ox}] {roms_msg.strip()}")
         messagebox.showinfo(
             "Corte Salvo",
             f"Configurações de {fighter_key.upper()} salvas com sucesso em:\n{filepath.name}\n\n"
             f"• Head crop: ({hx}, {hy}, {hw}, {hh})\n"
             f"• Victory crop X: {vx}\n"
-            f"• Order crop X: {ox}",
+            f"• Order crop X: {ox}{roms_msg}\n\n"
+            "Você já pode abrir o Jogar-Ensaio.cmd para conferir!",
         )
 
 

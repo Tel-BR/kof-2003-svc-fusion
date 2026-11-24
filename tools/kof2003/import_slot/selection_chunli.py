@@ -13,11 +13,11 @@ PROFILE = {
     "victory_frames": (0x3ED618, 0x3ED630),
     "victory_dx": 39,
     "victory_crop_x": 64,
-    "order_crop_x": 96,
+    "order_crop_x": 118,
     "victory_source_palettes": (0x23E8, 0x23E9),
     "icon_tiles": (0x0C201, 0x0C20D, 0x0C202, 0x0C20E),
     "icon_source_palette": 0x26C2,
-    "head_crop": (42, 15, 22, 14),
+    "head_crop": (40, 17, 22, 14),
 }
 
 
