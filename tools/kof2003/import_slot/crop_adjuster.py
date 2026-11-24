@@ -410,17 +410,12 @@ class CropAdjusterApp(tk.Tk):
             dx = profile["victory_dx"]
             crop_x = profile["victory_crop_x"]
             cropped_layers = tuple(_aligned_crop(im, x, crop_x, (112, 128)) for im, x in zip(v_layers, (0, dx)))
-            raw_pals = self.cached_palettes[fighter_key]["victory_raw"]
-            styled_layers, new_pals = style_portrait_layers(cropped_layers, raw_pals, theme, aura_radius=4)
+            pals = self.cached_palettes[fighter_key]["victory_rgb"]
 
-            # Composite for preview
+            # Pure authentic composite for preview
             comp = Image.new("RGBA", (112, 128), (0, 0, 0, 0))
-            for l_idx, (layer, pal_bytes) in enumerate(zip(styled_layers, new_pals)):
-                words = [int.from_bytes(pal_bytes[i:i + 2], "big") for i in range(0, 32, 2)]
-                l_rgb = []
-                for w in words:
-                    l_rgb.extend(neogeo_to_rgb(w))
-                l_rgb += [0] * (768 - len(l_rgb))
+            for l_idx, (layer, ox) in enumerate(zip(cropped_layers, (0, dx))):
+                l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
                 l_img = layer.copy()
                 l_img.putpalette(l_rgb)
                 rgba = l_img.convert("RGBA")
@@ -435,16 +430,11 @@ class CropAdjusterApp(tk.Tk):
             dx = profile["victory_dx"]
             crop_x = profile["order_crop_x"]
             cropped_layers = tuple(_aligned_crop(im, x, crop_x, (32, 112)) for im, x in zip(v_layers, (0, dx)))
-            raw_pals = self.cached_palettes[fighter_key]["victory_raw"]
-            styled_layers, new_pals = style_order_layers(cropped_layers, raw_pals, theme)
+            pals = self.cached_palettes[fighter_key]["victory_rgb"]
 
             comp = Image.new("RGBA", (32, 112), (0, 0, 0, 0))
-            for l_idx, (layer, pal_bytes) in enumerate(zip(styled_layers, new_pals)):
-                words = [int.from_bytes(pal_bytes[i:i + 2], "big") for i in range(0, 32, 2)]
-                l_rgb = []
-                for w in words:
-                    l_rgb.extend(neogeo_to_rgb(w))
-                l_rgb += [0] * (768 - len(l_rgb))
+            for l_idx, (layer, ox) in enumerate(zip(cropped_layers, (0, dx))):
+                l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
                 l_img = layer.copy()
                 l_img.putpalette(l_rgb)
                 rgba = l_img.convert("RGBA")

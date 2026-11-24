@@ -13,6 +13,7 @@ from selection_theme import (
     style_grid_cell,
     style_team_icon,
     style_portrait_layers,
+    apply_team_theme,
 )
 
 
@@ -32,43 +33,49 @@ def test_get_theme():
     theme = get_theme("special_ops")
     assert theme.name == "Special Ops"
     assert theme.primary_color == 0x03B0
-    assert theme.outline_color == 0x7FFF
+    assert theme.border_color == 0x7FFF
 
     theme_fury = get_theme("fatal_fury")
     assert theme_fury.primary_color == 0x4C00
 
 
-def test_style_grid_cell():
+def test_style_grid_cell_preserves_black_and_original_pixels():
     theme = get_theme("special_ops")
     raw_crop = Image.new("P", (22, 14), 0)
-    # Put a small character head block in the center
+    # Put a character head block with eyes in black (15) and face in skin (3)
     for y in range(4, 10):
         for x in range(6, 16):
             raw_crop.putpixel((x, y), 3)
+    # Eyes in black (15)
+    raw_crop.putpixel((8, 6), 15)
+    raw_crop.putpixel((12, 6), 15)
 
-    raw_pal = bytes(32)
-    styled_cell, new_pal = style_grid_cell(raw_crop, raw_pal, theme)
+    raw_pal = bytearray(32)
+    styled_cell, new_pal = style_grid_cell(raw_crop, bytes(raw_pal), theme)
 
     assert styled_cell.size == (24, 16)
-    # Check borders
+    # Check borders of rectangle are index 13 (White)
     for x in range(24):
-        assert styled_cell.getpixel((x, 0)) == 15
-        assert styled_cell.getpixel((x, 15)) == 15
+        assert styled_cell.getpixel((x, 0)) == 13
+        assert styled_cell.getpixel((x, 15)) == 13
     for y in range(16):
-        assert styled_cell.getpixel((0, y)) == 15
-        assert styled_cell.getpixel((23, y)) == 15
+        assert styled_cell.getpixel((0, y)) == 13
+        assert styled_cell.getpixel((23, y)) == 13
 
-    # Check that character pixels preserved
+    # Check that character pixels preserved exactly
     assert styled_cell.getpixel((7, 5)) == 3
-    # Check that contour around character is 15
-    assert styled_cell.getpixel((6, 4)) == 15
-    # Check that background is 14 (team green)
+    # Check that eyes are preserved as index 15 (black)
+    assert styled_cell.getpixel((9, 7)) == 15
+    assert styled_cell.getpixel((13, 7)) == 15
+
+    # Check that background is index 14 (team green)
     assert styled_cell.getpixel((2, 2)) == 14
 
-    # Check palette entries 14 and 15
+    # Check palette entries: 13=White, 14=Green, 15=Pure Black
     pal_words = [int.from_bytes(new_pal[i:i + 2], "big") for i in range(0, 32, 2)]
-    assert pal_words[14] == theme.primary_color
-    assert pal_words[15] == theme.outline_color
+    assert pal_words[13] == theme.border_color  # 0x7FFF
+    assert pal_words[14] == theme.primary_color  # 0x03B0
+    assert pal_words[15] == 0x0000  # PURE BLACK
 
 
 def test_style_team_icon():
@@ -87,35 +94,21 @@ def test_style_team_icon():
     # Margins should be 14 (team green)
     assert styled_icon.getpixel((0, 0)) == 14
     assert styled_icon.getpixel((47, 31)) == 14
-    # Contour should be 15 (white)
-    assert styled_icon.getpixel((15, 7)) == 15
 
     pal_words = [int.from_bytes(new_pal[i:i + 2], "big") for i in range(0, 32, 2)]
     assert pal_words[14] == theme.primary_color
-    assert pal_words[15] == theme.outline_color
 
 
-def test_style_portrait_layers():
+def test_style_portrait_layers_preserves_pure_artwork():
     theme = get_theme("special_ops")
     l0 = Image.new("P", (112, 128), 0)
     l1 = Image.new("P", (112, 128), 0)
-    for y in range(40, 80):
-        for x in range(40, 80):
-            l0.putpixel((x, y), 2)
-
     p0 = bytes(32)
     p1 = bytes(32)
-    styled_layers, new_pals = style_portrait_layers((l0, l1), (p0, p1), theme, aura_radius=3)
+    styled_layers, new_pals = style_portrait_layers((l0, l1), (p0, p1), theme)
 
-    assert len(styled_layers) == 2
-    assert styled_layers[0].size == (112, 128)
-    assert styled_layers[1].size == (112, 128)
-
-    # Contour should be in top layer (l1) with index 15
-    assert styled_layers[1].getpixel((39, 39)) == 15
-    # Aura should be in top layer (l1) with index 14
-    assert styled_layers[1].getpixel((37, 37)) == 14
-
-    top_pal_words = [int.from_bytes(new_pals[1][i:i + 2], "big") for i in range(0, 32, 2)]
-    assert top_pal_words[14] == theme.primary_color
-    assert top_pal_words[15] == theme.outline_color
+    # Must be 100% pure unchanged donor layers and palettes
+    assert styled_layers[0] is l0
+    assert styled_layers[1] is l1
+    assert new_pals[0] == p0
+    assert new_pals[1] == p1
