@@ -137,3 +137,30 @@ acentuação corrompida no Guile e parâmetros normativos desatualizados da Chun
 ambos foram corrigidos. O próximo passo é consolidar o executor limpo do ticket
 07, tomando este registro como contexto. A ferramenta futura de ajuste de crops
 com as setas está registrada no mapa do trio.
+
+## Visible launcher regression (2026-11-24)
+
+The owner found that the normal shortcut played audio without a visible window.
+The player process was identified by its exact candidate executable path, had no
+visible main window, and was stopped. The launcher incorrectly used
+`Start-Process -WindowStyle Hidden` for both interactive and smoke launches.
+Normal launches now use `Normal`; only `-Smoke` uses `Hidden` and `--headless`.
+Neither the ROM image nor the player build changed.
+
+The private regression script `candidate/Test-VisibleLauncher.ps1` invokes the
+actual root shortcut and checks Windows' window enumeration for a visible SDL
+window belonging to the newly launched candidate process. It failed before the
+fix and passed afterward. It stops only the process it launched. This replaces
+the earlier inference from a successful smoke check: startup without a window
+does not prove that the interactive launcher works.
+
+_PT-BR: O dono encontrou áudio sem janela ao abrir o atalho normal. O processo foi
+identificado pelo caminho exato do candidato, estava sem janela principal visível
+e foi encerrado. O lançador usava `WindowStyle Hidden` tanto para o jogo interativo
+quanto para o teste. Agora o lançamento normal usa `Normal`; só `-Smoke` usa
+`Hidden` e `--headless`. ROM e player não mudaram._
+
+_O teste privado `candidate/Test-VisibleLauncher.ps1` chama o atalho real e exige
+uma janela SDL visível do processo recém-aberto. Falhou antes e passou depois da
+correção; ao terminar, encerra somente o processo criado pelo teste. O aprendizado
+é explícito: passar em `-Smoke` não comprova que o lançador interativo abre janela._
