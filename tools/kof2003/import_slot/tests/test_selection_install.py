@@ -36,7 +36,7 @@ def test_shared_install_preserves_original_art_and_exposes_trio_navigation():
         assert word(result, after + 4) == word(original, before + 4)
     for column, fighter_id in enumerate((0x30, 0x31, 0x32)):
         cell = 0x52A20 + (33 + column) * 6
-        assert (word(result, cell), word(result, cell + 2), word(result, cell + 4)) == (132 + 24 * column, 54, fighter_id)
+        assert (word(result, cell), word(result, cell + 2), word(result, cell + 4)) == (122 + 24 * column, 54, fighter_id)
     # BACK OBJ is bottom-anchored: increasing its map height by one row
     # already moves the top up 16 px at the original raw Y value 32.
     assert word(result, 0x130A2) == 32

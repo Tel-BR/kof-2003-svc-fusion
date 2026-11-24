@@ -85,7 +85,7 @@ def install_shared(program: bytes) -> bytes:
         put_word(result, cell + 2, (word(result, cell + 2) + 16) & 0xFFFF)
     for column in range(3):
         cell = 0x52A20 + (33 + column) * 6
-        for offset, value in ((0, 132 + 24 * column), (2, 54), (4, 0x30 + column)):
+        for offset, value in ((0, 122 + 24 * column), (2, 54), (4, 0x30 + column)):
             put_word(result, cell + offset, value)
     for index in range(6):
         old, new = 0x9856 + (33 + index) * 6, 0x52A20 + (36 + index) * 6
