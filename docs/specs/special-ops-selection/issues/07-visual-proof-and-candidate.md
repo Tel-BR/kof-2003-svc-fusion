@@ -55,4 +55,14 @@ Implemented 2026-11-24. Candidate consolidated under `private/work/special-ops-t
 - Automated runner `tools/kof2003/match/selection_runner.py` executed headless capture capturing `grid-overview.png`, `character-select-trio.png`, and `order-select-trio.png` (frame milestones 3200, 4350, 4800, 100% native execution). Generated MAME Lua replay script at `proof/selection_capture.lua`.
 - Repointed root shortcut `Jogar-Ensaio.cmd` to `private\work\special-ops-trio\cand-selection\Jogar-Ensaio.ps1`.
 - Verified smoke launch (`Jogar-Ensaio.cmd -Smoke` exits 0) and visible window launch (`cand-selection/Test-VisibleLauncher.ps1` confirms visible SDL game window).
+- Interactive crop tuning tool authored at `tools/kof2003/import_slot/selection_crop_adjuster.py` and linked via root shortcut `Ajustar-Crops.cmd`.
+- Visual styling engine implemented in `selection_theme.py`: 1px white rectangular borders and team green background applied across all three images: cell (24×16 px), team slot icon/avatar (34×32 px in 48×32 canvas), and large victory portrait (106×113 px box on Layer 1) matching native KOF 2003 geometry. Preserved 100% of authentic black lineart and character eyes (index 15 at $0000).
+- Approved by owner on 2026-11-24. Future follow-up recorded: add colored/thematic background behind the character inside the large portrait frame (112×128 px).
+
+_PT-BR:_
+- _Implementado em 24/11/2026. Candidato consolidado em `private/work/special-ops-trio/cand-selection/`._
+- _Executor automatizado `selection_runner.py` gerou as provas em PNG e o atalho `Jogar-Ensaio.cmd` abre o candidato no player nativo._
+- _Ferramenta interativa de ajuste de enquadramento criada em `Ajustar-Crops.cmd`._
+- _Motor de estilização visual em `selection_theme.py`: molduras retangulares brancas de 1 px e fundo verde temático aplicados nas três imagens (célula 24×16 px, avatar 34×32 px e retrato grande 106×113 px na Camada 1), mantendo olhos e traços pretos autênticos ($0000)._
+- _Aprovado pelo dono em 24/11/2026. Registrado como melhoria futura: adicionar plano de fundo colorido atrás do lutador dentro da moldura retangular do retrato grande (112×128 px)._
 

@@ -1,7 +1,7 @@
 # Trio selection implementation verification
 
-2026-11-24. This records the implementation of tickets 04, 05 and 06; it does
-not close the reusable proof-runner and stage-delivery tickets 07 and 08.
+2026-11-24. This records the implementation of tickets 04, 05, 06 and 07;
+ticket 08 delivers the final stage playbook and counts.
 
 ## Results
 
@@ -164,3 +164,21 @@ _O teste privado `candidate/Test-VisibleLauncher.ps1` chama o atalho real e exig
 uma janela SDL visível do processo recém-aberto. Falhou antes e passou depois da
 correção; ao terminar, encerra somente o processo criado pelo teste. O aprendizado
 é explícito: passar em `-Smoke` não comprova que o lançador interativo abre janela._
+
+## Ticket 07 Visual Acceptance & Rehearsal Battery (2026-11-24)
+
+The owner reviewed the automated proof screenshots (`grid-overview.png`, `character-select-trio.png`, `order-select-trio.png`) and approved the candidate selection battery:
+1. Selection grid cell (24×16 px): 1px white rectangular border with team green background, preserving pure black lineart and character eyes (index 15 at $0000).
+2. Team slot avatar box (34×32 px in 48×32 canvas): 1px white rectangular border with team green background, centering the 32×32 donor avatar and keeping columns 34..47 transparent.
+3. Large portrait (112×128 px): 106×113 px 1px white rectangular framing on Layer 1 matching native KOF 2003 geometry (Ash and Terry).
+4. Rehearsal shortcut: `Jogar-Ensaio.cmd` starts the clean native candidate with the owner's custom input bindings.
+
+**Recorded Future Follow-Up / Backlog:**
+- Add colored/thematic background behind the character inside the large victory portrait frame (112×128 px) during character select.
+
+_PT-BR: O dono revisou as capturas de prova automatizadas e aprovou a bateria de seleção do candidato:_
+_1. Célula da grade (24×16 px): moldura retangular branca de 1 px com fundo verde do time e traços pretos dos olhos preservados ($0000)._
+_2. Caixa do avatar (34×32 px em tela 48×32): moldura retangular branca de 1 px com fundo verde e avatar centralizado._
+_3. Retrato grande (112×128 px): moldura retangular branca de 106×113 px na Camada 1, idêntica ao padrão nativo do KOF 2003 (Ash e Terry)._
+_4. Atalho do Ensaio: `Jogar-Ensaio.cmd` inicia o candidato nativo limpo com os controles personalizados do dono._
+_**Item futuro registrado:** adicionar plano de fundo colorido atrás do lutador dentro da moldura retangular do retrato grande (112×128 px)._
