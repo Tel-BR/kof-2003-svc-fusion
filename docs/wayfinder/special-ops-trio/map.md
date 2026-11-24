@@ -53,6 +53,8 @@ _PT-BR:_
 - [Measure the trio's SVC victory portraits and KOF 2003's selection grid cells](tickets/10-victory-portraits-and-grid-cells.md): SVC post-match victory illustrations sit in Table 40 (`$071418`, Pair 3, two 128 px-tall layers with A/C and B/D palette pairs at `$5A9938+`, L2 offset by `dx=+39/+50/+55` px); KOF 2003's 3×11 grid is drawn by `BACK DIR` `$012F52` (`$2DD328`/`$2DD408`, `24×16` px cells = 1.5 tiles with colour-15 border, 6 new tiles for Row 11); stage palette loader `$001080` (`$060DEA`) shows `102`–`138` are original team icons (`124`–`129` collide), with `139`–`191` and `229`–`255` free; true SVC `32×32` grid icons sit in `$2AFCA0` (`$0C1FF+`, Pair 0; `$6CD96` was the cursor).
 - [Define the selection Import Stage for the trio, ready for /to-spec](tickets/07-selection-stage.md): Row 11 (cells 33–35: Guile `$30`, Dhalsim `$31`, Chun-Li `$32` at `Y_top=208..223`, normal row limit `11`) placed below Row 10 and before the hidden boss rows; `24×16` px grid thumbnails drawn from standing idle Frame 0 heads (6 tiles, palettes `229`–`231` in `$060DEA`); `7×8` (`112×128` px) portraits and `2×7` (`32×112` px) order strips cropped from SVC Table 40 victory illustrations with default A/C palettes (portraits in free `$060DEA` slots `140`–`145`, strips in `$060FEA` slots `116`–`121`); `32×32` team icons from SVC `$2AFCA0` (palettes `150`–`152` = `102+ID`); four 64-entry Group `$2C` lookup tables; KOF 2003 Name Alphabet labels; native UI SFX only; automated screenshot proof and full red/green + playbook done criteria.
 
+- **Selection implementation evidence (2026-11-24):** tickets [04](../../specs/special-ops-selection/issues/04-guile-selection-assets.md), [05](../../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [06](../../specs/special-ops-selection/issues/06-chunli-selection-assets.md) carry the clean per-ID pipeline and source corrections. The owner approved the donor portraits, strips, icons and head crops for all three. Runtime visual gates remain separate. Owner layout decision: move the center grid up 16 px and center TIME COUNT in the footer. Future request: a manual crop tool using keyboard arrows, to refine framing; this is a follow-up, not part of the current asset tickets. / _Os tickets registram pipeline limpo e correções de fontes; o dono aprovou as prévias dos três. A prova visual rodando é separada. Decisão: subir a grade central 16 px e centralizar TIME COUNT no rodapé. Pedido futuro: ferramenta para ajustar recortes com as setas, fora dos tickets atuais._
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
@@ -61,6 +63,7 @@ _PT-BR:_
 - **Guile's charge supers:** still undescribed since guile-adelheid ticket 35; due at the supers stage.
 - **Which proof level each stage uses** (screenshot, comparison clip, in-game), decided inside each stage ticket.
 - **Closing the Import Round:** what the owner checks before calling the trio done and opening the Shotos round.
+- **Selection grid full redesign (Ticket 11):** [Redesign the character selection screen with T-layout for imported teams](tickets/11-selection-grid-redesign.md), scheduled for future adjustment after initial rounds succeed, implementing the owner's approved [T-Layout design](../../ideas/selection-grid-t-layout.md) (12 Capcom fighters across symmetrical upper wings).
 
 _PT-BR:_
 - _**Toda etapa depois da seleção** (pré-luta e intro, postura parada, movimentação e caixas, normais, reações, arremessos, especiais e projéteis, supers e Leader Super, sistemas do KOF, vitória). Cada uma vira ticket de etapa só depois que a anterior for aprovada._
@@ -68,6 +71,7 @@ _PT-BR:_
 - _**Supers de carga do Guile:** ainda não descritos desde o ticket 35 do mapa guile-adelheid; entram na etapa de supers._
 - _**Qual nível de prova cada etapa usa** (print, clipe comparativo, jogo aberto), decidido dentro de cada ticket de etapa._
 - _**Fechamento da rodada:** o que o dono confere antes de dar o trio por pronto e abrir a rodada dos Shotos._
+- _**Redesenho completo da grade de seleção (Ticket 11):** [Redesenhar a tela de seleção de personagens com layout em T para os times importados](tickets/11-selection-grid-redesign.md), programado para ajuste futuro após o sucesso das rodadas iniciais, implementando o design aprovado pelo dono em [Layout em T](../../ideas/selection-grid-t-layout.md) (12 lutadores da Capcom em asas superiores simétricas)._
 
 ## Out of scope
 

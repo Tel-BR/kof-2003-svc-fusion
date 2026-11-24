@@ -1,8 +1,8 @@
 # SVC team drafts / Rascunhos de times do SVC
 
-**Status:** owner's draft, may change (a fighter may have been forgotten). Not a decision. How teams fit the selection grid, and the selection screen redesign, are deferred to the future.
+**Status:** owner's draft. The selection grid structure and team layout are formally specified in [Selection Grid T-Layout and Team Order](selection-grid-t-layout.md) (approved on 2026-11-24), adopting a balanced T-shape with a 12-fighter Capcom initial formation.
 
-_PT-BR: rascunho do dono, pode mudar (pode ter esquecido algum lutador). Não é decisão. Como os times entram na grade e o redesenho da tela de seleção ficam para o futuro._
+_PT-BR: rascunho do dono. A estrutura da grade de seleção e a disposição dos times estão formalmente registradas em [Layout em T da Grade de Seleção e Ordem dos Times](selection-grid-t-layout.md) (aprovado em 24/11/2026), adotando formato em T com formação inicial de 12 lutadores da Capcom._
 
 ## SNK
 1. **Samurai Warriors**: Genjuro Kibagami, Shiki, Earthquake. All three come from Samurai Shodown.
