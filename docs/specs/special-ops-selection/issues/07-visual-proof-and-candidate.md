@@ -1,0 +1,40 @@
+---
+title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
+triage: ready-for-agent
+---
+
+# 07 Automated visual proof battery, candidate build and Rehearsal shortcut
+
+[Parent specification](../spec.md)
+
+## What to build
+
+Consolidate the complete selection candidate build under `private/work/special-ops-trio/cand-selection/`, implement the automated Lua headless MAME/native player screenshot runner capturing the 3 owner proof PNGs (grid overview, P1/P2 pick of all three fighters, and order select), and repoint the repository root shortcut `Jogar-Ensaio.cmd` at the new selection candidate.
+
+_PT-BR: Consolidar o build completo do candidato de seleção em `private/work/special-ops-trio/cand-selection/`, implementar o executor automatizado de capturas de tela no MAME/player nativo via script Lua gerando os 3 prints PNG de prova do dono (visão geral da grade, escolha do trio em P1/P2 e seleção de ordem), e repontar o atalho `Jogar-Ensaio.cmd` na raiz do repositório para o novo candidato de seleção._
+
+## Blocked by
+
+- [04 Guile (Slot $30) selection presentation assets and Fighter Declaration](04-guile-selection-assets.md)
+- [05 Dhalsim (Slot $31) selection presentation assets and Fighter Declaration](05-dhalsim-selection-assets.md)
+- [06 Chun-Li (Slot $32) selection presentation assets and Fighter Declaration](06-chunli-selection-assets.md)
+
+## Acceptance criteria
+
+- [ ] Complete deterministic selection candidate built under `private/work/special-ops-trio/cand-selection/`.
+- [ ] Automated Lua capture script executes headless and outputs 3 verified PNG screenshots:
+  1. `grid-overview.png`: 12-row center grid with Row 11 thumbnails visible above boss rows.
+  2. `character-select-trio.png`: P1 and P2 hovering and selecting Guile, Dhalsim, and Chun-Li with large victory portraits, authentic name labels, and 1/2/3 team icons.
+  3. `order-select-trio.png`: Order Select displaying all three vertical order strips with proper palettes.
+- [ ] Root shortcut `Jogar-Ensaio.cmd` repointed to the new candidate launcher script.
+- [ ] Launching `Jogar-Ensaio.cmd` successfully opens the selection candidate with the trio playable on selection.
+
+_PT-BR:_
+
+- _[ ] Candidato de seleção completo e determinístico compilado em `private/work/special-ops-trio/cand-selection/`._
+- _[ ] Script Lua automatizado roda em modo headless e gera os 3 prints em PNG de prova:_
+  _1. `grid-overview.png`: grade central de 12 linhas com as miniaturas da Linha 11 visíveis acima dos chefes._
+  _2. `character-select-trio.png`: P1 e P2 navegando e escolhendo Guile, Dhalsim e Chun-Li com retratos grandes de vitória, nomes autênticos e ícones 1/2/3._
+  _3. `order-select-trio.png`: tela de ordem exibindo as três faixas verticais com as paletas corretas._
+- _[ ] Atalho na raiz `Jogar-Ensaio.cmd` repontado para o script do novo candidato._
+- _[ ] Executar `Jogar-Ensaio.cmd` abre com sucesso o candidato de seleção com o trio acessível na seleção._
