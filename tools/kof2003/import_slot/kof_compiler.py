@@ -449,7 +449,7 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         add(s, f'Unused Universal Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0D4, $0D5, $0D8, $0D9, $0E0, $0E2, $0E4)
-    add(0x0C0, 'Round Intro / Entry', H_ROUND_ENTRY, [0x370, 0x371], [0x47, 0x00])
+    add(0x0C0, 'Round Intro / Entry', H_ROUND_ENTRY, [0x370, 0x371], [348, 352, 0x47, 0x00])
     add(0x0C1, 'Standby Team Partner', H_STANDBY_PARTNER, [ACT_IDLE], [0x00], loop=True)
     add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT, ACT_GUARD_BREAK_STUN], [0x2C, 0x35])
     add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45])
@@ -463,6 +463,13 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
 
 
 UNIVERSAL_STATE_MATRIX = build_universal_state_matrix()
+
+# Fighter-specific authentic intro animation indices in SVC Chaos
+FIGHTER_INTRO_ANIM: Dict[int, int] = {
+    19: 348,  # Guile ($30): SVC anim 348 (adjusts sunglasses, draws comb, combs hair, pockets comb)
+    20: 348,  # Dhalsim ($31): SVC anim 348 (levitating down in lotus posture)
+    18: 352,  # Chun-Li ($32): SVC anim 352 (martial arts palm/fist salute)
+}
 
 
 # -----------------------------------------------------------------------------
@@ -615,6 +622,7 @@ def compile_animation_to_step_script(
     action_id: int,
     loop: bool = False,
     sound_override: Optional[int] = None,
+    sound_map: Optional[Dict[int, int]] = None,
     velocity_override: Optional[Tuple[int, int]] = None,
 ) -> bytes:
     """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format."""
@@ -649,22 +657,29 @@ def compile_animation_to_step_script(
         if st.opcode == E.OP_BOX and st.box:
             slot, b_data = translate_collision_box(st.box)
             current_boxes[slot] = b_data
-        elif st.opcode == E.OP_SOUND and st.sound_id and sound_override is None:
-            pending_sound = st.sound_id
+        elif st.opcode == E.OP_SOUND and st.sound_id:
+            if sound_map and st.sound_id in sound_map:
+                pending_sound = sound_map[st.sound_id]
+            elif sound_override is None:
+                pending_sound = st.sound_id
 
     # Iterate through all display frames
     for idx, fstep in enumerate(frame_steps):
         is_last = (idx == len(frame_steps) - 1)
 
-        # Check for intermediate box updates or sound cues between frames
-        step_pos = anim.steps.index(fstep)
-        next_pos = anim.steps.index(frame_steps[idx + 1]) if not is_last else len(anim.steps)
-        for intermediate in anim.steps[step_pos + 1:next_pos]:
-            if intermediate.opcode == E.OP_BOX and intermediate.box:
-                slot, b_data = translate_collision_box(intermediate.box)
-                current_boxes[slot] = b_data
-            elif intermediate.opcode == E.OP_SOUND and intermediate.sound_id and sound_override is None:
-                pending_sound = intermediate.sound_id
+        # Check for intermediate box updates or sound cues between previous frame and this frame
+        if idx > 0:
+            prev_pos = anim.steps.index(frame_steps[idx - 1])
+            curr_pos = anim.steps.index(fstep)
+            for intermediate in anim.steps[prev_pos + 1:curr_pos]:
+                if intermediate.opcode == E.OP_BOX and intermediate.box:
+                    slot, b_data = translate_collision_box(intermediate.box)
+                    current_boxes[slot] = b_data
+                elif intermediate.opcode == E.OP_SOUND and intermediate.sound_id:
+                    if sound_map and intermediate.sound_id in sound_map:
+                        pending_sound = sound_map[intermediate.sound_id]
+                    elif sound_override is None:
+                        pending_sound = intermediate.sound_id
 
         # Resolve primary record and multi-layer chained records
         rec_idx = fstep.record_index if fstep.record_index is not None else 0
@@ -778,8 +793,15 @@ def compile_fighter_universal_states(
             target_anim: Optional[E.Animation] = None
             used_anim_id = 0
 
-            # 1. Try primary SVC anim IDs
-            for aid in spec.svc_anim_ids:
+            # 1. Try primary SVC anim IDs (respecting fighter-specific intro anim override)
+            search_anim_ids = list(spec.svc_anim_ids)
+            if act_id in (0x370, 0x371) and fighter.table_id in FIGHTER_INTRO_ANIM:
+                intro_aid = FIGHTER_INTRO_ANIM[fighter.table_id]
+                if intro_aid in search_anim_ids:
+                    search_anim_ids.remove(intro_aid)
+                search_anim_ids.insert(0, intro_aid)
+
+            for aid in search_anim_ids:
                 if aid in fighter.animations:
                     target_anim = fighter.animations[aid]
                     used_anim_id = aid
@@ -808,17 +830,21 @@ def compile_fighter_universal_states(
             # Special velocity or travel displacements
             vel_override = None
             snd_override = None
+            snd_map = None
             if act_id == ACT_WALK_FWD:
                 vel_override = (0x0200, 0x0000)
             elif act_id == ACT_WALK_BACK:
                 vel_override = (-0x0180, 0x0000)
 
-            # Guile voice sample triggers (Tickets 11 & 12)
+            # Guile voice sample triggers (Tickets 11, 12, 04)
             if fighter.table_id == 19:
                 if act_id in (ACT_STAND_A_FAR, ACT_STAND_A_CLOSE):
                     snd_override = 0x404D
                 elif act_id in (ACT_STAND_CD, ACT_BLOWBACK_CD):
                     snd_override = 0x404E
+                elif act_id in (0x370, 0x371):
+                    # Guile round-start voice +10 (anim 348 step 1 opcode 0xFC sound 0x09CA)
+                    snd_map = {0x09CA: 0x404F}
 
             # Compile into native step script
             script_bytes = compile_animation_to_step_script(
@@ -828,6 +854,7 @@ def compile_fighter_universal_states(
                 loop=is_loop,
                 velocity_override=vel_override,
                 sound_override=snd_override,
+                sound_map=snd_map,
             )
 
             compiled_actions[act_id] = script_bytes
@@ -1057,6 +1084,12 @@ def install_fighter_slice(
 
     log.append(f'steps: {compiled.total_actions} actions ({compiled.total_steps} steps) compiled at file 0x{step_offset:X} '
                f'({len(compiled.script_blob)} bytes); 121 universal states covered (0 unhandled)')
+
+    # 2.5 Rival scanning tables: map custom fighter slot to generic intro action $0370
+    for intro_table in (0x52C00, 0x52D00):
+        if len(prom_data) >= intro_table + (fighter_id + 1) * 4:
+            prom_data[intro_table + fighter_id * 4:intro_table + (fighter_id + 1) * 4] = b'\xff\xff\xff\xff'
+    log.append(f'intros: rival scanner tables 0x52C00/0x52D00 mapped ID 0x{fighter_id:02X} to generic action $0370')
 
     # 3. Palettes: 4 colour sets + effect palettes
     spec = {'table': table_id}

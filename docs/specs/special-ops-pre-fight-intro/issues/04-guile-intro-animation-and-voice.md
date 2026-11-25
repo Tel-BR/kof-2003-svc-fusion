@@ -1,6 +1,7 @@
 ---
 title: "Guile ($30) authentic round intro animation and safe VROM voice"
-triage: ready-for-agent
+triage: ready-for-human
+status: closed
 ---
 
 # 04 Guile ($30) authentic round intro animation and safe VROM voice
@@ -23,18 +24,18 @@ _PT-BR: Implementar a sequência autêntica de entrada de round do Guile (`$30`)
 
 ## Acceptance criteria
 
-- [ ] Guile `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
-- [ ] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Guile to `action $0370` across all opponent pairings.
-- [ ] Guile round-start voice sample (+10) installed strictly within the allocated Route B safe VROM pages.
-- [ ] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script.
-- [ ] `docs/fighters/guile.md` updated with pre-fight and intro technical declarations.
-- [ ] Static ROM and animation script unit tests pass with zero regressions.
+- [x] Guile `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
+- [x] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Guile to `action $0370` across all opponent pairings.
+- [x] Guile round-start voice sample (+10) installed strictly within the allocated Route B safe VROM pages.
+- [x] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script.
+- [x] `docs/fighters/guile.md` updated with pre-fight and intro technical declarations.
+- [x] Static ROM and animation script unit tests pass with zero regressions.
 
 _PT-BR:_
 
-- _[ ] Script de passos de `action $0370` e descritores de quadros de sprite do Guile instalados no Espaço Acrescentado sem colidir com dados existentes._
-- _[ ] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Guile para `action $0370` em todas as combinações de adversários._
-- _[ ] Amostra de voz de início de round do Guile (+10) instalada estritamente nas páginas seguras alocadas da Rota B na VROM._
-- _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
-- _[ ] `docs/fighters/guile.md` atualizado com as declarações técnicas de pré-luta e intro._
-- _[ ] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
+- _[x] Script de passos de `action $0370` e descritores de quadros de sprite do Guile instalados no Espaço Acrescentado sem colidir com dados existentes._
+- _[x] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Guile para `action $0370` em todas as combinações de adversários._
+- _[x] Amostra de voz de início de round do Guile (+10) instalada estritamente nas páginas seguras alocadas da Rota B na VROM._
+- _[x] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
+- _[x] `docs/fighters/guile.md` atualizado com as declarações técnicas de pré-luta e intro._
+- _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._

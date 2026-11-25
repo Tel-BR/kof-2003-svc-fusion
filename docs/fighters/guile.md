@@ -102,3 +102,31 @@ integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na es
 ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
 rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
 no ticket 07._
+
+## Pre-fight & Intro Stage (2026-11-25)
+
+Slot `$30` authentic round intro sequence:
+- **Action:** `action D0 = $0370` mapped to State `$0C0` (`H_ROUND_ENTRY`).
+- **Animation:** SVC animation 348 (adjusts sunglasses, draws comb, combs hair, pockets comb).
+  - 26 display frames, 84 ticks total, ending with `END_HOLD` (`0x00`).
+  - Frames and step script compiled into Added Space (`$80000+` in Graphics Set, Bank 1 and Bank 2 table expansions).
+- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) set to `b'\xff\xff\xff\xff'` at index `$30`, ensuring universal dispatch to generic `action $0370` across all opponent pairings.
+- **Intro Voice Sample (+10):**
+  - Source: SVC V1 offset `$52C900`, 7,424 bytes (29 pages), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`.
+  - Allocated strictly within Route B Safe VROM pages: Run 61 (`$CDAA00..$CDC700`, pages `$CDAA..$CDC6`, offset `$4DAA00` in `271-v2c.v2`).
+  - M1 sound driver: Group 1, index 1 descriptor at `$4416` (`70 AA CD C6 CD DA`), validity bit 6 (`$40`) enabled at `$3F04`.
+  - 68000 sound table: entry `0x4F` at `$16D60` mapped to command `$1A01`.
+  - Step script audio trigger: opcode `0xFC` (`0x00737A`) triggered on authentic animation frame (step 1 / frame 1) using KOF sound word `$404F`.
+
+_PT-BR: Sequência autêntica de entrada de round do slot `$30`:_
+- _**Ação:** `action D0 = $0370` mapeada para o Estado `$0C0` (`H_ROUND_ENTRY`)._
+- _**Animação:** SVC animação 348 (ajeita óculos escuros, saca pente, penteia o cabelo, guarda pente)._
+  - _26 quadros exibidos, 84 ticks no total, finalizando com `END_HOLD` (`0x00`)._
+  - _Quadros e script de passos compilados no Espaço Acrescentado (`$80000+` no Conjunto Gráfico, expansões dos Bancos 1 e 2)._
+- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com `b'\xff\xff\xff\xff'` no índice `$30`, garantindo despacho universal para `action $0370` contra qualquer oponente._
+- _**Amostra de Voz de Entrada (+10):**_
+  - _Origem: SVC V1 offset `$52C900`, 7.424 bytes (29 páginas), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`._
+  - _Alocada estritamente nas páginas seguras da Rota B na VROM: Run 61 (`$CDAA00..$CDC700`, páginas `$CDAA..$CDC6`, offset `$4DAA00` no `271-v2c.v2`)._
+  - _Driver de som M1: Grupo 1, índice 1 com descritor em `$4416` (`70 AA CD C6 CD DA`), bit de validade 6 (`$40`) ativado em `$3F04`._
+  - _Tabela de som do 68000: entrada `0x4F` em `$16D60` mapeada para o comando `$1A01`._
+  - _Disparo de áudio no script de passos: opcode `0xFC` (`0x00737A`) acionado no quadro autêntico da animação (passo 1 / quadro 1) com a palavra de som KOF `$404F`._

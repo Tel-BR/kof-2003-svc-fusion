@@ -68,6 +68,33 @@ VOICE2_SOUND_CMD_68K = 0x1A03  # Command 0x1A (Group 1), index 0x03
 VOICE2_SOUND_WORD_STEP = 0x404E  # 0x4000 | 0x4E
 VOICE2_ACTIONS = (0x83,)  # Guard Cancel attack (CD counter)
 
+# Sample 3: Guile round-start intro voice +10 (anim 348, Ticket 04)
+# Allocated within Route B safe Run 61: [$CDAA00, $CDC700) (29 pages, 7,424 bytes)
+VOICE3_NAME = 'round-start intro voice'
+VOICE3_SIZE = 7424  # 29 pages of 256 bytes
+VOICE3_SVC_OFFSET = 0x52C900
+VOICE3_SHA256 = '0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f'
+VOICE3_V2_OFFSET = 0x4DAA00  # 0xCDAA00 - 0x800000 physical offset in 271-v2c.v2
+VOICE3_START_PAGE = 0xCDAA
+VOICE3_END_PAGE = 0xCDC6
+VOICE3_M1_VALIDITY_BIT = 0x40  # bit 6 for Group 1, index 1
+VOICE3_M1_DESCRIPTOR_OFFSET = 0x4416  # Group 1, index 1 (0x4410 + 1 * 6)
+VOICE3_M1_DESCRIPTOR_BYTES = bytes([0x70, 0xAA, 0xCD, 0xC6, 0xCD, 0xDA])
+VOICE3_SOUND_INDEX_68K = 0x4F
+VOICE3_SOUND_CMD_68K = 0x1A01  # Command 0x1A (Group 1), index 0x01
+VOICE3_SOUND_WORD_STEP = 0x404F  # 0x4000 | 0x4F
+VOICE3_ACTIONS = (0x370,)  # State $0C0 round intro (anim 348)
+
+# Route B Safe Pages & Trio Intro Budget
+ROUTE_B_SAFE_PAGES = 269  # Total safe unreferenced pages under Condition S (research 05)
+ROUTE_B_SAFE_BYTES = ROUTE_B_SAFE_PAGES * 256  # 68,864 bytes
+ROUTE_B_TRIO_BUDGET_PAGES = 131  # Budget reserved for trio intro voices (ticket 12)
+ROUTE_B_TRIO_BUDGET_BYTES = ROUTE_B_TRIO_BUDGET_PAGES * 256  # 33,536 bytes
+ROUTE_B_RUN61_START = 0xCDAA00
+ROUTE_B_RUN61_END = 0xCDC700
+ROUTE_B_RUN61_PAGES = 29
+ROUTE_B_RUN61_BYTES = 7424
+
 # V tail constants
 V_TAIL_START = 0xFFC000
 V_TAIL_TOTAL_SIZE = 16384  # 16 KiB ([$FFC000, $1000000))
@@ -139,15 +166,27 @@ def patch_v2_tail(v2_bytes: bytes, sample: bytes, offset: int = V2_TAIL_OFFSET) 
     return bytes(data)
 
 
+def patch_v2_sample(v2_bytes: bytes, sample: bytes, offset: int = VOICE3_V2_OFFSET) -> bytes:
+    """Place sample at physical offset in 271-v2c.v2 (e.g. Route B safe pages)."""
+    if len(v2_bytes) < offset + len(sample):
+        raise ValueError(f'V2 data too short: {len(v2_bytes)} bytes')
+
+    data = bytearray(v2_bytes)
+    data[offset:offset + len(sample)] = sample
+    return bytes(data)
+
+
 def patch_m1_program(m1_bytes: bytes) -> bytes:
-    """Enable Group 1 indices 2 and 3 in M1 program and install descriptors at $441C and $4422."""
+    """Enable Group 1 indices 1, 2 and 3 in M1 program and install descriptors at $4416, $441C and $4422."""
     if len(m1_bytes) < VOICE2_M1_DESCRIPTOR_OFFSET + 6:
         raise ValueError(f'M1 data too short: {len(m1_bytes)} bytes')
 
     data = bytearray(m1_bytes)
-    # Enable bit 5 (index 2) and bit 4 (index 3) at $3F04
-    data[M1_VALIDITY_OFFSET] |= (VOICE1_M1_VALIDITY_BIT | VOICE2_M1_VALIDITY_BIT)
+    # Enable bit 6 (index 1), bit 5 (index 2) and bit 4 (index 3) at $3F04
+    data[M1_VALIDITY_OFFSET] |= (VOICE1_M1_VALIDITY_BIT | VOICE2_M1_VALIDITY_BIT | VOICE3_M1_VALIDITY_BIT)
 
+    # Write descriptor 3 at $4416 (Group 1, index 1)
+    data[VOICE3_M1_DESCRIPTOR_OFFSET:VOICE3_M1_DESCRIPTOR_OFFSET + 6] = VOICE3_M1_DESCRIPTOR_BYTES
     # Write descriptor 1 at $441C (Group 1, index 2)
     data[VOICE1_M1_DESCRIPTOR_OFFSET:VOICE1_M1_DESCRIPTOR_OFFSET + 6] = VOICE1_M1_DESCRIPTOR_BYTES
     # Write descriptor 2 at $4422 (Group 1, index 3)
@@ -164,10 +203,11 @@ def patch_m1_program(m1_bytes: bytes) -> bytes:
 
 
 def patch_68k_sound_table(pd_bytes: bytes) -> bytes:
-    """Map sound indices 0x4D and 0x4E in 68000 sound table ($16CC2)."""
+    """Map sound indices 0x4D, 0x4E, and 0x4F in 68000 sound table ($16CC2)."""
     data = bytearray(pd_bytes)
     for idx, cmd in [(VOICE1_SOUND_INDEX_68K, VOICE1_SOUND_CMD_68K),
-                     (VOICE2_SOUND_INDEX_68K, VOICE2_SOUND_CMD_68K)]:
+                     (VOICE2_SOUND_INDEX_68K, VOICE2_SOUND_CMD_68K),
+                     (VOICE3_SOUND_INDEX_68K, VOICE3_SOUND_CMD_68K)]:
         offset = SOUND_TABLE_68K_BASE + idx * 2
         if len(data) < offset + 2:
             raise ValueError(f'PD data too short: {len(data)} bytes')
@@ -247,11 +287,13 @@ def patch_candidate_roms(roms_dir: Path, svc_v1_path: Path):
     # 1. Extract samples
     sample1 = extract_sample_from_svc_v1(svc_v1, VOICE1_SVC_OFFSET, VOICE1_SIZE, VOICE1_SHA256)
     sample2 = extract_sample_from_svc_v1(svc_v1, VOICE2_SVC_OFFSET, VOICE2_SIZE, VOICE2_SHA256)
+    sample3 = extract_sample_from_svc_v1(svc_v1, VOICE3_SVC_OFFSET, VOICE3_SIZE, VOICE3_SHA256)
 
-    # 2. Patch V2 tail
+    # 2. Patch V2 tail (Voice 1 & 2) and safe pages (Voice 3)
     v2_data = v2_path.read_bytes()
     patched_v2 = patch_v2_tail(v2_data, sample1, VOICE1_V2_OFFSET)
     patched_v2 = patch_v2_tail(patched_v2, sample2, VOICE2_V2_OFFSET)
+    patched_v2 = patch_v2_sample(patched_v2, sample3, VOICE3_V2_OFFSET)
     v2_path.write_bytes(patched_v2)
 
     # 3. Patch M1 program
@@ -270,7 +312,9 @@ def patch_candidate_roms(roms_dir: Path, svc_v1_path: Path):
         'voice1_sha256': hashlib.sha256(sample1).hexdigest(),
         'voice2_bytes': len(sample2),
         'voice2_sha256': hashlib.sha256(sample2).hexdigest(),
-        'total_placed_bytes': len(sample1) + len(sample2),
+        'voice3_bytes': len(sample3),
+        'voice3_sha256': hashlib.sha256(sample3).hexdigest(),
+        'total_placed_bytes': len(sample1) + len(sample2) + len(sample3),
         'remaining_tail_bytes': V_TAIL_REMAINING_SIZE,
         'v2_sha256': hashlib.sha256(patched_v2).hexdigest(),
         'm1_sha256': hashlib.sha256(patched_m1).hexdigest(),
@@ -291,6 +335,7 @@ def main():
         print('Voice samples successfully patched:')
         print(f"  Voice 1 (standing punch): {res['voice1_bytes']} bytes (SHA-256: {res['voice1_sha256']})")
         print(f"  Voice 2 (Guard Cancel): {res['voice2_bytes']} bytes (SHA-256: {res['voice2_sha256']})")
+        print(f"  Voice 3 (intro voice): {res['voice3_bytes']} bytes (SHA-256: {res['voice3_sha256']})")
         print(f"  Total placed: {res['total_placed_bytes']} bytes")
         print(f"  Free tail remaining: {res['remaining_tail_bytes']} bytes")
         print(f"  271-v2c.v2 SHA-256: {res['v2_sha256']}")

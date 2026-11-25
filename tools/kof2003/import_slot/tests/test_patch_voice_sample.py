@@ -111,16 +111,19 @@ def test_patch_v2_tail_mock():
 
 
 def test_patch_m1_program_mock():
-    """Verify M1 validity bits (bits 5 and 4), descriptors at $441C and $4422, and NMI fix."""
+    """Verify M1 validity bits (bits 6, 5 and 4), descriptors at $4416, $441C and $4422, and NMI fix."""
     mock_m1 = bytearray(0x80000)
     mock_m1[P.M1_NMI_FIX_OFFSET:P.M1_NMI_FIX_OFFSET + len(P.M1_NMI_OLD_BYTES)] = P.M1_NMI_OLD_BYTES
     mock_m1[P.M1_VALIDITY_OFFSET] = 0x0F  # stock validity byte for Group 1
+    mock_m1[P.VOICE3_M1_DESCRIPTOR_OFFSET:P.VOICE3_M1_DESCRIPTOR_OFFSET + 6] = bytes.fromhex('0100000000dc')
     mock_m1[P.VOICE1_M1_DESCRIPTOR_OFFSET:P.VOICE1_M1_DESCRIPTOR_OFFSET + 6] = bytes.fromhex('0100000000dc')
     mock_m1[P.VOICE2_M1_DESCRIPTOR_OFFSET:P.VOICE2_M1_DESCRIPTOR_OFFSET + 6] = bytes.fromhex('0100000000dc')
 
     patched = P.patch_m1_program(mock_m1)
-    # Bits 5 and 4 must be enabled: 0x0F | 0x20 | 0x10 = 0x3F
-    assert patched[P.M1_VALIDITY_OFFSET] == 0x3F
+    # Bits 6, 5 and 4 must be enabled: 0x0F | 0x40 | 0x20 | 0x10 = 0x7F
+    assert patched[P.M1_VALIDITY_OFFSET] == 0x7F
+    # Descriptor 3 at 0x4416
+    assert patched[P.VOICE3_M1_DESCRIPTOR_OFFSET:P.VOICE3_M1_DESCRIPTOR_OFFSET + 6] == P.VOICE3_M1_DESCRIPTOR_BYTES
     # Descriptor 1 at 0x441C
     assert patched[P.VOICE1_M1_DESCRIPTOR_OFFSET:P.VOICE1_M1_DESCRIPTOR_OFFSET + 6] == P.VOICE1_M1_DESCRIPTOR_BYTES
     # Descriptor 2 at 0x4422
@@ -130,16 +133,19 @@ def test_patch_m1_program_mock():
 
 
 def test_patch_68k_sound_table_mock():
-    """Verify 68000 sound table entries at index 0x4D and 0x4E are set to 0x1A02 and 0x1A03."""
+    """Verify 68000 sound table entries at index 0x4D, 0x4E and 0x4F are set correctly."""
     mock_pd = bytearray(0x900000)
     offset1 = P.SOUND_TABLE_68K_BASE + P.VOICE1_SOUND_INDEX_68K * 2
     offset2 = P.SOUND_TABLE_68K_BASE + P.VOICE2_SOUND_INDEX_68K * 2
+    offset3 = P.SOUND_TABLE_68K_BASE + P.VOICE3_SOUND_INDEX_68K * 2
     mock_pd[offset1:offset1 + 2] = b'\x00\x00'
     mock_pd[offset2:offset2 + 2] = b'\x00\x00'
+    mock_pd[offset3:offset3 + 2] = b'\x00\x00'
 
     patched = P.patch_68k_sound_table(mock_pd)
     assert patched[offset1:offset1 + 2] == (P.VOICE1_SOUND_CMD_68K).to_bytes(2, 'big')
     assert patched[offset2:offset2 + 2] == (P.VOICE2_SOUND_CMD_68K).to_bytes(2, 'big')
+    assert patched[offset3:offset3 + 2] == (P.VOICE3_SOUND_CMD_68K).to_bytes(2, 'big')
 
     # Non-free entry must raise
     busy_pd = bytearray(mock_pd)
@@ -177,6 +183,7 @@ def test_real_roms_extraction_and_patching_if_available():
     ctrl_m1 = ctrl_m1_path.read_bytes()
     assert ctrl_m1[P.M1_VALIDITY_OFFSET] == 0x0F
     patched_m1 = P.patch_m1_program(ctrl_m1)
-    assert patched_m1[P.M1_VALIDITY_OFFSET] == 0x3F
+    assert patched_m1[P.M1_VALIDITY_OFFSET] == 0x7F
     assert patched_m1[P.VOICE1_M1_DESCRIPTOR_OFFSET:P.VOICE1_M1_DESCRIPTOR_OFFSET + 6] == P.VOICE1_M1_DESCRIPTOR_BYTES
     assert patched_m1[P.VOICE2_M1_DESCRIPTOR_OFFSET:P.VOICE2_M1_DESCRIPTOR_OFFSET + 6] == P.VOICE2_M1_DESCRIPTOR_BYTES
+    assert patched_m1[P.VOICE3_M1_DESCRIPTOR_OFFSET:P.VOICE3_M1_DESCRIPTOR_OFFSET + 6] == P.VOICE3_M1_DESCRIPTOR_BYTES

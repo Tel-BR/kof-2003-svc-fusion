@@ -43,6 +43,16 @@ TRAMPOLINE_CODE = (
     RTS)
 
 
+def map_generic_rival_tables(data, fighter_id=IMPORTED_ID):
+    """Ensure fighter's rival scan table rows at $052C00 and $052D00 dispatch to generic action $0370."""
+    result = bytearray(data)
+    for table_addr in (0x52C00, 0x52D00):
+        offset = table_addr + fighter_id * 4
+        if len(result) >= offset + 4:
+            result[offset:offset + 4] = b'\xff\xff\xff\xff'
+    return result
+
+
 def map_intro_opponent(data):
     result = bytearray(data)
     table = result[PRESENTATION_TABLE:PRESENTATION_TABLE + 64]
