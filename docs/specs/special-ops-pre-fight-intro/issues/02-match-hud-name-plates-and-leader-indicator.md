@@ -36,3 +36,35 @@ _PT-BR:_
 - _[ ] Insígnia nativa de Líder renderiza ao lado da placa de nome ativa quando o lutador for o Líder e oculta quando não for._
 - _[ ] Padrões de costura de letras emprestadas dos protótipos antigos são totalmente eliminados._
 - _[ ] Bateria de testes unitários passa validando os tiles binários da camada fixa S1, ponteiros de strings de nomes e coordenadas de layout._
+
+
+## Comments
+
+### 2026-11-24 — Partial HUD alphabet, ticket remains open
+
+A standalone in-memory HUD alphabet now reads declared glyph specimens from the
+owner's program and S ROM and generates aligned fix tiles. The three requested
+spellings produce 5, 7 and 7 tiles for both sides in tests with the private base
+files. The original hyphen is provisional and has not been approved visually.
+The generator does not install tiles, patch pointers, change the candidate or
+render the Leader indicator. `name_plate.py` remains an archived prototype; the
+new module does not depend on it.
+
+The ticket describes `$1ED44` as S1 coordinates: existing research identifies it
+as a program drawing routine, with positions at `$6EA50` and strings at
+`$6EA9E`. No implementation of the badge should be inferred from the ticket's
+unverified description. Its native behavior and leader status must be traced,
+then the installer and runtime proof completed. The hyphen requires owner visual
+approval under the lettering decision.
+
+Metrics for this partial work: T = 3 new parametrized cases, E = 1 subsequent code
+edit, R = not yet reviewed, I = not yet assessed. Three cases passed using the
+private base files; five existing prototype tests also passed. This is not a
+completed stage or a runtime proof.
+
+_PT-BR: Alfabeto parcial em memória gera as três grafias com 5, 7 e 7 tiles nos
+dois lados; o hífen ainda precisa de aprovação visual. Nada foi instalado no
+candidato. A rotina `$1ED44` está no programa e as posições estão em `$6EA50`;
+a insígnia e o estado de líder precisam ser rastreados antes da implementação.
+Métricas parciais: T = 3, E = 1, R = sem avaliação, I = ainda não apurado.
+Três testes novos e cinco testes existentes passaram; o ticket permanece aberto._

@@ -123,3 +123,14 @@ _O ticket 08 só altera documentação: nenhum teste novo de comportamento, cicl
 edição de código ou prova nova do dono. Sua validação não muda R/I históricos.
 Trabalhos futuros anotam as contagens reais no fechamento do ticket e nesta tabela,
 sempre com evidência e atribuição compartilhada._
+
+
+## Partial pre-fight work (2026-11-24) / Trabalho parcial de pré-luta
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| HUD alphabet, not yet installed | 3 | 1 | — | ? | [Open ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) |
+
+These are partial counts, not a completed stage total; sensory proof and
+remaining behavior have not been evaluated. / _Contagens parciais, não o total
+da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
