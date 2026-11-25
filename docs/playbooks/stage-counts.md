@@ -125,13 +125,14 @@ Trabalhos futuros anotam as contagens reais no fechamento do ticket e nesta tabe
 sempre com evidência e atribuição compartilhada._
 
 
-## Partial pre-fight work (2026-11-24) / Trabalho parcial de pré-luta
+## Partial pre-fight work (2026-11-25) / Trabalho parcial de pré-luta
 
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
+| Order Select & leader registration | 5 | 0 | 0 | 0 | [Closed ticket 01](../specs/special-ops-pre-fight-intro/issues/01-order-select-and-leader-registration.md); `test_order_leader_registration.py` (5) |
+| Match object allocation & standby setup | 5 | 1 | 0 | 0 | [Closed ticket 03](../specs/special-ops-pre-fight-intro/issues/03-match-object-allocation-and-standby-setup.md); `test_match_object_allocation.py` (5) |
 | HUD alphabet, not yet installed | 0 | 1 | — | ? | [Open ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) |
 
-The 3 new parametrized cases were not confirmed red/green: the initial run
-failed during collection. These are partial counts, not a completed stage total; sensory proof and
-remaining behavior have not been evaluated. / _Contagens parciais, não o total
-da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
+The 3 new parametrized cases for ticket 02 were not confirmed red/green: the initial run
+failed during collection. Tickets 01 and 03 are verified closed with 10 total red/green tests. These are partial counts, not a completed stage total; sensory proof and
+remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados do ticket 02 não foram confirmados red/green: a execução inicial falhou durante a coleta. Os tickets 01 e 03 estão verificados e fechados com 10 testes red/green no total. Contagens parciais, não o total da etapa; prova sensorial e comportamento restante ainda não foram avaliados._

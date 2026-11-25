@@ -94,8 +94,8 @@ Implementar a etapa de Pr√©-luta e Intro limpa sob a ADR 0005 para o trio Opera√
 ### Match Initialization & Fighter Object Allocation
 - Match initialization routine (`$023BEA`) allocates the active leader and standby teammates by querying fighter handler table pointers at `$704A2[ID]`:
   - **Active Leader (Slot 1):** Instantiated at `$101080` (P1) or `$101980` (P2) using handler offset `+$300` (State `$0C0`, `$0409CC`).
-  - **Standby Partners (Slots 2 & 3):** Instantiated at `$101380`/`$101680` (P1) and `$101C80`/`$101F80` (P2) using handler offset `+$304` (State `$0C1`, `$040C50`), initializing them in off-screen standby (`action = $0000`).
-- Relocated `$704A2` tables are validated to ensure offsets `+$300` and `+$304` correctly map to `$0409CC` and `$040C50` across slots `$30`, `$31`, and `$32`.
+  - **Standby Partners (Slots 2 & 3):** Instantiated at `$101380`/`$101680` (P1) and `$101C80`/`$101F80` (P2) using handler offset `+$304` (State `$0C1`, `$040CF2`, resolving historical `$040C50` typo), initializing them in off-screen standby (`action = $0000`).
+- Relocated `$704A2` tables are validated to ensure offsets `+$300` and `+$304` correctly map to `$0409CC` and `$040CF2` across slots `$30`, `$31`, and `$32`.
 
 ### Match HUD Fix-Layer Name Plates (S1 ROM)
 - Replaces legacy letter-splicing with clean typography rendered from the KOF 2003 HUD Name Alphabet:

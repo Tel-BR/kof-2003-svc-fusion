@@ -95,7 +95,7 @@ H_CROUCH_JUMP_NOR = 0x025BDC  # States $04C..$05B
 
 # Canonical Reaction & Lifecycle Handlers
 H_ROUND_ENTRY     = 0x0409CC  # State $0C0
-H_STANDBY_PARTNER = 0x040C50  # State $0C1
+H_STANDBY_PARTNER = 0x040CF2  # State $0C1 (genuine KOF 2003 standby handler; 0x040C50 was historical spec typo)
 H_GUARD_BREAK     = 0x03DAEA  # State $0D4
 H_SAFE_FALL_ROLL  = 0x03D720  # State $0D5 (Tech roll / Ukemi)
 H_STUN_LAUNCH     = 0x03DBAE  # State $0D8 (Dizzy entry)
