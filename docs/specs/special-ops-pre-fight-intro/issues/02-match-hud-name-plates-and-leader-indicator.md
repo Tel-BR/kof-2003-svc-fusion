@@ -57,8 +57,8 @@ unverified description. Its native behavior and leader status must be traced,
 then the installer and runtime proof completed. The hyphen requires owner visual
 approval under the lettering decision.
 
-Metrics for this partial work: T = 3 new parametrized cases, E = 1 subsequent code
-edit, R = not yet reviewed, I = not yet assessed. Three cases passed using the
+Metrics for this partial work: T = 0 confirmed red/green cases (3 new parametrized cases; the initial
+run failed during collection), E = 1 subsequent code edit, R = not yet reviewed, I = not yet assessed. Three cases passed using the
 private base files; five existing prototype tests also passed. This is not a
 completed stage or a runtime proof.
 
@@ -66,5 +66,6 @@ _PT-BR: Alfabeto parcial em memória gera as três grafias com 5, 7 e 7 tiles no
 dois lados; o hífen ainda precisa de aprovação visual. Nada foi instalado no
 candidato. A rotina `$1ED44` está no programa e as posições estão em `$6EA50`;
 a insígnia e o estado de líder precisam ser rastreados antes da implementação.
-Métricas parciais: T = 3, E = 1, R = sem avaliação, I = ainda não apurado.
+Métricas parciais: T = 0 ciclos red/green confirmados (3 casos novos; a
+primeira execução falhou na coleta), E = 1, R = sem avaliação, I = ainda não apurado.
 Três testes novos e cinco testes existentes passaram; o ticket permanece aberto._

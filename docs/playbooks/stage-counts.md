@@ -129,8 +129,9 @@ sempre com evidência e atribuição compartilhada._
 
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
-| HUD alphabet, not yet installed | 3 | 1 | — | ? | [Open ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) |
+| HUD alphabet, not yet installed | 0 | 1 | — | ? | [Open ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) |
 
-These are partial counts, not a completed stage total; sensory proof and
+The 3 new parametrized cases were not confirmed red/green: the initial run
+failed during collection. These are partial counts, not a completed stage total; sensory proof and
 remaining behavior have not been evaluated. / _Contagens parciais, não o total
 da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
