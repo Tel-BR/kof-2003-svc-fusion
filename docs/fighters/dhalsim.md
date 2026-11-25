@@ -1,5 +1,19 @@
 # Dhalsim — Fighter Declaration
 
+## Current selection parameters (2026-11-24)
+
+The live `selection_dhalsim.py` profile retains head `(29,14,22,14)`, portrait
+x=48 and order x=80; team `special_ops` applies the approved frames and fill.
+Use the [selection playbook](../playbooks/selection.md) for current themed
+geometry and rebuilding, and the [stage ledger](../playbooks/stage-counts.md)
+for T/E/R/I, shared work and retained coverage inferences. The table below
+describes the original unthemed extraction geometry.
+
+_PT-BR: O perfil mantém cabeça `(29,14,22,14)`, retrato x=48 e faixa x=80;
+o tema `special_ops` aplica molduras e preenchimento aprovados. Consulte roteiro
+para geometria temática/recompilação e registro central para contagens, trabalho
+compartilhado e inferências. A tabela abaixo descreve a extração original sem tema._
+
 Selection stage: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [specification](../specs/special-ops-selection/spec.md). Slot `$31`, SVC fighter Table `20`; name `DHALSIM`. Extraction is clean, uses owner-supplied binaries, and imports no archived prototype module. Combat stages are not implemented by this declaration.
 
 ## Selection parameters

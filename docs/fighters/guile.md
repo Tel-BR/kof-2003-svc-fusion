@@ -1,5 +1,19 @@
 # Guile — Fighter Declaration
 
+## Current selection parameters (2026-11-24)
+
+Owner crop tuning after the extraction record below is authoritative in
+`selection_guile.py`: head `(16,19,22,14)`, portrait x=63, order x=80;
+team `special_ops`. The [selection playbook](../playbooks/selection.md) defines
+the current themed geometry and rebuild procedure. The original crop/palette
+budget below describes the unthemed extraction, not the final styled candidate.
+See the [stage ledger](../playbooks/stage-counts.md) for T/E/R/I and shared counts.
+
+_PT-BR: Os ajustes posteriores do dono estão no perfil: cabeça `(16,19,22,14)`,
+retrato x=63, faixa x=80 e tema `special_ops`. O roteiro define geometria temática
+e recompilação. Recortes e orçamento da extração abaixo são históricos, sem tema.
+As contagens T/E/R/I e a atribuição compartilhada estão no registro central._
+
 ## Selection stage
 
 Slot `$30` identifies Guile. This declaration covers selection only; it does not

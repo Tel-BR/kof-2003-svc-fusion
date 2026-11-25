@@ -1,18 +1,32 @@
 # Stage Counts: Comparative Metrics / Contagens das Etapas: Métricas Comparativas
 
-_A comparison of developer metrics between Import Round 1 (Special Operations Trio: Guile, Dhalsim, Chun-Li) and Import Round 2 (Shotos: Ryu, Ken, Dan), proving that the Stage Playbooks reduce rework, rejections, and inferences._
+_A sourced comparison between Import Round 1 (Guile, Dhalsim, Chun-Li) and future Round 2 (Ryu, Ken, Dan), to measure whether Stage Playbooks reduce rework, rejections and inferences. Round 2 has not started; no improvement is established yet._
 
-_PT-BR: Comparação de métricas de desenvolvimento entre a Rodada 1 de importação (Trio Operações Especiais: Guile, Dhalsim, Chun-Li) e a Rodada 2 (Shotos: Ryu, Ken, Dan), provando que os Roteiros de Etapa reduzem retrabalho, reprovações e inferências._
+_PT-BR: Comparação com fontes entre a rodada 1 e a futura rodada 2 para medir se os roteiros reduzem retrabalho, reprovações e inferências. A rodada 2 não começou; ainda não há melhora demonstrada._
 
 ---
 
 ## Metrics Key / Legenda das Métricas
 
 For each stage and fighter, four metrics are recorded:
+
 - **T (Tests / Testes)**: Total automated red/green tests written for the stage. / _Total de testes red/green automatizados escritos para a etapa._
 - **E (Edits / Edições)**: Code edits made after the first green test pass (rework indicator). / _Edições no código após a primeira passagem em verde dos testes (indicador de retrabalho)._
 - **R (Rejections / Reprovações)**: Stages/assets rejected by the owner during sensory proof (screenshot, clip, in-game). / _Reprovações pelo dono durante a prova sensorial (print, clipe ou jogo aberto)._
 - **I (Inferences / Inferências)**: Facts or behaviors left assumed/inferred rather than verified from donor captures or code. / _Fatos ou comportamentos assumidos/inferidos em vez de verificados em capturas do doador ou código._
+
+`?` means not recorded; `≥n` is a documented lower bound, not an exact total;
+`—` means not started. Zero is used only for a verified zero. Shared tests,
+corrections and rejection events are counted once in the round total, even when
+they affect all fighters. Test counts are pytest cases including parameterization,
+not executions or source functions. A snapshot of existing tests does not prove
+each case's historical red/green sequence. Never infer edit counts from commits.
+
+_PT-BR: `?` = não registrado; `≥n` = mínimo documentado, não total exato;
+`—` = não iniciado. Zero só representa zero verificado. Trabalho compartilhado
+entra uma vez no total da rodada, mesmo afetando todos. Testes são casos pytest,
+incluindo parametrizações, não execuções ou funções. A bateria existente não
+comprova o histórico red/green de cada caso. Commits não medem edições._
 
 ---
 
@@ -20,7 +34,7 @@ For each stage and fighter, four metrics are recorded:
 
 | Import Stage / Etapa de Importação | Metric | Guile ($30) | Dhalsim ($31) | Chun-Li ($32) | Round 1 Total | Ryu ($33) | Ken ($34) | Dan ($35) | Round 2 Total |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **01. Selection** (portraits & names) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **01. Selection** (grid, names, portraits, icons & order) | T / E / R / I | 5 / ? / ≥1 / 1 | 5 / ? / ≥2 / 1 | 4 / ? / ≥1 / 1 | **32 / ≥4 / ≥2 / 3** | — / — / — / — | — / — / — / — | — / — / — / — | **— / — / — / —** |
 | **02. Pre-fight & Intro** (order & leader) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **03. Idle Stance** (frame-by-frame) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **04. Movement & Boxes** (speed & hurtboxes) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
@@ -31,4 +45,81 @@ For each stage and fighter, four metrics are recorded:
 | **09. Supers & Leader Super** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **10. KOF Systems** (rolls, GC, shift, MAX) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **11. Victory** (pose & win screen) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **TOTALS / TOTAIS** | **T / E / R / I** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** | **0 / 0 / 0 / 0** |
+| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **5 / ? / ≥1 / 1** | **5 / ? / ≥2 / 1** | **4 / ? / ≥1 / 1** | **32 / ≥4 / ≥2 / 3** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
+
+Unfilled later-stage cells (`-`) also mean not started. Order **art** is already
+part of selection; later pre-fight work concerns behavior, leader and intro.
+
+_PT-BR: Os `-` das etapas posteriores também significam não iniciado. A arte da
+ordem já pertence à seleção; pré-luta futura cobre comportamento, líder e intro._
+
+## Round 1 Selection Ledger (2026-11-24) / Registro da seleção da rodada 1
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Guile `$30` | 5 | ? | ≥1 shared grid rejection | 1 | [Closing ticket 04](../specs/special-ops-selection/issues/04-guile-selection-assets.md), `test_selection_guile.py` |
+| Dhalsim `$31` | 5 | ? | ≥1 identity correction + ≥1 shared grid rejection | 1 | [Closing ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), `test_selection_dhalsim.py` |
+| Chun-Li `$32` | 4 | ? | ≥1 shared grid rejection | 1 | [Closing ticket 06](../specs/special-ops-selection/issues/06-chunli-selection-assets.md), `test_selection_chunli.py` |
+| Shared alphabet + installer | 8 | ≥4 shared integration corrections | 1 shared grid event, already attributed above | — | [Integration record](../specs/special-ops-selection/verification.md); `test_selection_alphabet.py` (6), `test_selection_install.py` (2) |
+| Shared theme + proof runner | 10 | ? | ? | ? | [Ticket 07](../specs/special-ops-selection/issues/07-visual-proof-and-candidate.md); `test_selection_theme.py` (5), `test_selection_runner.py` (5) |
+
+**T:** 5 + 5 + 4 fighter cases + 6 alphabet + 2 installer = the historical 22-case
+selection battery. Five theme and five runner cases bring the current focused
+battery to **32**, executed successfully during ticket 08. Chun-Li's historical
+“10 tests” included the six shared alphabet cases; they are not ten exclusive
+Chun-Li tests. The pre-existing `test_selection_table.py` is a separate regression,
+not a newly written test charged to this stage.
+
+**E:** the three closing tickets explicitly record four shared integration
+corrections: directory index zero, held-step termination, foreground label and
+bottom-anchored grid. They do not provide a complete per-fighter edit log, and
+ticket 07 adds no exact edit count. Therefore `≥4` is the round's recorded minimum;
+per-fighter E remains unknown. This is historical evidence, not a new counting
+unit equating one correction to every individual edit it required.
+
+**R:** one owner correction rejected the Sagat/Dhalsim source identity and one
+rejected the inverted grid adjustment. The grid event affected all three, so
+per-fighter lower bounds sum to four involvements but the round has **≥2 distinct
+events**. Later owner crop/style requests were recorded without a rejection count;
+do not relabel every request as a rejection or invent a final zero.
+
+**I:** the closing tickets each retain one visual-coverage inference: the common
+native icon frame is assumed correct at every picked-box position without a
+separate still before the final-pick transition. This is one kind of gap with
+three fighter instances. Ticket 07 records approval of its three PNGs, but no
+per-fighter all-position matrix resolving that gap; keep **3 recorded inferences**.
+No additional inferred-fact inventory was recorded for ticket 07, so this is not
+a claim that every other selection behavior has been exhaustively verified.
+
+Ticket 08 changes documentation only: no new behavior tests, no code-edit
+red/green cycle and no new owner proof session. Its validation does not alter
+the historical R/I ledger. Future work records actual counts at closure in each
+ticket and mirrors them here with evidence and shared attribution.
+
+_PT-BR:_
+
+_T: 5 + 5 + 4 casos próprios, 6 do alfabeto e 2 do instalador explicam os 22
+históricos. Tema e executor acrescentam 10, chegando aos 32 executados no ticket
+08. Os “10 da Chun-Li” incluíam 6 compartilhados, não dez exclusivos. O teste
+antigo da tabela de seleção fica na regressão, sem cobrança como teste novo._
+
+_E: há quatro correções compartilhadas registradas: índice zero do diretório,
+terminador, primeiro plano do nome e âncora da grade. O histórico não traz o total
+de edições por lutador nem o total posterior do ticket 07. Portanto a rodada fica
+com mínimo `≥4`, e cada lutador com `?`; correção não equivale a cada edição individual._
+
+_R: o dono corrigiu a identidade Sagat/Dhalsim e reprovou o deslocamento invertido
+da grade. A grade afetou os três; há quatro participações, mas só dois eventos
+distintos documentados. Pedidos posteriores de recorte e estilo não receberam
+contagem de reprovação e não foram reclassificados silenciosamente._
+
+_I: cada ticket conserva uma inferência sobre todas as posições das caixas antes
+da última escolha: três instâncias da mesma lacuna. O ticket 07 aprovou três PNGs,
+sem registrar uma matriz de todas as posições por lutador que encerre essa lacuna.
+Mantêm-se 3 inferências registradas; isso não afirma cobertura exaustiva dos demais
+comportamentos. O inventário adicional do ticket 07 não foi registrado._
+
+_O ticket 08 só altera documentação: nenhum teste novo de comportamento, ciclo de
+edição de código ou prova nova do dono. Sua validação não muda R/I históricos.
+Trabalhos futuros anotam as contagens reais no fechamento do ticket e nesta tabela,
+sempre com evidência e atribuição compartilhada._

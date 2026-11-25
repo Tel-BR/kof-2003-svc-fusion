@@ -1,5 +1,17 @@
 # Trio selection implementation verification
 
+**Current handoff (ticket 08, 2026-11-24):** the historical intermediate status
+and launcher path below are superseded by ticket 07's approval section at the
+end of this record and the [selection playbook](../../playbooks/selection.md).
+The current candidate is `private/work/special-ops-trio/cand-selection/`;
+`crop_adjuster.py` is the actual crop tool. The [stage ledger](../../playbooks/stage-counts.md)
+preserves the limits of the recorded metrics and visual coverage.
+
+_PT-BR: O estado intermediário e caminho antigo abaixo foram substituídos pela
+aprovação do ticket 07 no fim deste registro e pelo roteiro de seleção. O candidato
+atual fica em `private/work/special-ops-trio/cand-selection/`, e o ajustador é
+`crop_adjuster.py`. As limitações das contagens e da cobertura ficam no registro central._
+
 2026-11-24. This records the implementation of tickets 04, 05, 06 and 07;
 ticket 08 delivers the final stage playbook and counts.
 

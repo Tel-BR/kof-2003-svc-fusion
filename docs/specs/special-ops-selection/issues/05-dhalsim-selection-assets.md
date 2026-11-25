@@ -122,3 +122,18 @@ reprovou o ajuste invertido da grade. Um caso de cobertura visual por lutador se
 inferido do mesmo quadro nativo: todas as posições das caixas antes da transição
 da última escolha. Essa matriz fica no ticket 07; não foi declarada comprovada
 por um print separado._
+
+## Closing counts consolidation (ticket 08, 2026-11-24)
+
+T / E / R / I: **5 / ? / ≥2 / 1**. See the [central ledger](../../../playbooks/stage-counts.md)
+for sources, shared attribution and historical unknowns. Shared alphabet/installer
+and theme/runner cases are counted once: 18 shared + 14 fighter cases = 32.
+The round retains E≥4 shared corrections, R≥2 distinct owner events and three
+recorded all-box coverage inferences. Ticket 07 approval does not by itself
+provide the missing per-position stills. This consolidation changes no ROMs.
+
+_PT-BR: T / E / R / I: **5 / ? / ≥2 / 1**. Fontes, atribuição compartilhada e lacunas
+históricas estão na tabela central. São 18 casos compartilhados e 14 próprios,
+32 no total. A rodada mantém E≥4 correções compartilhadas, R≥2 eventos distintos
+e três inferências de cobertura das caixas. Aprovação do ticket 07 sozinha não
+fornece os prints por posição que faltam. Esta consolidação não altera ROMs._

@@ -1,5 +1,20 @@
 # Chun-Li — Fighter Declaration
 
+## Current selection parameters (2026-11-24)
+
+Owner crop tuning after the extraction record below is authoritative in
+`selection_chunli.py`: head `(40,17,22,14)`, portrait x=64, order x=118;
+team `special_ops`. The [selection playbook](../playbooks/selection.md) defines
+current themed geometry and rebuilding; the [stage ledger](../playbooks/stage-counts.md)
+records T/E/R/I and shared work. The extraction table and 153-tile budget below
+precede these crop adjustments and the themed icon canvas.
+
+_PT-BR: Os ajustes posteriores do dono estão no perfil: cabeça `(40,17,22,14)`,
+retrato x=64, faixa x=118 e tema `special_ops`. O roteiro define geometria temática
+e recompilação; o registro central traz contagens e trabalho compartilhado.
+A tabela de extração e o orçamento de 153 tiles abaixo antecedem esses ajustes
+e o canvas temático do ícone._
+
 Selection stage, Slot `$32`, donor SVC Table 18. Combat, voices and intros are
 outside this declaration's current stage. [Specification](../specs/special-ops-selection/spec.md),
 [ticket 06](../specs/special-ops-selection/issues/06-chunli-selection-assets.md).
