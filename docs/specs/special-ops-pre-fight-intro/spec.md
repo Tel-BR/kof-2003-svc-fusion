@@ -120,6 +120,11 @@ Implementar a etapa de Pré-luta e Intro limpa sob a ADR 0005 para o trio Opera�
 - M1 sound descriptors and 68000 request positions are configured to trigger through the animation script sound opcode `0xFC` (`0x00737A`), firing at the authentic frame of the intro pose.
 - Mixes harmoniously with the native KOF 2003 round announcement audio.
 
+> **Note (2026-11-25):** A per-run contiguity check established that Dhalsim's +8 sample is 71 pages (18,176 B) while the largest safe run is 58 pages (Run 12); the 131-page aggregate holds, but no single run fits Dhalsim. By owner decision the voice is deferred to [ticket 10](issues/10-dhalsim-intro-voice-placement.md) (options and costs recorded there); the intro animation proceeds without voice. Evidence: research 05 (`research/05-route-b-pages-unread` branch) and the sound ledger rule 5 stop condition.
+>
+> _PT-BR: Uma verificação de contiguidade por trecho estabeleceu que a amostra +8 do Dhalsim tem 71 páginas (18.176 B) enquanto o maior trecho seguro tem 58 páginas (Run 12); o total de 131 páginas fecha, mas nenhum trecho sozinho comporta o Dhalsim. Por decisão do dono, a voz fica adiada para o [ticket 10](issues/10-dhalsim-intro-voice-placement.md) (opções e custos registrados lá); a animação de intro prossegue sem voz. Evidência: pesquisa 05 (branch `research/05-route-b-pages-unread`) e condição de parada da regra 5 do livro-caixa de sons._
+
+
 ### Announcer Synchronization & Neutral Combat Transition
 - During State `$0C0`, player joystick and button inputs (`+$D0`) are held locked by the round state machine.
 - State `$0C0` monitors the announcer subroutine `$02732A` ("ROUND 1... READY... GO!").
