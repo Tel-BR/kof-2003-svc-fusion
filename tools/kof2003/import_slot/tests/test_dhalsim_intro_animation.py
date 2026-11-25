@@ -12,6 +12,8 @@ Verifies:
 4. Frame relocation can give ID $31 its own bank (imported_id parameter).
 5. install_fighter_slice places frames and steps in free Added Space for $31 without
    colliding with existing data, and is byte-identical when repeated.
+6. The shared sound whitelist policy: a provided sound_map silences unmapped SVC ids
+   (or falls back to the override), so no raw id leaks into the KOF sound word space.
 """
 import sys
 from pathlib import Path
@@ -170,3 +172,28 @@ def test_dhalsim_install_slice_free_space_and_idempotence():
     prom2[0x710000:0x711000] = b'\x00' * 0x1000
     result2, _, _ = C.install_fighter_slice(prom2, svc_raw, table_id=20, fighter_id=0x31)
     assert bytes(result2) == bytes(result)
+
+
+def test_sound_whitelist_policy():
+    """Pin the contract Dhalsim's silent intro relies on, across all sound_map callers.
+
+    Uses Guile's anim 348 (sound id 0x09CA before frame 1) as a real donor fixture:
+    empty whitelist -> silent; populated -> mapped word; unmapped + override -> override.
+    """
+    if not SVC_PROGRAM.exists():
+        pytest.skip('SVC decrypted binary not found in private/')
+    guile = E.extract_fighter(E.load_svc_rom(SVC_PROGRAM), 19)
+    anim = guile.animations[348]
+
+    silent = C.compile_animation_to_step_script(anim, guile, action_id=0x0370, sound_map={})
+    assert all(s['sound'] is None for s in S.decode_script(silent, 0))
+
+    mapped = C.compile_animation_to_step_script(
+        anim, guile, action_id=0x0370, sound_map={0x09CA: 0x404F})
+    assert S.decode_script(mapped, 0)[1]['sound'] == 0x404F
+
+    overridden = C.compile_animation_to_step_script(
+        anim, guile, action_id=0x0370, sound_map={}, sound_override=0x404D)
+    steps = S.decode_script(overridden, 0)
+    assert steps[0]['sound'] == 0x404D
+    assert all(s['sound'] in (None, 0x404D) for s in steps)
