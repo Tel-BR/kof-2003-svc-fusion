@@ -6,7 +6,7 @@ imported fighter. By the owner's decision imported frame data lives in another b
 selected per ID. This step copies the chosen fighter's directory to unused banked space
 outside the frame bank, at the start of its own window, and redirects its tiles to the
 Added Space. It installs a 64-entry table of bank values (the frame bank for every ID
-except $30) and three short routines:
+except the imported one) and three short routines:
 
 * the three layers of the frame lookup ($0109F4; directory sites $010B0A, $010C38, $010D66) select the bank of the object's ID and,
   for an ID with its own bank, take the directory from the start of that window; the
@@ -201,14 +201,16 @@ def check_placement(data, destination, length):
         raise ValueError('destination space is not empty')
 
 
-def place_frames(data, fighter_id, destination):
+def place_frames(data, fighter_id, destination, imported_id=IMPORTED_ID):
     if len(data) != PROGRAM_SIZE:
         raise ValueError('unexpected program size')
     if not 0 <= fighter_id < 36:
         raise ValueError('fighter ID must have a following original directory')
+    if not 0 <= imported_id < ENTRIES:
+        raise ValueError('imported ID must fit the frame bank table')
     relative = read_long(data, BANK + 4 * fighter_id)
     following = read_long(data, BANK + 4 * (fighter_id + 1))
-    if read_long(data, BANK + 4 * IMPORTED_ID) != relative:
+    if read_long(data, BANK + 4 * imported_id) != relative:
         raise ValueError('the imported directory does not point to the chosen fighter')
     start, end = BANK + relative, BANK + following
     if not BANK + 256 <= start < end <= PVC_WINDOW:
@@ -233,7 +235,7 @@ def place_frames(data, fighter_id, destination):
         limit = destination + (unique[index + 1] if index + 1 < len(unique) else length)
         move_frame(result, destination + offset, limit)
     banks = [FRAME_BANK_VALUE] * ENTRIES
-    banks[IMPORTED_ID] = destination - 0x100000
+    banks[imported_id] = destination - 0x100000
     result[TABLE:TABLE + 4 * ENTRIES] = b''.join(_long(bank) for bank in banks)
     result[BANK_ROUTINE:BANK_ROUTINE + len(ROUTINES)] = ROUTINES
     for site in LOOKUP_SITES:
@@ -245,7 +247,7 @@ def place_frames(data, fighter_id, destination):
     return count, result
 
 
-def prepare(source, destination, expected_hash, fighter_id, file_offset):
+def prepare(source, destination, expected_hash, fighter_id, file_offset, imported_id=IMPORTED_ID):
     private = PRIVATE.resolve(strict=True)
     source, destination = source.resolve(strict=True), destination.resolve()
     if not source.is_relative_to(private) or not destination.is_relative_to(private):
@@ -253,7 +255,7 @@ def prepare(source, destination, expected_hash, fighter_id, file_offset):
     data = source.read_bytes()
     if len(data) != PROGRAM_SIZE or hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('program size or SHA-256 does not match the supplied identity')
-    count, result = place_frames(data, fighter_id, file_offset)
+    count, result = place_frames(data, fighter_id, file_offset, imported_id=imported_id)
     with destination.open('xb') as output:
         output.write(result)
     return count, hashlib.sha256(result).hexdigest()
@@ -265,12 +267,14 @@ def main():
     parser.add_argument('destination', type=Path)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--fighter-id', required=True, type=lambda value: int(value, 0))
+    parser.add_argument('--imported-id', type=lambda value: int(value, 0), default=IMPORTED_ID,
+                        help='imported slot that receives its own bank (default 0x30)')
     parser.add_argument('--file-offset', required=True, type=lambda value: int(value, 0),
-                        help='program file offset of the copy (start of the bank of ID 0x30)')
+                        help='program file offset of the copy (start of the bank of the imported ID)')
     args = parser.parse_args()
     try:
         count, digest = prepare(args.source, args.destination, args.sha256, args.fighter_id,
-                                args.file_offset)
+                                args.file_offset, imported_id=args.imported_id)
     except (OSError, ValueError) as error:
         print(f'Cannot relocate frames: {error}', file=sys.stderr)
         return 1

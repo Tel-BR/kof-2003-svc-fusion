@@ -658,8 +658,10 @@ def compile_animation_to_step_script(
             slot, b_data = translate_collision_box(st.box)
             current_boxes[slot] = b_data
         elif st.opcode == E.OP_SOUND and st.sound_id:
-            if sound_map and st.sound_id in sound_map:
-                pending_sound = sound_map[st.sound_id]
+            # A provided sound_map is a whitelist: unmapped SVC ids stay silent
+            # instead of leaking into the KOF sound word space (ticket 10).
+            if sound_map is not None:
+                pending_sound = sound_map.get(st.sound_id, sound_override)
             elif sound_override is None:
                 pending_sound = st.sound_id
 
@@ -676,8 +678,8 @@ def compile_animation_to_step_script(
                     slot, b_data = translate_collision_box(intermediate.box)
                     current_boxes[slot] = b_data
                 elif intermediate.opcode == E.OP_SOUND and intermediate.sound_id:
-                    if sound_map and intermediate.sound_id in sound_map:
-                        pending_sound = sound_map[intermediate.sound_id]
+                    if sound_map is not None:
+                        pending_sound = sound_map.get(intermediate.sound_id, sound_override)
                     elif sound_override is None:
                         pending_sound = intermediate.sound_id
 
@@ -845,6 +847,11 @@ def compile_fighter_universal_states(
                 elif act_id in (0x370, 0x371):
                     # Guile round-start voice +10 (anim 348 step 1 opcode 0xFC sound 0x09CA)
                     snd_map = {0x09CA: 0x404F}
+            elif fighter.table_id == 20:
+                if act_id in (0x370, 0x371):
+                    # Dhalsim intro voice deferred to ticket 10 (71-page sample vs
+                    # 58-page largest safe run); an empty whitelist compiles silent.
+                    snd_map = {}
 
             # Compile into native step script
             script_bytes = compile_animation_to_step_script(

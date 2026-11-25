@@ -14,7 +14,7 @@ o tema `special_ops` aplica molduras e preenchimento aprovados. Consulte roteiro
 para geometria temática/recompilação e registro central para contagens, trabalho
 compartilhado e inferências. A tabela abaixo descreve a extração original sem tema._
 
-Selection stage: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [specification](../specs/special-ops-selection/spec.md). Slot `$31`, SVC fighter Table `20`; name `DHALSIM`. Extraction is clean, uses owner-supplied binaries, and imports no archived prototype module. Combat stages are not implemented by this declaration.
+Selection stage: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md), [specification](../specs/special-ops-selection/spec.md). Slot `$31`, SVC fighter Table `20`; name `DHALSIM`. Extraction is clean, uses owner-supplied binaries, and imports no archived prototype module. Combat stages beyond the round intro are not implemented by this declaration; the intro animation is recorded in the Pre-fight & Intro Stage section below.
 
 ## Selection parameters
 
@@ -44,7 +44,7 @@ Reproducible interface: `selection_dhalsim.build_assets(program, graphics)` and 
 
 ## Declaração em português
 
-Etapa de seleção: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md) e [spec](../specs/special-ops-selection/spec.md). Slot `$31`, Tabela `20` do SVC, nome `DHALSIM`. A extração é limpa, usa binários fornecidos pelo dono e não importa módulos dos protótipos arquivados. Esta declaração não implementa etapas de combate.
+Etapa de seleção: [ticket 05](../specs/special-ops-selection/issues/05-dhalsim-selection-assets.md) e [spec](../specs/special-ops-selection/spec.md). Slot `$31`, Tabela `20` do SVC, nome `DHALSIM`. A extração é limpa, usa binários fornecidos pelo dono e não importa módulos dos protótipos arquivados. Esta declaração não implementa etapas de combate além da intro de round; a animação de intro está registrada na seção Pre-fight & Intro Stage abaixo.
 
 Os parâmetros estão na tabela acima: miniatura de `24×16` px recortada da cabeça da pose parada, janela `(29,14,22,14)`, borda na cor 15 e paleta `230`; retrato de `112×128` px com paletas `142/143`; faixa da ordem de `32×112` px com `118/119`; ícone real de `32×32` px com `151`; e nome composto pelo Alfabeto de Nomes com paleta `19`. A Camada 2 da ilustração é compactada em pixels com deslocamento `dx=+55`, preservando os sete pixels restantes do alinhamento. A miniatura ocupa Linha 11, coluna 1, célula 34, mapa `$13` do `BACK DIR`.
 
@@ -72,3 +72,28 @@ integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na es
 ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
 rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
 no ticket 07._
+
+## Pre-fight & Intro Stage (2026-11-25)
+
+Slot `$31` authentic round intro sequence — animation half. The intro voice is
+deferred to [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md)
+by owner decision (2026-11-25): the 71-page sample does not fit any contiguous
+safe VROM run (largest 58 pages).
+
+- **Action:** `action D0 = $0370` mapped to State `$0C0` (`H_ROUND_ENTRY`).
+- **Animation:** SVC animation 348 (levitates down in lotus posture, touches ground, rises into fighting guard).
+  - 28 display frames, 130 ticks total, ending with `END_HOLD` (`0x00`). The 30 SVC steps are 28 display frames + a leading sound opcode + `OP_HOLD` (`0xFE`).
+  - Frames and step script compiled into Added Space (`$80000+` in Graphics Set, Bank 1 and Bank 2 table expansions). ID `$31` receives its own frame bank through `relocate_frames.place_frames(..., imported_id=0x31)`; `install_fighter_slice(fighter_id=0x31)` places frames at the bank window and steps in free space, byte-identical on repeated fresh installs.
+- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) set to `b'\xff\xff\xff\xff'` at index `$31` (`$052CC4`/`$052DC4`), ensuring universal dispatch to generic `action $0370` across all opponent pairings.
+- **Intro voice — deferred (ticket 10):** source SVC V1 offset `$110700`, 18,176 bytes (71 pages), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`. The compiled step script is **silent**: the sound opcode `0xFC` (row `$0A18`, preceding display frame 0) is suppressed by an empty sound whitelist in `kof_compiler` until the owner chooses a placement route. No VROM pages, M1 descriptor rows or 68000 sound-table entries are allocated for Dhalsim.
+- **Tests:** `tools/kof2003/import_slot/tests/test_dhalsim_intro_animation.py` (5 cases). The frame-by-frame visual match to the levitation sequence is the spec's description; runtime visual proof belongs to ticket 08.
+
+_PT-BR: Sequência autêntica de entrada de round do slot `$31` — metade da animação. A voz de intro fica adiada para o [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md) por decisão do dono (25/11/2026): a amostra de 71 páginas não cabe em nenhum trecho seguro contíguo da VROM (maior 58 páginas)._
+
+- _**Ação:** `action D0 = $0370` mapeada para o Estado `$0C0` (`H_ROUND_ENTRY`)._
+- _**Animação:** SVC animação 348 (levita em postura de lótus, toca o chão, ergue-se na guarda)._
+  - _28 quadros exibidos, 130 ticks no total, finalizando com `END_HOLD` (`0x00`). Os 30 passos SVC são 28 quadros + opcode de som inicial + `OP_HOLD` (`0xFE`)._
+  - _Quadros e script de passos compilados no Espaço Acrescentado (`$80000+` no Conjunto Gráfico, expansões dos Bancos 1 e 2). O ID `$31` recebe banco de quadros próprio via `relocate_frames.place_frames(..., imported_id=0x31)`; `install_fighter_slice(fighter_id=0x31)` coloca os quadros na janela do banco e os passos em espaço livre, byte-idêntico em reinstalações frescas._
+- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com `b'\xff\xff\xff\xff'` no índice `$31` (`$052CC4`/`$052DC4`), garantindo despacho universal para `action $0370` contra qualquer oponente._
+- _**Voz de intro — adiada (ticket 10):** origem SVC V1 offset `$110700`, 18.176 bytes (71 páginas), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`. O script de passos compilado é **silencioso**: o opcode de som `0xFC` (linha `$0A18`, antes do quadro 0) é suprimido por uma lista branca de som vazia no `kof_compiler` até o dono escolher a rota de alocação. Nenhuma página VROM, linha de descritor M1 ou entrada na tabela de som do 68000 é alocada para o Dhalsim._
+- _**Testes:** `tools/kof2003/import_slot/tests/test_dhalsim_intro_animation.py` (5 casos). A correspondência visual quadro a quadro da levitação é a descrição da spec; a prova visual em execução pertence ao ticket 08._
