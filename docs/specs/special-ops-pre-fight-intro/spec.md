@@ -86,9 +86,10 @@ Implementar a etapa de Pré-luta e Intro limpa sob a ADR 0005 para o trio Opera�
 ## Implementation Decisions
 
 ### Order Select & Team Leader Registration
-- Order Select (`stage_id = $12`) reads the trio's order-select strips from `$060FEA` slots `116`–`121` installed in Stage 1.
-- Logic is verified to permit assigning Guile (`$30`), Dhalsim (`$31`), or Chun-Li (`$32`) to any team slot (`1`, `2`, or `3`) and setting the Leader bit in player team configuration (`$107D14` for P1, `$107D17` for P2).
-- When a member is designated Leader, the native leader badge is rendered at the top of their order strip, and the leader status flag is propagated into match initialization.
+- Order Select (`stage_id = $12`) reads the trio's order-select strips from Group `$2C` table `$054980` (hooked at `$009E04` to resolve `$30` -> 515, `$31` -> 519, `$32` -> 523) and stage palettes from `$060FEA` slots `116`–`121` installed in Stage 1.
+- Logic is verified to permit assigning Guile (`$30`), Dhalsim (`$31`), or Chun-Li (`$32`) to any team slot (`1`, `2`, or `3`) without clamping (`$00A226`).
+- Team Leader designation is established on Character Select (member 0). When member 0 is assigned to slot `d1` (`0`, `1`, or `2`) on Order Select, the Leader slot index is recorded at `$107D18` (P1) or `$107D19` (P2), and the 3 assigned fighter IDs are stored at `$107D12`–`$107D14` (P1) and `$107D15`–`$107D17` (P2).
+- When a member is designated Leader, the native leader badge is rendered atop their order strip, and the leader status is evaluated during combat via subroutine `IS_LEADER` (`$028120`), which sets bit 3 of offset `+$15D` in the active fighter object at `$0232FA`.
 
 ### Match Initialization & Fighter Object Allocation
 - Match initialization routine (`$023BEA`) allocates the active leader and standby teammates by querying fighter handler table pointers at `$704A2[ID]`:
