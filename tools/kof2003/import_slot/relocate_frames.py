@@ -5,8 +5,9 @@ of RAM over the top of that window ($2FE000-$2FFFFF), so there is no room left f
 imported fighter. By the owner's decision imported frame data lives in another bank
 selected per ID. This step copies the chosen fighter's directory to unused banked space
 outside the frame bank, at the start of its own window, and redirects its tiles to the
-Added Space. It installs a 64-entry table of bank values (the frame bank for every ID
-except the imported one) and three short routines:
+Added Space. The first installation creates a 64-entry table of bank values and
+three short routines. Later installations reuse the readers and add one table
+entry for each new imported ID:
 
 * the three layers of the frame lookup ($0109F4; directory sites $010B0A, $010C38, $010D66) select the bank of the object's ID and,
   for an ID with its own bank, take the directory from the start of that window; the
@@ -33,7 +34,8 @@ ENTRIES = 64
 # The frame directory table and every original directory are in the bank that starts at
 # this file offset; the game selects it with this bank value (file offset - $100000).
 BANK = 0x200000
-FRAME_BANK_VALUE = 0x100000
+BANK_VALUE_BASE = 0x100000
+FRAME_BANK_VALUE = BANK - BANK_VALUE_BASE
 # The NEO-PVC chip maps 8 KiB of RAM over $2FE000-$2FFFFF of the window, whatever the bank,
 # so only $FE000 bytes of a window read back as program data.
 PVC_WINDOW = 0x2FE000
@@ -108,6 +110,11 @@ DRAW_CODE = (bytes.fromhex('202d07a6') +        # move.l ($7a6,a5),d0
              bytes.fromhex('225f') +            # movea.l (a7)+,a1
              bytes.fromhex('4e75'))             # rts
 ROUTINES = BANK_CODE + DIRECTORY_CODE_NEW + DRAW_CODE
+READER_PATCHES = (
+    *((site, MOVE_FRAME_BANK, JSR + _long(BANK_ROUTINE)) for site in LOOKUP_SITES),
+    *((site, DIRECTORY_CODE, JSR + _long(DIRECTORY_ROUTINE) + NOP * 2) for site in DIRECTORY_SITES),
+    *((site, MOVE_FRAME_BANK, JSR + _long(DRAW_ROUTINE)) for site in DRAW_SITES),
+)
 
 
 def read_word(data, offset):
@@ -173,17 +180,17 @@ def move_frame(data, start, limit):
         require(drawn)
 
 
-def check_readers(data):
+def check_readers(data, installed=False):
     for site in LOOKUP_SITES + DRAW_SITES:
-        if (data[site - 4:site] != MOVEM_SAVE or data[site:site + 6] != MOVE_FRAME_BANK or
-                data[site + 6:site + 12] != STORE_BANK):
+        if data[site - 4:site] != MOVEM_SAVE or data[site + 6:site + 12] != STORE_BANK:
             raise ValueError(f'unexpected frame reader code at 0x{site:X}')
     for site in DRAW_SITES:
         load = site + DRAW_LOAD_DISTANCE
         if data[load:load + 4] != LOAD_DRAWN_FRAME:
             raise ValueError(f'unexpected frame reader code at 0x{load:X}')
-    for site in DIRECTORY_SITES:
-        if data[site:site + len(DIRECTORY_CODE)] != DIRECTORY_CODE:
+    for site, original, patched in READER_PATCHES:
+        expected = patched if installed else original
+        if data[site:site + len(expected)] != expected:
             raise ValueError(f'unexpected frame reader code at 0x{site:X}')
 
 
@@ -206,7 +213,9 @@ def place_frames(data, fighter_id, destination, imported_id=IMPORTED_ID):
         raise ValueError('unexpected program size')
     if not 0 <= fighter_id < 36:
         raise ValueError('fighter ID must have a following original directory')
-    if not 0 <= imported_id < ENTRIES:
+    if imported_id == 0:
+        raise ValueError('slot 0 is reserved for untagged frame pointers')
+    if not 0 < imported_id < ENTRIES:
         raise ValueError('imported ID must fit the frame bank table')
     relative = read_long(data, BANK + 4 * fighter_id)
     following = read_long(data, BANK + 4 * (fighter_id + 1))
@@ -223,27 +232,39 @@ def place_frames(data, fighter_id, destination, imported_id=IMPORTED_ID):
     offsets = [2 * read_word(data, start + 2 * index) for index in range(count)]
     if any(offset < count * 2 or start + offset + 4 > end for offset in offsets):
         raise ValueError('frame offset outside directory')
-    check_readers(data)
-    if data[AREA:AREA_END] != b'\xff' * (AREA_END - AREA):
-        raise ValueError('frame bank table area is not empty')
     if len(ROUTINES) > AREA_END - BANK_ROUTINE:
         raise ValueError('frame bank routines do not fit')
+    installed_code = ROUTINES.ljust(AREA_END - BANK_ROUTINE, b'\xff')
+    installed = data[BANK_ROUTINE:AREA_END] == installed_code
+    check_readers(data, installed)
+    entry = TABLE + 4 * imported_id
+    if installed:
+        if read_long(data, entry) != FRAME_BANK_VALUE:
+            raise ValueError(f'ID 0x{imported_id:02X} already has its own frame bank')
+        for slot in range(ENTRIES):
+            bank = read_long(data, TABLE + 4 * slot)
+            if bank == FRAME_BANK_VALUE:
+                continue
+            start_of_bank = bank + BANK_VALUE_BASE
+            if start_of_bank % 2 or not FRAME_BANK_END <= start_of_bank < PROGRAM_SIZE:
+                raise ValueError(f'invalid frame bank for ID 0x{slot:02X}')
+            if abs(destination - start_of_bank) < WINDOW_DATA:
+                raise ValueError(f'destination overlaps the frame bank for ID 0x{slot:02X}')
+    elif data[AREA:AREA_END] != b'\xff' * (AREA_END - AREA):
+        raise ValueError('frame bank table area is not empty')
+
     result = bytearray(data)
     result[destination:destination + length] = data[start:end]
     unique = sorted(set(offsets))
     for index, offset in enumerate(unique):
         limit = destination + (unique[index + 1] if index + 1 < len(unique) else length)
         move_frame(result, destination + offset, limit)
-    banks = [FRAME_BANK_VALUE] * ENTRIES
-    banks[imported_id] = destination - 0x100000
-    result[TABLE:TABLE + 4 * ENTRIES] = b''.join(_long(bank) for bank in banks)
-    result[BANK_ROUTINE:BANK_ROUTINE + len(ROUTINES)] = ROUTINES
-    for site in LOOKUP_SITES:
-        result[site:site + 6] = JSR + _long(BANK_ROUTINE)
-    for site in DIRECTORY_SITES:
-        result[site:site + 10] = JSR + _long(DIRECTORY_ROUTINE) + NOP * 2
-    for site in DRAW_SITES:
-        result[site:site + 6] = JSR + _long(DRAW_ROUTINE)
+    if not installed:
+        result[TABLE:BANK_ROUTINE] = _long(FRAME_BANK_VALUE) * ENTRIES
+        result[BANK_ROUTINE:AREA_END] = installed_code
+        for site, _, patched in READER_PATCHES:
+            result[site:site + len(patched)] = patched
+    result[entry:entry + 4] = _long(destination - BANK_VALUE_BASE)
     return count, result
 
 

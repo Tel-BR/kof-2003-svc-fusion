@@ -38,3 +38,13 @@ _PT-BR:_
 - _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
 - _[ ] `docs/fighters/chunli.md` atualizado com as declarações técnicas de pré-luta e intro._
 - _[ ] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
+
+## Comments
+
+- 2026-11-26 — The frame relocation command can now add slot `$32` to an image with banks for slots `$30` and `$31`. It verifies the shared readers before extending the table and rejects an occupied slot or overlapping bank window. The CLI tests use synthetic frame data and compare the full image after the third installation to verify the first two banks are preserved. Chun-Li's animation, voice and playable integration remain pending.
+
+_PT-BR: O comando de realocação de quadros agora consegue acrescentar o slot `$32` a uma imagem com bancos dos slots `$30` e `$31`. Ele confere os leitores compartilhados antes de estender a tabela e recusa slots ocupados ou janelas de banco sobrepostas. Os testes da linha de comando usam quadros sintéticos e comparam a imagem inteira após a terceira instalação para verificar que os dois primeiros bancos foram preservados. A animação, a voz e a integração jogável da Chun-Li seguem pendentes._
+
+The next shared-table step is [`wire_slot_lookups.py`](../../../../tools/kof2003/import_slot/wire_slot_lookups.py). Its current command still expects the relocated rival tables to be empty and the imported slots to share the default entry. A second pass for a new slot needs to reuse the installed tables and preserve entries already assigned to other slots.
+
+_PT-BR: A próxima etapa nas tabelas compartilhadas é `wire_slot_lookups.py`. O comando ainda exige tabelas de rivais realocadas vazias e entradas padrão nos slots de importação. Uma segunda execução para um novo slot precisa reaproveitar as tabelas instaladas e preservar as entradas já atribuídas._

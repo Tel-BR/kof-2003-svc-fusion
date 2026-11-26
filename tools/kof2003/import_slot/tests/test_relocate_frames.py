@@ -45,13 +45,15 @@ def invented_program(length=0x10):
     return data
 
 
-def run(data, temp, destination=DESTINATION, fighter='5', digest=None):
+def run(data, temp, destination=DESTINATION, fighter='5', digest=None, imported_id=None):
     source, output = Path(temp) / 'input.bin', Path(temp) / 'output.bin'
     source.write_bytes(data)
-    result = subprocess.run([sys.executable, str(TOOL), str(source), str(output),
-                             '--sha256', digest or hashlib.sha256(data).hexdigest(),
-                             '--fighter-id', fighter, '--file-offset', hex(destination)],
-                            capture_output=True, text=True)
+    command = [sys.executable, str(TOOL), str(source), str(output),
+               '--sha256', digest or hashlib.sha256(data).hexdigest(),
+               '--fighter-id', fighter, '--file-offset', hex(destination)]
+    if imported_id is not None:
+        command.extend(('--imported-id', imported_id))
+    result = subprocess.run(command, capture_output=True, text=True)
     return result, source, output
 
 
@@ -82,6 +84,59 @@ def test_command_copies_frames_to_their_own_bank_and_installs_bank_selecting_rea
         assert all(any(s <= i < s + n for s, n in sites) or AREA <= i < AREA_END or
                    DESTINATION <= i < DESTINATION + 0x10 for i in changed)
         assert 'SHA-256' in result.stdout
+
+
+def test_command_adds_slot_32_to_an_image_with_two_banks_already_installed():
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        root = Path(temp)
+        data = invented_program()
+        for slot in (0x31, 0x32):
+            offset = 0x200000 + slot * 4
+            data[offset:offset + 4] = (0x10000).to_bytes(4, 'big')
+
+        for slot, bank in ((0x30, 0x600000), (0x31, 0x700000), (0x32, 0x800000)):
+            work = root / f'{slot:02x}'
+            work.mkdir()
+            result, source, output = run(data, work, destination=bank, imported_id=hex(slot))
+            assert result.returncode == 0, result.stderr
+            assert source.read_bytes() == data
+            out = output.read_bytes()
+            if slot == 0x32:
+                entry = TABLE + 4 * slot
+                expected = bytearray(data)
+                expected[entry:entry + 4] = (0x700000).to_bytes(4, 'big')
+                expected[bank:bank + len(MOVED)] = MOVED
+                assert out == expected
+            data = out
+
+
+def test_command_rejects_unsafe_extensions_to_an_installed_bank_table():
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        root = Path(temp)
+        first = root / 'first'
+        first.mkdir()
+        data = invented_program()
+        data[0x2000C8:0x2000CC] = (0x10000).to_bytes(4, 'big')
+        result, _, output = run(data, first)
+        assert result.returncode == 0, result.stderr
+        installed = output.read_bytes()
+
+        tampered = bytearray(installed)
+        tampered[LOOKUP_SITES[0] + 5] ^= 1
+        cases = (
+            (installed, '0x00', 0x800000, 'reserved for untagged frame pointers'),
+            (installed, '0x30', 0x800000, 'already has its own frame bank'),
+            (installed, '0x32', DESTINATION + 0x10000, 'overlaps the frame bank'),
+            (tampered, '0x32', 0x800000, 'unexpected frame reader code'),
+        )
+        for index, (data, slot, bank, error) in enumerate(cases):
+            work = root / f'rejected-{index}'
+            work.mkdir()
+            result, source, output = run(data, work, destination=bank, imported_id=slot)
+            assert result.returncode == 1, result.stderr
+            assert error in result.stderr
+            assert source.read_bytes() == data
+            assert not output.exists()
 
 
 def test_command_refuses_unchecked_placements_without_writing():
