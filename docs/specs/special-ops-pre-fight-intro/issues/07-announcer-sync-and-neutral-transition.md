@@ -87,3 +87,23 @@ _PT-BR: Em 26/11/2026, o dono aprovou a animação de intro do Dhalsim no `cand-
 The round lifecycle registers prepared fighters individually in the same image. The end-to-end multi-fighter build still needs a single installation of shared tables followed by per-ID frame and lookup updates. For example, `relocate_frames.place_frames` currently requires the shared frame-bank table area to be empty. The unified candidate is the integration check for that preparation path. [Multi-slot tool inventory](../../../wayfinder/special-ops-trio/tickets/01-what-slots-31-and-32-need.md).
 
 _PT-BR: O ciclo do round registra lutadores preparados um a um na mesma imagem. Para montar o elenco completo, ainda é preciso instalar as tabelas compartilhadas uma vez e atualizar quadros e consultas por ID. Por exemplo, `relocate_frames.place_frames` ainda exige que a área compartilhada da tabela de bancos de quadros esteja vazia. O candidato unificado é a prova de integração desse preparo._ [Inventário das ferramentas por ID](../../../wayfinder/special-ops-trio/tickets/01-what-slots-31-and-32-need.md).
+
+### 2026-11-26 — Batch registration and trio replay / Registro em lote e replay do trio
+
+The existing round director can now register all three prepared intros in one command. Repeat `--id` with `0x30`, `0x31`, and `0x32` on the same program image. Every requested ID must pass the frame bank, action, final hold, and state table checks before the installer writes the output. An incomplete batch fails without creating an output file. Registering Dhalsim alone in `cand-intro-t07` reproduced the original program hash.
+
+_PT-BR: O controlador existente permite registrar as três intros preparadas em um comando. Repita `--id` com `0x30`, `0x31` e `0x32` na mesma imagem de programa. Todos os IDs solicitados precisam passar pelas verificações de banco de quadros, ação, pose final sustentada e tabela de estados antes que o instalador grave a saída. Um lote incompleto falha sem criar arquivo de saída. O registro individual de Dhalsim em `cand-intro-t07` reproduziu o hash do programa original._
+
+Set `KOF_ROUND_INTRO_TRIO_CANDIDATE` to the probe-enabled unified candidate under `private/`, then run `python -m pytest tools/kof2003/match/tests/test_round_intro_runtime.py -q`. Place the following replay scripts in the candidate directory. Each script selects the listed P1 order through the game and leaves inputs free until GO.
+
+_PT-BR: Aponte `KOF_ROUND_INTRO_TRIO_CANDIDATE` para o candidato unificado com a sonda habilitada em `private/` e rode `python -m pytest tools/kof2003/match/tests/test_round_intro_runtime.py -q`. Coloque os roteiros abaixo na pasta do candidato. Cada roteiro seleciona a ordem indicada para P1 pelo jogo e deixa os comandos livres até o GO._
+
+| Replay / Roteiro | P1 order / Ordem de P1 |
+|---|---|
+| `round-intro-30.txt` | Guile, Dhalsim, Chun-Li |
+| `round-intro-31.txt` | Dhalsim, Chun-Li, Guile |
+| `round-intro-32.txt` | Chun-Li, Guile, Dhalsim |
+
+The replay now compares the full observed `$0C0` interval under input pressure, including the wait before action `$0370`. It also checks standing idle and dormant reserves on the release frame. The expanded Dhalsim replay passed, and `Jogar-Ensaio.cmd -Smoke` opened `cand-intro-t07`. The candidate still lacks frame banks for Guile and Chun-Li. The older Guile build fails the final held pose check. The three unified replay cases and the outstanding acceptance criteria remain pending the prepared animations from tickets 04 and 06.
+
+_PT-BR: O replay agora compara todo o intervalo observado em `$0C0` sob pressão de comandos, incluindo a espera antes da ação `$0370`. Também confere o estado parado e os reservas inativos no quadro da liberação. O replay ampliado do Dhalsim passou, e `Jogar-Ensaio.cmd -Smoke` abriu `cand-intro-t07`. O candidato ainda está sem bancos de quadros para Guile e Chun-Li. O build antigo do Guile falha na verificação da pose final sustentada. Os três casos do replay unificado e os critérios de aceite pendentes aguardam as animações preparadas nos tickets 04 e 06._

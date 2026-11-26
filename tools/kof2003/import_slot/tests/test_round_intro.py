@@ -69,6 +69,22 @@ def test_missing_intro_leaves_program_intact(prepared):
     assert prepared == before
 
 
+def test_batch_registration_leaves_program_intact_if_one_intro_is_missing(prepared):
+    before = bytes(prepared)
+    with pytest.raises(ValueError, match=r'fighter \$32 has no installed frame bank'):
+        intro.install_many(prepared, (0x31, 0x32))
+    assert prepared == before
+
+
+def test_batch_registration_matches_individual_registration(prepared):
+    expected = bytearray(prepared)
+    for fighter in FIGHTERS:
+        intro.install(expected, fighter)
+
+    intro.install_many(prepared, reversed(FIGHTERS))
+    assert prepared == expected
+
+
 def test_occupied_routine_area_leaves_program_intact(prepared):
     prepared[intro.ENABLED_IDS] = 0
     before = bytes(prepared)

@@ -20,6 +20,7 @@ INTRO_ACTION = 0x0370
 STANDBY = 0x00C1
 INPUT_A = 0x10
 INPUT_HORIZONTAL = 0x0C
+P1_RESERVE_BASES = (0x101380, 0x101680)
 
 
 class FighterFrame(NamedTuple):
@@ -39,6 +40,10 @@ class FighterFrame(NamedTuple):
     @property
     def action(self):
         return self.state_action & 0xFFFF
+
+    @property
+    def intro_snapshot(self):
+        return self.live, self.fighter_id, self.state_action, self.pose, self.x
 
 
 def bounded_run(command, stream, env=None):
@@ -68,31 +73,35 @@ def capture(candidate, replay, out, frames, probes):
     return result
 
 
-def test_round_intro_replays_to_neutral_at_announcer_release():
-    configured = os.getenv("KOF_ROUND_INTRO_CANDIDATE")
+def private_candidate(variable):
+    configured = os.getenv(variable)
     if not configured:
-        pytest.skip("set KOF_ROUND_INTRO_CANDIDATE to a probe-enabled private build")
+        pytest.skip(f"set {variable} to a probe-enabled private build")
     candidate = Path(configured).resolve(strict=True)
     assert candidate.is_relative_to(PRIVATE.resolve()), "the candidate must be under private/"
-    fighter_id = int(os.getenv("KOF_ROUND_INTRO_FIGHTER", "0x31"), 0)
+    return candidate
+
+
+def assert_round_intro(candidate, replay, fighter_id, reserves):
     frames = int(os.getenv("KOF_ROUND_INTRO_FRAMES", "5500"))
-    reserve_slots = os.getenv("KOF_ROUND_INTRO_RESERVES", "").split()
-    reserves = [tuple(int(value, 0) for value in slot.split(":")) for slot in reserve_slots]
     probes = PROBES + "".join(f",0x{base + 0x1E:x}:2,0x{base + 0x20:x}:4,0x{base + 0x44:x}:4"
                              for base, _ in reserves)
     parse_spec(probes)
-    replay = candidate / "round-intro.txt"
     with TemporaryDirectory(prefix="round-intro-", dir=candidate) as directory:
         output = Path(directory)
         baseline = capture(candidate, replay, output / "baseline", frames, probes)
         intro = [frame for frame, row in baseline.items()
                  if row.fighter_id == fighter_id and row.state == ROUND_INTRO and row.action == INTRO_ACTION]
         assert intro, f"fighter ${fighter_id:02X} never played action $0370 in state $0C0"
-        start, end = intro[0], intro[-1]
-        assert intro == list(range(start, end + 1))
+        animation_start, end = intro[0], intro[-1]
+        assert intro == list(range(animation_start, end + 1))
         assert len({baseline[frame].pose for frame in intro}) > 1, "intro animation did not advance"
-        assert all(baseline[frame].live == 0 for frame in intro)
+        start = animation_start
+        while start > 0 and (baseline[start - 1].fighter_id, baseline[start - 1].state) == (
+                fighter_id, ROUND_INTRO):
+            start -= 1
         live = end + 1
+        assert all(baseline[frame].live == 0 for frame in range(start, live))
         assert live + 8 < frames, "the replay needs frames after GO"
         assert baseline[live].live and baseline[live].state_action == 0
 
@@ -108,12 +117,36 @@ def test_round_intro_replays_to_neutral_at_announcer_release():
         for press in attempts:
             assert any(first[frame].held_input & INPUT_A and first[frame].held_input & INPUT_HORIZONTAL
                        for frame in range(press, press + 6)), f"input did not reach frame {press}"
-        for frame in range(start, live):
+        for frame in range(start, live + 1):
             row = first[frame]
-            assert row[:5] == baseline[frame][:5], f"intro changed on frame {frame}"
+            assert row.intro_snapshot == baseline[frame].intro_snapshot, f"intro changed on frame {frame}"
             assert row.active == 0x101080
             for index, (_, partner) in enumerate(reserves):
                 column = 3 * index
-                assert row.reserves[column:column + 3] == (partner, STANDBY << 16, 0xFFFFFFFF)
+                standby = (partner, STANDBY << 16, 0xFFFFFFFF)
+                assert baseline[frame].reserves[column:column + 3] == standby
+                assert row.reserves[column:column + 3] == standby
         assert baseline[live + 1].state_action == 0
-        assert first[live].live and first[live + 1].state == 4, "crouch ignored after GO"
+        assert first[live + 1].live and first[live + 1].state == 4, "crouch ignored after GO"
+
+
+def test_round_intro_replays_to_neutral_at_announcer_release():
+    candidate = private_candidate("KOF_ROUND_INTRO_CANDIDATE")
+    fighter_id = int(os.getenv("KOF_ROUND_INTRO_FIGHTER", "0x31"), 0)
+    reserve_slots = os.getenv("KOF_ROUND_INTRO_RESERVES", "").split()
+    reserves = [tuple(int(value, 0) for value in slot.split(":")) for slot in reserve_slots]
+    assert_round_intro(candidate, candidate / "round-intro.txt", fighter_id, reserves)
+
+
+@pytest.mark.parametrize(("fighter_id", "partner_ids"), [
+    (0x30, (0x31, 0x32)),
+    (0x31, (0x32, 0x30)),
+    (0x32, (0x30, 0x31)),
+], ids=["guile", "dhalsim", "chun-li"])
+def test_trio_round_intro_replays_to_neutral(fighter_id, partner_ids, monkeypatch):
+    candidate = private_candidate("KOF_ROUND_INTRO_TRIO_CANDIDATE")
+    for variable in ("KOF_ROUND_INTRO_FORCE", "KOF_REHEARSAL_FORCE", "KOF_REHEARSAL_POKE",
+                     "KOF_REHEARSAL_P2_TEAM", "KOF_REHEARSAL_LONE_ID"):
+        monkeypatch.delenv(variable, raising=False)
+    replay = candidate / f"round-intro-{fighter_id:02x}.txt"
+    assert_round_intro(candidate, replay, fighter_id, tuple(zip(P1_RESERVE_BASES, partner_ids)))

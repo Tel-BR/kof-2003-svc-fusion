@@ -1,4 +1,4 @@
-"""Register a fighter's installed $0370 with the native round-start lifecycle.
+"""Register installed $0370 actions with the native round-start lifecycle.
 
 Only registered fighter IDs opt in. The shared round director accepts a
 finished intro as ready for its announcement and releases it at the native
@@ -7,6 +7,7 @@ combat-live edge. Original fighters keep their own handlers and skip behavior.
 
 import argparse
 import hashlib
+from collections.abc import Iterable
 from pathlib import Path
 
 import svc_solo_slice as steps
@@ -135,11 +136,7 @@ PATCHES = (
 )
 
 
-def install(data: bytearray, fighter_id: int) -> None:
-    """Enable the shared round lifecycle in an image that already has the fighter's intro."""
-    if len(data) != PROGRAM_SIZE or not FIRST_IMPORTED <= fighter_id <= LAST_IMPORTED:
-        raise ValueError('expected a prepared program and an imported fighter ID')
-
+def _check_fighter(data: bytearray, fighter_id: int) -> None:
     bank = steps.long(data, steps.BANK_TABLE + 4 * fighter_id)
     if not steps.relocate_frames.FRAME_BANK_VALUE < bank < len(data) - 0x100000:
         raise ValueError(f'fighter ${fighter_id:02X} has no installed frame bank')
@@ -155,7 +152,24 @@ def install(data: bytearray, fighter_id: int) -> None:
     except (IndexError, ValueError) as error:
         raise ValueError(f'fighter ${fighter_id:02X} has an invalid intro script') from error
     if not script[-1]['control_a'] & steps.END_HOLD or not all(step['duration'] for step in script):
-        raise ValueError('the intro action must end in a held pose after advancing its steps')
+        raise ValueError(f'fighter ${fighter_id:02X} must end its intro in a held pose after advancing its steps')
+
+    source = steps.long(data, STATE_TABLES + 4 * fighter_id)
+    if not 0 < source < 0x100000 - STANDBY_STATE * 4 or source % 2:
+        raise ValueError(f'fighter ${fighter_id:02X} has no fixed state table')
+    if (steps.long(data, source), steps.long(data, source + INTRO_STATE * 4),
+            steps.long(data, source + STANDBY_STATE * 4)) != (IDLE, NATIVE_INTRO, NATIVE_STANDBY):
+        raise ValueError(f'fighter ${fighter_id:02X} does not have the expected lifecycle handlers')
+
+
+def install_many(data: bytearray, fighter_ids: Iterable[int]) -> None:
+    """Enable the shared lifecycle after validating every requested fighter's installed intro."""
+    fighter_ids = tuple(fighter_ids)
+    if len(data) != PROGRAM_SIZE or not fighter_ids or any(
+            not FIRST_IMPORTED <= fighter_id <= LAST_IMPORTED for fighter_id in fighter_ids):
+        raise ValueError('expected a prepared program and at least one imported fighter ID')
+    for fighter_id in fighter_ids:
+        _check_fighter(data, fighter_id)
 
     code = routines()
     allocated = data[ENTRY:ENABLED_IDS]
@@ -170,18 +184,17 @@ def install(data: bytearray, fighter_id: int) -> None:
         if current != patch and hashlib.sha256(current).hexdigest() != expected:
             raise ValueError(f'unexpected round director code at ${pc:06X}')
 
-    source = steps.long(data, STATE_TABLES + 4 * fighter_id)
-    if not 0 < source < 0x100000 - STANDBY_STATE * 4 or source % 2:
-        raise ValueError(f'fighter ${fighter_id:02X} has no fixed state table')
-    if (steps.long(data, source), steps.long(data, source + INTRO_STATE * 4),
-            steps.long(data, source + STANDBY_STATE * 4)) != (IDLE, NATIVE_INTRO, NATIVE_STANDBY):
-        raise ValueError(f'fighter ${fighter_id:02X} does not have the expected lifecycle handlers')
-
-    registered[fighter_id] = 1
+    for fighter_id in fighter_ids:
+        registered[fighter_id] = 1
     data[ENTRY:ENABLED_IDS] = code
     data[ENABLED_IDS:ENABLED_IDS + ID_COUNT] = registered
     for pc, _, patch in PATCHES:
         data[pc:pc + len(patch)] = patch
+
+
+def install(data: bytearray, fighter_id: int) -> None:
+    """Enable the shared round lifecycle for one fighter with an installed intro."""
+    install_many(data, (fighter_id,))
 
 
 def main() -> None:
@@ -189,7 +202,8 @@ def main() -> None:
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--sha256', required=True)
-    parser.add_argument('--id', required=True, type=lambda value: int(value, 0), dest='fighter_id')
+    parser.add_argument('--id', required=True, action='append', type=lambda value: int(value, 0),
+                        dest='fighter_ids', help='imported fighter ID, repeat for each prepared intro')
     args = parser.parse_args()
     try:
         source = args.source.resolve(strict=True)
@@ -199,12 +213,14 @@ def main() -> None:
         data = bytearray(source.read_bytes())
         if hashlib.sha256(data).hexdigest() != args.sha256.lower():
             raise ValueError('program SHA-256 does not match the supplied identity')
-        install(data, args.fighter_id)
+        fighter_ids = tuple(dict.fromkeys(args.fighter_ids))
+        install_many(data, fighter_ids)
         with destination.open('xb') as output:
             output.write(data)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Cannot register round intro: {error}\n')
-    print(f'Registered round intro for ${args.fighter_id:02X}. SHA-256 {hashlib.sha256(data).hexdigest()}')
+    registered = ', '.join(f'${fighter_id:02X}' for fighter_id in fighter_ids)
+    print(f'Registered round intro for {registered}. SHA-256 {hashlib.sha256(data).hexdigest()}')
 
 
 if __name__ == '__main__':
