@@ -75,7 +75,7 @@ def long(data, offset):
     return int.from_bytes(data[offset:offset + 4], 'big')
 
 
-def map_presentation(result, fighter_id):
+def map_presentation(result, fighter_id, imported_id=IMPORTED_ID):
     """Insert the presentation map and reroute its call sites (in place)."""
     if fighter_id >= HIDDEN_FROM:
         raise ValueError('source fighter has no presentation: IDs $22-$24 are hidden entries')
@@ -87,7 +87,7 @@ def map_presentation(result, fighter_id):
             if result[site:site + len(before) + len(after)] != before + after:
                 raise ValueError(f'unexpected presentation code at 0x{site:X}')
     table = bytearray(range(NEW_ROWS))
-    table[IMPORTED_ID] = fighter_id
+    table[imported_id] = fighter_id
     result[PRESENTATION_TABLE:PRESENTATION_TABLE + NEW_ROWS] = table
     # move.l a0,-(a7); lea TABLE,a0; move.b (a0,d0.w),d0; movea.l (a7)+,a0; rts
     routine = (b'\x2f\x08\x41\xf9' + PRESENTATION_TABLE.to_bytes(4, 'big') +
@@ -107,9 +107,11 @@ def map_presentation(result, fighter_id):
         cursor += len(trampoline)
 
 
-def wire(data, fighter_id):
+def wire(data, fighter_id, imported_id=IMPORTED_ID):
+    if not FIRST_UNUSED_ID <= imported_id < NEW_ROWS:
+        raise ValueError('imported ID must be an unused slot from $25 through $3F')
     result = bytearray(data)
-    map_presentation(result, fighter_id)
+    map_presentation(result, fighter_id, imported_id=imported_id)
     for immediate, old, new in GUARDS:
         if result[immediate - 2:immediate] != CMPI_W_D0 or word(result, immediate) != old:
             raise ValueError(f'unexpected ID guard at 0x{immediate - 2:X}')
@@ -124,7 +126,7 @@ def wire(data, fighter_id):
         # Preserve the old indexed reads, as the other relocations do.
         result[new:new + size] = data[table:table + size]
         source = table + fighter_id * INTRO_ROW
-        result[new + IMPORTED_ID * INTRO_ROW:new + (IMPORTED_ID + 1) * INTRO_ROW] = \
+        result[new + imported_id * INTRO_ROW:new + (imported_id + 1) * INTRO_ROW] = \
             data[source:source + INTRO_ROW]
         for reference in references:
             result[reference:reference + 4] = new.to_bytes(4, 'big')
@@ -137,19 +139,19 @@ def wire(data, fighter_id):
         owns_default = fighter_id == 0 and table in DEFAULT_OWNED_BY_ZERO
         if not owns_default and entries[fighter_id] == entries[FIRST_UNUSED_ID]:
             raise ValueError(f'table 0x{table:X} has no own entry for the source fighter')
-        start = table + IMPORTED_ID * size
+        start = table + imported_id * size
         result[start:start + size] = entries[fighter_id]
     header = word(result, HEADER_TABLE)
-    if header < 2 * (IMPORTED_ID + 1) or word(result, HEADER_TABLE + 2 * IMPORTED_ID) != 0:
-        raise ValueError('command-to-action header has no free entry for $30')
+    if header < 2 * (imported_id + 1) or word(result, HEADER_TABLE + 2 * imported_id) != 0:
+        raise ValueError(f'command-to-action header has no free entry for ${imported_id:02X}')
     if any(word(result, HEADER_TABLE + 2 * i) == 0 for i in range(37)):
         raise ValueError('command-to-action header is not the expected layout')
-    result[HEADER_TABLE + 2 * IMPORTED_ID:HEADER_TABLE + 2 * IMPORTED_ID + 2] = \
+    result[HEADER_TABLE + 2 * imported_id:HEADER_TABLE + 2 * imported_id + 2] = \
         result[HEADER_TABLE + 2 * fighter_id:HEADER_TABLE + 2 * fighter_id + 2]
     return result
 
 
-def prepare(source, destination, expected_hash, fighter_id):
+def prepare(source, destination, expected_hash, fighter_id, imported_id=IMPORTED_ID):
     private = PRIVATE.resolve(strict=True)
     source, destination = source.resolve(strict=True), destination.resolve()
     if not source.is_relative_to(private) or not destination.is_relative_to(private):
@@ -159,7 +161,7 @@ def prepare(source, destination, expected_hash, fighter_id):
     data = source.read_bytes()
     if len(data) != PROGRAM_SIZE or hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('program size or SHA-256 does not match the supplied identity')
-    result = wire(data, fighter_id)
+    result = wire(data, fighter_id, imported_id=imported_id)
     with destination.open('xb') as output:
         output.write(result)
     return hashlib.sha256(result).hexdigest()
@@ -171,9 +173,12 @@ def main():
     parser.add_argument('destination', type=Path)
     parser.add_argument('--sha256', required=True, help='expected SHA-256 of the input')
     parser.add_argument('--fighter-id', required=True, type=lambda value: int(value, 0))
+    parser.add_argument('--imported-id', type=lambda value: int(value, 0), default=IMPORTED_ID,
+                        help='imported slot to wire (default 0x30)')
     args = parser.parse_args()
     try:
-        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id)
+        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id,
+                         imported_id=args.imported_id)
     except (OSError, ValueError) as error:
         print(f'Cannot wire lookups: {error}', file=sys.stderr)
         return 1

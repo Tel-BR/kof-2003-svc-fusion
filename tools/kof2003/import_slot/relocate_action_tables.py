@@ -35,7 +35,7 @@ DIRECTORIES = ((0x704A2, 4), (0x6090A, 2), (0x6098A, 2),
                (0x200000, 4), (0x380000, 4))
 
 
-def prepare(source, destination, expected_hash, fighter_id):
+def prepare(source, destination, expected_hash, fighter_id, imported_id=IMPORTED_ID):
     private = PRIVATE.resolve(strict=True)
     source = source.resolve(strict=True)
     destination = destination.resolve()
@@ -43,6 +43,8 @@ def prepare(source, destination, expected_hash, fighter_id):
         raise ValueError('input and output must be inside private/')
     if not 0 <= fighter_id < 37:
         raise ValueError('fighter ID must be an original ID from 0 to 36')
+    if not 0x25 <= imported_id < ROWS:
+        raise ValueError('imported ID must be an unused slot from $25 through $3F')
     data = source.read_bytes()
     if len(data) != PROGRAM_SIZE or hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('program size or SHA-256 does not match the supplied identity')
@@ -71,29 +73,29 @@ def prepare(source, destination, expected_hash, fighter_id):
         # Preserve the old indexed reads, even those beyond the original 37 rows.
         result[relocated:relocated + ROW_SIZE * ROWS] = data[table:table + ROW_SIZE * ROWS]
         start = table + fighter_id * ROW_SIZE
-        target = relocated + IMPORTED_ID * ROW_SIZE
+        target = relocated + imported_id * ROW_SIZE
         result[target:target + ROW_SIZE] = data[start:start + ROW_SIZE]
         result[reference:reference + 4] = relocated.to_bytes(4, 'big')
     base = DESTINATION + len(TABLES) * ROW_SIZE * ROWS
     for index, (table, references) in enumerate(SMALL_TABLES):
         relocated = base + index * 4 * ROWS
         result[relocated:relocated + 4 * ROWS] = data[table:table + 4 * ROWS]
-        target = relocated + IMPORTED_ID * 4
+        target = relocated + imported_id * 4
         result[target:target + 4] = data[table + fighter_id * 4:table + fighter_id * 4 + 4]
         for reference in references:
             result[reference:reference + 4] = relocated.to_bytes(4, 'big')
     relocated = base + len(SMALL_TABLES) * 4 * ROWS
     result[relocated:relocated + WIDE_ROW_SIZE * ROWS] = data[
         WIDE_TABLE:WIDE_TABLE + WIDE_ROW_SIZE * ROWS]
-    target = relocated + IMPORTED_ID * WIDE_ROW_SIZE
+    target = relocated + imported_id * WIDE_ROW_SIZE
     start = WIDE_TABLE + fighter_id * WIDE_ROW_SIZE
     result[target:target + WIDE_ROW_SIZE] = data[start:start + WIDE_ROW_SIZE]
     result[WIDE_REFERENCE:WIDE_REFERENCE + 4] = relocated.to_bytes(4, 'big')
     matrix = relocated + WIDE_ROW_SIZE * ROWS
     for row in range(ROWS):
-        source_row = fighter_id if row == IMPORTED_ID else row
+        source_row = fighter_id if row == imported_id else row
         for column in range(ROWS):
-            source_column = fighter_id if column == IMPORTED_ID else column
+            source_column = fighter_id if column == imported_id else column
             start = MATRIX + source_row * OLD_MATRIX_STRIDE + source_column * 4
             target = matrix + row * NEW_MATRIX_STRIDE + column * 4
             result[target:target + 4] = data[start:start + 4]
@@ -103,7 +105,7 @@ def prepare(source, destination, expected_hash, fighter_id):
         result[immediate:immediate + 2] = NEW_MATRIX_STRIDE.to_bytes(2, 'big')
     for base, width in DIRECTORIES:
         start = base + fighter_id * width
-        target = base + IMPORTED_ID * width
+        target = base + imported_id * width
         result[target:target + width] = data[start:start + width]
     with destination.open('xb') as output:
         output.write(result)
@@ -116,9 +118,12 @@ def main():
     parser.add_argument('destination', type=Path)
     parser.add_argument('--sha256', required=True, help='expected SHA-256 of the input')
     parser.add_argument('--fighter-id', required=True, type=lambda value: int(value, 0))
+    parser.add_argument('--imported-id', type=lambda value: int(value, 0), default=IMPORTED_ID,
+                        help='imported slot to fill (default 0x30)')
     args = parser.parse_args()
     try:
-        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id)
+        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id,
+                         imported_id=args.imported_id)
     except (OSError, ValueError) as error:
         print(f'Cannot prepare tables: {error}', file=sys.stderr)
         return 1

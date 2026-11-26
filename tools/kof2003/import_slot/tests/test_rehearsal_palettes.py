@@ -10,6 +10,32 @@ ROOT = Path(__file__).resolve().parents[4]
 TOOL = ROOT / 'tools/kof2003/import_slot/rehearsal_palettes.py'
 
 
+def test_clone_can_target_a_different_imported_slot():
+    """Ticket 08: dedicated palette blocks must reach $31 (Dhalsim), not only $30."""
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        source, dest = Path(temp) / 'input.bin', Path(temp) / 'output.bin'
+        data = bytearray(0x900000)
+        data[0x15A000:0x15A800] = b'\xff' * 0x800
+        for index, base in enumerate((0x6090A, 0x6098A, 0x60A0A, 0x60A8A)):
+            for fighter in (5, 0x31):
+                data[base + fighter * 2:base + fighter * 2 + 2] = (0x20 + index * 0x10).to_bytes(2, 'big')
+        for group in range(2):
+            for slot in range(16):
+                at = 0x100000 + (0x20 + group * 0x10 + slot) * 32
+                data[at:at + 6] = bytes.fromhex('1234 0777 00e0')
+        source.write_bytes(data)
+        run = subprocess.run([sys.executable, str(TOOL), str(source), str(dest),
+                              '--sha256', hashlib.sha256(data).hexdigest(),
+                              '--fighter-id', '5', '--imported-id', '0x31'],
+                             capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
+        out = dest.read_bytes()
+        for i, base in enumerate((0x6090A, 0x6098A, 0x60A0A, 0x60A8A)):
+            assert int.from_bytes(out[base + 0x31 * 2:base + 0x32 * 2], 'big') == 0x2D00 + i * 16
+            # $30 keeps whatever it had; only $31 is redirected.
+            assert out[base + 0x30 * 2:base + 0x31 * 2] == data[base + 0x30 * 2:base + 0x31 * 2]
+
+
 def test_clone_gets_private_palette_blocks_and_opposite_hue_changes():
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         source, dest = Path(temp) / 'input.bin', Path(temp) / 'output.bin'

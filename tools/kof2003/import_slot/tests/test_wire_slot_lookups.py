@@ -161,6 +161,33 @@ def test_command_refuses_fighter_outside_original_roster():
         assert not dest.exists()
 
 
+def test_command_can_wire_a_different_imported_slot():
+    """Ticket 08: the wiring must reach $31 (Dhalsim), not only the hardcoded $30."""
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        data = invented_program()
+        source, dest = Path(temp) / 'input.bin', Path(temp) / 'output.bin'
+        source.write_bytes(data)
+        result = subprocess.run([sys.executable, str(TOOL), str(source), str(dest), '--sha256',
+                                 hashlib.sha256(data).hexdigest(), '--fighter-id', '0x1e',
+                                 '--imported-id', '0x31'], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        out = dest.read_bytes()
+        # $31 receives the source fighter's entries; $30 keeps the shared default.
+        for number, (table, new, references) in enumerate(INTRO):
+            assert out[new + 0x31 * 4:new + 0x32 * 4] == bytes([number, 0x1E, 0xff, 0xff])
+            # $30 keeps the copied table row; it must not receive the source fighter's entry.
+            assert out[new + 0x30 * 4:new + 0x31 * 4] != bytes([number, 0x1E, 0xff, 0xff])
+        for table in LONGS:
+            assert out[table + 0x31 * 4:table + 0x32 * 4] == (0x101E).to_bytes(4, 'big')
+            assert out[table + 0x30 * 4:table + 0x31 * 4] == (0x100).to_bytes(4, 'big')
+        for table in WORDS:
+            assert out[table + 0x62:table + 0x64] == (0x21E).to_bytes(2, 'big')
+        assert out[HEADER + 0x62:HEADER + 0x64] == out[HEADER + 0x3C:HEADER + 0x3E]
+        # Presentation map: only $31 points at the source; $30 stays identity.
+        assert out[MAP_TABLE + 0x31] == 0x1E
+        assert out[MAP_TABLE + 0x30] == 0x30
+
+
 def test_fighter_zero_may_own_the_shared_default():
     """In four of the tables the entries above $24 repeat fighter $00's own entry (Ash, ticket 05)."""
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:

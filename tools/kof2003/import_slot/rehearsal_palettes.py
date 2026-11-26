@@ -41,20 +41,22 @@ def adjust(word, direction):
     return result
 
 
-def prepare(source, destination, expected_hash, fighter_id):
+def prepare(source, destination, expected_hash, fighter_id, imported_id=IMPORTED_ID):
     private = PRIVATE.resolve(strict=True)
     source, destination = source.resolve(strict=True), destination.resolve()
     if not source.is_relative_to(private) or not destination.is_relative_to(private):
         raise ValueError('input and output must be inside private/')
     if not 0 <= fighter_id < 37:
         raise ValueError('fighter ID must be original')
+    if not 0x25 <= imported_id < 0x40:
+        raise ValueError('imported ID must be an unused slot from $25 through $3F')
     data = source.read_bytes()
     if len(data) != PROGRAM_SIZE or hashlib.sha256(data).hexdigest() != expected_hash.lower():
         raise ValueError('program size or SHA-256 does not match the supplied identity')
     indices = [int.from_bytes(data[base + fighter_id * 2:base + fighter_id * 2 + 2], 'big')
                for base in TABLES]
     for base, index in zip(TABLES, indices):
-        clone = int.from_bytes(data[base + IMPORTED_ID * 2:base + IMPORTED_ID * 2 + 2], 'big')
+        clone = int.from_bytes(data[base + imported_id * 2:base + imported_id * 2 + 2], 'big')
         if clone != index:
             raise ValueError('clone palette entries do not match the selected original')
     dest = PALETTE_BANK + DESTINATION_INDEX * PALETTE_SIZE
@@ -78,7 +80,7 @@ def prepare(source, destination, expected_hash, fighter_id):
                 pos = target + slot * PALETTE_SIZE + colour * 2
                 word = int.from_bytes(result[pos:pos + 2], 'big')
                 result[pos:pos + 2] = adjust(word, direction).to_bytes(2, 'big')
-        entry = TABLES[variant] + IMPORTED_ID * 2
+        entry = TABLES[variant] + imported_id * 2
         result[entry:entry + 2] = (DESTINATION_INDEX + variant * SLOTS).to_bytes(2, 'big')
     with destination.open('xb') as output:
         output.write(result)
@@ -91,9 +93,12 @@ def main():
     parser.add_argument('destination', type=Path)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--fighter-id', required=True, type=lambda value: int(value, 0))
+    parser.add_argument('--imported-id', type=lambda value: int(value, 0), default=IMPORTED_ID,
+                        help='imported slot to give dedicated palettes (default 0x30)')
     args = parser.parse_args()
     try:
-        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id)
+        digest = prepare(args.source, args.destination, args.sha256, args.fighter_id,
+                         imported_id=args.imported_id)
     except (OSError, ValueError) as error:
         print(f'Cannot prepare rehearsal palettes: {error}', file=sys.stderr)
         return 1

@@ -14,7 +14,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
     static int seen;
     static uint8_t last_input, last_start, last_coin;
     static int lone_id = -1, lone_applied;
-    static int force_from = -1, force_to = -1, force_applied;
+    static int force_from = -2, force_to = -1, force_applied;
     static long force_frame;
     static unsigned dump_start, dump_end;
     static long dump_from = -1, dump_to = -1;
@@ -35,7 +35,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
             int from, to;
             if (sscanf(force, "%i:%i@%ld", &from, &to, &force_frame) < 3) force_frame = 0;
             if (sscanf(force, "%i:%i", &from, &to) == 2 && force_frame >= 0 &&
-                from >= 0 && from <= 0x3e && to >= 0 && to <= 0x3e) {
+                from >= -1 && from <= 0x3e && to >= 0 && to <= 0x3e) {
                 force_from = from;
                 force_to = to;
                 enabled = 1;
@@ -106,8 +106,8 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
         fprintf(stderr, "[rehearsal-lone] frame=%ld\n", frame);
         fflush(stderr);
     }
-    if (force_from >= 0 && !force_applied && frame >= force_frame && ram[0x7d0c] != 0xff &&
-        (ram[0x7d0c] & 0x3f) == force_from && ram[0x7d0c] == ram[0x7d12]) {
+    if (force_from >= -1 && !force_applied && frame >= force_frame && ram[0x7d0c] != 0xff &&
+        (force_from < 0 || (ram[0x7d0c] & 0x3f) == force_from) && ram[0x7d0c] == ram[0x7d12]) {
         ram[0x7d0c] = ram[0x7d12] = (uint8_t)((ram[0x7d0c] & 0xc0) | force_to);
         force_applied = 1;
         fprintf(stderr, "[rehearsal-force] frame=%ld id=%02x\n", frame, force_to);

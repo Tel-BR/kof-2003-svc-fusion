@@ -53,6 +53,30 @@ def test_command_relocates_rows_and_keeps_original_program():
             assert result[relocated + 0x30 * 64:relocated + 0x31 * 64] == bytes([index, 5]) * 32
 
 
+def test_command_can_relocate_for_a_different_imported_slot():
+    """Ticket 08: relocation must reach $31 (Dhalsim), not only the hardcoded $30."""
+    with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
+        source, dest = Path(temp) / 'input.bin', Path(temp) / 'output.bin'
+        data = invented_program()
+        for base, width in ((0x704A2, 4), (0x6090A, 2), (0x200000, 4), (0x380000, 4)):
+            data[base + 5 * width:base + 6 * width] = b'\x71' * width
+        source.write_bytes(data)
+        run = subprocess.run([sys.executable, str(TOOL), str(source), str(dest),
+                              '--sha256', hashlib.sha256(data).hexdigest(),
+                              '--fighter-id', '5', '--imported-id', '0x31'],
+                             capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
+        result = dest.read_bytes()
+        for index, (table, reference) in enumerate(zip(TABLES, REFERENCES)):
+            relocated = 0x44020 + index * 0x1000
+            assert result[relocated + 0x31 * 64:relocated + 0x32 * 64] == bytes([index, 5]) * 32
+            # $30 keeps the copied row, not the source fighter's.
+            assert result[relocated + 0x30 * 64:relocated + 0x31 * 64] == \
+                data[table + 0x30 * 64:table + 0x31 * 64]
+        for base, width in ((0x704A2, 4), (0x6090A, 2), (0x200000, 4), (0x380000, 4)):
+            assert result[base + 0x31 * width:base + 0x32 * width] == b'\x71' * width
+
+
 def test_command_rejects_unexpected_input_without_creating_output():
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         source, dest = Path(temp) / 'input.bin', Path(temp) / 'output.bin'

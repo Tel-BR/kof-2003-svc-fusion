@@ -1,6 +1,8 @@
 ---
 title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
 triage: ready-for-human
+status: open
+assignee: qwen-code
 ---
 
 # 08 Automated visual proof battery, candidate build and Rehearsal shortcut
@@ -47,3 +49,25 @@ _PT-BR:_
 - 2026-11-25 — **Owner sensory rejection (R=1)** from playtesting `Jogar-Ensaio.cmd` → `cand-selection`: the owner started a real match with Dhalsim and, at the round intro, heard a voice that is **not Dhalsim's**, playing **twice**. Established cause: `cand-selection` carries only selection-stage program patches; its M1 and V2 are byte-identical to stock (no imported voice descriptors or samples), and no match/intro/handler patches for imported IDs are installed (tickets 01/03/04/05 are code+tests only). The match therefore ran stock/undefined fallback for ID `$31`: a stock fighter's intro voice, double-triggered. This is **not** the imported Dhalsim intro, which is present in no candidate yet. Probe evidence: cand PD sha256 `16f3de94…` vs stock `f6ad2e2d…`; M1 equal True; V2 equal True; rival rows `$30`/`$31` = `ffffffff` in BOTH images (stock unused-slot terminator, not our patch). Motivation: this ticket's playable candidate is required before the owner can validate imported intros; re-check the double-trigger once the real intro is installed — if it persists there, it is a genuine trigger bug to fix. The owner additionally reports the imported fighter renders as a **black silhouette with no animation** in the match — same root cause: no frame-bank relocation, Added Space graphics tiles, or step scripts installed for `$31` in the candidate. The intro animation code itself is test-verified (ticket 05); it is simply not present in any playable image yet.
 
 _PT-BR: **Reprovação sensorial do dono (R=1)** no teste jogável de `Jogar-Ensaio.cmd` → `cand-selection`: o dono iniciou uma luta de verdade com Dhalsim e, na intro do round, ouviu uma voz que **não é a do Dhalsim**, tocando **duas vezes**. Causa estabelecida: o `cand-selection` tem só patches de programa da etapa de seleção; M1 e V2 são byte-idênticos ao stock (sem descritores/amostras de voz importadas), e nenhum patch de luta/intro/handler dos IDs importados está instalado (tickets 01/03/04/05 são só código+testes). A luta rodou fallback stock/indefinido para o ID `$31`: voz de intro de um lutador stock, disparada em dobro. **Não** é a intro importada do Dhalsim, que ainda não existe em nenhum candidato. Evidência da sondagem: PD cand sha256 `16f3de94…` vs stock `f6ad2e2d…`; M1 igual True; V2 igual True; linhas de rivais `$30`/`$31` = `ffffffff` nas DUAS imagens (terminador de vaga não usada do stock, não nosso patch). Motivação: o candidato jogável deste ticket é necessário antes de o dono validar intros importadas; rechecar o disparo em dobro quando a intro real estiver instalada — se persistir lá, é bug de disparo a corrigir. O dono também relata que o lutador importado renderiza como **vulto preto sem animação** na luta — mesma causa raiz: sem realocação de banco de quadros, sem tiles do Espaço Acrescentado e sem scripts de passo instalados para `$31` no candidato. O código da animação de intro em si é verificado por testes (ticket 05); apenas não está presente em nenhuma imagem jogável ainda._
+
+- 2026-11-26 — **Partial proof candidate delivered for Dhalsim ($31) intro test.**
+  - `cand-intro` built under `private/work/special-ops-trio/cand-intro/`:
+    - Stock program patched with relocated action tables, rehearsal palettes, wired slot lookups, and per-ID frame bank (`imported_id=0x31`).
+    - Authentic SVC table 20 poses (487 poses at file `0x700000`, 20,876 bytes; tiles in Added Space `0x45149`–`0x473B6`).
+    - 137 compiled actions (1,367 steps) at file `0x710000`, including `action $0370` (silent pending ticket 10).
+    - Rival scanner tables mapped `$31` to generic `action $0370`.
+    - 128 MiB graphics descriptor with C13/C14 pairs for Dhalsim.
+    - Native player recompiled with `rehearsal_monitor.c` universal force support (`KOF_REHEARSAL_FORCE="-1:0x31@1000"`).
+  - Headless screenshot battery verified: `dhalsim_5600.png` captures Dhalsim performing the lotus levitation sequence with 154 colors in the P1 sprite bounding box, eliminating the black silhouette symptom.
+  - Root shortcut `Jogar-Ensaio.cmd` repointed to `cand-intro` launcher (`Jogar-Ensaio.ps1`), verified with `-Smoke`.
+
+_PT-BR: **Candidato de prova parcial entregue para teste da intro do Dhalsim ($31).**_
+  - _`cand-intro` compilado em `private/work/special-ops-trio/cand-intro/`:_
+    - _Programa stock remendado com tabelas de ação realocadas, paletas de ensaio, lookups de slot fiados e banco de quadros por ID (`imported_id=0x31`)._
+    - _Poses autênticas do SVC tabela 20 (487 poses em `0x700000`, 20.876 bytes; tiles no Espaço Acrescentado `0x45149`–`0x473B6`)._
+    - _137 ações compiladas (1.367 passos) em `0x710000`, incluindo `action $0370` (silenciosa até o ticket 10)._
+    - _Tabelas de varredura de rivais mapeando `$31` para `action $0370` genérica._
+    - _Descritor gráfico de 128 MiB com pares C13/C14 do Dhalsim._
+    - _Player nativo recompilado com suporte a forçamento universal no `rehearsal_monitor.c` (`KOF_REHEARSAL_FORCE="-1:0x31@1000"`)._
+  - _Bateria de capturas headless verificada: `dhalsim_5600.png` captura Dhalsim realizando a levitação em lótus com 154 cores na caixa de sprite do P1, eliminando o sintoma do vulto preto._
+  - _Atalho na raiz `Jogar-Ensaio.cmd` reapontado para o lançador de `cand-intro` (`Jogar-Ensaio.ps1`), verificado com `-Smoke`._
