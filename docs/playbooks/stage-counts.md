@@ -142,3 +142,11 @@ production-code rework after first green (none); the code review's extra coverag
 counted in T. Its I=1 is the frame-by-frame visual match of the levitation, pending ticket 08.
 These are partial counts, not a completed stage total; sensory proof and
 remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados do ticket 02 não foram confirmados red/green: a execução inicial falhou durante a coleta. Os tickets 01, 03 e 04 estão verificados e fechados; a metade da animação do ticket 05 acrescenta 6 (voz adiada para o ticket 10), 21 testes red/green no total. O E=0 do Dhalsim conta retrabalho de código de produção após o primeiro verde (nenhum); o teste extra de cobertura da revisão entra em T. O I=1 é a correspondência visual quadro a quadro da levitação, pendente no ticket 08. Contagens parciais, não o total da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
+
+## Round intro lifecycle (2026-11-26) / Ciclo da intro de round
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Shared registration and Dhalsim runtime proof / Registro compartilhado e prova do Dhalsim | 5 | 2 | 0 | — | [Open ticket 07](../specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) |
+
+T counts four installer tests and one headless replay test. E counts the cutscene skip guard and the registry validation added after the first passing replay. R counts feedback for this candidate. Runtime evidence for Guile and Chun-Li remains pending. / _T conta quatro testes do instalador e um replay headless. E conta o bloqueio do atalho de pular a cena e a validação do registro feitos depois do primeiro replay verde. R se refere a este candidato. A prova em execução do Guile e da Chun-Li ainda está pendente._

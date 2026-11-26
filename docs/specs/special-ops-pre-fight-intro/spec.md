@@ -110,7 +110,7 @@ Implementar a etapa de Pré-luta e Intro limpa sob a ADR 0005 para o trio Opera�
   - **Dhalsim (`$31`):** SVC entrance animation (floats down in lotus posture, touches ground, stands into guard).
   - **Chun-Li (`$32`):** SVC entrance animation 352 (salutes with martial arts fist/palm greeting, steps into fighting stance).
 - Authentic animation step scripts and sprite pose descriptors are placed in the Added Space (`$80000+` in Graphics Set, Bank 1 and Bank 2 table expansions).
-- **Rival Scanning:** Tables `$052C00` and `$052D00` map imported IDs to generic authentic intro `action $0370` across all opponent pairings for Round 1. Custom rival banter and balloon objects are deferred.
+- **Rival Scanning:** Tables `$052C00` and `$052D00` leave imported fighters without custom rival variants. The shared round intro registration selects action `$0370` for the active import across opponent pairings. Custom rival banter and balloon objects are deferred.
 
 ### Safe VROM Intro Audio Allocation (Owner Decision)
 - Allocates exactly **131 pages** from the 269 safe, non-colliding pages of Route B in VROM:
@@ -126,11 +126,15 @@ Implementar a etapa de Pré-luta e Intro limpa sob a ADR 0005 para o trio Opera�
 
 
 ### Announcer Synchronization & Neutral Combat Transition
-- During State `$0C0`, player joystick and button inputs (`+$D0`) are held locked by the round state machine.
-- State `$0C0` monitors the announcer subroutine `$02732A` ("ROUND 1... READY... GO!").
-- When the announcer signals "GO!", State `$0C0` performs a clean state transition:
-  - Active fighter switches from State `$0C0` to **State `$000` (Standing Idle, `$02580A`)**.
-  - Input flags (`+$D0`) are enabled, handing over responsive control to the player.
+- Registered fighters play action `$0370` in State `$0C0`. The round director can start `READY… GO!` once the imported intro holds its last pose and the other active fighter is ready.
+- The intro handler withholds gameplay commands until the native round director marks combat live at `$107D60`. At release it requests State `$000` via `$02732A`, commits it and enters Standing Idle (`$02580A`).
+- Fighter field `+$D0` stores the last attacker offset. Input lock and release are verified by scripted stick and button inputs and by the fighter's response.
+
+_PT-BR:_
+
+- _Lutadores registrados executam a ação `$0370` no Estado `$0C0`. O controlador do round pode iniciar `READY… GO!` quando a intro importada sustenta sua última pose e o outro lutador ativo está pronto._
+- _O estado de intro bloqueia comandos de luta até o controlador nativo sinalizar a liberação em `$107D60`. Nesse momento, solicita o Estado `$000` por `$02732A`, confirma a troca e entra na Postura Parada (`$02580A`)._
+- _O campo `+$D0` do lutador guarda o deslocamento do último atacante. O bloqueio e a liberação são verificados por direcionais e botões roteirizados e pela resposta do lutador._
 
 ---
 

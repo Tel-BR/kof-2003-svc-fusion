@@ -36,6 +36,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 # Import local sibling modules
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import round_intro
 import svc_extract as E
 import svc_solo_slice as S
 
@@ -1048,16 +1049,23 @@ def install_fighter_slice(
     fighter_id: int = 0x30,
     step_offset: Optional[int] = None,
     log: Optional[List[str]] = None,
+    *,
+    sync_round_intro: bool = False,
 ) -> Tuple[bytearray, List[str], CompiledFighter]:
     """Installs complete automated pipeline slice into a KOF 2003 P-ROM image:
     1. Frames: extracts pose table and installs into relocated frame bank.
     2. Palettes: extracts 4 palette blocks with C/D hue shifts and effect palettes.
     3. Step Scripts: compiles all universal states and specials from SVC binary tables.
+    4. Round intro (opt-in): registers the declared intro with the native round director.
     """
     if log is None:
         log = []
 
     svc = S.unswap(svc_raw) if len(svc_raw) == S.SVC_PROGRAM_SIZE else svc_raw
+    original, original_log = prom_data, log
+    if sync_round_intro:
+        prom_data = bytearray(original)
+        log = original_log.copy()
 
     # 1. Frames: replace rehearsal copy in fighter's own bank
     bank = S.long(prom_data, S.BANK_TABLE + 4 * fighter_id)
@@ -1076,6 +1084,8 @@ def install_fighter_slice(
 
     # 2. Step Scripts: compile via automated pipeline
     fighter_data = E.extract_fighter(svc, table_id)
+    if sync_round_intro and FIGHTER_INTRO_ANIM.get(table_id) not in fighter_data.animations:
+        raise ValueError('declare an existing donor animation before enabling round intro sync')
     compiled = compile_fighter(fighter_data)
 
     if step_offset is None:
@@ -1119,7 +1129,13 @@ def install_fighter_slice(
             prom_data[at + 2:at + S.PALETTE_SIZE] = effect[2:]
         log.append(f'palettes: block {variant} (index 0x{index:X}) initialized with SVC sets')
 
-    return prom_data, log, compiled
+    if sync_round_intro:
+        round_intro.install(prom_data, fighter_id)
+        log.append(f'intros: ID ${fighter_id:02X} registered for the native round lifecycle')
+        original[:] = prom_data
+        original_log[:] = log
+
+    return original, original_log, compiled
 
 
 # -----------------------------------------------------------------------------
