@@ -77,3 +77,13 @@ $env:KOF_REHEARSAL_POKE = '4924:0x7d16=0x31,0x7d17=0x31'
 $env:KOF_ROUND_INTRO_RESERVES = '0x101f80:0x31 0x102280:0x31'
 python -m pytest tools/kof2003/match/tests/test_round_intro_runtime.py -q
 ```
+
+### Owner validation / Validação do dono
+
+2026-11-26 — The owner approved Dhalsim's intro animation in `cand-intro-t07`, with the fighter's intro voice still pending. [Dhalsim acceptance record](05-dhalsim-intro-animation-and-voice.md).
+
+_PT-BR: Em 26/11/2026, o dono aprovou a animação de intro do Dhalsim no `cand-intro-t07`, com a voz de intro do lutador ainda pendente._ [Registro de aceite do Dhalsim](05-dhalsim-intro-animation-and-voice.md).
+
+The round lifecycle registers prepared fighters individually in the same image. The end-to-end multi-fighter build still needs a single installation of shared tables followed by per-ID frame and lookup updates. For example, `relocate_frames.place_frames` currently requires the shared frame-bank table area to be empty. The unified candidate is the integration check for that preparation path. [Multi-slot tool inventory](../../../wayfinder/special-ops-trio/tickets/01-what-slots-31-and-32-need.md).
+
+_PT-BR: O ciclo do round registra lutadores preparados um a um na mesma imagem. Para montar o elenco completo, ainda é preciso instalar as tabelas compartilhadas uma vez e atualizar quadros e consultas por ID. Por exemplo, `relocate_frames.place_frames` ainda exige que a área compartilhada da tabela de bancos de quadros esteja vazia. O candidato unificado é a prova de integração desse preparo._ [Inventário das ferramentas por ID](../../../wayfinder/special-ops-trio/tickets/01-what-slots-31-and-32-need.md).

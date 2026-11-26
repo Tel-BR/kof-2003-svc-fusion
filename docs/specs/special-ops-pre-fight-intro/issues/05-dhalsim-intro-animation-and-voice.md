@@ -60,3 +60,7 @@ _PT-BR: **Teste sensorial do dono no `Jogar-Ensaio.cmd` (cand-intro):**_
   - _**Bug de temporização do force:** A troca de memória (`KOF_REHEARSAL_FORCE="-1:0x31@1000"`) falhou na segunda execução quando a escolha de personagens terminou antes do quadro 1000._
   - _O critério de aceitação da animação permanece pendente de confirmação visual em execução durante a intro da luta._
 
+- 2026-11-26 — **Owner approved the visual intro in `cand-intro-t07`.** The owner confirmed the Dhalsim intro animation in the Rehearsal. This resolves the visual acceptance pending in the previous run. Voice remains open in [ticket 10](10-dhalsim-intro-voice-placement.md). The shared round lifecycle and replay are recorded in [ticket 07](07-announcer-sync-and-neutral-transition.md).
+
+_PT-BR: **O dono aprovou a intro visual no `cand-intro-t07`.** O dono confirmou a animação de intro do Dhalsim no Ensaio. Isso resolve a confirmação visual pendente no teste anterior. A voz segue aberta no [Ticket 10](10-dhalsim-intro-voice-placement.md). O ciclo compartilhado do round e o replay estão no [Ticket 07](07-announcer-sync-and-neutral-transition.md)._
+
