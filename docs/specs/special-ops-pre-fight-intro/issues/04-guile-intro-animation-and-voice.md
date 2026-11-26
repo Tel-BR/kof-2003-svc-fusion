@@ -1,7 +1,7 @@
 ---
 title: "Guile ($30) authentic round intro animation and safe VROM voice"
-triage: ready-for-human
-status: closed
+triage: ready-for-agent
+status: open
 ---
 
 # 04 Guile ($30) authentic round intro animation and safe VROM voice
@@ -31,6 +31,8 @@ _PT-BR: Implementar a sequência autêntica de entrada de round do Guile (`$30`)
 - [x] `docs/fighters/guile.md` updated with pre-fight and intro technical declarations.
 - [x] Static ROM and animation script unit tests pass with zero regressions.
 
+- [ ] Playable runtime verification of Guile round intro animation and voice in unified candidate.
+
 _PT-BR:_
 
 - _[x] Script de passos de `action $0370` e descritores de quadros de sprite do Guile instalados no Espaço Acrescentado sem colidir com dados existentes._
@@ -39,3 +41,10 @@ _PT-BR:_
 - _[x] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
 - _[x] `docs/fighters/guile.md` atualizado com as declarações técnicas de pré-luta e intro._
 - _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
+- _[ ] Verificação jogável em execução da animação e voz de intro do Guile em candidato unificado._
+
+## Comments
+
+- 2026-11-26 — **Reopened by owner instruction.** The ticket was closed prematurely based solely on static unit tests (`test_guile_intro_animation_voice.py`). Guile was never installed in a unified playable ROM candidate; playtesting `Jogar-Ensaio.cmd` ran `cand-selection`, where Guile was unmapped in combat (resulting in black silhouette and Ash fallback voice). The ticket remains open until Guile's intro animation and voice are verified in runtime within a unified candidate.
+
+_PT-BR: **Reaberto por instrução do dono.** O ticket foi fechado prematuramente com base apenas em testes unitários estáticos (`test_guile_intro_animation_voice.py`). O Guile nunca foi instalado em uma ROM candidata jogável unificada; o teste prático de `Jogar-Ensaio.cmd` abria o `cand-selection`, onde o Guile não estava mapeado na luta (gerando vulto preto e voz padrão do Ash). O ticket permanece aberto até a animação e voz de intro do Guile serem verificadas em execução dentro de um candidato unificado._

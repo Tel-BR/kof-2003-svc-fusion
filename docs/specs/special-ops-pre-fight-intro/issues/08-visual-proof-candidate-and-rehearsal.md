@@ -61,13 +61,20 @@ _PT-BR: **Reprovação sensorial do dono (R=1)** no teste jogável de `Jogar-Ens
   - Headless screenshot battery verified: `dhalsim_5600.png` captures Dhalsim performing the lotus levitation sequence with 154 colors in the P1 sprite bounding box, eliminating the black silhouette symptom.
   - Root shortcut `Jogar-Ensaio.cmd` repointed to `cand-intro` launcher (`Jogar-Ensaio.ps1`), verified with `-Smoke`.
 
-_PT-BR: **Candidato de prova parcial entregue para teste da intro do Dhalsim ($31).**_
-  - _`cand-intro` compilado em `private/work/special-ops-trio/cand-intro/`:_
-    - _Programa stock remendado com tabelas de ação realocadas, paletas de ensaio, lookups de slot fiados e banco de quadros por ID (`imported_id=0x31`)._
-    - _Poses autênticas do SVC tabela 20 (487 poses em `0x700000`, 20.876 bytes; tiles no Espaço Acrescentado `0x45149`–`0x473B6`)._
-    - _137 ações compiladas (1.367 passos) em `0x710000`, incluindo `action $0370` (silenciosa até o ticket 10)._
-    - _Tabelas de varredura de rivais mapeando `$31` para `action $0370` genérica._
-    - _Descritor gráfico de 128 MiB com pares C13/C14 do Dhalsim._
-    - _Player nativo recompilado com suporte a forçamento universal no `rehearsal_monitor.c` (`KOF_REHEARSAL_FORCE="-1:0x31@1000"`)._
-  - _Bateria de capturas headless verificada: `dhalsim_5600.png` captura Dhalsim realizando a levitação em lótus com 154 cores na caixa de sprite do P1, eliminando o sintoma do vulto preto._
-  - _Atalho na raiz `Jogar-Ensaio.cmd` reapontado para o lançador de `cand-intro` (`Jogar-Ensaio.ps1`), verificado com `-Smoke`._
+- 2026-11-26 — **Owner sensory rejection (R=2) on partial proof candidate (`cand-intro`):**
+  - **Sensory findings:**
+    1. Dhalsim appeared with authentic idle stance graphics and palettes (no black silhouette), confirming sprite bank injection.
+    2. However, Dhalsim did **not execute the round intro animation** (`action $0370`), appearing directly in standing idle posture (State `$000`). Root cause: announcer synchronization and neutral transition (ticket 07) are required to sequence State `$0C0` during round start.
+    3. On second launch, Dhalsim did not appear at all because character selection completed prior to frame 1000, causing `KOF_REHEARSAL_FORCE="-1:0x31@1000"` to miss the swap window.
+    4. Moving backwards and pressing attack buttons caused an engine freeze because combat moveset stubs do not handle combat actions (expected at this stage, but highlights need for clean lifecycle transition to neutral idle).
+    5. The trio was absent from the character selection screen because `cand-intro` was isolated from the approved `cand-selection` build.
+  - **Action taken:** Reopened [ticket 04](04-guile-intro-animation-and-voice.md) and updated [ticket 05](05-dhalsim-intro-animation-and-voice.md). Ticket 08 remains open pending a unified candidate integrating the approved character selection, announcer synchronization (ticket 07), and verified runtime intro playback for the trio.
+
+_PT-BR: **Reprovação sensorial do dono (R=2) no candidato de prova parcial (`cand-intro`):**_
+  - _**Constatações sensoriais:**_
+    _1. O Dhalsim apareceu com gráficos e paletas autênticos na postura parada (sem vulto preto), confirmando a injeção do banco de sprites._
+    _2. Contudo, o Dhalsim **não executou a animação de intro** (`action $0370`), surgindo direto na base parada (Estado `$000`). Causa raiz: a sincronização do anunciador e transição para o neutro (ticket 07) são necessárias para sequenciar o Estado `$0C0` na abertura da luta._
+    _3. Na segunda execução, o Dhalsim não apareceu porque a escolha de personagens foi concluída antes do quadro 1000, fazendo o `KOF_REHEARSAL_FORCE="-1:0x31@1000"` perder a janela de substituição._
+    _4. Andar para trás e apertar botões de ataque causou travamento do motor porque os stubs de combate não tratam ações de ataque (esperado para esta etapa, mas ressalta a necessidade de transição limpa para o neutro)._
+    _5. O trio estava ausente da grade de seleção porque o `cand-intro` foi isolado do build aprovado de `cand-selection`._
+  - _**Ação tomada:** Reaberto o [ticket 04](04-guile-intro-animation-and-voice.md) e atualizado o [ticket 05](05-dhalsim-intro-animation-and-voice.md). O ticket 08 permanece aberto até a entrega de um candidato unificado integrando a seleção aprovada, a sincronização do locutor (ticket 07) e a execução comprovada da intro do trio na luta._
