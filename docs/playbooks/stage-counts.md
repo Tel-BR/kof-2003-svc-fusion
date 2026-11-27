@@ -156,3 +156,9 @@ T counts four installer tests and one headless replay test. E counts the cutscen
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
 | Headless visual proof runner / Executor da prova visual headless | 2 | 3 | 0 | 0 | [Open ticket 08](../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md). Two confirmed red/green cases of five passing command tests. Visual and audio acceptance pending. / _Dois ciclos red/green confirmados de cinco testes do comando que passaram. Aceite visual e sonoro pendente._ |
+
+## Match HUD installation (2026-11-27) / Instalação do HUD da luta
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Trio name plates and active leader indicator / Placas do trio e indicador do líder ativo | 4 | 7 | 0 | 0 | [Closed ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md). Owner approved the hyphen and indicator. Both sides passed the local draw proof. Playable trio integration belongs to ticket 08. / _O dono aprovou o hífen e o indicador. A prova local passou nos dois lados. A integração jogável do trio segue no ticket 08._ |

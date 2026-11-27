@@ -65,7 +65,9 @@ _PT-BR:_
 
 - [Compose and verify three match slots in one image](../../specs/special-ops-trio-composition/issues/03-compose-and-verify-three-match-slots.md) verifies one reproducible synthetic image with the three Match and round intro registrations. The playable candidate follows the [Pre-fight & Intro proof ticket](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md). / _Prova uma imagem sintética reproduzível com os três registros de luta e intro. O candidato jogável segue no ticket de prova de Pré-luta e Intro._
 
-- [Pre-fight & Intro proof runner](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md) can capture the three proof PNGs from a prepared candidate. The installed HUD and trio round integration are still required before updating the Rehearsal shortcut. / _O executor pode capturar os três PNGs de prova a partir de um candidato preparado. A instalação do HUD e a integração do round do trio ainda precedem a atualização do atalho do Ensaio._
+- [Pre-fight & Intro proof runner](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md) can capture the three proof PNGs from a prepared candidate. The unified Rehearsal still requires the trio's integrated round lifecycle. / _O executor pode capturar os três PNGs de prova a partir de um candidato preparado. O Ensaio unificado ainda depende do ciclo de round integrado do trio._
+
+- [Match HUD name plates and leader indicator](../../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) installs the trio's two-sided name plates, including reserve-bank variants. The owner approved the Chun-Li hyphen and the native lifebar cap used beside the active leader's name. The Rehearsal opens `cand-guile-hud` for the local HUD proof. / _Instala as placas do trio nos dois lados, incluindo as versões dos reservas. O dono aprovou o hífen de Chun-Li e a ponta da barra nativa usada ao lado do nome do líder ativo. O Ensaio abre o `cand-guile-hud` para a prova local do placar._
 
 ## Not yet specified
 

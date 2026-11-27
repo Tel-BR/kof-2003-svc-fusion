@@ -100,9 +100,10 @@ Implementar a etapa de Pré-luta e Intro limpa sob a ADR 0005 para o trio Opera�
 ### Match HUD Fix-Layer Name Plates (S1 ROM)
 - Replaces legacy letter-splicing with clean typography rendered from the KOF 2003 HUD Name Alphabet:
   - Spells `GUILE` (5 tiles), `DHALSIM` (7 tiles), and `CHUN-LI` (7 tiles including custom hyphen).
-  - Uses native fix-layer text coordinates at `$1ED44` in the S1 ROM.
-  - When the active fighter is the designated Team Leader, the native Leader badge is positioned adjacent to their fix-layer name plate.
-  - Lookup tables at `$6EA9E` and fix-layer name pointer tables are extended to cleanly resolve IDs `$30`, `$31`, `$32`.
+  - Stores the tiles in S1. The program keeps the native `$1ED44` draw routine, extends the strings at `$6EA9E` and relocates the position table from `$6EA50` with the new entries for IDs `$30`, `$31`, `$32`.
+  - Shows the leader indicator beside the active imported fighter's fix-layer name plate when their slot matches the designated Team Leader slot. See [ticket 02](issues/02-match-hud-name-plates-and-leader-indicator.md) for the native lifebar trace and visual acceptance.
+
+_PT-BR: A S1 guarda os tiles. O programa usa a rotina de desenho em `$1ED44`, estende as sequências em `$6EA9E` e realoca a tabela de posições de `$6EA50` com entradas para `$30`, `$31` e `$32`. O indicador aparece junto ao nome do importado ativo quando sua posição é a do líder eleito. O [ticket 02](issues/02-match-hud-name-plates-and-leader-indicator.md) registra o rastreamento da barra nativa e o aceite visual._
 
 ### Authentic SVC Round Intro Animations (`action $0370`)
 - State `$0C0` (`$0409CC`) dispatches the generic round entrance animation via action code `action D0 = $0370`:

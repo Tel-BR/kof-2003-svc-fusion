@@ -89,11 +89,8 @@ def extract_alphabet(program: bytes, srom: bytes):
     return alphabet
 
 
-def render_name(program: bytes, srom: bytes, text: str, alignment: str):
-    """Return fix tiles, aligned to the requested player's native edge."""
-    if alignment not in ("left", "right"):
-        raise ValueError("alignment must be left or right")
-    alphabet = extract_alphabet(program, srom)
+def render_plate(alphabet, text: str, *, right_aligned: bool) -> list[bytes]:
+    """Render a name from an extracted alphabet at the player's native edge."""
     if not text or set(text) - alphabet.keys():
         raise ValueError("unavailable HUD glyph")
     pixels = _compose([alphabet[c] for c in text])
@@ -101,6 +98,13 @@ def render_name(program: bytes, srom: bytes, text: str, alignment: str):
     count = max(len(text), (width + 6 + 7) // 8)
     if not 2 <= count <= 7:
         raise ValueError("HUD name does not fit")
-    left = 6 if alignment == "left" else count * 8 - 6 - width
+    left = count * 8 - 6 - width if right_aligned else 6
     padded = [[0] * left + row + [0] * (count * 8 - width - left) for row in pixels]
     return [encode_tile([row[8*i:8*i+8] for row in padded]) for i in range(count)]
+
+
+def render_name(program: bytes, srom: bytes, text: str, alignment: str) -> list[bytes]:
+    """Return fix tiles, aligned to the requested player's native edge."""
+    if alignment not in ("left", "right"):
+        raise ValueError("alignment must be left or right")
+    return render_plate(extract_alphabet(program, srom), text, right_aligned=alignment == "right")

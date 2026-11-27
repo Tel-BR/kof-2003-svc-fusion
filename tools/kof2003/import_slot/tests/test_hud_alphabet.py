@@ -24,3 +24,89 @@ def test_native_hud_names_fit_both_players(roms, text, count):
         assert all(len(tile) == 32 for tile in tiles)
         assert any(any(tile) for tile in tiles)
         assert render_name(*roms, text, alignment) == tiles
+
+
+def test_chun_li_has_a_short_outlined_hyphen_on_both_sides(roms):
+    for alignment, stroke_start in (('left', 31), ('right', 37)):
+        tiles = render_name(*roms, 'CHUN-LI', alignment)
+        columns = []
+        for x in range(stroke_start, stroke_start + 3):
+            tile, column = divmod(x, 8)
+            group = (0x10, 0x18, 0, 8)[column // 2]
+            shift = 4 * (column % 2)
+            columns.append([(value >> shift) & 0xf for value in tiles[tile][group:group + 8]])
+        ink = columns[0][4]
+        assert ink not in (0, 10)
+        assert columns == [[0, 0, 0, 10, ink, 10, 0, 0]] * 3
+
+
+def test_installed_plates_reference_tiles_for_both_players(roms):
+    from match_hud import install_hud
+
+    original, fix = roms
+    program, srom = install_hud(original, fix)
+    position_table = int.from_bytes(program[0x1F8AE:0x1F8B2], 'big')
+    assert program[position_table:position_table + 0x4E] == original[0x6EA50:0x6EA9E]
+    used = set()
+    for slot, text, count, position in (
+        (0x30, 'GUILE', 5, 0x7427),
+        (0x31, 'DHALSIM', 7, 0x73E7),
+        (0x32, 'CHUN-LI', 7, 0x73E7),
+    ):
+        left, right = program[0x6E9D0 + slot * 2:0x6E9D2 + slot * 2]
+        assert left == right and right >= 0x4E and right % 2 == 0
+        at = position_table + right
+        assert int.from_bytes(program[at:at + 2], 'big') == position
+
+        extension = 0x53554
+        at = extension + right - 0x4E
+        string = extension + int.from_bytes(program[at:at + 2], 'big')
+        codes = program[string + 1:string + 1 + count]
+        assert program[string] == len(set(codes)) == count
+        assert all(code >= 0xB6 for code in codes) and used.isdisjoint(codes)
+        used.update(codes)
+        for alignment, page in (('left', 0xB00), ('right', 0xC00)):
+            expected = render_name(original, fix, text, alignment)
+            for bank in range(4):
+                offsets = [(bank * 0x1000 + page + code) * 32 for code in codes]
+                bank_tiles = [srom[offset:offset + 32] for offset in offsets]
+                if bank in (0, 3):
+                    assert bank_tiles == expected
+                else:
+                    # Banks 1 and 2 alternate the retained pixel across each 8-pixel row.
+                    phase = bank - 1
+                    assert bank_tiles == [bytes(value & (0x0F if i % 2 == phase else 0xF0)
+                                                for i, value in enumerate(tile)) for tile in expected]
+
+    assert program[0x6EA50:0x6EBCE] == original[0x6EA50:0x6EBCE]
+    assert install_hud(original, fix) == (program, srom)
+
+
+def test_installer_rejects_an_existing_name_for_an_import_slot(roms):
+    from match_hud import install_hud
+
+    program, fix = roms
+    conflict = bytearray(program)
+    conflict[0x6E9D0 + 2 * 0x31] = 0
+    with pytest.raises(ValueError, match=r'\$31.*name'):
+        install_hud(bytes(conflict), fix)
+
+
+def test_installer_requires_a_transparent_tile_to_hide_the_badge(roms):
+    from match_hud import install_hud
+
+    program, fix = roms
+    conflict = bytearray(fix)
+    conflict[(0x3000 + 0x80) * 32] = 1
+    with pytest.raises(ValueError, match='badge.*transparent'):
+        install_hud(program, bytes(conflict))
+
+
+def test_installer_requires_the_native_name_mirror_in_bank_three(roms):
+    from match_hud import install_hud
+
+    program, fix = roms
+    damaged = bytearray(fix)
+    damaged[(0x3000 + 0xB00) * 32] ^= 1
+    with pytest.raises(ValueError, match='HUD name pages.*bank 3'):
+        install_hud(program, bytes(damaged))
