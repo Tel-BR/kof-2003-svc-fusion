@@ -107,8 +107,9 @@ def slot_resources(slot):
                 for table in range(2)]
     commands = bytes([slot, 1] * 6) + bytes([slot, 2] * 6) + b'\xff' * 4
     sound = b''.join(((slot << 8) | i).to_bytes(2, 'big') for i in (1, 2, 3)) + b'\xff\xff'
-    record = bytes.fromhex('0001 00010101 0009') + bytes([slot, ordinal]) + bytes.fromhex('80 0000000000')
-    frames = bytes.fromhex('0002 0003') + record + record
+    first_tile = 0x80400 + ordinal * 0x400
+    record = bytes.fromhex('0001 0101') + first_tile.to_bytes(4, 'big') + bytes.fromhex('80 00')
+    frames = bytes.fromhex('0002 0007') + record + record
     steps = bytes.fromhex('0002 0003') + bytes([slot]) * 8
     palettes = bytes((slot + i) % 255 + 1 for i in range(match.PALETTE_BYTES))
     rows = bytes((slot * 3 + i) & 0xFF for i in range(match.ROWS_SIZE))
@@ -123,7 +124,7 @@ def slot_resources(slot):
         'palettes': (palettes, {'index': hex(0x7000 + ordinal * 0x40)}),
         'rows': (rows, {}),
     }
-    return files, {'first': hex(0x80400 + ordinal * 0x400), 'count': 0x100}
+    return files, {'first': hex(first_tile), 'count': 0x100}
 
 
 def write_declaration(directory, slot=SLOT, change=None):
@@ -266,6 +267,105 @@ def test_identical_inputs_produce_identical_outputs(work):
         assert (out1 / name).read_bytes() == (out2 / name).read_bytes()
 
 
+TWO_RANGE_FRAME = bytes.fromhex('0002 0002 0702 0102 1239 12 25 7856')
+TWO_GRAPHICS_RANGES = (
+    {'source_first': '0x11230', 'first': '0x80400', 'count': 10},
+    {'source_first': '0x27850', 'first': '0x97800', 'count': 7},
+)
+
+
+def declare_graphics(frame, ranges):
+    def change(declaration, directory):
+        declaration['resources']['tiles'] = ranges
+        (directory / 'frames.bin').write_bytes(frame)
+    return change
+
+
+def test_command_resolves_two_graphics_ranges_in_one_frame(work):
+    # One format 2 frame, with two tile numbers in different source ranges
+    # and different per-tile attributes. Both directory entries alias it.
+    program = selection_program()
+    ranges = list(TWO_GRAPHICS_RANGES)
+    declaration, _ = write_declaration(work, change=declare_graphics(TWO_RANGE_FRAME, ranges))
+    result, source, output = run(program, work, declaration)
+    assert result.returncode == 0, result.stderr
+    assert source.read_bytes() == program
+    assert (work / 'frames.bin').read_bytes() == TWO_RANGE_FRAME
+    out = (output / 'program.bin').read_bytes()
+    bank = 0x100000 + long(out, match.FRAME_BANKS + 4 * SLOT)
+    expected = bytes.fromhex('0002 0002 0702 0102 0409 82 95 7806')
+    assert out[bank:bank + len(expected)] == expected
+    assert json.loads((output / 'metadata.json').read_text())['tiles'] == ranges
+
+
+@pytest.mark.parametrize(('extra', 'problem'), (
+    ([], 'no declared graphics range'),
+    ([{'source_first': '0x27855', 'first': '0xA3400', 'count': 2}], 'ambiguous graphics range'),
+), ids=('missing', 'ambiguous'))
+def test_command_reports_unresolved_tile_without_publishing(work, extra, problem):
+    ranges = list(TWO_GRAPHICS_RANGES[:1 if not extra else 2]) + extra
+    program = selection_program()
+    declaration, _ = write_declaration(work, change=declare_graphics(TWO_RANGE_FRAME, ranges))
+    declaration_bytes = declaration.read_bytes()
+    result, source, output = run(program, work, declaration)
+    assert result.returncode == 1
+    assert f'frame 0: tile 1 (0x27856): {problem}' in result.stderr
+    assert source.read_bytes() == program
+    assert declaration.read_bytes() == declaration_bytes
+    assert (work / 'frames.bin').read_bytes() == TWO_RANGE_FRAME
+    assert not output.exists()
+
+
+def test_command_expands_a_compact_frame_and_keeps_following_directory_entries(work):
+    # Format 1 draws a two-tile run through a mask, followed by a blank frame.
+    # Entries 0 and 2 alias the run. Its two destinations are not consecutive.
+    frame = bytes.fromhex('0003 0008 0003 0701 0103 0001 23FF A0 00 0001 0000')
+    ranges = [
+        {'source_first': '0x123FF', 'first': '0x80400', 'count': 1},
+        {'source_first': '0x12400', 'first': '0x97800', 'count': 1},
+    ]
+    declaration, _ = write_declaration(work, change=declare_graphics(frame, ranges))
+    result, _, output = run(selection_program(), work, declaration)
+    assert result.returncode == 0, result.stderr
+    out = (output / 'program.bin').read_bytes()
+    bank = 0x100000 + long(out, match.FRAME_BANKS + 4 * SLOT)
+    expected = bytes.fromhex('0003 0009 0003 0706 0103 A000 0400 80 90 7800 0001 0000')
+    assert out[bank:bank + len(expected)] == expected
+
+
+def test_command_checks_every_tile_in_a_legacy_range(work):
+    frame = bytes.fromhex('0001 0001 0102 0008 04FF C0 00')
+    ranges = {'first': '0x80400', 'count': 0x100}
+    declaration, _ = write_declaration(work, change=declare_graphics(frame, ranges))
+    program = selection_program()
+    result, source, output = run(program, work, declaration)
+    assert result.returncode == 1
+    assert 'frame 0: tile 1 (0x80500): no declared graphics range' in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(('frame', 'expected'), (
+    ('0001 0700 0102 0001 1230 C000', '0001 0700 0102 0008 0400 C000'),
+    ('0001 0703 0102 0012 1230 1231', '0001 0703 0102 0082 0400 0401'),
+    ('0001 0704 0102 1212 3031', '0001 0704 0102 0482 0001'),
+    ('0001 0705 0102 C000 1230 12 14 1231', '0001 0705 0102 C000 0400 82 84 0401'),
+    ('0001 0706 0102 C000 1230 12 14 1231', '0001 0706 0102 C000 0400 82 84 0401'),
+    ('0001 0707 0103 0012 A000 1230 1231', '0001 0707 0103 0082 A000 0400 0401'),
+    ('0001 0708 0103 0012 A000 1230 1231', '0001 0708 0103 0082 A000 0400 0401'),
+    ('0001 0709 0103 1212 A000 3031', '0001 0709 0103 0482 A000 0001'),
+    ('0001 070A 0103 1212 A0 3031', '0001 070A 0103 0482 A0 0001'),
+), ids=('format-0', 'format-3', 'format-4', 'format-5', 'format-6', 'format-7', 'format-8', 'format-9', 'format-A'))
+def test_command_remaps_tiles_in_each_native_encoding(work, frame, expected):
+    ranges = {'source_first': '0x11230', 'first': '0x80400', 'count': 2}
+    declaration, _ = write_declaration(work, change=declare_graphics(bytes.fromhex(frame), ranges))
+    result, _, output = run(selection_program(), work, declaration)
+    assert result.returncode == 0, result.stderr
+    out = (output / 'program.bin').read_bytes()
+    bank = 0x100000 + long(out, match.FRAME_BANKS + 4 * SLOT)
+    assert out[bank:bank + len(bytes.fromhex(frame))] == bytes.fromhex(expected)
+
+
 def remove(field):
     def change(declaration, _):
         del declaration['resources'][field]
@@ -323,6 +423,10 @@ REJECTIONS = (
     ('selection palettes', None, place('palettes', index='0x77F0'), "'palettes' (0x1EFE00-0x1F0600) overlaps selection storage"),
     ('occupied', tampered(0x56008, 0), None, "'state' at 0x56000-0x56B44 is not empty"),
     ('selection tiles', None, place('tiles', first='0x80200'), 'overlaps the selection tiles'),
+    ('overlapping destinations', None, declare_graphics(TWO_RANGE_FRAME, [
+        TWO_GRAPHICS_RANGES[0], {**TWO_GRAPHICS_RANGES[1], 'first': '0x80408'},
+    ]), 'tiles[0] destination 0x80400-0x8040A overlaps tiles[1] destination 0x80408-0x8040F'),
+    ('truncated frame record', None, replace_blob('frames', TWO_RANGE_FRAME[:-1]), 'frame 0: truncated frame body'),
     ('slot', None, add('slot_id', '0x33'), 'unsupported match slot $33'),
 )
 

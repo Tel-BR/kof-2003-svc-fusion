@@ -28,7 +28,10 @@ must sit in the free fixed slot space, the frame directory at the start of its o
 bank beyond the frame bank, the step directory inside the readable part of that
 window, palettes in palette storage, tiles in the Added Space; nothing may overlap
 another declared resource or storage owned by Selection or this stage, and every
-target byte must be empty. Any failure prints a diagnostic and publishes nothing.
+target byte must be empty. Each frame tile is resolved through the declared tile
+ranges before placement. A legacy {first, count} object describes tiles already
+at their destination. A list of {source_first, first, count} objects describes
+source-to-destination mappings. Any failure prints a diagnostic and publishes nothing.
 
 The native announcer and the 68000 sound table are not touched. The command and
 sound lists are registered in this stage's own per-ID tables (`COMMAND_LISTS`,
@@ -429,14 +432,81 @@ def _plan(resources, blobs):
     return plan, bank, index
 
 
-def _check_tiles(tiles):
-    first, count = _number(tiles.get('first'), 'first tile'), _number(tiles.get('count'), 'tile count')
-    end = first + count
-    if count <= 0 or not (ADDED_SPACE[0] <= first and end <= ADDED_SPACE[1]):
-        raise ValueError(f'tile range {_span(first, end)} is outside the Added Space')
-    if first < SELECTION_TILES[1] and SELECTION_TILES[0] < end:
-        raise ValueError(f'tile range {_span(first, end)} overlaps the selection tiles {_span(*SELECTION_TILES)}')
-    return {'first': hex(first), 'count': count}
+class GraphicsRange(NamedTuple):
+    source_first: int
+    first: int
+    count: int
+
+
+def _tile_ranges(tiles: object) -> tuple[list[GraphicsRange], dict | list[dict]]:
+    legacy = isinstance(tiles, dict)
+    declarations = [tiles] if legacy else tiles
+    if not isinstance(declarations, list) or not declarations:
+        raise ValueError('tiles must declare at least one graphics range')
+    ranges, metadata = [], []
+    for index, item in enumerate(declarations):
+        if not isinstance(item, dict):
+            raise ValueError(f'tiles[{index}] must be a graphics range object')
+        for field in ('first', 'count', 'source_first'):
+            if field in item and type(item[field]) not in (int, str):
+                raise ValueError(f'tiles[{index}].{field} must be an integer')
+        first = _number(item.get('first'), 'first tile')
+        count = _number(item.get('count'), 'tile count')
+        end = first + count
+        if count <= 0 or not (ADDED_SPACE[0] <= first and end <= ADDED_SPACE[1]):
+            raise ValueError(f'tile range {_span(first, end)} is outside the Added Space')
+        if first < SELECTION_TILES[1] and SELECTION_TILES[0] < end:
+            raise ValueError(f'tile range {_span(first, end)} overlaps the selection tiles {_span(*SELECTION_TILES)}')
+        source = _number(item.get('source_first', first if legacy else None), 'first source tile')
+        if source < 0 or source + count > ADDED_SPACE[1]:
+            raise ValueError(f'source tile range {_span(source, source + count)} is outside the 20-bit tile space')
+        ranges.append(GraphicsRange(source, first, count))
+        entry = {'first': hex(first), 'count': count}
+        if not legacy or 'source_first' in item:
+            entry['source_first'] = hex(source)
+        metadata.append(entry)
+    return ranges, metadata[0] if legacy else metadata
+
+
+def _resolve_tile(ranges: list[GraphicsRange], reference: int, tile: int) -> int:
+    matches = [item for item in ranges if item.source_first <= tile < item.source_first + item.count]
+    if len(matches) != 1:
+        problem = 'ambiguous graphics range' if matches else 'no declared graphics range'
+        raise ValueError(f'tile {reference} (0x{tile:X}): {problem}')
+    item = matches[0]
+    return item.first + tile - item.source_first
+
+
+def _resolve_frames(blob: bytes, count: int, ranges: list[GraphicsRange]) -> bytes:
+    offsets = [2 * word(blob, index * 2) for index in range(count)]
+    first_entries: dict[int, int] = {}
+    for index, offset in enumerate(offsets):
+        first_entries.setdefault(offset, index)
+    starts = sorted(first_entries)
+    resolved = bytearray(blob[:2 * count])
+    mapped_offsets: dict[int, int] = {}
+    for start, end in zip(starts, [*starts[1:], len(blob)]):
+        index = first_entries[start]
+        if len(resolved) // 2 > 0xFFFF:
+            raise ValueError(f'frame {index}: resolved offset exceeds the directory word limit')
+        mapped_offsets[start] = len(resolved) // 2
+        try:
+            record = frames.remap_frame(blob[start:end], lambda ref, tile: _resolve_tile(ranges, ref, tile))
+        except ValueError as error:
+            raise ValueError(f'frame {index}: {error}') from None
+        resolved.extend(record)
+    for index, offset in enumerate(offsets):
+        put_word(resolved, 2 * index, mapped_offsets[offset])
+    return bytes(resolved)
+
+
+def _check_tile_placements(ranges: list[GraphicsRange]) -> None:
+    ordered = sorted(enumerate(ranges), key=lambda entry: entry[1].first)
+    for (index, item), (other_index, other) in zip(ordered, ordered[1:]):
+        end = item.first + item.count
+        if other.first < end:
+            raise ValueError(f'tiles[{index}] destination {_span(item.first, end)} overlaps '
+                             f'tiles[{other_index}] destination {_span(other.first, other.first + other.count)}')
 
 
 OWNERS = (*((start, end, 'selection storage') for start, end in selection.STORAGE),
@@ -480,7 +550,9 @@ def register_slot(program: bytes, slot, fighter, resources, blobs):
     if program[REGISTRY + slot]:
         raise ValueError(f'slot ${slot:02X} is already registered')
     counts = _validate_contents(blobs)
-    tiles = _check_tiles(resources['tiles'])
+    ranges, tiles = _tile_ranges(resources['tiles'])
+    blobs = {**blobs, 'frames': _resolve_frames(blobs['frames'], counts['frames'], ranges)}
+    _check_tile_placements(ranges)
     plan, bank, palette_index = _plan(resources, blobs)
     _check_placements(program, plan)
     _check_not_borrowed(program, blobs)

@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import sys
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 ROOT = Path(__file__).resolve().parents[3]
 PRIVATE = ROOT / 'private'
@@ -125,59 +126,146 @@ def read_long(data, offset):
     return int.from_bytes(data[offset:offset + 4], 'big')
 
 
-def move_frame(data, start, limit):
+WORD_MASKS = (0, 5, 7, 9)
+BYTE_MASKS = (1, 6, 8, 10)
+EXPLICIT_TILES = (2, 5, 6)
+WORD_TILES = (3, 7, 8)
+TILE_BYTES = (0, 0, 3, 2, 1, 3, 3, 2, 2, 1, 1)
+
+
+class FrameLayout(NamedTuple):
+    masks: int
+    tiles: int
+    drawn: int
+
+
+def _frame_layout(data: bytes | bytearray, start: int, limit: int) -> FrameLayout:
     if start + 4 > limit:
         raise ValueError('truncated frame header')
     fmt, columns, rows = data[start + 1:start + 4]
-    if fmt > 10 or (fmt in (0, 5, 7, 9) and rows > 16) or (fmt in (1, 6, 8, 10) and rows > 8):
+    if fmt > 10 or (fmt in WORD_MASKS and rows > 16) or (fmt in BYTE_MASKS and rows > 8):
         raise ValueError('unsupported frame format or row count')
+    body = start + 4
     if not columns or not rows:
-        return
-    cursor = start + 4
-
-    def require(length):
-        if cursor + length > limit:
-            raise ValueError('truncated frame body')
-
-    def raise_attribute(offset):
-        if data[offset] & 0x80:
-            raise ValueError('frame already refers to Added Space')
-        data[offset] |= 0x80
-
+        return FrameLayout(body, body, 0)
+    masks = body
     if fmt in (0, 1):
-        require(4 + columns * (2 if fmt == 0 else 1))
-        if data[cursor + 1] & 8:
-            raise ValueError('frame already refers to Added Space')
-        data[cursor + 1] |= 8
-        return
-
+        masks += 4
     if fmt in (3, 4, 7, 8, 9, 10):
-        require(2)
-        raise_attribute(cursor + 1)
-        cursor += 2
+        masks += 2
 
-    if fmt in (0, 5, 7, 9):
-        require(columns * 2)
-        masks = [read_word(data, cursor + 2 * c) for c in range(columns)]
-        cursor += columns * 2
-        drawn = sum(bool(mask & (0x8000 >> r)) for mask in masks for r in range(rows))
-    elif fmt in (6, 8, 10):
-        mask_length = columns if fmt == 10 else (columns + 1) & ~1
-        require(mask_length)
-        masks = data[cursor:cursor + columns]
-        cursor += mask_length
-        drawn = sum(bool(mask & (0x80 >> r)) for mask in masks for r in range(rows))
+    tiles = masks
+    if fmt in WORD_MASKS:
+        tiles += columns * 2
+    elif fmt in BYTE_MASKS:
+        tiles += (columns + 1) & ~1 if fmt in (6, 8) else columns
+    if tiles > limit:
+        raise ValueError('truncated frame body')
+    if fmt in WORD_MASKS:
+        drawn = sum((read_word(data, offset) >> (16 - rows)).bit_count() for offset in range(masks, tiles, 2))
+    elif fmt in BYTE_MASKS:
+        drawn = sum((mask >> (8 - rows)).bit_count() for mask in data[masks:masks + columns])
     else:
         drawn = columns * rows
 
-    if fmt in (2, 5, 6):
-        require(drawn * 3)
+    if tiles + TILE_BYTES[fmt] * drawn > limit:
+        raise ValueError('truncated frame body')
+    return FrameLayout(masks, tiles, drawn)
+
+
+def _explicit_tile_offsets(start: int, index: int) -> tuple[int, int]:
+    cursor = start + 3 * index
+    # Each pair is stored as word, attribute, attribute, word.
+    return (cursor + 1, cursor) if index % 2 else (cursor, cursor + 2)
+
+
+def move_frame(data, start, limit):
+    _, tiles, drawn = _frame_layout(data, start, limit)
+    fmt, columns, rows = data[start + 1:start + 4]
+    if not columns or not rows:
+        return
+
+    def raise_attribute(offset, bit=0x80):
+        if data[offset] & bit:
+            raise ValueError('frame already refers to Added Space')
+        data[offset] |= bit
+
+    if fmt in (0, 1):
+        raise_attribute(start + 5, 8)
+    elif fmt in EXPLICIT_TILES:
         for index in range(drawn):
-            raise_attribute(cursor + 3 * index + (2 if index % 2 == 0 else 0))
-    elif fmt in (3, 7, 8):
-        require(drawn * 2)
+            _, attribute = _explicit_tile_offsets(tiles, index)
+            raise_attribute(attribute)
     else:
-        require(drawn)
+        raise_attribute(start + 5)
+
+
+def remap_frame(record: bytes, resolve: Callable[[int, int], int]) -> bytes:
+    """Resolve one native frame's tiles, expanding compact encodings when necessary."""
+    masks, tiles, drawn = _frame_layout(record, 0, len(record))
+    if not drawn:
+        return record
+    fmt, columns = record[1:3]
+    result = bytearray(record)
+    if fmt in EXPLICIT_TILES:
+        for index in range(drawn):
+            tile_at, attribute_at = _explicit_tile_offsets(tiles, index)
+            attr = record[attribute_at]
+            source = ((attr >> 4) << 16) | read_word(record, tile_at)
+            destination = resolve(index, source)
+            result[tile_at:tile_at + 2] = (destination & 0xFFFF).to_bytes(2, 'big')
+            result[attribute_at] = ((destination >> 16) << 4) | (attr & 0xF)
+        return bytes(result)
+
+    if fmt in (0, 1):
+        attribute = 0
+        first = ((record[5] & 0xF) << 16) | read_word(record, 6)
+        destinations = [resolve(index, first + index) for index in range(drawn)]
+        first = destinations[0]
+        if all(tile == first + index for index, tile in enumerate(destinations)):
+            result[5] = (record[5] & 0xF0) | (first >> 16)
+            result[6:8] = (first & 0xFFFF).to_bytes(2, 'big')
+            return bytes(result)
+    else:
+        attribute = record[5] & 0xF
+        width = 2 if fmt in WORD_TILES else 1
+        page_bits = 8 * width
+        high = (record[5] >> 4) << 16
+        if width == 1:
+            high |= record[4] << 8
+        destinations = [resolve(index, high | int.from_bytes(record[at:at + width], 'big'))
+                        for index, at in enumerate(range(tiles, tiles + width * drawn, width))]
+        first = destinations[0]
+        if all(tile >> page_bits == first >> page_bits for tile in destinations):
+            result[5] = ((first >> 16) << 4) | attribute
+            if width == 1:
+                result[4] = (first >> 8) & 0xFF
+            low_mask = (1 << page_bits) - 1
+            for index, tile in enumerate(destinations):
+                at = tiles + width * index
+                result[at:at + width] = (tile & low_mask).to_bytes(width, 'big')
+            return bytes(result)
+
+    # Formats 2, 5 and 6 store the full tile index for each drawn cell.
+    result = bytearray(record[:4])
+    if fmt in WORD_MASKS:
+        result[1] = 5
+        result.extend(record[masks:tiles])
+    elif fmt in BYTE_MASKS:
+        result[1] = 6
+        result.extend(record[masks:masks + columns])
+        if columns % 2:
+            result.append(0)
+    else:
+        result[1] = 2
+    tiles = len(result)
+    # Native explicit records pad an odd tile count to a complete six-byte pair.
+    result.extend(bytes(6 * ((drawn + 1) // 2)))
+    for index, tile in enumerate(destinations):
+        tile_at, attribute_at = _explicit_tile_offsets(tiles, index)
+        result[tile_at:tile_at + 2] = (tile & 0xFFFF).to_bytes(2, 'big')
+        result[attribute_at] = ((tile >> 16) << 4) | attribute
+    return bytes(result)
 
 
 def check_readers(data, installed=False):

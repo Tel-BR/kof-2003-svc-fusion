@@ -61,6 +61,8 @@ _PT-BR:_
 
 - [Define the pre-fight and intro Import Stage for the trio, ready for /to-spec](tickets/12-pre-fight-and-intro-stage.md): Selection deliverables officially approved; pre-fight/intro stage specified with Order Select leader assignment, S1 fix-layer HUD name plates from the KOF 2003 alphabet, authentic SVC round entrance animations ($0C0 -> $000) for Guile/Dhalsim/Chun-Li, 131 safe VROM pages allocated for intro voices, static and runtime lifecycle test seams, and combined automated screenshot + Rehearsal shortcut proof. / _Definir a etapa de importação de pré-luta e intro para o trio, pronta para /to-spec: Entregáveis da seleção aprovados oficialmente; etapa pré-luta/intro definida com ordem e líder na Seleção de Ordem, placas de nome no placar na camada fixa S1 pelo alfabeto do KOF 2003, animações autênticas de intro do SVC ($0C0 -> $000) para Guile/Dhalsim/Chun-Li, 131 páginas seguras de VROM alocadas para as vozes de intro, costuras de teste estáticas e de ciclo de vida, e prova combinada de prints automáticos + atalho do Ensaio._
 
+- [Resolve a frame across declared graphics ranges](../../specs/special-ops-trio-composition/issues/02-resolve-a-frame-across-declared-graphics-ranges.md) covers one slot and multiple Added Space destinations in the same frame, with synthetic CLI proof. / _Prova sintética pela CLI de um slot com tiles de um mesmo quadro em vários destinos no Espaço Acrescentado._
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
