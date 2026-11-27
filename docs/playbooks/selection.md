@@ -248,6 +248,12 @@ Para jogar: abra o atalho; 5 coloca ficha, 1 inicia, Space/A/S/D movem,
 Num4/Num5/Num1/Num2 escolhem, 1 alterna edição do time e Esc sai. A prova cobre
 seleção e ordem, sem afirmar que o combate está pronto._
 
+### Local shortcuts / Atalhos locais
+
+Keep `Jogar-Ensaio.cmd` as the only `.cmd` at the repository root. It currently opens the approved `cand-selection` build for checking the extra row and Order Select. The crop adjuster and SVC recording shortcuts live in `private/atalhos/ferramentas/`. The earlier audio comparisons and upstream report shortcut live in `private/atalhos/diagnosticos/`. The unified match build is tracked in the [Pre-fight & Intro proof ticket](../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md).
+
+_PT-BR: Mantenha `Jogar-Ensaio.cmd` como único `.cmd` na raiz do repositório. Ele abre o `cand-selection` aprovado para conferir a fileira extra e a Seleção de Ordem. Os atalhos do ajustador de recortes e de gravação do SVC ficam em `private/atalhos/ferramentas/`. As comparações antigas de som e o atalho do relato ao autor do port ficam em `private/atalhos/diagnosticos/`. A compilação de luta integrada segue no [ticket de prova de Pré-luta e Intro](../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md)._
+
 ## 6. Fighter Declaration Schema / Esquema da declaração do lutador
 
 Keep one bilingual `docs/fighters/<slug>.md` per fighter, accumulating stages.
