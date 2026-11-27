@@ -63,6 +63,8 @@ _PT-BR:_
 
 - [Resolve a frame across declared graphics ranges](../../specs/special-ops-trio-composition/issues/02-resolve-a-frame-across-declared-graphics-ranges.md) covers one slot and multiple Added Space destinations in the same frame, with synthetic CLI proof. / _Prova sintética pela CLI de um slot com tiles de um mesmo quadro em vários destinos no Espaço Acrescentado._
 
+- [Compose and verify three match slots in one image](../../specs/special-ops-trio-composition/issues/03-compose-and-verify-three-match-slots.md) verifies one reproducible synthetic image with the three Match and round intro registrations. The playable candidate follows the [Pre-fight & Intro proof ticket](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md). / _Prova uma imagem sintética reproduzível com os três registros de luta e intro. O candidato jogável segue no ticket de prova de Pré-luta e Intro._
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->

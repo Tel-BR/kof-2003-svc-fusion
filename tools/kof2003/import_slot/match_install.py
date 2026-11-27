@@ -1,8 +1,9 @@
-"""Match Import Stage: shared match structures on top of Selection, then one slot.
+"""Match Import Stage: register one slot or compose the trio on top of Selection.
 
 Takes a program that already carries the Selection Import Stage
 (`selection_install.py`), installs the shared match structures once and registers
-one Imported Character slot (`$30`, `$31` or `$32`) from its Fighter Declaration.
+the requested Imported Character slots from their Fighter Declarations. Passing
+all three slots (`$30`, `$31` and `$32`) also registers their round intros.
 Nothing is copied from a Template Fighter: every slot entry points at data the
 declaration supplies, and a declaration that names a template, leaves a required
 routing out or reuses an original fighter's state or routine table is refused.
@@ -47,6 +48,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -55,6 +57,7 @@ import map_fighter_handlers as handlers  # noqa: E402
 import rehearsal_palettes  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
 import relocate_frames as frames  # noqa: E402
+import round_intro  # noqa: E402
 import selection_install as selection  # noqa: E402
 import wire_slot_lookups  # noqa: E402
 from selection_install import long, put_long, put_word, word  # noqa: E402
@@ -88,6 +91,7 @@ ROUTINE_DEFAULTS = (handlers.DEFAULT_TABLE1, handlers.DEFAULT_TABLE2)
 PALETTE_TABLES = rehearsal_palettes.TABLES
 PALETTE_BANK, PALETTE_BANK_END = 0x100000, 0x200000
 PALETTE_BYTES = 4 * 16 * 32                  # four variants of 16 palettes
+UNUSED_REFERENCE_ID = 0x3F                   # native default for state, step and palette entries
 GUARDS = wire_slot_lookups.GUARDS
 ADDED_SPACE = (0x80000, 0x100000)
 SELECTION_TILES = (0x80000, 0x80000 + len(SLOTS) * 256)
@@ -170,25 +174,42 @@ assert RELOCATION_END == selection.STORAGE[0][0], 'relocated tables must end whe
 assert CODE + len(ROUTINES) <= AREA_END
 
 
-def slot_rows(slot):
-    """(address, size, offset in the rows resource) of every relocated row of one slot."""
-    rows, offset = [], 0
+class ActionEntry(NamedTuple):
+    name: str
+    address: int
+    source: int
+    size: int
+    offset: int
 
-    def add(address, size):
+
+def _action_entries(slot):
+    entries, offset = [], 0
+
+    def add(name, address, source, size):
         nonlocal offset
-        rows.append((address, size, offset))
+        entries.append(ActionEntry(name, address, source, size, offset))
         offset += size
 
-    for index in range(len(tables.TABLES)):
-        add(relocated_table(index) + slot * tables.ROW_SIZE, tables.ROW_SIZE)
-    for index in range(len(tables.SMALL_TABLES)):
-        add(relocated_small_table(index) + slot * 4, 4)
-    add(WIDE_BASE + slot * tables.WIDE_ROW_SIZE, tables.WIDE_ROW_SIZE)
-    add(MATRIX_BASE + slot * tables.NEW_MATRIX_STRIDE, 4 * ID_COUNT)   # the slot against everyone
-    for fighter in ORIGINAL_IDS:                                       # originals against the slot
-        add(MATRIX_BASE + fighter * tables.NEW_MATRIX_STRIDE + slot * 4, 4)
+    for index, (original, _) in enumerate(tables.TABLES):
+        row = slot * tables.ROW_SIZE
+        add(f'fight action table {index}', relocated_table(index) + row, original + row, tables.ROW_SIZE)
+    for index, (original, _) in enumerate(tables.SMALL_TABLES):
+        add(f'small action table {index}', relocated_small_table(index) + slot * 4, original + slot * 4, 4)
+    row = slot * tables.WIDE_ROW_SIZE
+    add('wide action table', WIDE_BASE + row, tables.WIDE_TABLE + row, tables.WIDE_ROW_SIZE)
+    add('pair matrix row', MATRIX_BASE + slot * tables.NEW_MATRIX_STRIDE,
+        tables.MATRIX + slot * tables.OLD_MATRIX_STRIDE, 4 * ID_COUNT)
+    for fighter in ORIGINAL_IDS:
+        add(f'pair matrix entry for original fighter ${fighter:02X}',
+            MATRIX_BASE + fighter * tables.NEW_MATRIX_STRIDE + slot * 4,
+            tables.MATRIX + fighter * tables.OLD_MATRIX_STRIDE + slot * 4, 4)
     assert offset == ROWS_SIZE
-    return rows
+    return entries
+
+
+def slot_rows(slot):
+    """(address, size, offset in the rows resource) of every relocated row of one slot."""
+    return [(item.address, item.size, item.offset) for item in _action_entries(slot)]
 
 
 # --- shared setup ---------------------------------------------------------------
@@ -288,10 +309,14 @@ ROUTINE_NAMES = ('routines_1', 'routines_2')
 
 
 def _number(value, what):
-    try:
-        return int(value, 0) if isinstance(value, str) else int(value)
-    except (TypeError, ValueError):
-        raise ValueError(f'{what} must be a number') from None
+    if type(value) is int:
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value, 0)
+        except ValueError:
+            pass
+    raise ValueError(f'{what} must be an integer')
 
 
 def _span(start, end):
@@ -309,19 +334,39 @@ def _check_template_free(node, path='declaration'):
             _check_template_free(value, path)
 
 
-def load_declaration(path: Path):
+class FighterDeclaration(NamedTuple):
+    slot: int
+    fighter: str
+    resources: dict
+    blobs: dict[str, bytes]
+    sha256: str
+
+
+def load_declaration(path: Path) -> FighterDeclaration:
     """Read a Fighter Declaration and its resource files; refuse anything incomplete."""
-    declaration = json.loads(path.read_text(encoding='utf-8'))
+    content = path.read_bytes()
+    declaration = json.loads(content.decode('utf-8'))
     if not isinstance(declaration, dict):
         raise ValueError('a declaration is a JSON object')
-    _check_template_free(declaration)
-    unknown = set(declaration) - {'slot_id', 'fighter', 'resources'}
-    if unknown:
-        raise ValueError(f'unknown declaration field {sorted(unknown)[0]!r}')
     slot = _number(declaration.get('slot_id'), 'slot_id')
     if slot not in SLOTS:
         raise ValueError(f'unsupported match slot ${slot:02X}; expected $30, $31 or $32')
-    resources = declaration.get('resources') or {}
+    try:
+        _check_template_free(declaration)
+        unknown = set(declaration) - {'slot_id', 'fighter', 'resources'}
+        if unknown:
+            raise ValueError(f'unknown declaration field {sorted(unknown)[0]!r}')
+        resources = declaration.get('resources', {})
+        blobs = _read_resources(path, resources)
+    except (OSError, ValueError) as error:
+        raise ValueError(f'slot ${slot:02X}: {error}') from None
+    return FighterDeclaration(slot, str(declaration.get('fighter', '')), resources, blobs,
+                              hashlib.sha256(content).hexdigest())
+
+
+def _read_resources(path, resources):
+    if not isinstance(resources, dict):
+        raise ValueError('resources must be a JSON object')
     for name in REQUIRED:
         if name not in resources:
             raise ValueError(f'missing required slot routing: {name}')
@@ -332,11 +377,17 @@ def load_declaration(path: Path):
     for name in REQUIRED:
         if name == 'tiles':
             continue
-        file = (path.parent / resources[name]['file']).resolve(strict=True)
-        if not file.is_relative_to(PRIVATE.resolve()):
-            raise ValueError('declared resource files must stay under private/')
-        blobs[name] = file.read_bytes()
-    return slot, str(declaration.get('fighter', '')), resources, blobs
+        item = resources[name]
+        if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not item['file']:
+            raise ValueError(f'{name} must specify a resource file')
+        try:
+            file = (path.parent / item['file']).resolve(strict=True)
+            if not file.is_relative_to(PRIVATE.resolve()):
+                raise ValueError(f'{name}: declared resource files must stay under private/')
+            blobs[name] = file.read_bytes()
+        except OSError as error:
+            raise ValueError(f'{name}: {error}') from None
+    return blobs
 
 
 def _pointer_list(blob, table, problem, count=None):
@@ -510,30 +561,49 @@ def _check_tile_placements(ranges: list[GraphicsRange]) -> None:
 
 
 OWNERS = (*((start, end, 'selection storage') for start, end in selection.STORAGE),
+          (STEP_DIRECTORY, STEP_DIRECTORY + 4 * ID_COUNT, 'shared step directory'),
           (AREA, AREA_END, 'match storage'),
           (tables.DESTINATION, RELOCATION_END, 'relocated match tables'))
 
 
-def _check_placements(data, plan):
+def _check_overlaps(reservations):
+    ordered = sorted(reservations)
+    for (start, end, owner), (other_start, other_end, other_owner) in zip(ordered, ordered[1:]):
+        if other_start < end:
+            raise ValueError(f'{owner} ({_span(start, end)}) overlaps '
+                             f'{other_owner} ({_span(other_start, other_end)})')
+
+
+def _check_placements(plan):
     for item in plan:
         for low, high, owner in OWNERS:
             if item.start < high and low < item.end:
                 raise ValueError(f'{item.name!r} ({_span(item.start, item.end)}) overlaps {owner} ({_span(low, high)})')
-    ordered = sorted(plan, key=lambda item: item.start)
-    for item, other in zip(ordered, ordered[1:]):
-        if other.start < item.end:
-            raise ValueError(f'{item.name!r} ({_span(item.start, item.end)}) overlaps '
-                             f'{other.name!r} ({_span(other.start, other.end)})')
-    for item in plan:
-        if data[item.start:item.end] != b'\xff' * (item.end - item.start):
-            raise ValueError(f'{item.name!r} at {_span(item.start, item.end)} is not empty')
+    _check_overlaps((item.start, item.end, repr(item.name)) for item in plan)
 
 
-def _check_not_borrowed(data, blobs):
+def _check_original_palettes(program, index):
+    variant_size = PALETTE_BYTES // (32 * len(PALETTE_TABLES))
+    end = index + variant_size * len(PALETTE_TABLES)
+    for fighter in ORIGINAL_IDS:
+        for variant, table in enumerate(PALETTE_TABLES):
+            original = word(program, table + 2 * fighter)
+            if index < original + variant_size and original < end:
+                raise ValueError(f"'palettes' at indices {_span(index, end)} overlaps original fighter "
+                                 f'${fighter:02X} palette variant {variant} '
+                                 f'({_span(original, original + variant_size)})')
+
+
+def _check_not_borrowed(data, blobs, round_lifecycle):
     state = blobs['state']
+    # The round lifecycle requires common handlers at these three indices.
+    # Substituting them alone must not disguise a copy of an original table.
+    spans = ((4, 4 * round_intro.INTRO_STATE), (4 * (round_intro.STANDBY_STATE + 1), len(state)))
+    state_spans = spans if round_lifecycle else ((0, len(state)),)
     for fighter in ORIGINAL_IDS:
         pointer = long(data, STATE_DIRECTORY + 4 * fighter)
-        if pointer + len(state) <= len(data) and data[pointer:pointer + len(state)] == state:
+        if pointer + len(state) <= len(data) and all(
+                data[pointer + start:pointer + end] == state[start:end] for start, end in state_spans):
             raise ValueError(f'state table copies the state table of original fighter ${fighter:02X}')
     for name, table, default in zip(ROUTINE_NAMES, ROUTINE_TABLES, ROUTINE_DEFAULTS):
         blob = blobs[name]
@@ -543,8 +613,52 @@ def _check_not_borrowed(data, blobs):
                 raise ValueError(f'{name} copies the routine table of original fighter ${fighter:02X}')
 
 
-def register_slot(program: bytes, slot, fighter, resources, blobs):
-    """Fill one slot of a program with the shared match setup; return (image, metadata)."""
+class SlotPlan(NamedTuple):
+    slot: int
+    writes: list[tuple[Placement, bytes]]
+    tile_ranges: list[GraphicsRange]
+    frame_window: tuple[int, int]
+    step_end: int
+    metadata: dict
+
+
+def _check_empty_storage(program: bytes, plan: SlotPlan) -> None:
+    for item, _ in plan.writes:
+        if item.kind != 'table' and program[item.start:item.end] != b'\xff' * (item.end - item.start):
+            raise ValueError(f'slot ${plan.slot:02X}: {item.name!r} at {_span(item.start, item.end)} is not empty')
+
+
+def _slot_table_writes(program, slot, placed, bank, palette_index, rows):
+    entries = []
+
+    def entry(name, address, value, expected, size=4):
+        if int.from_bytes(program[address:address + size], 'big') != expected:
+            raise ValueError(f'{name} at 0x{address:X} already has an unexpected entry for ${slot:02X}')
+        entries.append((Placement(name, 'table', address, address + size), value.to_bytes(size, 'big')))
+
+    entry('state directory', STATE_DIRECTORY + 4 * slot, placed['state'],
+          long(program, STATE_DIRECTORY + 4 * UNUSED_REFERENCE_ID))
+    for table, name, default in zip(ROUTINE_TABLES, ROUTINE_NAMES, ROUTINE_DEFAULTS):
+        entry(name + ' table', table + 4 * slot, placed[name], default)
+    for variant, table in enumerate(PALETTE_TABLES):
+        entry(f'palette table {variant}', table + 2 * slot, palette_index + 16 * variant,
+              word(program, table + 2 * UNUSED_REFERENCE_ID), size=2)
+    relative_steps = (placed['steps'] - STEP_DIRECTORY) & 0xFFFFFFFF
+    entry('step directory', STEP_DIRECTORY + 4 * slot, relative_steps,
+          long(program, STEP_DIRECTORY + 4 * UNUSED_REFERENCE_ID))
+    entry('frame bank table', FRAME_BANKS + 4 * slot, bank - frames.BANK_VALUE_BASE, 0)
+    entry('command table', COMMAND_LISTS + 4 * slot, placed['commands'], 0)
+    entry('sound table', SOUND_ROUTES + 4 * slot, placed['sound'], 0)
+    for item in _action_entries(slot):
+        end = item.address + item.size
+        if program[item.address:end] != program[item.source:item.source + item.size]:
+            raise ValueError(f'{item.name} at 0x{item.address:X} already has an unexpected entry for ${slot:02X}')
+        entries.append((Placement(item.name, 'table', item.address, end), rows[item.offset:item.offset + item.size]))
+    entry('match registry', REGISTRY + slot, 1, 0, size=1)
+    return entries
+
+
+def _plan_slot(program: bytes, slot, fighter, resources, blobs, *, round_lifecycle=False) -> SlotPlan:
     if program[MARKER:MARKER + len(SIGNATURE)] != SIGNATURE:
         raise ValueError('install the shared match structures first')
     if program[REGISTRY + slot]:
@@ -554,77 +668,147 @@ def register_slot(program: bytes, slot, fighter, resources, blobs):
     blobs = {**blobs, 'frames': _resolve_frames(blobs['frames'], counts['frames'], ranges)}
     _check_tile_placements(ranges)
     plan, bank, palette_index = _plan(resources, blobs)
-    _check_placements(program, plan)
-    _check_not_borrowed(program, blobs)
-    for table, default in zip(ROUTINE_TABLES, ROUTINE_DEFAULTS):
-        if long(program, table + 4 * slot) != default:
-            raise ValueError(f'routine table 0x{table:X} already has an entry for ${slot:02X}')
-    for table in (FRAME_BANKS, COMMAND_LISTS, SOUND_ROUTES):
-        if long(program, table + 4 * slot):
-            raise ValueError(f'match table 0x{table:X} already has an entry for ${slot:02X}')
+    _check_original_palettes(program, palette_index)
+    _check_placements(plan)
+    _check_not_borrowed(program, blobs, round_lifecycle)
 
-    result = bytearray(program)
     placed = {item.name: item.start for item in plan}
-    for item in plan:
-        result[item.start:item.end] = blobs[item.name]
-    put_long(result, STATE_DIRECTORY + 4 * slot, placed['state'])
-    for table, name in zip(ROUTINE_TABLES, ROUTINE_NAMES):
-        put_long(result, table + 4 * slot, placed[name])
-    for variant, table in enumerate(PALETTE_TABLES):
-        put_word(result, table + 2 * slot, palette_index + 16 * variant)
-    put_long(result, STEP_DIRECTORY + 4 * slot, placed['steps'] - STEP_DIRECTORY)
-    put_long(result, FRAME_BANKS + 4 * slot, bank - frames.BANK_VALUE_BASE)
-    put_long(result, COMMAND_LISTS + 4 * slot, placed['commands'])
-    put_long(result, SOUND_ROUTES + 4 * slot, placed['sound'])
-    rows = blobs['rows']
-    for address, size, offset in slot_rows(slot):
-        result[address:address + size] = rows[offset:offset + size]
-    result[REGISTRY + slot] = 1
+    writes = [(item, blobs[item.name]) for item in plan]
+    writes.extend(_slot_table_writes(program, slot, placed, bank, palette_index, blobs['rows']))
     metadata = {
         'stage': 'match', 'slot_id': f'${slot:02X}', 'fighter': fighter,
         'resources': [{'name': item.name, 'kind': item.kind, 'start': hex(item.start), 'end': hex(item.end)}
                       for item in sorted(plan, key=lambda item: item.start)],
         'tiles': tiles, 'counts': counts, 'visual_acceptance': False,
     }
-    return bytes(result), metadata
+    window = bank, min(bank + frames.WINDOW_DATA, len(program))
+    return SlotPlan(slot, writes, ranges, window, placed['steps'] + len(blobs['steps']), metadata)
+
+
+def _write_slot(program: bytearray, plan: SlotPlan) -> None:
+    for item, data in plan.writes:
+        program[item.start:item.end] = data
+
+
+def register_slot(program: bytes, slot, fighter, resources, blobs):
+    """Fill one slot of a program with the shared match setup; return (image, metadata)."""
+    plan = _plan_slot(program, slot, fighter, resources, blobs)
+    _check_empty_storage(program, plan)
+    result = bytearray(program)
+    _write_slot(result, plan)
+    return bytes(result), plan.metadata
 
 
 def prepare(program: bytes, declaration: Path):
-    slot, fighter, resources, blobs = load_declaration(declaration)
+    fighter = load_declaration(declaration)
     shared, installed = install_shared(program)
-    result, metadata = register_slot(shared, slot, fighter, resources, blobs)
+    result, metadata = register_slot(shared, fighter.slot, fighter.fighter, fighter.resources, fighter.blobs)
     metadata = {'input_sha256': hashlib.sha256(program).hexdigest(),
                 'program_sha256': hashlib.sha256(result).hexdigest(),
                 'shared_installed_now': installed, **metadata}
     return result, metadata
 
 
+def prepare_trio(program: bytes, declarations: list[Path]):
+    """Plan all three slots, then register them and their prepared round intros."""
+    if len(declarations) != len(SLOTS):
+        raise ValueError('trio composition requires exactly three declarations')
+    fighters: dict[int, tuple[int, FighterDeclaration]] = {}
+    for ordinal, path in enumerate(declarations, start=1):
+        try:
+            fighter = load_declaration(path)
+        except (OSError, ValueError) as error:
+            raise ValueError(f'declaration {ordinal} ({path.name}): {error}') from None
+        if fighter.slot in fighters:
+            previous, _ = fighters[fighter.slot]
+            raise ValueError(f'duplicate slot ${fighter.slot:02X}: declaration {previous} and declaration {ordinal}')
+        fighters[fighter.slot] = (ordinal, fighter)
+
+    shared, installed = install_shared(program)
+    plans = []
+    for slot in SLOTS:
+        ordinal, fighter = fighters[slot]
+        try:
+            plan = _plan_slot(shared, slot, fighter.fighter, fighter.resources, fighter.blobs, round_lifecycle=True)
+        except ValueError as error:
+            raise ValueError(f'slot ${slot:02X} (declaration {ordinal}): {error}') from None
+        plans.append(plan)
+    _check_overlaps((item.start, item.end, f'slot ${plan.slot:02X} {item.name!r}')
+                    for plan in plans for item, _ in plan.writes)
+    _check_overlaps((*plan.frame_window, f'slot ${plan.slot:02X} readable bank window') for plan in plans)
+    _check_overlaps((item.first, item.first + item.count, f'slot ${plan.slot:02X} tiles[{index}] destination')
+                    for plan in plans for index, item in enumerate(plan.tile_ranges))
+    for plan in plans:
+        _check_empty_storage(shared, plan)
+
+    result = bytearray(shared)
+    for plan in plans:
+        _write_slot(result, plan)
+    round_intro.install_many(result, SLOTS, frame_bank_table=FRAME_BANKS,
+                             step_ends={plan.slot: plan.step_end for plan in plans})
+    slot_ids = [f'${slot:02X}' for slot in SLOTS]
+    slots = []
+    for plan in plans:
+        _, fighter = fighters[plan.slot]
+        start, end = plan.frame_window
+        slots.append({
+            **plan.metadata, 'declaration_sha256': fighter.sha256,
+            'resource_sha256': {name: hashlib.sha256(blob).hexdigest() for name, blob in fighter.blobs.items()},
+            'readable_window': {'start': hex(start), 'end': hex(end)},
+            'table_entries': [{'name': item.name, 'start': hex(item.start), 'end': hex(item.end)}
+                              for item, _ in plan.writes if item.kind == 'table'],
+        })
+    return bytes(result), {
+        'stage': 'match', 'slot_ids': slot_ids, 'round_intro_ids': slot_ids,
+        'input_sha256': hashlib.sha256(program).hexdigest(),
+        'program_sha256': hashlib.sha256(result).hexdigest(),
+        'shared_installed_now': installed, 'visual_acceptance': False,
+        'slots': slots,
+    }
+
+
+def _publish(output: Path, program: bytes, metadata: dict) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix='.match-', dir=output.parent) as temporary:
+        staged = Path(temporary) / 'candidate'
+        staged.mkdir()
+        (staged / 'program.bin').write_bytes(program)
+        (staged / 'metadata.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        if output.exists():
+            raise FileExistsError(f'output {output} already exists; choose a new directory')
+        staged.rename(output)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--program', type=Path, required=True,
                         help='program with the Selection Import Stage (and optionally earlier match slots)')
-    parser.add_argument('--declaration', type=Path, required=True, help='Fighter Declaration (JSON)')
+    parser.add_argument('--declaration', type=Path, required=True, action='append',
+                        help='Fighter Declaration (JSON), once for one slot or once per trio slot')
     parser.add_argument('--output', type=Path, required=True, help='new directory for program.bin and metadata.json')
     args = parser.parse_args(argv)
     try:
         private = PRIVATE.resolve(strict=True)
-        paths = (args.program.resolve(strict=True), args.declaration.resolve(strict=True), args.output.resolve())
-        if not all(path.is_relative_to(private) for path in paths):
+        source = args.program.resolve(strict=True)
+        declarations = [path.resolve() for path in args.declaration]
+        output = args.output.resolve()
+        if not all(path.is_relative_to(private) for path in (source, *declarations, output)):
             raise ValueError('all inputs and outputs must stay under private/')
-        if args.output.exists():
-            raise ValueError(f'output {args.output} already exists; choose a new directory')
-        program = args.program.read_bytes()
+        if output.exists():
+            raise ValueError(f'output {output} already exists; choose a new directory')
+        if len(declarations) not in (1, len(SLOTS)):
+            raise ValueError('pass one declaration or exactly three for trio composition')
+        program = source.read_bytes()
         if len(program) != PROGRAM_SIZE:
             raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
-        result, metadata = prepare(program, args.declaration)
-        # Publish only after every check passed.
-        args.output.mkdir(parents=True)
-        (args.output / 'program.bin').write_bytes(result)
-        (args.output / 'metadata.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n')
+        result, metadata = (prepare(program, declarations[0]) if len(declarations) == 1
+                            else prepare_trio(program, declarations))
+        _publish(output, result, metadata)
     except (OSError, ValueError) as error:
         print(f'Cannot register match slot: {error}', file=sys.stderr)
         return 1
-    print(json.dumps({'program_sha256': metadata['program_sha256'], 'slot_id': metadata['slot_id']}))
+    key = 'slot_id' if len(declarations) == 1 else 'slot_ids'
+    print(json.dumps({'program_sha256': metadata['program_sha256'], key: metadata[key]}))
     return 0
 
 

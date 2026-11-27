@@ -7,7 +7,7 @@ combat-live edge. Original fighters keep their own handlers and skip behavior.
 
 import argparse
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import svc_solo_slice as steps
@@ -136,23 +136,40 @@ PATCHES = (
 )
 
 
-def _check_fighter(data: bytearray, fighter_id: int) -> None:
-    bank = steps.long(data, steps.BANK_TABLE + 4 * fighter_id)
+def _check_fighter(data: bytearray, fighter_id: int, frame_bank_table: int, step_end: int | None) -> None:
+    bank = steps.long(data, frame_bank_table + 4 * fighter_id)
     if not steps.relocate_frames.FRAME_BANK_VALUE < bank < len(data) - 0x100000:
         raise ValueError(f'fighter ${fighter_id:02X} has no installed frame bank')
-    directory = steps.STEP_DIRECTORIES + steps.long(data, steps.STEP_DIRECTORIES + 4 * fighter_id)
-    if not bank + 0x100000 <= directory <= len(data) - INTRO_ACTION * 2 - 2:
+    directory = (steps.STEP_DIRECTORIES + steps.long(data, steps.STEP_DIRECTORIES + 4 * fighter_id)) & 0xFFFFFFFF
+    end = len(data) if step_end is None else step_end
+    if not bank + 0x100000 <= directory <= end - INTRO_ACTION * 2 - 2:
         raise ValueError(f'fighter ${fighter_id:02X} has no installed step directory')
-    intro = steps.word(data, directory + 2 * INTRO_ACTION)
-    idle = steps.word(data, directory)
+    action_data = memoryview(data)[directory:end]
+    intro = steps.word(action_data, 2 * INTRO_ACTION)
+    idle = steps.word(action_data, 0)
     if not INTRO_ACTION < idle < intro:
         raise ValueError(f'fighter ${fighter_id:02X} has no dedicated intro action')
+    if step_end is not None:
+        # A declared directory has `idle` words. Keep the intro inside its own
+        # action even when later steps share the same declared resource.
+        offsets = (2 * steps.word(action_data, 2 * index) for index in range(idle))
+        next_action = min((offset for offset in offsets if offset > 2 * intro), default=len(action_data))
+        action_data = action_data[:next_action]
     try:
-        script = steps.decode_script(data, directory + 2 * intro)
+        script = steps.decode_script(action_data, 2 * intro)
     except (IndexError, ValueError) as error:
         raise ValueError(f'fighter ${fighter_id:02X} has an invalid intro script') from error
+    if script[-1]['end'] > len(action_data):
+        raise ValueError(f'fighter ${fighter_id:02X} has a truncated intro script')
     if not script[-1]['control_a'] & steps.END_HOLD or not all(step['duration'] for step in script):
         raise ValueError(f'fighter ${fighter_id:02X} must end its intro in a held pose after advancing its steps')
+    if step_end is not None:
+        frame_count = steps.word(data, bank + steps.relocate_frames.BANK_VALUE_BASE)
+        for step in script:
+            for layer, _, _ in step['layers']:
+                frame = layer & 0x3FF
+                if frame >= frame_count:
+                    raise ValueError(f'fighter ${fighter_id:02X} intro frame {frame} is outside its frame bank')
 
     source = steps.long(data, STATE_TABLES + 4 * fighter_id)
     if not 0 < source < 0x100000 - STANDBY_STATE * 4 or source % 2:
@@ -162,14 +179,16 @@ def _check_fighter(data: bytearray, fighter_id: int) -> None:
         raise ValueError(f'fighter ${fighter_id:02X} does not have the expected lifecycle handlers')
 
 
-def install_many(data: bytearray, fighter_ids: Iterable[int]) -> None:
-    """Enable the shared lifecycle after validating every requested fighter's installed intro."""
+def install_many(data: bytearray, fighter_ids: Iterable[int], *, frame_bank_table: int = steps.BANK_TABLE,
+                 step_ends: Mapping[int, int] | None = None) -> None:
+    """Validate installed intros using the supplied bank table and optional step resource ends."""
     fighter_ids = tuple(fighter_ids)
     if len(data) != PROGRAM_SIZE or not fighter_ids or any(
             not FIRST_IMPORTED <= fighter_id <= LAST_IMPORTED for fighter_id in fighter_ids):
         raise ValueError('expected a prepared program and at least one imported fighter ID')
     for fighter_id in fighter_ids:
-        _check_fighter(data, fighter_id)
+        _check_fighter(data, fighter_id, frame_bank_table,
+                       None if step_ends is None else step_ends[fighter_id])
 
     code = routines()
     allocated = data[ENTRY:ENABLED_IDS]

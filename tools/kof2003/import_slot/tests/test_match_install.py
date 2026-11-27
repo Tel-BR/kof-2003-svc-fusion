@@ -1,4 +1,4 @@
-"""Match Import Stage: one template-free slot on top of Selection, through the command.
+"""Match Import Stage on top of Selection, through the command.
 
 Every program structure here is invented. Only addresses and generic 68000 encodings
 match the real image; nothing is read from a dump.
@@ -18,7 +18,9 @@ sys.path.insert(0, str(TOOL.parent))
 
 import match_install as match  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
+import round_intro as intro  # noqa: E402
 import selection_install as selection  # noqa: E402
+import svc_solo_slice as steps  # noqa: E402
 
 SLOT = 0x30
 STATE_TABLE_OF_00 = 0xC0000
@@ -79,6 +81,13 @@ def stock_like_program():
         put_long(data, match.ROUTINE_TABLES[1] + 4 * fighter, 0x98000 + 0x40 * fighter if own else match.ROUTINE_DEFAULTS[1])
     for fighter in range(0x25):
         put_long(data, match.STATE_DIRECTORY + 4 * fighter, STATE_TABLE_OF_00 + fighter * 0x1000)
+        for variant, table in enumerate(match.PALETTE_TABLES):
+            put_word(data, table + 2 * fighter, 64 * fighter + 16 * variant)
+    for fighter in (0x30, 0x31, 0x32, 0x3F):
+        put_long(data, match.STATE_DIRECTORY + 4 * fighter, 0x80000)
+        put_long(data, match.STEP_DIRECTORY + 4 * fighter, 0x10000)
+        for variant, table in enumerate(match.PALETTE_TABLES):
+            put_word(data, table + 2 * fighter, 0x2000 + 16 * variant)
     for index in range(match.STATE_ENTRIES):
         put_long(data, STATE_TABLE_OF_00 + 4 * index, 0x25000 + 2 * index)
     return data
@@ -148,8 +157,11 @@ def run(program, directory, declaration=None, output_name='out'):
     if declaration is None:
         declaration, _ = write_declaration(directory)
     output = directory / output_name
-    result = subprocess.run([sys.executable, str(TOOL), '--program', str(source), '--declaration',
-                             str(declaration), '--output', str(output)], capture_output=True, text=True)
+    declarations = [declaration] if isinstance(declaration, Path) else declaration
+    command = [sys.executable, str(TOOL), '--program', str(source), '--output', str(output)]
+    for path in declarations:
+        command.extend(['--declaration', str(path)])
+    result = subprocess.run(command, capture_output=True, text=True)
     return result, source, output
 
 
@@ -281,6 +293,306 @@ def declare_graphics(frame, ranges):
     return change
 
 
+def remove(field):
+    def change(declaration, _):
+        del declaration['resources'][field]
+    return change
+
+
+def place(field, **placement):
+    def change(declaration, _):
+        declaration['resources'][field].update(placement)
+    return change
+
+
+def replace_blob(field, blob):
+    def change(declaration, directory):
+        (directory / f'{field}.bin').write_bytes(blob)
+    return change
+
+
+def add(key, value):
+    def change(declaration, _):
+        declaration[key] = value
+    return change
+
+
+def move_bank(bank, step_address):
+    def change(declaration, _):
+        declaration['resources']['frames']['bank'] = bank
+        declaration['resources']['steps']['at'] = step_address
+    return change
+
+
+TRIO = (0x30, 0x31, 0x32)
+
+
+def trio_declaration(work, slot):
+    directory = work / f'{slot:02x}'
+    directory.mkdir(exist_ok=True)
+
+    def prepare_intro(declaration, path):
+        state = bytearray((path / 'state.bin').read_bytes())
+        for index, address in ((0, intro.IDLE), (0xC0, intro.NATIVE_INTRO), (0xC1, intro.NATIVE_STANDBY)):
+            put_long(state, index * 4, address)
+        (path / 'state.bin').write_bytes(state)
+        idle_at = intro.INTRO_ACTION + 1
+        step_table = bytearray(idle_at.to_bytes(2, 'big') * idle_at)
+        idle = steps.encode_step(dict(duration=1, mask=1, flags=b'\0' * 4, layers=[(0, 0, 0)],
+                                      control_a=steps.END_HOLD, boxes={}, sound=None, command=0, operands=b''))
+        put_word(step_table, 2 * intro.INTRO_ACTION, idle_at + len(idle) // 2)
+        pose = bytes([slot]) + idle[1:]
+        (path / 'steps.bin').write_bytes(step_table + idle + pose)
+        if slot == 0x32:
+            declare_graphics(TWO_RANGE_FRAME, list(TWO_GRAPHICS_RANGES))(declaration, path)
+            # Keep this slot's remapped destinations separate from the other two.
+            declaration['resources']['tiles'][0] = {**TWO_GRAPHICS_RANGES[0], 'first': '0x80C00'}
+
+    return write_declaration(directory, slot, prepare_intro)[0]
+
+
+@pytest.fixture
+def trio(work):
+    program = selection_program()
+    for slot in TRIO:
+        for index, table in enumerate(selection.LOOKUPS.values(), start=1):
+            put_word(program, table + 2 * slot, slot * index)
+    program[intro.ENTRY:intro.ENABLED_IDS + intro.ID_COUNT] = b'\xff' * (intro.ENABLED_IDS + intro.ID_COUNT - intro.ENTRY)
+    # Use accepted round hook bytes with invented inputs. The round tests cover
+    # validation against the hashes of unpatched hook sites separately.
+    for address, _, patch in intro.PATCHES:
+        program[address:address + len(patch)] = patch
+    return program, [trio_declaration(work, slot) for slot in TRIO]
+
+
+def test_one_command_composes_three_registered_match_slots(work, trio):
+    program, declarations = trio
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 0, result.stderr
+    assert source.read_bytes() == program
+    out = (output / 'program.bin').read_bytes()
+    assert out[intro.ENABLED_IDS:intro.ENABLED_IDS + 64] == bytes(slot in TRIO for slot in range(64))
+    assert out[match.REGISTRY:match.REGISTRY + 64] == bytes(slot in TRIO for slot in range(64))
+    allowed = [(intro.ENTRY, intro.ENABLED_IDS + intro.ID_COUNT)]
+    for slot, bank, palette, declaration in zip(TRIO, (0x600000, 0x800000, 0x300000),
+                                                (0x7000, 0x7040, 0x7080), declarations):
+        assert 0x100000 + long(out, match.FRAME_BANKS + 4 * slot) == bank
+        expected = (declaration.parent / 'frames.bin').read_bytes()
+        if slot == 0x32:
+            expected = bytes.fromhex('0002 0002 0702 0102 0C09 82 95 7806')
+        assert out[bank:bank + len(expected)] == expected
+        for variant, table in enumerate(match.PALETTE_TABLES):
+            assert word(out, table + 2 * slot) == palette + 16 * variant
+        palette_at = 0x100000 + palette * 32
+        assert out[palette_at:palette_at + 2048] == (declaration.parent / 'palettes.bin').read_bytes()
+        for table, name in ((match.STATE_DIRECTORY, 'state'), (match.COMMAND_LISTS, 'commands'),
+                            (match.SOUND_ROUTES, 'sound'), *zip(match.ROUTINE_TABLES, ('routines_1', 'routines_2'))):
+            at = long(out, table + 4 * slot)
+            blob = (declaration.parent / f'{name}.bin').read_bytes()
+            assert out[at:at + len(blob)] == blob
+        step_at = (match.STEP_DIRECTORY + long(out, match.STEP_DIRECTORY + 4 * slot)) & 0xFFFFFFFF
+        assert step_at == bank + 0x1000
+        intro_at = step_at + 2 * word(out, step_at + 2 * intro.INTRO_ACTION)
+        assert out[intro_at] == slot
+        rows = (declaration.parent / 'rows.bin').read_bytes()
+        for address, size, offset in match.slot_rows(slot):
+            assert out[address:address + size] == rows[offset:offset + size]
+        files, _ = slot_resources(slot)
+        for name in ('frames', 'steps'):
+            files[name] = ((declaration.parent / f'{name}.bin').read_bytes(), files[name][1])
+        allowed.extend(owned_ranges(slot, files, bank))
+
+    selection.check_installed(out, frame_sites=False)
+    for fighter in range(0x25):
+        for index, (table, _) in enumerate(tables.TABLES):
+            relocated = tables.DESTINATION + index * tables.ROW_SIZE * tables.ROWS
+            row = fighter * tables.ROW_SIZE
+            assert out[relocated + row:relocated + row + tables.ROW_SIZE] == program[table + row:table + row + tables.ROW_SIZE]
+        at = match.MATRIX_BASE + fighter * tables.NEW_MATRIX_STRIDE
+        old = tables.MATRIX + fighter * tables.OLD_MATRIX_STRIDE
+        assert out[at:at + tables.OLD_MATRIX_STRIDE] == program[old:old + tables.OLD_MATRIX_STRIDE]
+    # All bytes outside the Match and round writes stay intact, including the
+    # original lookups, Selection, Order Select and native announcer setup.
+    restored = bytearray(out)
+    for start, end in allowed:
+        restored[start:end] = program[start:end]
+    assert restored == program
+
+
+def edit_declaration(path, change):
+    data = json.loads(path.read_text())
+    change(data, path.parent)
+    path.write_text(json.dumps(data))
+
+
+def test_trio_preserves_inputs_on_last_failure_and_is_reproducible_after_retry(work, trio):
+    program, declarations = trio
+    last = declarations[-1]
+    valid = last.read_bytes()
+    edit_declaration(last, declare_graphics(TWO_RANGE_FRAME, [
+        {**TWO_GRAPHICS_RANGES[0], 'first': '0x80C00'},
+    ]))
+    inputs = {path: path.read_bytes() for declaration in declarations for path in declaration.parent.iterdir()}
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert 'slot $32 (declaration 3): frame 0: tile 1 (0x27856): no declared graphics range' in result.stderr
+    assert source.read_bytes() == program
+    assert all(path.read_bytes() == contents for path, contents in inputs.items())
+    assert not output.exists()
+
+    last.write_bytes(valid)
+    first, _, output = run(program, work, declarations)
+    second, _, repeated = run(program, work, declarations, 'repeated')
+    assert first.returncode == second.returncode == 0, first.stderr + second.stderr
+    for name in ('program.bin', 'metadata.json'):
+        assert (output / name).read_bytes() == (repeated / name).read_bytes()
+    metadata = json.loads((output / 'metadata.json').read_text())
+    summary = json.loads(first.stdout)
+    assert summary['slot_ids'] == metadata['slot_ids'] == metadata['round_intro_ids'] == ['$30', '$31', '$32']
+    assert metadata['shared_installed_now'] and not metadata['visual_acceptance']
+    assert metadata['input_sha256'] == hashlib.sha256(program).hexdigest()
+    expected_hash = hashlib.sha256((output / 'program.bin').read_bytes()).hexdigest()
+    assert summary['program_sha256'] == metadata['program_sha256'] == expected_hash
+    for slot, declaration in zip(metadata['slots'], declarations):
+        assert slot['declaration_sha256'] == hashlib.sha256(declaration.read_bytes()).hexdigest()
+        frames_hash = hashlib.sha256((declaration.parent / 'frames.bin').read_bytes()).hexdigest()
+        assert slot['resource_sha256']['frames'] == frames_hash
+        assert slot['counts']['frames'] == 2 and slot['counts']['palettes'] == 64
+        assert next(item for item in slot['resources'] if item['name'] == 'frames')['kind'] == 'banked'
+        assert any(entry['name'] == 'step directory' for entry in slot['table_entries'])
+    assert metadata['slots'][2]['tiles'] == [{**TWO_GRAPHICS_RANGES[0], 'first': '0x80c00'}, TWO_GRAPHICS_RANGES[1]]
+
+
+def truncate_intro(_, directory):
+    path = directory / 'steps.bin'
+    data = bytearray(path.read_bytes())
+    data[-2] |= 1  # The final step declares a box, but no box bytes follow it.
+    path.write_bytes(data)
+
+
+def use_undeclared_intro_frame(_, directory):
+    path = directory / 'steps.bin'
+    data = bytearray(path.read_bytes())
+    put_word(data, len(data) - 6, 0x3FF)
+    path.write_bytes(data)
+
+
+@pytest.mark.parametrize(('change', 'messages'), (
+    (add('slot_id', '0x30'), ('duplicate slot $30', 'declaration 1 and declaration 3')),
+    (place('state', at='0x56000'), ("slot $30 'state'", "slot $32 'state'", 'overlaps')),
+    (place('frames', bank='0x58000'), ('slot $32', 'frame bank 0x58000')),
+    (place('steps', at='0x400000'), ('slot $32', "'steps' must lie in the readable window")),
+    (place('palettes', index='0x7000'), ("slot $30 'palettes'", "slot $32 'palettes'", 'overlaps')),
+    (place('palettes', index='0x8000'), ('slot $32', "'palettes'", 'outside palette storage')),
+    (declare_graphics(TWO_RANGE_FRAME, list(TWO_GRAPHICS_RANGES)),
+     ('slot $30 tiles[0] destination', 'slot $32 tiles[0] destination', 'overlaps')),
+    (declare_graphics(TWO_RANGE_FRAME, [{**TWO_GRAPHICS_RANGES[0], 'first': '0x100000'}]),
+     ('slot $32', 'outside the Added Space')),
+    (move_bank('0x380000', '0x381000'),
+     ('slot $32', "'frames'", 'overlaps shared step directory')),
+    (remove('sound'), ('slot $32', 'missing required slot routing: sound')),
+    (replace_blob('steps', bytes.fromhex('0002 0003 0000 0000')), ('fighter $32', 'no installed step directory')),
+    (truncate_intro, ('fighter $32', 'truncated intro script')),
+    (use_undeclared_intro_frame, ('fighter $32', 'intro frame 1023', 'outside its frame bank')),
+), ids=('duplicate', 'fixed-conflict', 'invalid-bank', 'invalid-window', 'palette-conflict', 'invalid-palette',
+        'tile-conflict', 'invalid-tiles', 'table-conflict', 'missing-routing', 'missing-intro', 'truncated-intro',
+        'undeclared-intro-frame'))
+def test_trio_rejects_invalid_reservations_and_registrations(work, trio, change, messages):
+    program, declarations = trio
+    edit_declaration(declarations[-1], change)
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1, result.stdout
+    for message in messages:
+        assert message in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_rejects_two_frame_banks_at_the_same_address(work, trio):
+    program, declarations = trio
+    edit_declaration(declarations[-1], move_bank('0x600000', '0x602000'))
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert "slot $30 'frames'" in result.stderr and "slot $32 'frames'" in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_rejects_overlapping_readable_bank_windows_with_distinct_resources(work, trio):
+    program, declarations = trio
+    edit_declaration(declarations[-1], move_bank('0x610000', '0x611000'))
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert 'slot $30 readable bank window' in result.stderr
+    assert 'slot $32 readable bank window' in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_reports_both_declared_owners_even_when_the_input_is_occupied(work, trio):
+    program, declarations = trio
+    edit_declaration(declarations[-1], place('state', at='0x56000'))
+    program[0x56008] = 0
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert "slot $30 'state'" in result.stderr and "slot $32 'state'" in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(('address', 'table'), (
+    (match.STATE_DIRECTORY + 4 * 0x32, 'state directory'),
+    (match.STEP_DIRECTORY + 4 * 0x32, 'step directory'),
+    (match.PALETTE_TABLES[0] + 2 * 0x32, 'palette table 0'),
+    (match.slot_rows(0x32)[0][0], 'fight action table'),
+), ids=('state', 'steps', 'palette', 'action-row'))
+def test_trio_refuses_to_replace_existing_slot_entries(work, trio, address, table):
+    program, declarations = trio
+    if table == 'fight action table':
+        program = bytearray(match.install_shared(bytes(program))[0])
+    program[address] ^= 1
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert 'slot $32' in result.stderr and table in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_refuses_a_borrowed_state_table_with_only_lifecycle_handlers_changed(work, trio):
+    program, declarations = trio
+    state_file = declarations[-1].parent / 'state.bin'
+    declared = state_file.read_bytes()
+    borrowed = bytearray(borrowed_state(program))
+    for index in (0, intro.INTRO_STATE, intro.STANDBY_STATE):
+        address = 4 * index
+        borrowed[address:address + 4] = declared[address:address + 4]
+    state_file.write_bytes(borrowed)
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert 'slot $32' in result.stderr and 'copies the state table of original fighter $00' in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_refuses_unknown_selection_hook(work, trio):
+    program, declarations = trio
+    program[selection.LOOKUP_SITES[1] + 3] = 0x77
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1 and 'unexpected selection hook at 0x914A' in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
+def test_trio_refuses_to_overwrite_an_original_palette_even_if_it_looks_empty(work, trio):
+    program, declarations = trio
+    put_word(program, match.PALETTE_TABLES[0] + 2 * 0x0A, 0x7080)
+    result, source, output = run(program, work, declarations)
+    assert result.returncode == 1
+    assert 'slot $32' in result.stderr and "'palettes'" in result.stderr and 'original fighter $0A' in result.stderr
+    assert source.read_bytes() == program
+    assert not output.exists()
+
+
 def test_command_resolves_two_graphics_ranges_in_one_frame(work):
     # One format 2 frame, with two tile numbers in different source ranges
     # and different per-tile attributes. Both directory entries alias it.
@@ -364,30 +676,6 @@ def test_command_remaps_tiles_in_each_native_encoding(work, frame, expected):
     out = (output / 'program.bin').read_bytes()
     bank = 0x100000 + long(out, match.FRAME_BANKS + 4 * SLOT)
     assert out[bank:bank + len(bytes.fromhex(frame))] == bytes.fromhex(expected)
-
-
-def remove(field):
-    def change(declaration, _):
-        del declaration['resources'][field]
-    return change
-
-
-def place(field, **placement):
-    def change(declaration, _):
-        declaration['resources'][field].update(placement)
-    return change
-
-
-def replace_blob(field, blob):
-    def change(declaration, directory):
-        (directory / f'{field}.bin').write_bytes(blob)
-    return change
-
-
-def add(key, value):
-    def change(declaration, _):
-        declaration[key] = value
-    return change
 
 
 def borrowed_state(program):
