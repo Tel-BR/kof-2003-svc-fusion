@@ -21,13 +21,13 @@ _PT-BR: Consolidar o build completo do candidato de pré-luta e intro em `privat
 
 ## Blocked by
 
-- [02 Match HUD fix-layer name plates and leader indicator (S1 ROM)](02-match-hud-name-plates-and-leader-indicator.md)
 - [07 Announcer synchronization and neutral combat state transition ($0C0 -> $000)](07-announcer-sync-and-neutral-transition.md)
 - [10 Dhalsim ($31) intro voice placement](10-dhalsim-intro-voice-placement.md) for the playable voice criterion / _para o critério de voz no Ensaio_
 
 ## Acceptance criteria
 
 - [ ] Complete deterministic pre-fight & intro candidate built under `private/work/special-ops-trio/cand-intro/`.
+- [ ] Guile, Dhalsim, and Chun-Li can each be picked from the approved extra row, confirmed in Order Select, and carried into the match by normal menu input.
 - [ ] Automated Lua capture script executes headless and outputs 3 verified PNG screenshots:
   1. `order-select-leader.png`: Order Select displaying Guile, Dhalsim, and Chun-Li with the native leader badge.
   2. `match-hud-plates.png`: In-match HUD displaying `GUILE`, `DHALSIM`, and `CHUN-LI` fix-layer name plates with leader indicator.
@@ -38,6 +38,7 @@ _PT-BR: Consolidar o build completo do candidato de pré-luta e intro em `privat
 _PT-BR:_
 
 - _[ ] Candidato de pré-luta e intro completo e determinístico compilado em `private/work/special-ops-trio/cand-intro/`._
+- _[ ] Guile, Dhalsim e Chun-Li podem ser escolhidos na fileira extra aprovada, confirmados na Seleção de Ordem e levados à luta pelos comandos normais do menu._
 - _[ ] Script Lua automatizado roda em modo headless e gera os 3 prints em PNG de prova:_
   _1. `order-select-leader.png`: Seleção de Ordem exibindo Guile, Dhalsim e Chun-Li com a insígnia nativa de líder._
   _2. `match-hud-plates.png`: Placar da luta exibindo as placas de nome na camada fixa de `GUILE`, `DHALSIM` e `CHUN-LI` com o indicador de líder._
@@ -109,3 +110,17 @@ _O caminho do candidato usa `build/KOF 2003.exe` com `KOF2003_NATIVE_PROBE=ON` e
 _A saída fica em `proof-intro-native/` ou `proof-intro-mame/` no candidato. Mova a pasta de prova existente antes de repetir a captura. Cinco testes do comando cobriram a publicação, uma intro ausente, um PNG corrompido, um replay divergente e um quadro fora da Seleção de Ordem. Os dois ambientes produziram um quadro de inicialização válido de 320×224 em testes locais. O replay parcial do Dhalsim do ticket 07 voltou a chegar ao neutro. O candidato completo e os três PNGs dependem do HUD instalado do ticket 02, do ciclo integrado do trio do ticket 07 e das intros pendentes dos tickets 04, 06 e 10. O teste do atalho abriu o atual `cand-guile`._
 
 _Este recorte tem T=2 casos red/green confirmados, E=3 edições de código posteriores, R=0 novas reprovações do dono e I=0 nas verificações do executor. O aceite visual e sonoro do candidato unificado segue pendente._ [Livro-caixa da etapa](../../../playbooks/stage-counts.md#headless-visual-proof-2026-11-27--prova-visual-headless)
+
+### 2026-11-27 — Keep the approved Selection in the Rehearsal / Preservar a Seleção aprovada no Ensaio
+
+The owner will test the new HUD once the same build lets them pick Guile, Dhalsim and Chun-Li from the extra row through normal menu input. The loss of the extra row in the previous handoff came from pointing the shortcut at `cand-guile-hud`, which inherited the isolated Guile intro image and used a substitution to validate that fighter. The approved `cand-selection` retains all three extra slots. Use the approved Selection as the base of the playable candidate and retain its program and graphics through match registration.
+
+The private `check-selection-hud` build combines the approved Selection and the [installed HUD](02-match-hud-name-plates-and-leader-indicator.md). Native replays exercised the normal picks on both sides. The three individual hover and confirmation pairs and the full-team replay through Order Select matched the approved build pixel for pixel. The match HUD showed the correct imported names and leader indicators. The fighters still appeared as silhouettes in this build because it carries the Selection and HUD, while the registered match frames and intros belong to the remaining integration. The replays and captures are in `private/work/special-ops-trio/check-selection-hud/`. No new implementation tests or tracked code changes in this check (T=0, E=0). The check build is a local diagnostic. The playable handoff remains open here.
+
+The 15 focused Selection, HUD and capture runner tests passed. On entry to the match, `--verify` reported two state mismatches at `$0234D6` in both `cand-selection` and `check-selection-hud`, with zero interpreter fallbacks in either replay.
+
+_PT-BR: O dono vai testar o novo HUD quando a mesma compilação permitir escolher Guile, Dhalsim e Chun-Li na fileira extra pelos comandos normais do menu. A fileira sumiu da entrega anterior porque o atalho passou a abrir `cand-guile-hud`, que partiu da imagem isolada da intro do Guile e usou substituição para comprová-lo. O `cand-selection` aprovado conserva os três slots extras. A compilação jogável deve partir da Seleção aprovada e levar seu programa e seus gráficos para a montagem de luta._
+
+_A compilação privada `check-selection-hud` junta a Seleção aprovada e o [HUD instalado](02-match-hud-name-plates-and-leader-indicator.md). Os replays nativos confirmaram as escolhas normais nos dois lados. Os pares de quadros de navegação e confirmação de cada lutador e o replay da equipe até a Seleção de Ordem coincidiram pixel a pixel com o candidato aprovado. Na luta, o HUD exibiu os nomes importados e os indicadores de líder. Os lutadores ainda apareceram como silhuetas porque o build reúne Seleção e HUD e ainda falta integrar os quadros de luta e as intros. Os replays e capturas estão em `private/work/special-ops-trio/check-selection-hud/`. Esta verificação não acrescentou código rastreado nem casos de teste (T=0, E=0). O build é um diagnóstico local. A entrega jogável continua neste ticket._
+
+_Os 15 testes focados de Seleção, HUD e executor de capturas passaram. Na entrada da luta, `--verify` apontou duas divergências de estado em `$0234D6` tanto em `cand-selection` como em `check-selection-hud`, com zero execuções pelo interpretador nos dois replays._
