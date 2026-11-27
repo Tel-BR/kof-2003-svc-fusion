@@ -2,7 +2,7 @@
 title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
 triage: ready-for-human
 status: open
-assignee: qwen-code
+assignee: Codex
 ---
 
 # 08 Automated visual proof battery, candidate build and Rehearsal shortcut
@@ -23,6 +23,7 @@ _PT-BR: Consolidar o build completo do candidato de pré-luta e intro em `privat
 
 - [02 Match HUD fix-layer name plates and leader indicator (S1 ROM)](02-match-hud-name-plates-and-leader-indicator.md)
 - [07 Announcer synchronization and neutral combat state transition ($0C0 -> $000)](07-announcer-sync-and-neutral-transition.md)
+- [10 Dhalsim ($31) intro voice placement](10-dhalsim-intro-voice-placement.md) for the playable voice criterion / _para o critério de voz no Ensaio_
 
 ## Acceptance criteria
 
@@ -86,3 +87,25 @@ _PT-BR: **Teste de composição para o candidato unificado.** Um script descart�
 - 2026-11-26 — The owner prioritized the [clean trio composition specification](../../special-ops-trio-composition/spec.md). It covers the shared setup and per-slot registration needed before the unified playable proof in this ticket.
 
 _PT-BR: O dono priorizou a [especificação da montagem limpa do trio](../../special-ops-trio-composition/spec.md). Ela cobre a preparação compartilhada e o registro por slot necessários para a prova jogável unificada deste ticket._
+
+### 2026-11-27 — Headless proof runner / Executor da prova headless
+
+The [capture command](../../../../tools/kof2003/match/intro_proof.py) reuses the native probe and the MAME Lua replay. It first identifies the `$0C0` / `$0370` animation and the release to neutral for each P1 leader, then checks that the captured run repeats the same probe data. The HUD and intro PNGs place three complete frames side by side, in Guile, Dhalsim, Chun-Li order, because only one of them is active on P1 at a time. Frames keep their original pixels. The command publishes the three files together after decoding the captures. Visual inspection still establishes the spelling, native badge and authenticity of the opening poses. The headless runs are silent.
+
+From `tools/kof2003`, run `python -m match.intro_proof ../../private/work/special-ops-trio/cand-intro --order-frame FRAME` with Pillow and the three scripts from [ticket 07](07-announcer-sync-and-neutral-transition.md). In each script, select the fighter under test first and confirm that fighter as the first member in Order Select. `FRAME` is a frame after that first confirmation with Order Select still visible in the Guile replay. The probe checks the Order Select presentation state at `$1087BB`, observed as `$12` during that screen in both reference runs. To allow one frame for the sprite renderer to update, the intro capture is made one frame after the probe first sees `$0C0` / `$0370`.
+
+The candidate path uses `build/KOF 2003.exe` with `KOF2003_NATIVE_PROBE=ON` and the candidate's `roms/`. The `--backend mame` path requires a MAME machine and archive that support the candidate's program and expanded graphics. It searches `mame-roms/kof2003.zip` and the private BIOS folder. The stock `kof2003` machine expects the encrypted set, and the Lua smoke used the original game. MAME compatibility with a unified candidate remains unverified. [MAME build decision](../../first-svc-character-import/issues/04-complete-first-imported-match.md)
+
+Output is `proof-intro-native/` or `proof-intro-mame/` inside the candidate. Move an existing proof folder before repeating a run. Five command tests covered publication, an absent intro, a corrupt PNG, a divergent replay and a frame outside Order Select. Both runtimes produced a valid 320×224 startup frame in local smoke tests. Ticket 07's partial Dhalsim replay reached neutral again. The complete candidate and its proof PNGs await the installed HUD from ticket 02, the integrated trio lifecycle from ticket 07 and the outstanding intro inputs from tickets 04, 06 and 10. The shortcut smoke launched the current `cand-guile`.
+
+This slice has T=2 confirmed red/green cases, E=3 follow-up code edits, R=0 new owner rejections and I=0 for the runner checks. Visual and audio acceptance of the unified candidate remains pending. [Stage ledger](../../../playbooks/stage-counts.md#headless-visual-proof-2026-11-27--prova-visual-headless)
+
+_PT-BR: O [comando de captura](../../../../tools/kof2003/match/intro_proof.py) reaproveita a sonda do player nativo e o replay Lua do MAME. Primeiro identifica a animação `$0C0` / `$0370` e a liberação para o neutro de cada líder do P1. Depois verifica se a execução da captura repete os dados da sonda. Os PNGs do placar e da intro reúnem três quadros completos lado a lado, na ordem Guile, Dhalsim e Chun-Li, pois o P1 joga com um de cada vez. Os quadros preservam seus pixels. O comando publica os três arquivos juntos depois de decodificar as capturas. A inspeção visual confirma a grafia, a insígnia nativa e a autenticidade das poses de abertura. As execuções headless são silenciosas._
+
+_A partir de `tools/kof2003`, rode `python -m match.intro_proof ../../private/work/special-ops-trio/cand-intro --order-frame QUADRO` com Pillow e os três roteiros do [ticket 07](07-announcer-sync-and-neutral-transition.md). Em cada roteiro, escolha primeiro o lutador em teste e confirme esse lutador como primeiro membro na Seleção de Ordem. `QUADRO` é um quadro do replay do Guile após essa primeira confirmação, com a Seleção de Ordem ainda visível. A sonda verifica o estado visual da Seleção de Ordem em `$1087BB`, observado como `$12` nessa tela nas duas execuções de referência. A captura da intro ocorre um quadro depois da primeira leitura de `$0C0` / `$0370`, dando um quadro para o renderizador atualizar o sprite._
+
+_O caminho do candidato usa `build/KOF 2003.exe` com `KOF2003_NATIVE_PROBE=ON` e a pasta `roms/` do candidato. A opção `--backend mame` exige uma máquina e um arquivo compatíveis com o programa e os gráficos expandidos do candidato. Ela procura por `mame-roms/kof2003.zip` e pela BIOS privada. A máquina original `kof2003` espera o cartucho criptografado, e o teste do Lua usou o jogo original. A compatibilidade do MAME com um candidato unificado ainda precisa ser verificada._ [Decisão sobre a montagem para MAME](../../first-svc-character-import/issues/04-complete-first-imported-match.md)
+
+_A saída fica em `proof-intro-native/` ou `proof-intro-mame/` no candidato. Mova a pasta de prova existente antes de repetir a captura. Cinco testes do comando cobriram a publicação, uma intro ausente, um PNG corrompido, um replay divergente e um quadro fora da Seleção de Ordem. Os dois ambientes produziram um quadro de inicialização válido de 320×224 em testes locais. O replay parcial do Dhalsim do ticket 07 voltou a chegar ao neutro. O candidato completo e os três PNGs dependem do HUD instalado do ticket 02, do ciclo integrado do trio do ticket 07 e das intros pendentes dos tickets 04, 06 e 10. O teste do atalho abriu o atual `cand-guile`._
+
+_Este recorte tem T=2 casos red/green confirmados, E=3 edições de código posteriores, R=0 novas reprovações do dono e I=0 nas verificações do executor. O aceite visual e sonoro do candidato unificado segue pendente._ [Livro-caixa da etapa](../../../playbooks/stage-counts.md#headless-visual-proof-2026-11-27--prova-visual-headless)

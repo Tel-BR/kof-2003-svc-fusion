@@ -63,7 +63,8 @@ def run_native(script_path, frames, shots, out, player=PLAYER, runner=_run_to_lo
     return read_report(log.read_text()) if verify else None
 
 
-def run_mame(script, frames, shots, out, lua=REPLAY_LUA, environment=None):
+def run_mame(script, frames, shots, out, lua=REPLAY_LUA, environment=None, rom_path=None,
+             timeout=None):
     used = set().union(*(event.buttons for event in script.events))
     if used & MAME_UNAVAILABLE:
         raise ValueError(f"MAME's MVS replay cannot press {sorted(used & MAME_UNAVAILABLE)}")
@@ -75,7 +76,7 @@ def run_mame(script, frames, shots, out, lua=REPLAY_LUA, environment=None):
     shot_list.write_text("".join(f"{frame}\t{shot_name(frame)}\n" for frame in shots))
     environment = dict(os.environ, **(environment or {}), REPLAY_TRANSITIONS=str(transitions),
                        REPLAY_SHOTS=str(shot_list), REPLAY_FRAMES=str(frames))
-    roms = f"{ROOT / 'private' / 'dumps' / 'kof2003'};{ROOT / 'private' / 'bios'}"
+    roms = rom_path or f"{ROOT / 'private' / 'dumps' / 'kof2003'};{ROOT / 'private' / 'bios'}"
     command = [str(MAME), "kof2003", "-bios", "euro", "-noreadconfig", "-skip_gameinfo",
                "-rompath", roms, "-cfg_directory", str(out / "cfg"),
                "-nvram_directory", str(out / "nvram"), "-snapshot_directory", str(out),
@@ -84,7 +85,7 @@ def run_mame(script, frames, shots, out, lua=REPLAY_LUA, environment=None):
                "-autoboot_script", str(lua)]
     with (out / "mame.log").open("w") as stream:
         subprocess.run(command, cwd=MAME.parent, env=environment,
-                       stdout=stream, stderr=subprocess.STDOUT, check=True)
+                       stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=timeout)
     missing = [frame for frame in shots if not (out / "kof2003" / shot_name(frame)).exists()
                and not (out / shot_name(frame)).exists()]
     if missing:

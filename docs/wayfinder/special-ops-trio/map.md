@@ -65,6 +65,8 @@ _PT-BR:_
 
 - [Compose and verify three match slots in one image](../../specs/special-ops-trio-composition/issues/03-compose-and-verify-three-match-slots.md) verifies one reproducible synthetic image with the three Match and round intro registrations. The playable candidate follows the [Pre-fight & Intro proof ticket](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md). / _Prova uma imagem sintética reproduzível com os três registros de luta e intro. O candidato jogável segue no ticket de prova de Pré-luta e Intro._
 
+- [Pre-fight & Intro proof runner](../../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md) can capture the three proof PNGs from a prepared candidate. The installed HUD and trio round integration are still required before updating the Rehearsal shortcut. / _O executor pode capturar os três PNGs de prova a partir de um candidato preparado. A instalação do HUD e a integração do round do trio ainda precedem a atualização do atalho do Ensaio._
+
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->

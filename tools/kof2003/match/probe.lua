@@ -49,7 +49,8 @@ end
 local log = assert(io.open(assert(os.getenv('PROBE_LOG')), 'w'))
 local dumps = {}
 for f in (os.getenv('DUMP_FRAMES') or ''):gmatch('%d+') do dumps[tonumber(f)] = true end
-local dump = os.getenv('DUMP_OUT') and assert(io.open(os.getenv('DUMP_OUT'), 'wb'))
+local dump_path = os.getenv('DUMP_OUT')
+local dump = dump_path and dump_path ~= '' and assert(io.open(dump_path, 'wb'))
 local done = 0
 emu.register_frame_done(function()
     local frame = done + offset

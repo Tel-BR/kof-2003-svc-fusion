@@ -150,3 +150,9 @@ remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados d
 | Shared registration and Dhalsim runtime proof / Registro compartilhado e prova do Dhalsim | 5 | 2 | 0 | — | [Open ticket 07](../specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) |
 
 T counts four installer tests and one headless replay test. E counts the cutscene skip guard and the registry validation added after the first passing replay. R counts feedback for this candidate. Runtime evidence for Guile and Chun-Li remains pending. / _T conta quatro testes do instalador e um replay headless. E conta o bloqueio do atalho de pular a cena e a validação do registro feitos depois do primeiro replay verde. R se refere a este candidato. A prova em execução do Guile e da Chun-Li ainda está pendente._
+
+## Headless visual proof (2026-11-27) / Prova visual headless
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Headless visual proof runner / Executor da prova visual headless | 2 | 3 | 0 | 0 | [Open ticket 08](../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md). Two confirmed red/green cases of five passing command tests. Visual and audio acceptance pending. / _Dois ciclos red/green confirmados de cinco testes do comando que passaram. Aceite visual e sonoro pendente._ |
