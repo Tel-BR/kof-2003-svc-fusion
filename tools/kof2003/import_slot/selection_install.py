@@ -20,6 +20,21 @@ LOOKUPS = dict(zip(('name', 'portrait', 'icon', 'order'), range(0x54800, 0x54A00
 GRID_MAPS = {0x12: 0x2FAF00, 0x13: 0x2FB000}
 MARKER = 0x54FF0
 SIGNATURE = b'SEL-STAGE-V1'
+# Storage the shared selection install claims; later stages must leave it alone.
+STORAGE = ((0x52A20, 0x52B80), (MAPPING, 0x55000), (0x720000, 0x740000),
+           (0x1F0000, 0x1F0300), (0x2FAF00, 0x2FB100))
+TABLE_HELPER = 0x52B40
+TABLE_HELPER_CODE = (bytes.fromhex('47f9') + (0x52A20).to_bytes(4, 'big') +
+                     bytes.fromhex('3973000000244ef9') + (0x9608).to_bytes(4, 'big'))
+TABLE_SITE = 0x95FE
+TABLE_SITE_CODE = bytes.fromhex('4ef9') + TABLE_HELPER.to_bytes(4, 'big') + bytes.fromhex('4e714e71')
+# Group $2C object -> dedicated selection frame bank, every other ID -> the frame bank.
+BANK_HELPER = 0x54B00
+BANK_HELPER_CODE = bytes.fromhex('0c6c002c001e6608203c006200004e75203c001000004e75')
+FRAME_SITES = (0x10AB8, 0x10BF8, 0x10D26, 0xF85D4, 0xF8704, 0xF8834)
+FRAME_SITE_CODE = bytes.fromhex('4eb9') + BANK_HELPER.to_bytes(4, 'big')
+LOOKUP_SITES = (0x9068, 0x914A, 0x9270, 0x9E04)
+LOOKUP_ROUTINES = tuple(0x54A00 + number * 0x30 for number in range(len(LOOKUP_SITES)))
 PRIVATE = Path(__file__).resolve().parents[3] / 'private'
 
 
@@ -67,13 +82,17 @@ def _lookup_routine(table):
             bytes.fromhex('30300000205f394000224e75'))
 
 
+def _lookup_call(routine):
+    return bytes.fromhex('4eb9') + routine.to_bytes(4, 'big') + bytes.fromhex('4e71')
+
+
 def install_shared(program: bytes) -> bytes:
     """Install collision-free shared selection machinery, once or repeatedly."""
     if len(program) != PROGRAM_SIZE:
         raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
     if program[MARKER:MARKER + len(SIGNATURE)] == SIGNATURE:
         return program
-    for start, end in ((0x52A20, 0x52B80), (MAPPING, 0x55000), (0x720000, 0x740000), (0x1F0000, 0x1F0300), (0x2FAF00, 0x2FB100)):
+    for start, end in STORAGE:
         _empty(program, start, end)
     if program[0x9523] != 10 or word(program, 0x9556) != 10:
         raise ValueError('expected original selection navigation')
@@ -107,10 +126,8 @@ def install_shared(program: bytes) -> bytes:
     put_word(result, 0x95DA, 41)
     result[0x95E1] = 41
     # Replace PC-relative table load with an authored trampoline.
-    helper = bytes.fromhex('47f9') + (0x52A20).to_bytes(4, 'big')
-    helper += bytes.fromhex('3973000000244ef9') + (0x9608).to_bytes(4, 'big')
-    result[0x52B40:0x52B40 + len(helper)] = helper
-    result[0x95FE:0x9608] = bytes.fromhex('4ef9') + (0x52B40).to_bytes(4, 'big') + bytes.fromhex('4e714e71')
+    result[TABLE_HELPER:TABLE_HELPER + len(TABLE_HELPER_CODE)] = TABLE_HELPER_CODE
+    result[TABLE_SITE:TABLE_SITE + len(TABLE_SITE_CODE)] = TABLE_SITE_CODE
     _copy_directory(result, program, 0x200000, FRAME_DIRECTORY, 0x4000)
     _copy_directory(result, program, 0x380000, STEP_DIRECTORY, 0x2100)
     # Step readers already support arbitrary banked Group directories.
@@ -121,19 +138,17 @@ def install_shared(program: bytes) -> bytes:
     put_long(result, 0xB8C90 + 0x2C * 4, MAPPING)
     # Selection Group $2C gets a dedicated frame bank. Other Groups stay original.
     put_long(result, 0x720000 + 0x2C * 4, FRAME_DIRECTORY - 0x720000)
-    bank_helper = 0x54B00
-    bank_code = bytes.fromhex('0c6c002c001e6608203c006200004e75203c001000004e75')
-    result[bank_helper:bank_helper + len(bank_code)] = bank_code
-    for site in (0x10AB8, 0x10BF8, 0x10D26, 0xF85D4, 0xF8704, 0xF8834):
-        result[site:site + 6] = bytes.fromhex('4eb9') + bank_helper.to_bytes(4, 'big')
-    for number, (family, offset, site) in enumerate(zip(LOOKUPS, (0x1B, 0x49, 0x6E, 0x100), (0x9068, 0x914A, 0x9270, 0x9E04))):
+    result[BANK_HELPER:BANK_HELPER + len(BANK_HELPER_CODE)] = BANK_HELPER_CODE
+    for site in FRAME_SITES:
+        result[site:site + len(FRAME_SITE_CODE)] = FRAME_SITE_CODE
+    for number, (family, offset, site) in enumerate(zip(LOOKUPS, (0x1B, 0x49, 0x6E, 0x100), LOOKUP_SITES)):
         table = LOOKUPS[family]
         for fighter_id in range(64):
             animation = offset + fighter_id if fighter_id < 0x30 else 512 + (fighter_id - 0x30) * 4 + number
             put_word(result, table + fighter_id * 2, animation)
-        routine, code = 0x54A00 + number * 0x30, _lookup_routine(table)
+        routine, code = LOOKUP_ROUTINES[number], _lookup_routine(table)
         result[routine:routine + len(code)] = code
-        result[site:site + 8] = bytes.fromhex('4eb9') + routine.to_bytes(4, 'big') + bytes.fromhex('4e71')
+        result[site:site + 8] = _lookup_call(routine)
     # BACK OBJ maps are moved, preserving original cells rather than overwriting
     # the adjacent maps. Original map offsets are word units of four bytes.
     for map_id, columns, source in ((0x12, 5, 0x2DD328), (0x13, 2, 0x2DD408)):
@@ -148,6 +163,40 @@ def install_shared(program: bytes) -> bytes:
         put_word(result, 0x2D99A8 + map_id * 2, (destination - 0x2D99A8) // 4)
     result[MARKER:MARKER + len(SIGNATURE)] = SIGNATURE
     return bytes(result)
+
+
+def check_installed(program: bytes, frame_sites=True) -> None:
+    """Refuse an image whose shared selection setup differs from this installer's.
+
+    Checks the navigation and Group $2C configuration as well as the hook code.
+
+    A later stage that takes over the frame-bank sites and keeps the bank helper
+    as its fallback passes ``frame_sites=False`` and checks those sites itself.
+    """
+    if len(program) != PROGRAM_SIZE:
+        raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
+    if program[MARKER:MARKER + len(SIGNATURE)] != SIGNATURE:
+        raise ValueError('expected the Selection Import Stage: no selection marker')
+    expected = [(TABLE_HELPER, TABLE_HELPER_CODE), (TABLE_SITE, TABLE_SITE_CODE),
+                (BANK_HELPER, BANK_HELPER_CODE)]
+    for table, site, routine in zip(LOOKUPS.values(), LOOKUP_SITES, LOOKUP_ROUTINES):
+        expected.append((routine, _lookup_routine(table)))
+        expected.append((site, _lookup_call(routine)))
+    if frame_sites:
+        expected += [(site, FRAME_SITE_CODE) for site in FRAME_SITES]
+    for address, code in expected:
+        if program[address:address + len(code)] != code:
+            raise ValueError(f'unexpected selection hook at 0x{address:X}')
+    configuration = [(0x9523, 1, 11), (0x9556, 2, 11), (0x952F, 1, 13), (0x9568, 2, 13),
+                     (0x95DA, 2, 41), (0x95E1, 1, 41),
+                     (0x380000 + 0x2C * 4, 4, STEP_DIRECTORY - 0x380000),
+                     (0x720000 + 0x2C * 4, 4, FRAME_DIRECTORY - 0x720000),
+                     (0xB8C90 + 0x2C * 4, 4, MAPPING)]
+    configuration += [(0x2D99A8 + map_id * 2, 2, (destination - 0x2D99A8) // 4)
+                      for map_id, destination in GRID_MAPS.items()]
+    for address, size, value in configuration:
+        if int.from_bytes(program[address:address + size], 'big') != value:
+            raise ValueError(f'unexpected selection configuration at 0x{address:X}')
 
 
 def _frame(palette, columns, rows, tile, masks=None):

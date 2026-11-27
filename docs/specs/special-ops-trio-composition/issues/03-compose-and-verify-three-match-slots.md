@@ -39,3 +39,9 @@ _PT-BR_
 Use the existing [round replay](../../special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) once the [playable proof ticket](../../special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md) has a prepared candidate.
 
 _PT-BR: Usar o replay de round quando o ticket de prova jogável tiver um candidato preparado._
+
+## Comments
+
+- 2026-11-26 — Ticket [01](01-register-one-match-slot-on-top-of-selection.md) delivered `match_install.py`, which installs the shared setup once and registers one slot per run. Its synthetic fixture places slot banks at `$600000`, `$800000` and `$300000`. In the real control image only the first 64 KiB of `$300000` and `$800000` are empty, so `$600000` cannot be used for a real build. Cross-slot conflicts currently surface as "not empty" without naming the other slot. The resolution in ticket 01 lists the open command, sound and `round_intro` points.
+
+_PT-BR: O ticket [01](01-register-one-match-slot-on-top-of-selection.md) entregou o `match_install.py`, que instala a preparação compartilhada uma vez e registra um slot por execução. O teste sintético põe os bancos dos slots em `$600000`, `$800000` e `$300000`. Na imagem real de controle só os primeiros 64 KiB de `$300000` e `$800000` estão vazios, então `$600000` não serve para um build real. Conflitos entre slots aparecem hoje como "ocupado", sem nomear o outro slot. As pendências de comandos, som e `round_intro` estão na resolução do 01._
