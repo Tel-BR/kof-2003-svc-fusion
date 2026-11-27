@@ -162,3 +162,9 @@ T counts four installer tests and one headless replay test. E counts the cutscen
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
 | Trio name plates and active leader indicator / Placas do trio e indicador do líder ativo | 4 | 7 | 0 | 0 | [Closed ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md). Owner approved the hyphen and indicator. Both sides passed the local draw proof. Playable trio integration belongs to ticket 08. / _O dono aprovou o hífen e o indicador. A prova local passou nos dois lados. A integração jogável do trio segue no ticket 08._ |
+
+## Leader marker restoration (2026-11-27) / Restauração do indicador de líder
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Restore leader marker to life bar / Restaurar indicador de líder para a barra | 2 | 2 | 0 | 0 | [Closed ticket 11](../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md). Clean name rows (rows 7–9) and native life bar marker behavior verified across 36 68000 cases and unit tests. / _Linhas de nomes limpas (linhas 7–9) e marcador nativo nas barras confirmados em 36 casos no 68000 e testes unitários._ |

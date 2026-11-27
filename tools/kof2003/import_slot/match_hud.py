@@ -28,9 +28,6 @@ BANK_SIZE, TILE_BYTES, FIRST_TILE = 0x20000, 32, 0xB6
 # Banks 0 and 3 are opaque. Banks 1 and 2 use complementary checkerboards
 # for reserve names. Each fix byte holds the even and odd pixels of its row.
 BANK_MASKS = (b'\xff\xff', b'\x0f\xf0', b'\xf0\x0f', b'\xff\xff')
-BLANK_BADGE = 0x0080
-# Native directed lifebar cap, using the leader's HUD palette on each side.
-P1_LEADER_CAP, P2_LEADER_CAP = 0x241A, 0x251A
 
 
 def _string_lookup(native_read):
@@ -40,27 +37,8 @@ def _string_lookup(native_read):
             + bytes((0x64, len(original))) + original             # bcc.s imported
             + bytes.fromhex('0440') + FIRST_NEW_NAME.to_bytes(2, 'big')  # subi.w #name,d0
             + bytes.fromhex('47f9') + STRINGS.to_bytes(4, 'big')   # lea strings,a3
-            + bytes.fromhex('d6f30000') + _leader_badge())         # adda.w (a3,d0.w),a3
-
-
-def _leader_badge():
-    # A0 just advanced past the slot's HUD record. Recover its fix address and row.
-    setup = bytes.fromhex('2f03 3228fffc 3001 0240001f 5f00 0c422c00')
-    # P1 draws inward to the right, P2 draws inward to the left.
-    left = (bytes.fromhex('7600 1613 eb4b d243 363c') + P1_LEADER_CAP.to_bytes(2, 'big'))
-    right = bytes.fromhex('04410020 363c') + P2_LEADER_CAP.to_bytes(2, 'big')
-    # Compare the row's team index with the active and the designated leader slots.
-    left_active, right_active = bytes.fromhex('b02d253c'), bytes.fromhex('b02d253d')
-    left_leader, right_leader = bytes.fromhex('b02dfd18'), bytes.fromhex('b02dfd19')
-    # Set VRAM address, write the cap or blank, then restore the name's VRAM address.
-    write = bytes.fromhex('3c81 3d430002 3ca8fffc 261f 4e75')
-    hide = (bytes.fromhex('363c') + BLANK_BADGE.to_bytes(2, 'big')
-            + bytes((0x60, (-len(write) - 6) & 0xff)))
-    right_path = right + right_active + bytes((0x66, len(right_leader) + 2 + len(write))) + right_leader
-    left_path = (left + left_active + bytes((0x66, len(left_leader) + 2 + len(right_path) + 2 + len(write)))
-                 + left_leader + bytes((0x60, len(right_path))))
-    return (setup + bytes((0x67, len(left_path))) + left_path + right_path
-            + bytes((0x66, len(write))) + write + hide)
+            + bytes.fromhex('d6f30000')                           # adda.w (a3,d0.w),a3
+            + bytes.fromhex('4e75'))                               # rts
 
 
 def _call(address, length):
@@ -99,9 +77,6 @@ def install_hud(program: bytes, srom: bytes) -> tuple[bytes, bytes]:
         bank = index * BANK_SIZE
         if _native_name_pages(srom, bank) != tuple(_mask_tiles(page, mask) for page in native_pages):
             raise ValueError(f'unexpected native HUD name pages in fix bank {index}')
-        blank = bank + BLANK_BADGE * TILE_BYTES
-        if any(srom[blank:blank + TILE_BYTES]):
-            raise ValueError(f'HUD badge clear tile is not transparent in fix bank {index}')
     alphabet = extract_alphabet(program, srom)
     result, fix = bytearray(program), bytearray(srom)
     result[POSITIONS:POSITIONS + FIRST_NEW_NAME] = program[NATIVE_POSITIONS:NATIVE_STRINGS]
@@ -135,16 +110,11 @@ def install_hud(program: bytes, srom: bytes) -> tuple[bytes, bytes]:
         next_string += count + 1
 
     routine = _string_lookup(program[STRING_READ:STRING_READ + 10])
-    # The native active-slot refresh already runs at match setup and after a tag.
-    # Flag all name rows for redraw so the old leader cap is cleared on the same pass.
-    refresh = bytes.fromhex('002d003f253f') + program[ACTIVE_REDRAW:ACTIVE_REDRAW + 8] + bytes.fromhex('4e75')
-    refresh_at = STRING_ROUTINE + len(routine)
-    end = refresh_at + len(refresh)
+    end = STRING_ROUTINE + len(routine)
     if end > HUD_END:
         raise ValueError('match HUD routines exceed reserved program space')
-    result[STRING_ROUTINE:end] = routine + refresh
+    result[STRING_ROUTINE:end] = routine
     result[STRING_READ:STRING_READ + 10] = _call(STRING_ROUTINE, 10)
-    result[ACTIVE_REDRAW:ACTIVE_REDRAW + 8] = _call(refresh_at, 8)
     result[POSITION_READ + 2:POSITION_READ + 6] = POSITIONS.to_bytes(4, 'big')
     return bytes(result), bytes(fix)
 

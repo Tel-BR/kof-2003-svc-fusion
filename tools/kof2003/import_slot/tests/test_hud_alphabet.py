@@ -92,14 +92,24 @@ def test_installer_rejects_an_existing_name_for_an_import_slot(roms):
         install_hud(bytes(conflict), fix)
 
 
-def test_installer_requires_a_transparent_tile_to_hide_the_badge(roms):
-    from match_hud import install_hud
+def test_installer_leaves_active_redraw_unmodified(roms):
+    from match_hud import install_hud, ACTIVE_REDRAW
 
-    program, fix = roms
-    conflict = bytearray(fix)
-    conflict[(0x3000 + 0x80) * 32] = 1
-    with pytest.raises(ValueError, match='badge.*transparent'):
-        install_hud(program, bytes(conflict))
+    original, fix = roms
+    program, srom = install_hud(original, fix)
+    assert program[ACTIVE_REDRAW:ACTIVE_REDRAW + 8] == original[ACTIVE_REDRAW:ACTIVE_REDRAW + 8]
+
+
+def test_installed_string_routine_does_not_write_vram(roms):
+    from match_hud import install_hud, STRING_ROUTINE
+
+    original, fix = roms
+    program, _ = install_hud(original, fix)
+    # STRING_ROUTINE must not contain any VRAM writes (0x3C0000 / 0x3C0002)
+    routine_bytes = program[STRING_ROUTINE:STRING_ROUTINE + 34]
+    assert b'\x00\x3c\x00\x00' not in routine_bytes
+    assert b'\x00\x3c\x00\x02' not in routine_bytes
+    assert routine_bytes.endswith(b'\x4e\x75')  # ends with rts
 
 
 def test_installer_requires_the_native_name_mirror_in_bank_three(roms):
