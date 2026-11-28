@@ -27,23 +27,23 @@ _PT-BR: Consolidar o build completo do candidato de pré-luta e intro em `privat
 ## Acceptance criteria
 
 - [ ] Complete deterministic pre-fight & intro candidate built under `private/work/special-ops-trio/cand-intro/`.
-- [ ] Guile, Dhalsim, and Chun-Li can each be picked from the approved extra row, confirmed in Order Select, and carried into the match by normal menu input.
+- [x] Guile, Dhalsim, and Chun-Li can each be picked from the approved extra row, confirmed in Order Select, and carried into the match by normal menu input.
 - [ ] Automated Lua capture script executes headless and outputs 3 verified PNG screenshots:
   1. `order-select-leader.png`: Order Select displaying Guile, Dhalsim, and Chun-Li with the native leader badge.
   2. `match-hud-plates.png`: In-match HUD displaying `GUILE`, `DHALSIM`, and `CHUN-LI` fix-layer name plates with leader indicator.
   3. `round-intro-poses.png`: Initial intro animation frames captured during State `$0C0`.
-- [ ] Root shortcut `Jogar-Ensaio.cmd` repointed to the new candidate launcher script.
+- [x] Root shortcut `Jogar-Ensaio.cmd` repointed to the new candidate launcher script.
 - [ ] Launching `Jogar-Ensaio.cmd` successfully opens the candidate with working intros, voice lines, and transition to neutral combat.
 
 _PT-BR:_
 
 - _[ ] Candidato de pré-luta e intro completo e determinístico compilado em `private/work/special-ops-trio/cand-intro/`._
-- _[ ] Guile, Dhalsim e Chun-Li podem ser escolhidos na fileira extra aprovada, confirmados na Seleção de Ordem e levados à luta pelos comandos normais do menu._
+- _[x] Guile, Dhalsim e Chun-Li podem ser escolhidos na fileira extra aprovada, confirmados na Seleção de Ordem e levados à luta pelos comandos normais do menu._
 - _[ ] Script Lua automatizado roda em modo headless e gera os 3 prints em PNG de prova:_
   _1. `order-select-leader.png`: Seleção de Ordem exibindo Guile, Dhalsim e Chun-Li com a insígnia nativa de líder._
   _2. `match-hud-plates.png`: Placar da luta exibindo as placas de nome na camada fixa de `GUILE`, `DHALSIM` e `CHUN-LI` com o indicador de líder._
   _3. `round-intro-poses.png`: Quadros iniciais da animação de introdução capturados durante o Estado `$0C0`._
-- _[ ] Atalho na raiz `Jogar-Ensaio.cmd` repontado para o script lançador do novo candidato._
+- _[x] Atalho na raiz `Jogar-Ensaio.cmd` repontado para o script lançador do novo candidato._
 - _[ ] Executar `Jogar-Ensaio.cmd` abre com sucesso o candidato com intros funcionais, falas de voz e transição para o combate neutro._
 
 ## Comments
@@ -136,3 +136,9 @@ _PT-BR: `Jogar-Ensaio.cmd` voltou a abrir o `cand-selection` aprovado. O dono po
 At the owner's request, `Jogar-Ensaio.cmd` now opens `check-selection-hud`. Its program and S1 reproduce the HUD installer output from the current `cand-selection` inputs. The native replay confirmed normal picks from the extra row and the same Order Select screens as the approved build. After confirming the order, the match shows the names and leader marks. The imported fighter frames and intros remain part of the open match integration. The root launcher passed `-Smoke`.
 
 _PT-BR: A pedido do dono, `Jogar-Ensaio.cmd` agora abre `check-selection-hud`. O programa e a S1 reproduzem a saída do instalador do HUD a partir dos arquivos atuais de `cand-selection`. O replay nativo confirmou as escolhas na fileira extra pelo menu normal e as mesmas telas da Seleção de Ordem da compilação aprovada. Após confirmar a ordem, o placar exibe os nomes e os indicadores de líder. Os quadros e as intros dos importados continuam na integração de luta em aberto. O atalho da raiz passou em `-Smoke`._
+
+### 2026-11-28 — Recovered Rehearsal / Ensaio recuperado
+
+The [recovery ticket](14-publish-recovered-rehearsal-candidate.md) published `cand-recovered` with normal trio picks, Order Select, HUD plates, leader changes and Guile's and Dhalsim's round entries. The root shortcut passed its startup smoke. The stage remains open for Chun-Li's intro (06), Dhalsim's voice placement (10), Guile's audio acceptance (04) and the three-fighter proof. [Integration findings and replay commands](../../../playbooks/rehearsal-integration.md)
+
+_PT-BR: O atalho passou no teste de abertura com a seleção normal do trio, ordem, placas, trocas de líder e intros de Guile e Dhalsim. A etapa aguarda a intro da Chun-Li (06), o encaixe da voz do Dhalsim (10), o aceite do áudio do Guile (04) e a prova dos três lutadores._

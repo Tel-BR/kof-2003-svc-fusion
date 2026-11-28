@@ -48,6 +48,10 @@ SKIP_INPUT = ENTRY + 0x170
 INTRO_ACTIVE = ENTRY + 0x1B0
 ENABLED_IDS = ENTRY + 0x1D0
 ID_COUNT = 64
+INPUT_GUARD = ENABLED_IDS + ID_COUNT
+INPUT_SCAN = 0x024280
+INPUT_RETURN = 0x02434A
+PREPARE_INPUT = 0x027330
 
 RTS = bytes.fromhex('4e75')
 NOP = bytes.fromhex('4e71')
@@ -77,14 +81,14 @@ def skip(position):
             + bytes.fromhex('0024') + RTS)
 
 
-def dispatch(native_entry, imported_entry):
+def dispatch(native_entry, imported_entry, registry=ENABLED_IDS):
     # Preserve d0/a0, mask the fighter ID, and test its registration byte.
-    return (bytes.fromhex('48e78080703fc06c001e41f9') + longword(ENABLED_IDS)
+    return (bytes.fromhex('48e78080703fc06c001e41f9') + longword(registry)
             + bytes.fromhex('4a3000004cdf0101660c')
             + jsr(PROLOGUE) + jump(native_entry + 6) + jump(imported_entry))
 
 
-def routines():
+def routines(standby_registry=ENABLED_IDS):
     code = bytearray(b'\xff' * (ENABLED_IDS - ENTRY))
     blocks = (
         (ENTRY, jsr(PROLOGUE) + jsr(INIT_PUSHBOX) + continuation(WAIT_FADE) + jump(WAIT_FADE)),
@@ -102,7 +106,7 @@ def routines():
         (SKIP_P1, skip(0x01300000)),
         (SKIP_P2, skip(0x01D00000)),
         (DISPATCH_INTRO, dispatch(NATIVE_INTRO, ENTRY)),
-        (DISPATCH_STANDBY, dispatch(NATIVE_STANDBY, STANDBY)),
+        (DISPATCH_STANDBY, dispatch(NATIVE_STANDBY, STANDBY, standby_registry)),
         # Suppress the native button-driven cutscene skip while either intro owns its fighter.
         (SKIP_INPUT, bytes.fromhex('48e78080206dfd1c') + jsr(INTRO_ACTIVE)
          + bytes.fromhex('4a00661c206dfd3c') + jsr(INTRO_ACTIVE)
@@ -122,7 +126,14 @@ def routines():
 # Hash only the affected instructions, to keep original program bytes out of git.
 READY_CHECK_HASH = 'e246fea37b77bd339e2b0a3e826af56abe15ce7ce47b46dc933a8284e1c44b39'
 PROLOGUE_CALL_HASH = 'c81787275484f32e449d63d7fac2326c9e04550fac426dcb025a1da0aea9b95b'
+# The command scan runs before the fighter on the first live frame. While
+# WAIT_GO still owns the object, let its handler enter neutral before a held
+# direction can request a different state. Other objects resume the native scan.
+INPUT_GUARD_CODE = (bytes.fromhex('0c94') + longword(WAIT_GO) + bytes.fromhex('6606')
+                    + jump(INPUT_RETURN) + jsr(PREPARE_INPUT) + jump(INPUT_SCAN + 6))
 PATCHES = (
+    (INPUT_SCAN, hashlib.sha256(jsr(PREPARE_INPUT)).hexdigest(), jump(INPUT_GUARD)),
+    (INPUT_GUARD, hashlib.sha256(b'\xff' * len(INPUT_GUARD_CODE)).hexdigest(), INPUT_GUARD_CODE),
     (NATIVE_INTRO, PROLOGUE_CALL_HASH, jump(DISPATCH_INTRO)),
     (NATIVE_STANDBY, PROLOGUE_CALL_HASH, jump(DISPATCH_STANDBY)),
     (0x00C186, READY_CHECK_HASH, jsr(READY)),
@@ -180,7 +191,7 @@ def _check_fighter(data: bytearray, fighter_id: int, frame_bank_table: int, step
 
 
 def install_many(data: bytearray, fighter_ids: Iterable[int], *, frame_bank_table: int = steps.BANK_TABLE,
-                 step_ends: Mapping[int, int] | None = None) -> None:
+                 step_ends: Mapping[int, int] | None = None, standby_registry: int = ENABLED_IDS) -> None:
     """Validate installed intros using the supplied bank table and optional step resource ends."""
     fighter_ids = tuple(fighter_ids)
     if len(data) != PROGRAM_SIZE or not fighter_ids or any(
@@ -190,7 +201,7 @@ def install_many(data: bytearray, fighter_ids: Iterable[int], *, frame_bank_tabl
         _check_fighter(data, fighter_id, frame_bank_table,
                        None if step_ends is None else step_ends[fighter_id])
 
-    code = routines()
+    code = routines(standby_registry)
     allocated = data[ENTRY:ENABLED_IDS]
     registered = data[ENABLED_IDS:ENABLED_IDS + ID_COUNT]
     if allocated == b'\xff' * len(code) and registered == b'\xff' * ID_COUNT:

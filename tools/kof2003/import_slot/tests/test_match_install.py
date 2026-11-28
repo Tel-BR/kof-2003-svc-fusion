@@ -151,7 +151,7 @@ def write_declaration(directory, slot=SLOT, change=None):
     return path, files
 
 
-def run(program, directory, declaration=None, output_name='out'):
+def run(program, directory, declaration=None, output_name='out', *, round_intro=False):
     source = directory / 'program.bin'
     source.write_bytes(program)
     if declaration is None:
@@ -159,6 +159,8 @@ def run(program, directory, declaration=None, output_name='out'):
     output = directory / output_name
     declarations = [declaration] if isinstance(declaration, Path) else declaration
     command = [sys.executable, str(TOOL), '--program', str(source), '--output', str(output)]
+    if round_intro:
+        command.append('--round-intro')
     for path in declarations:
         command.extend(['--declaration', str(path)])
     result = subprocess.run(command, capture_output=True, text=True)
@@ -363,6 +365,18 @@ def trio(work):
     for address, _, patch in intro.PATCHES:
         program[address:address + len(patch)] = patch
     return program, [trio_declaration(work, slot) for slot in TRIO]
+
+
+@pytest.mark.parametrize('count', [1, 2])
+def test_prepared_round_intros_can_be_rehearsed_before_the_trio_is_complete(work, trio, count):
+    program, declarations = trio
+    result, _, output = run(program, work, declarations[:count], round_intro=True)
+    assert result.returncode == 0, result.stderr
+    image = (output / 'program.bin').read_bytes()
+    assert image[intro.ENABLED_IDS:intro.ENABLED_IDS + 64] == bytes(i in TRIO[:count] for i in range(64))
+    metadata = json.loads((output / 'metadata.json').read_text())
+    assert metadata['round_intro_ids'] == ['$30', '$31'][:count]
+    assert metadata['program_sha256'] == hashlib.sha256(image).hexdigest()
 
 
 def test_one_command_composes_three_registered_match_slots(work, trio):

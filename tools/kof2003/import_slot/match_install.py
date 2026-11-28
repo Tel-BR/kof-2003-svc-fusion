@@ -170,8 +170,11 @@ SITE_PATCHES = (*((site, JSR + _long(LOOKUP_ROUTINE)) for site in FRAME_LOOKUP_S
                 *((site, JSR + _long(DRAW_ROUTINE)) for site in FRAME_DRAW_SITES),
                 *((site, JSR + _long(DIRECTORY_ROUTINE) + NOP * 2) for site in DIRECTORY_SITES))
 
+# All three Selection slots can be reserves even while only one active intro is ready.
+STANDBY_IDS = AREA_END - ID_COUNT
+
 assert RELOCATION_END == selection.STORAGE[0][0], 'relocated tables must end where selection storage starts'
-assert CODE + len(ROUTINES) <= AREA_END
+assert CODE + len(ROUTINES) <= STANDBY_IDS
 
 
 class ActionEntry(NamedTuple):
@@ -718,6 +721,11 @@ def prepare_trio(program: bytes, declarations: list[Path]):
     """Plan all three slots, then register them and their prepared round intros."""
     if len(declarations) != len(SLOTS):
         raise ValueError('trio composition requires exactly three declarations')
+    return prepare_round_intros(program, declarations)
+
+
+def prepare_round_intros(program: bytes, declarations: list[Path]):
+    """Compose the declared slots and enable their intros from one Selection image."""
     fighters: dict[int, tuple[int, FighterDeclaration]] = {}
     for ordinal, path in enumerate(declarations, start=1):
         try:
@@ -731,7 +739,7 @@ def prepare_trio(program: bytes, declarations: list[Path]):
 
     shared, installed = install_shared(program)
     plans = []
-    for slot in SLOTS:
+    for slot in sorted(fighters):
         ordinal, fighter = fighters[slot]
         try:
             plan = _plan_slot(shared, slot, fighter.fighter, fighter.resources, fighter.blobs, round_lifecycle=True)
@@ -749,9 +757,17 @@ def prepare_trio(program: bytes, declarations: list[Path]):
     result = bytearray(shared)
     for plan in plans:
         _write_slot(result, plan)
-    round_intro.install_many(result, SLOTS, frame_bank_table=FRAME_BANKS,
+    standby_registry = round_intro.ENABLED_IDS
+    if len(plans) < len(SLOTS):
+        standby_registry = STANDBY_IDS
+        standby_flags = bytes(slot in SLOTS for slot in range(ID_COUNT))
+        if result[STANDBY_IDS:AREA_END] not in (b'\xff' * ID_COUNT, standby_flags):
+            raise ValueError('match standby registry is occupied')
+        result[STANDBY_IDS:AREA_END] = standby_flags
+    round_intro.install_many(result, sorted(fighters), frame_bank_table=FRAME_BANKS,
+                             standby_registry=standby_registry,
                              step_ends={plan.slot: plan.step_end for plan in plans})
-    slot_ids = [f'${slot:02X}' for slot in SLOTS]
+    slot_ids = [f'${plan.slot:02X}' for plan in plans]
     slots = []
     for plan in plans:
         _, fighter = fighters[plan.slot]
@@ -791,6 +807,8 @@ def main(argv=None):
     parser.add_argument('--declaration', type=Path, required=True, action='append',
                         help='Fighter Declaration (JSON), once for one slot or once per trio slot')
     parser.add_argument('--output', type=Path, required=True, help='new directory for program.bin and metadata.json')
+    parser.add_argument('--round-intro', action='store_true',
+                        help='compose one or more prepared intros, including their shared round lifecycle')
     args = parser.parse_args(argv)
     try:
         private = PRIVATE.resolve(strict=True)
@@ -801,18 +819,20 @@ def main(argv=None):
             raise ValueError('all inputs and outputs must stay under private/')
         if output.exists():
             raise ValueError(f'output {output} already exists; choose a new directory')
-        if len(declarations) not in (1, len(SLOTS)):
+        if not args.round_intro and len(declarations) not in (1, len(SLOTS)):
             raise ValueError('pass one declaration or exactly three for trio composition')
         program = source.read_bytes()
         if len(program) != PROGRAM_SIZE:
             raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
-        result, metadata = (prepare(program, declarations[0]) if len(declarations) == 1
-                            else prepare_trio(program, declarations))
+        if args.round_intro or len(declarations) == len(SLOTS):
+            result, metadata = prepare_round_intros(program, declarations)
+        else:
+            result, metadata = prepare(program, declarations[0])
         _publish(output, result, metadata)
     except (OSError, ValueError) as error:
         print(f'Cannot register match slot: {error}', file=sys.stderr)
         return 1
-    key = 'slot_id' if len(declarations) == 1 else 'slot_ids'
+    key = 'slot_ids' if 'slot_ids' in metadata else 'slot_id'
     print(json.dumps({'program_sha256': metadata['program_sha256'], key: metadata[key]}))
     return 0
 
