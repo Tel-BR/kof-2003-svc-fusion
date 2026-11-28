@@ -43,6 +43,8 @@ _PT-BR:_
 
 ## Decisions so far
 
+- [Pre-fight HUD marker](../../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md). The active imported leader uses the native highlight on the life bar. Both sides passed the tag replay. / _O líder importado ativo usa o destaque nativo na barra de vida. O replay confirmou a troca nos dois lados._
+
 <!-- the index: one line per closed ticket, enough to judge relevance -->
 
 - [What the import tools need to fill IDs $31 and $32](tickets/01-what-slots-31-and-32-need.md): Stage-1 structures already reach `$31`-`$3F`; the tools and contents only reach `$30` and must split into install-once / fill-one-ID with `--id`; selection art offsets collide for all three IDs (needs per-ID art tables); fixed room exists at `$55600`/`$56600`; Chun-Li's tiles span two SVC graphics pairs.

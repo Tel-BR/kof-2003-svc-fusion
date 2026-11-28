@@ -39,25 +39,16 @@ _PT-BR: A prova privada do 68000 chama a rotina de nomes instalada em `$1ED44`. 
 
 ## Comments
 
-### 2026-11-27 — Life bar marker restored and name row cleaned / Marcador da barra restaurado e linha de nomes limpa
+### 2026-11-28 — Native draw and Rehearsal verification / Verificação do desenho no Ensaio
 
-The misplaced leader cap in row 7 was traced to `_leader_badge()` in `tools/kof2003/import_slot/match_hud.py`, which appended a VRAM write of `0x241A` (P1) / `0x251A` (P2) to row 7 after string resolution and patched `ACTIVE_REDRAW` at `$01F5FE` with `ori.b #$3f, $253f(a5)`.
+The previous fix removed the extra cap from the name renderer. Its draw test checked the cap shape without its palette, and the shortcut still opened a player compiled before that fix. The new draw test failed on the previous ROM even with the leader active on P1.
 
-Fix applied:
-1. Removed `_leader_badge()` and the `ACTIVE_REDRAW` hook in `tools/kof2003/import_slot/match_hud.py`. `STRING_ROUTINE` now strictly handles string resolution (`A3` pointer) and returns with `rts`.
-2. Native life bars on rows 4–6 natively use tiles `0x41A` (P1) and `0x51A` (P2) for active slots and `0x40A`/`0x50A` for reserve slots via `$01F5FE` and `$01E568`/`$01E5A2`, with leader life bar palettes assigned via `$01ED70`. Leaving `ACTIVE_REDRAW` unpatched preserves stock life bar cap placement and transition behavior.
-3. Updated unit tests in `tools/kof2003/import_slot/tests/test_hud_alphabet.py` verifying that `ACTIVE_REDRAW` remains untouched and `STRING_ROUTINE` performs no VRAM writes.
-4. Updated 68000 verification in `private/work/special-ops-trio/cand-guile-hud/verify-hud-68000.c` to test 18 name plate cases (confirming clean rows 7–9 without caps) and 18 life bar cases (confirming active cap on rows 4–6 matching the active slot and updating on slot transitions).
-5. Ran `check-badge.exe` and `check-badge-longer.exe` on `check-selection-hud`: both report `PASS: no lifebar cap drawn in the name row`.
-6. Verified `Jogar-Ensaio.cmd -Smoke` opens and starts normally.
+The installer now updates the native life bar buffer only when the active slot contains the designated imported leader. It takes the leader attribute from the owner's program. The native redraw restores the ordinary cap on a tag. The 68000 test compares all video cells against the original renderer after each switch, with independent memory for each run. It covers 192 bar draws across both sides, all three leader positions and mixed rosters. Another 162 name draws check the exact tiles and exclude stray writes.
 
-_PT-BR:_
-_A ponta de barra deslocada para a linha 7 vinha de `_leader_badge()` em `tools/kof2003/import_slot/match_hud.py`, que acrescentava uma escrita em VRAM de `0x241A` (P1) / `0x251A` (P2) na linha 7 após a busca do nome e remendava `ACTIVE_REDRAW` em `$01F5FE` com `ori.b #$3f, $253f(a5)`._
+The root shortcut passed its startup smoke with `cand-leader-hud`, built from the approved Selection. Its native replays and screenshots are in `private/work/special-ops-trio/cand-leader-hud/captures/`. In the `leader-tags` replay, both leaders are active at frame 5200. At 5450 and 6150 the reserve bars match the Selection baseline pixel for pixel. At 6700 both leaders regain the highlight. Comparing the approved name rows at 5200 shows changes confined to the two former cap cells. The separate Dhalsim replay confirms his plate on both sides. Guile and Dhalsim intro integration continues in the [cumulative candidate](14-publish-recovered-rehearsal-candidate.md).
 
-_Correções aplicadas:_
-_1. Removidos `_leader_badge()` e o remendo de `ACTIVE_REDRAW` em `tools/kof2003/import_slot/match_hud.py`. `STRING_ROUTINE` agora faz estritamente a resolução da sequência (`A3`) e retorna com `rts`._
-_2. As barras nativas nas linhas 4–6 usam nativamente os tiles `0x41A` (P1) e `0x51A` (P2) para slots ativos e `0x40A`/`0x50A` para reservas via `$01F5FE` e `$01E568`/`$01E5A2`, com paletas de líder atribuídas via `$01ED70`. Manter `ACTIVE_REDRAW` original preserva o comportamento e transição das barras nativas._
-_3. Testes unitários atualizados em `tools/kof2003/import_slot/tests/test_hud_alphabet.py` conferem que `ACTIVE_REDRAW` permanece inalterado e `STRING_ROUTINE` não escreve na VRAM._
-_4. Verificação no 68000 em `private/work/special-ops-trio/cand-guile-hud/verify-hud-68000.c` atualizada testando 18 casos de placas de nomes (confirmando linhas 7–9 limpas) e 18 casos de barra de vida (confirmando a ponta ativa nas linhas 4–6 acompanhando o slot ativo e atualizando na troca)._
-_5. Executados `check-badge.exe` e `check-badge-longer.exe` no `check-selection-hud`: ambos reportam `PASS: no lifebar cap drawn in the name row`._
-_6. O atalho `Jogar-Ensaio.cmd -Smoke` abre e roda normalmente._
+_PT-BR: A correção anterior retirou a ponta extra da rotina dos nomes. O teste conferia a forma da ponta sem conferir a paleta, e o atalho ainda abria um player compilado antes da correção. A nova prova falhou na ROM anterior mesmo com o líder ativo em P1._
+
+_O instalador agora usa a paleta de líder do programa do dono na ponta da barra quando o líder importado está ativo. Na troca, o redesenho nativo restaura a ponta comum. O teste no 68000 compara toda a memória de vídeo com o desenho original após cada troca, com memória independente para cada execução. São 192 desenhos de barra nos dois lados, com as três posições de líder e times mistos. Outros 162 desenhos de nome conferem os tiles de cada letra e detectam escritas fora da placa._
+
+_O atalho da raiz passou no teste de inicialização com o `cand-leader-hud`, compilado a partir da Seleção aprovada. Os replays e as capturas estão na pasta privada indicada acima. No replay `leader-tags`, os dois líderes estão ativos no quadro 5200. Nos quadros 5450 e 6150, as barras dos reservas coincidem pixel a pixel com as da Seleção. No quadro 6700, os dois líderes recuperam o destaque. Nas linhas de nomes aprovadas, só mudaram as duas células antes ocupadas pelas pontas. Um replay separado confirmou a placa de Dhalsim nos dois lados. As intros de Guile e Dhalsim seguem na integração do candidato cumulativo._

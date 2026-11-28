@@ -1,7 +1,9 @@
 """HUD lettering reads owner-supplied game data only at runtime."""
 import os
 from pathlib import Path
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -100,16 +102,28 @@ def test_installer_leaves_active_redraw_unmodified(roms):
     assert program[ACTIVE_REDRAW:ACTIVE_REDRAW + 8] == original[ACTIVE_REDRAW:ACTIVE_REDRAW + 8]
 
 
-def test_installed_string_routine_does_not_write_vram(roms):
-    from match_hud import install_hud, STRING_ROUTINE
+def test_draws_only_the_active_imported_leader_highlight_and_clean_names(roms):
+    from match_hud import PRIVATE, install_hud
 
-    original, fix = roms
-    program, _ = install_hud(original, fix)
-    # STRING_ROUTINE must not contain any VRAM writes (0x3C0000 / 0x3C0002)
-    routine_bytes = program[STRING_ROUTINE:STRING_ROUTINE + 34]
-    assert b'\x00\x3c\x00\x00' not in routine_bytes
-    assert b'\x00\x3c\x00\x02' not in routine_bytes
-    assert routine_bytes.endswith(b'\x4e\x75')  # ends with rts
+    work = Path(os.environ.get('KOF_PRIVATE_ROOT', PRIVATE)) / 'work'
+    build = work / 'mvs-native-build'
+    cache = build / 'CMakeCache.txt'
+    musashi = build / 'toolkit/libmusashi.a'
+    if not (cache.exists() and musashi.exists()):
+        pytest.skip('Requires the private native player build with Musashi')
+    settings = dict(line.split('=', 1) for line in cache.read_text().splitlines()
+                    if '=' in line and not line.startswith(('#', '//')))
+    include = Path(settings['NEOGEORECOMP_SOURCE:PATH']) / 'ext/musashi'
+    program, _ = install_hud(*roms)
+    with TemporaryDirectory(dir=work) as temp:
+        private = Path(temp)
+        installed = private / 'hud.bin'
+        installed.write_bytes(program)
+        probe = private / 'hud_draw.exe'
+        subprocess.run([settings['CMAKE_C_COMPILER:STRING'], '-I', include,
+                        Path(__file__).with_name('hud_draw.c'), musashi, '-o', probe], check=True)
+        subprocess.run([probe, work / 'mvs-control-v0.1.0/roms/271-pd.bin', installed],
+                       check=True)
 
 
 def test_installer_requires_the_native_name_mirror_in_bank_three(roms):

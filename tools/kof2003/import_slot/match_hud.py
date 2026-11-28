@@ -13,11 +13,14 @@ PROGRAM_SIZE, SROM_SIZE = 0x900000, 0x80000
 NAME_CODES, NATIVE_POSITIONS, NATIVE_STRINGS = 0x6E9D0, 0x6EA50, 0x6EA9E
 FIRST_NEW_NAME = NATIVE_STRINGS - NATIVE_POSITIONS
 POSITION_READ, STRING_READ, ID_READ, ACTIVE_REDRAW = 0x1F8AC, 0x1ED50, 0x1F886, 0x1F5FE
+ACTIVE_CAP = 0x1F64A
+LEADER_PALETTES = (0x6EFB4, 0x6EFC4)
 CODE_SIGNATURES = {
     POSITION_READ: (10, '13273e7001b399e6d8531bc88c5d7173322cdde04d96b1387038f51d5b7e6396'),
     STRING_READ: (10, '2c765bd07143202aa08529dc1cd5d8fe98e383a847539dae511c3f5384f0dd03'),
     ID_READ: (6, 'f1e2852c27a414dd8c4b48445e30921a9d1db75f0a0ac6a423965933a6acf242'),
     ACTIVE_REDRAW: (8, '18db1d0ffced38f8e2f9971b13e93fd7412e97be30ef2f51d2526bf7962f9c2d'),
+    ACTIVE_CAP: (6, 'f7a015671520f70bc340fc23f5639f60b44456d1845146c252c681447010c82f'),
 }
 
 # Free fixed space between the legacy frame map and the next reserved range.
@@ -43,6 +46,27 @@ def _string_lookup(native_read):
 
 def _call(address, length):
     return bytes.fromhex('4eb9') + address.to_bytes(4, 'big') + bytes.fromhex('4e71') * ((length - 6) // 2)
+
+
+def _active_leader_cap(program):
+    # The native redraw has already reset all three caps. A0 is the cap buffer,
+    # D0 is the active row's word offset and D7 selects the side.
+    p1 = (bytes.fromhex('c42d fd18 43ed fd12')  # leader index in D2, roster in A1
+          + bytes((0x76, program[LEADER_PALETTES[0]])))  # leader attribute in D3
+    p2 = (bytes.fromhex('c42d fd19 43ed fd15')
+          + bytes((0x76, program[LEADER_PALETTES[1]])))
+    mark = bytes.fromhex('1183 0000')  # move.b d3,(a0,d0.w): retain cap shape
+    # Only the three consecutive imported IDs receive the extra highlight.
+    fighter = (bytes.fromhex('1431 2000 0242 003f')  # read roster[D2], mask side flags
+               + bytes.fromhex('0442') + NAMES[0][0].to_bytes(2, 'big')
+               + bytes.fromhex('0c42') + len(NAMES).to_bytes(2, 'big')
+               + bytes((0x64, len(mark))) + mark)
+    return (program[ACTIVE_CAP:ACTIVE_CAP + 6]  # perform stock active-cap write first
+            + bytes.fromhex('48e7 3040 7403 4a07')  # save D2/D3/A1, mask leader index
+            + bytes((0x66, len(p1) + 2)) + p1 + bytes((0x60, len(p2))) + p2
+            + bytes.fromhex('d442 b440')  # double leader index and compare with D0
+            + bytes((0x66, 2 + len(fighter))) + bytes.fromhex('e24a')  # recover roster index
+            + fighter + bytes.fromhex('4cdf 020c 4e75'))
 
 
 def _native_name_pages(srom, bank):
@@ -110,10 +134,14 @@ def install_hud(program: bytes, srom: bytes) -> tuple[bytes, bytes]:
         next_string += count + 1
 
     routine = _string_lookup(program[STRING_READ:STRING_READ + 10])
-    end = STRING_ROUTINE + len(routine)
+    cap_routine = STRING_ROUTINE + len(routine)
+    cap = _active_leader_cap(program)
+    end = cap_routine + len(cap)
     if end > HUD_END:
         raise ValueError('match HUD routines exceed reserved program space')
-    result[STRING_ROUTINE:end] = routine
+    result[STRING_ROUTINE:cap_routine] = routine
+    result[cap_routine:end] = cap
+    result[ACTIVE_CAP:ACTIVE_CAP + 6] = _call(cap_routine, 6)
     result[STRING_READ:STRING_READ + 10] = _call(STRING_ROUTINE, 10)
     result[POSITION_READ + 2:POSITION_READ + 6] = POSITIONS.to_bytes(4, 'big')
     return bytes(result), bytes(fix)
