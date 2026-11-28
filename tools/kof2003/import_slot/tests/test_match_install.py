@@ -762,3 +762,24 @@ def test_command_refuses_paths_outside_private():
         result, _, output = run(selection_program(), directory, declaration)
         assert result.returncode == 1 and 'private/' in result.stderr
         assert not output.exists()
+
+
+def test_slot_can_explicitly_declare_silent_sound_routing(work):
+    declaration, _ = write_declaration(work, slot=0x31)
+    edit_declaration(declaration, lambda data, _: data['resources']['sound'].update(silent=True))
+    (work / 'sound.bin').write_bytes(bytes.fromhex('ffff'))
+    result, _, output = run(selection_program(), work, declaration)
+    assert result.returncode == 0, result.stderr
+    metadata = json.loads((output / 'metadata.json').read_text())
+    assert metadata['counts']['sound_requests'] == 0
+    image = (output / 'program.bin').read_bytes()
+    assert word(image, long(image, match.SOUND_ROUTES + 4 * 0x31)) == 0xFFFF
+
+
+def test_slot_refuses_a_non_boolean_silence_setting(work):
+    declaration, _ = write_declaration(work, slot=0x31)
+    edit_declaration(declaration, lambda data, _: data['resources']['sound'].update(silent='true'))
+    result, _, output = run(selection_program(), work, declaration)
+    assert result.returncode != 0
+    assert 'sound.silent must be a boolean' in result.stderr
+    assert not output.exists()

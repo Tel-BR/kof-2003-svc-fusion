@@ -418,7 +418,7 @@ def _directory(blob, name):
     return count
 
 
-def _validate_contents(blobs):
+def _validate_contents(blobs, *, silent_sound=False):
     counts = {'state_entries': len(_pointer_list(blobs['state'], 'state table', 'incomplete state routing',
                                                  STATE_ENTRIES)),
               'routine_entries': [len(_pointer_list(blobs[name], name, f'invalid {name} routing'))
@@ -430,7 +430,12 @@ def _validate_contents(blobs):
     counts['command_records'] = (len(commands) - 4) // 12
     sound = blobs['sound']
     requests = [word(sound, i) for i in range(0, len(sound) - 2, 2)]
-    if len(sound) < 4 or len(sound) % 2 or word(sound, len(sound) - 2) != 0xFFFF or any(
+    if not isinstance(silent_sound, bool):
+        raise ValueError('sound.silent must be a boolean')
+    if silent_sound:
+        if sound != b'\xff\xff':
+            raise ValueError('silent sound routing must contain only the $FFFF terminator')
+    elif len(sound) < 4 or len(sound) % 2 or not sound.endswith(b'\xff\xff') or any(
             request in (0, 0xFFFF) for request in requests):
         raise ValueError('sound routing must list at least one request and end with $FFFF')
     counts['sound_requests'] = len(requests)
@@ -663,7 +668,7 @@ def _plan_slot(program: bytes, slot, fighter, resources, blobs, *, round_lifecyc
         raise ValueError('install the shared match structures first')
     if program[REGISTRY + slot]:
         raise ValueError(f'slot ${slot:02X} is already registered')
-    counts = _validate_contents(blobs)
+    counts = _validate_contents(blobs, silent_sound=resources['sound'].get('silent', False))
     ranges, tiles = _tile_ranges(resources['tiles'])
     blobs = {**blobs, 'frames': _resolve_frames(blobs['frames'], counts['frames'], ranges)}
     _check_tile_placements(ranges)

@@ -168,3 +168,9 @@ T counts four installer tests and one headless replay test. E counts the cutscen
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
 | Restore leader marker to life bar / Restaurar indicador de líder para a barra | ≥1 | ? | ? | ? | [Closed ticket 11](../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md). One confirmed red/green draw test covers leader tags and name rows. The native replay confirms the highlight disappears and returns on both sides. / _Um teste de desenho com falha e correção comprovadas cobre as trocas de líder e os nomes. O replay nativo confirma que o destaque desaparece e retorna nos dois lados._ |
+
+## Dhalsim round intro reintegration (2026-11-28) / Reintegração da intro de round do Dhalsim
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Reintegration from approved Selection / Reintegração a partir da Seleção aprovada | 2 | 2 | 0 | 0 | [Closed ticket 13](../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md). Two red/green CLI tests cover explicit silence and rejection of a non-boolean setting. Two validation edits followed the first green. The existing runtime test passed with both reserves. / _Dois testes de CLI com falha e correção comprovadas cobrem o silêncio explícito e a rejeição de uma opção que não seja booleana. Duas edições de validação vieram após o primeiro teste passar. O teste de execução existente passou com os dois reservas._ |
