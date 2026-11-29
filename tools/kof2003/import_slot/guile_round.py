@@ -1,9 +1,14 @@
-"""Prepare Guile's pre-fight declaration and two extended Selection graphics chips in private/."""
+"""Prepare Guile's pre-fight declaration and two extended Selection graphics chips in private/.
+
+With --voice the intro step script requests Guile's round-start voice, which
+intro_voice.py installs in the same candidate's sound ROMs (ticket 04).
+"""
 import argparse
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import intro_voice
 import kof_compiler as compiler
 import match_install as match
 import round_intro
@@ -19,7 +24,9 @@ FRAME_BANK = 0x800000
 STEP_ADDRESS = 0x806000
 
 
-def round_tables(fighter, intro_animation=INTRO_ANIMATION):
+def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=None):
+    """State and step tables; `voice` (an intro_voice.IntroVoice) maps its SVC sound row
+    to the KOF request in the intro, and every other SVC sound stays silent."""
     matrix = compiler.build_universal_state_matrix()
     handlers = [round_intro.IDLE] * match.STATE_ENTRIES
     actions = {compiler.ACT_PUSHBOX_SET: compiler.build_action_3ff_pushbox_set(fighter)}
@@ -33,7 +40,8 @@ def round_tables(fighter, intro_animation=INTRO_ANIMATION):
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
     actions[round_intro.INTRO_ACTION] = compiler.compile_animation_to_step_script(
-        fighter.animations[intro_animation], fighter, round_intro.INTRO_ACTION, sound_map={})
+        fighter.animations[intro_animation], fighter, round_intro.INTRO_ACTION,
+        sound_map={voice.svc_word: voice.sound_word} if voice else {})
     steps = bytearray(2 * match.DIRECTORY_ENTRIES)
     offsets = {}
     for action, script in sorted(actions.items()):
@@ -62,18 +70,20 @@ def round_palettes(program):
     return palettes
 
 
-def prepare(svc_program, odd, even, selection_roms, output):
+def prepare(svc_program, odd, even, selection_roms, output, voice=None):
     private = match.PRIVATE.resolve()
     if not all(path.resolve().is_relative_to(private) for path in (svc_program, odd, even, selection_roms, output)):
         raise ValueError('inputs and output must stay under private/')
     if output.exists():
         raise ValueError('choose a new output directory')
+    if voice is not None and voice.slot != SLOT:
+        raise ValueError(f'the voice belongs to slot ${voice.slot:02X}')
     program = svc_extract.load_svc_rom(svc_program)
     fighter = svc_extract.extract_fighter(program, SVC_TABLE)
     frames, _, (first, last) = svc.build_frame_directory(program, SVC_TABLE)
     if first // svc.SVC_PAIR_TILES != 2 or last // svc.SVC_PAIR_TILES != 2:
         raise ValueError('expected Guile frames in SVC graphics pair C5/C6')
-    state, steps = round_tables(fighter)
+    state, steps = round_tables(fighter, voice=voice)
     tile = first % svc.SVC_PAIR_TILES
     count = last - first + 1
     # No fighter-specific command handlers are installed for the pre-fight stage.
@@ -83,8 +93,8 @@ def prepare(svc_program, odd, even, selection_roms, output):
         'routines_1': (callbacks, {'at': 0x56C00}),
         'routines_2': (callbacks, {'at': 0x57C00}),
         'commands': (b'\xff' * 4, {'at': 0x58C00}),
-        # Declared request for the separate voice ticket. The intro emits no sound requests.
-        'sound': ((0x404F).to_bytes(2, 'big') + b'\xff\xff', {'at': 0x58C04}),
+        # The intro's one request. Without --voice the scripts emit none.
+        'sound': ((voice.sound_word if voice else 0x404F).to_bytes(2, 'big') + b'\xff\xff', {'at': 0x58C04}),
         'rows': (bytes(match.ROWS_SIZE), {}),
         'frames': (frames, {'bank': FRAME_BANK}),
         'steps': (steps, {'at': STEP_ADDRESS}),
@@ -116,8 +126,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('svc_program', 'odd', 'even', 'selection_roms', 'output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--voice', action='store_true',
+                        help="request Guile's round-start voice in the intro (install it with intro_voice.py)")
     args = parser.parse_args()
     try:
-        prepare(**vars(args))
+        prepare(args.svc_program, args.odd, args.even, args.selection_roms, args.output,
+                voice=intro_voice.GUILE if args.voice else None)
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f'Cannot prepare Guile: {error}\n')

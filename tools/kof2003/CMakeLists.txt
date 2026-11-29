@@ -16,6 +16,10 @@ option(KOF2003_REHEARSAL_MONITOR "Enable the optional private rehearsal event lo
 # hook from match/probe_hook.py in the private runtime copy; logs only when
 # KOF_NATIVE_PROBE is set at run time.
 option(KOF2003_NATIVE_PROBE "Compile the optional per-frame memory probe" OFF)
+# YM2610 sample-register trace (docs/specs/special-ops-pre-fight-intro, ticket 04). Needs
+# the hook from match/ym_trace_hook.py in the private runtime copy; logs only when
+# KOF_YM_TRACE names the output file.
+option(KOF2003_YM_TRACE "Compile the optional YM2610 sample-register trace" OFF)
 
 if(NOT EXISTS "${KOF2003_SOURCE}/src/recomp_main.c")
     message(FATAL_ERROR "Set KOF2003_SOURCE to the KOF 2003 port checkout.")
@@ -40,6 +44,10 @@ endif()
 if(KOF2003_NATIVE_PROBE)
     target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/match/native_probe.c")
     target_compile_definitions(neogeorecomp PRIVATE KOF2003_NATIVE_PROBE)
+endif()
+if(KOF2003_YM_TRACE)
+    target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/match/ym_trace.c")
+    target_compile_definitions(neogeorecomp PRIVATE KOF2003_YM_TRACE)
 endif()
 if(NOT TARGET SDL2::SDL2)
     message(FATAL_ERROR "Set SDL2_DIR to the Windows x64 SDL2 development package's CMake directory.")

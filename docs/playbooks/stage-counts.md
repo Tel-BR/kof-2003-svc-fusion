@@ -174,3 +174,12 @@ T counts four installer tests and one headless replay test. E counts the cutscen
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
 | Reintegration from approved Selection / Reintegração a partir da Seleção aprovada | 2 | 2 | 0 | 0 | [Closed ticket 13](../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md). Two red/green CLI tests cover explicit silence and rejection of a non-boolean setting. Two validation edits followed the first green. The existing runtime test passed with both reserves. / _Dois testes de CLI com falha e correção comprovadas cobrem o silêncio explícito e a rejeição de uma opção que não seja booleana. Duas edições de validação vieram após o primeiro teste passar. O teste de execução existente passou com os dois reservas._ |
+
+## Guile round-start voice (2026-11-29) / Voz de início de round do Guile
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Guile `$30` voice installer, voiced intro and runtime comparison / Instalador da voz, intro com voz e comparação em execução | 16 | 1 | ≥1 | 0 | [Open ticket 04](../specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md); `test_intro_voice.py` (12), `test_guile_round.py` (3), `test_intro_voice_runtime.py` (1) |
+| Shared YM2610 key-on trace / Registro compartilhado de amostras do YM2610 | 11 | 0 | — | 0 | `test_ym_trace.py` (8), `test_ym_trace_hook.py` (3) |
+
+E counts the change from M1 row 1 to row 2 and the argument guard made after the first green, once the trace showed row 1 reaching the driver as a system command. R counts the owner's 2026-11-26 rejection of the announcer in `cand-guile`. The owner's playable check of `cand-guile-voice` is pending. / _E conta a troca da linha 1 para a 2 da M1 e a proteção do argumento, feitas depois do primeiro verde, quando o registro mostrou a linha 1 chegando ao driver como comando de sistema. R conta a reprovação do narrador no `cand-guile` em 26/11/2026. A conferência do dono, jogando o `cand-guile-voice`, está pendente._

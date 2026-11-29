@@ -21,6 +21,17 @@ All samples in the tail are allocated on a first-come, first-served basis, whole
 | Total Allocated Samples | `[$FFC000, $FFCF00)` | `$FFC0`–`$FFCE` (15 pages) | 3,840 bytes | Allocated (Tickets 11 & 12) |
 | **Remaining Free Space** | `[$FFCF00, $1000000)` | `$FFCF`–`$FFFF` (49 pages) | **12,544 bytes** | **Available for future imports** |
 
+
+### Route B allocations (special-ops-trio, research 05)
+
+| Item | Fighter | Role | Source (SVC V1) | Logical V range | V2 offset | Pages | SHA-256 | M1 row (Group 1) | 68k entry | Sound word |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Intro voice | Guile ($30) | Round start, anim 348 frame 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Row 2 (`$441C`, bit 5 at `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+
+Installed by `tools/kof2003/import_slot/intro_voice.py` ([pre-fight ticket 04](../special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md)); runtime proof with the YM2610 key-on trace (`tools/kof2003/match/ym_trace.py`). The tail voices above belong to the superseded first import and are not installed in the trio candidates.
+
+**Argument bytes.** The row index is sent to the driver as the byte after the group command. The Z80 NMI takes `$00` (ignored), `$03` (driver reset) and, unless the driver is already waiting for an argument, `$01` as commands of its own, so rows 0, 1 and 3 of a group cannot be used for imported sounds without changing the driver. Row 1 silenced Guile's voice and replaced the round-start music and announcer calls (ticket 04).
+
 ---
 
 ## 2. Formal Import Rules for Future Characters
@@ -77,6 +88,17 @@ Todas as amostras na cauda são alocadas por ordem de chegada, completas e alinh
 | Capacidade Total da Cauda Livre V | `[$FFC000, $1000000)` | `$FFC0`–`$FFFF` (64 páginas) | 16.384 bytes | Linha de base aprovada (Wayfinder 27) |
 | Total Alocado em Amostras | `[$FFC000, $FFCF00)` | `$FFC0`–`$FFCE` (15 páginas) | 3.840 bytes | Alocado (Tickets 11 e 12) |
 | **Espaço Livre Remanescente** | `[$FFCF00, $1000000)` | `$FFCF`–`$FFFF` (49 páginas) | **12.544 bytes** | **Disponível para futuras importações** |
+
+
+### Alocações na Rota B (special-ops-trio, pesquisa 05)
+
+| Item | Lutador | Papel | Origem (SVC V1) | Faixa V lógica | Deslocamento em V2 | Páginas | SHA-256 | Linha M1 (Grupo 1) | Entrada 68k | Sound word |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Voz de intro | Guile ($30) | Início de round, anim 348 quadro 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Linha 2 (`$441C`, bit 5 em `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+
+Instalada pelo `intro_voice.py` (ticket 04 da pré-luta), com prova em execução pelo registro de amostras do YM2610. As vozes da cauda acima pertencem ao primeiro import, superado, e não estão instaladas nos candidatos do trio.
+
+**Bytes de argumento.** O número da linha vai ao driver no byte seguinte ao comando do grupo. A NMI do Z80 trata `$00` (ignorado), `$03` (reset do driver) e, quando o driver ainda não espera um argumento, `$01` como comandos próprios. Por isso as linhas 0, 1 e 3 de um grupo não servem para sons importados sem mudar o driver. A linha 1 calou a voz do Guile e trocou a música e as falas do narrador no início do round (ticket 04).
 
 ---
 

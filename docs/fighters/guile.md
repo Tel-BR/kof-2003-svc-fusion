@@ -114,8 +114,9 @@ Slot `$30` authentic round intro sequence:
 - **Intro Voice Sample (+10):**
   - Source: SVC V1 offset `$52C900`, 7,424 bytes (29 pages), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`.
   - Allocated strictly within Route B Safe VROM pages: Run 61 (`$CDAA00..$CDC700`, pages `$CDAA..$CDC6`, offset `$4DAA00` in `271-v2c.v2`).
-  - M1 sound driver: Group 1, index 1 descriptor at `$4416` (`70 AA CD C6 CD DA`), validity bit 6 (`$40`) enabled at `$3F04`.
-  - 68000 sound table: entry `0x4F` at `$16D60` mapped to command `$1A01`.
+  - M1 sound driver (corrected 2026-11-29): Group 1, **row 2** at `$441C` (priority and level byte copied from the SVC row at `$5BCE`, pages `$CDAA`-`$CDC6`), validity bit 5 (`$20`) at `$3F04`. Row 1 is unusable: its argument byte `$01` can reach the driver NMI as a system command, which silenced the voice and changed the round-start music and announcer in `cand-guile` ([ticket 04](../specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md)).
+  - 68000 sound table: entry `0x4F` at `$16D60` mapped to command `$1A02`.
+  - Installed by `tools/kof2003/import_slot/intro_voice.py` (voice only, no attack voices, no driver code change); the intro is compiled with `guile_round.py --voice`. Verified by the YM2610 key-on trace: one key-on 17 frames into the intro, every native sound unchanged.
   - Step script audio trigger: opcode `0xFC` (`0x00737A`) triggered on authentic animation frame (step 1 / frame 1) using KOF sound word `$404F`.
 
 _PT-BR: Sequência autêntica de entrada de round do slot `$30`:_
@@ -127,6 +128,7 @@ _PT-BR: Sequência autêntica de entrada de round do slot `$30`:_
 - _**Amostra de Voz de Entrada (+10):**_
   - _Origem: SVC V1 offset `$52C900`, 7.424 bytes (29 páginas), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`._
   - _Alocada estritamente nas páginas seguras da Rota B na VROM: Run 61 (`$CDAA00..$CDC700`, páginas `$CDAA..$CDC6`, offset `$4DAA00` no `271-v2c.v2`)._
-  - _Driver de som M1: Grupo 1, índice 1 com descritor em `$4416` (`70 AA CD C6 CD DA`), bit de validade 6 (`$40`) ativado em `$3F04`._
-  - _Tabela de som do 68000: entrada `0x4F` em `$16D60` mapeada para o comando `$1A01`._
+  - _Driver de som M1 (corrigido em 29/11/2026): Grupo 1, **linha 2** em `$441C` (prioridade e nível copiados da linha do SVC em `$5BCE`, páginas `$CDAA`-`$CDC6`), bit de validade 5 (`$20`) em `$3F04`. A linha 1 não serve: o byte de argumento `$01` pode chegar à NMI do driver como comando de sistema, o que calou a voz e mudou a música e o narrador do início do round no `cand-guile`._
+  - _Tabela de som do 68000: entrada `0x4F` em `$16D60` mapeada para o comando `$1A02`._
+  - _Instalada pelo `intro_voice.py` (só a voz, sem vozes de golpe nem mudança no código do driver); a intro é compilada com `guile_round.py --voice`. Conferida pelo registro de amostras do YM2610: um início 17 quadros após o começo da intro, todos os sons nativos iguais._
   - _Disparo de áudio no script de passos: opcode `0xFC` (`0x00737A`) acionado no quadro autêntico da animação (passo 1 / quadro 1) com a palavra de som KOF `$404F`._

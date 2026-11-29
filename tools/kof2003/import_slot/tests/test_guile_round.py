@@ -1,0 +1,55 @@
+"""Guile's pre-fight step scripts, silent or with the installed round-start voice (ticket 04).
+
+Uses the decrypted SVC program from private/ as the donor; skipped without it.
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
+
+import guile_round  # noqa: E402
+import intro_voice  # noqa: E402
+import match_install as match  # noqa: E402
+import svc_extract  # noqa: E402
+import svc_solo_slice as svc  # noqa: E402
+
+SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
+INTRO = 0x0370
+
+
+@pytest.fixture(scope='module')
+def guile():
+    if not SVC_PROGRAM.exists():
+        pytest.skip('SVC decrypted binary not found in private/')
+    return svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), guile_round.SVC_TABLE)
+
+
+def sounds_by_action(steps):
+    offsets = {svc.word(steps, 2 * action) for action in range(match.DIRECTORY_ENTRIES)}
+    action_of = {svc.word(steps, 2 * action): action for action in reversed(range(match.DIRECTORY_ENTRIES))}
+    return {action_of[offset]: [step['sound'] for step in svc.decode_script(steps, 2 * offset)]
+            for offset in offsets}
+
+
+def test_without_the_voice_every_script_is_silent(guile):
+    _, steps = guile_round.round_tables(guile)
+    assert all(sound is None for sounds in sounds_by_action(steps).values() for sound in sounds)
+
+
+def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
+    _, steps = guile_round.round_tables(guile, voice=intro_voice.GUILE)
+    scripts = sounds_by_action(steps)
+    # SVC animation 348 places its sound command between display frames 0 and 1.
+    assert scripts[INTRO][:3] == [None, 0x404F, None]
+    triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
+    assert triggers == [(INTRO, 0x404F)]
+
+
+def test_the_voice_changes_nothing_but_the_sound_trigger(guile):
+    state, silent = guile_round.round_tables(guile)
+    voiced_state, voiced = guile_round.round_tables(guile, voice=intro_voice.GUILE)
+    assert voiced_state == state
+    assert len(voiced) == len(silent) + 2  # the one sound word

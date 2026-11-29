@@ -48,3 +48,7 @@ _PT-BR: O comando de realocação de quadros agora consegue acrescentar o slot `
 The next shared-table step is [`wire_slot_lookups.py`](../../../../tools/kof2003/import_slot/wire_slot_lookups.py). Its current command still expects the relocated rival tables to be empty and the imported slots to share the default entry. A second pass for a new slot needs to reuse the installed tables and preserve entries already assigned to other slots.
 
 _PT-BR: A próxima etapa nas tabelas compartilhadas é `wire_slot_lookups.py`. O comando ainda exige tabelas de rivais realocadas vazias e entradas padrão nos slots de importação. Uma segunda execução para um novo slot precisa reaproveitar as tabelas instaladas e preservar as entradas já atribuídas._
+
+- 2026-11-29 — **Intro voice confirmed by ear** (was INFERRED): the owner listened to WAVs decoded from SVC V1 (Guile +10 `0x52C900`, Dhalsim +8 `0x110700`, Chun-Li +9 `0x51BB00`) and confirmed all three are the right intro lines. When installing it, use `intro_voice.py` and avoid rows 0, 1 and 3 of the group ([ticket 04](04-guile-intro-animation-and-voice.md)).
+
+_PT-BR: **Voz de intro confirmada de ouvido** (era INFERIDA): o dono ouviu os WAVs decodificados da V1 do SVC (Guile +10, Dhalsim +8, Chun-Li +9) e confirmou que as três são as falas de intro certas. Ao instalá-la, use o `intro_voice.py` e evite as linhas 0, 1 e 3 do grupo._
