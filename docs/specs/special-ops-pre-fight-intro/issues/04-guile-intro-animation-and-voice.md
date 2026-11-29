@@ -1,7 +1,7 @@
 ---
 title: "Guile ($30) authentic round intro animation and safe VROM voice"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: claude
 touches: [rehearsal, sound-rom, program-rom, graphics-rom, import-tools]
 ---
@@ -33,7 +33,7 @@ _PT-BR: Implementar a sequência autêntica de entrada de round do Guile (`$30`)
 - [x] `docs/fighters/guile.md` updated with pre-fight and intro technical declarations.
 - [x] Static ROM and animation script unit tests pass with zero regressions.
 
-- [ ] Playable runtime verification of Guile round intro animation and voice in unified candidate.
+- [x] Playable runtime verification of Guile round intro animation and voice in unified candidate.
 
 _PT-BR:_
 
@@ -43,7 +43,7 @@ _PT-BR:_
 - _[x] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
 - _[x] `docs/fighters/guile.md` atualizado com as declarações técnicas de pré-luta e intro._
 - _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
-- _[ ] Verificação jogável em execução da animação e voz de intro do Guile em candidato unificado._
+- _[x] Verificação jogável em execução da animação e voz de intro do Guile em candidato unificado._
 
 ## Comments
 
@@ -78,3 +78,7 @@ _PT-BR: **Vozes confirmadas de ouvido:** o dono ouviu os WAVs decodificados da V
 - 2026-11-29 — **Round-start mixes heard.** Two WAVs mixed from the traced ADPCM-A key-ons of frames 4480-4730 (`audio-trace/render.py`, no FM music), approved `cand-recovered` and `cand-guile-voice`, were sent to the owner, who answered "correto". The in-game check of `Jogar-Ensaio.cmd` keeps the last criterion open.
 
 _PT-BR: **Mixagens do início do round ouvidas.** Dois WAVs montados com os inícios de amostra ADPCM-A gravados nos quadros 4480-4730 (sem a música FM), do `cand-recovered` aprovado e do `cand-guile-voice`, foram enviados ao dono, que respondeu "correto". A conferência jogando o `Jogar-Ensaio.cmd` mantém aberto o último critério._
+
+- 2026-11-29 — **Closed: owner playtest approved.** The owner played `cand-guile-voice` through `Jogar-Ensaio.cmd` and reported that it "worked perfectly": Guile's intro animation and round-start voice play, and the announcer is unchanged. On the owner's instruction, the stale Codex claims on tickets 07 and 08 were released.
+
+_PT-BR: **Fechado: teste jogável do dono aprovado.** O dono jogou o `cand-guile-voice` pelo `Jogar-Ensaio.cmd` e disse que "funcionou perfeitamente": a animação e a voz de início de round do Guile tocam, e o narrador está inalterado. Por instrução do dono, as marcações antigas do Codex nos tickets 07 e 08 foram liberadas._

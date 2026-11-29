@@ -2,7 +2,6 @@
 title: "Announcer synchronization and neutral combat state transition ($0C0 -> $000)"
 triage: ready-for-agent
 status: open
-assignee: codex
 ---
 
 # 07 Announcer synchronization and neutral combat state transition ($0C0 -> $000)

@@ -2,7 +2,6 @@
 title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
 triage: ready-for-human
 status: open
-assignee: Codex
 ---
 
 # 08 Automated visual proof battery, candidate build and Rehearsal shortcut
