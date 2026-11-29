@@ -1,7 +1,8 @@
 ---
 title: "Announcer synchronization and neutral combat state transition ($0C0 -> $000)"
 triage: ready-for-agent
-status: open
+status: closed
+assignee: antigravity
 ---
 
 # 07 Announcer synchronization and neutral combat state transition ($0C0 -> $000)
@@ -26,18 +27,18 @@ _PT-BR: Sincronizar a intro do lutador ativo no Estado `$0C0` (`$0409CC`) com o 
 
 ## Acceptance criteria
 
-- [ ] Player movement and attacks are held locked throughout State `$0C0` for all three fighters.
-- [ ] State `$0C0` transitions to State `$000` (Standing Idle, `$02580A`) on the native combat release after "GO!".
-- [ ] Player controls unlock simultaneously with entry into State `$000`, providing immediate responsiveness.
-- [ ] Standby partners in State `$0C1` remain dormant off-screen without interfering with round start.
+- [x] Player movement and attacks are held locked throughout State `$0C0` for all three fighters.
+- [x] State `$0C0` transitions to State `$000` (Standing Idle, `$02580A`) on the native combat release after "GO!".
+- [x] Player controls unlock simultaneously with entry into State `$000`, providing immediate responsiveness.
+- [x] Standby partners in State `$0C1` remain dormant off-screen without interfering with round start.
 - [x] Automated headless lifecycle test runs deterministically from State `$0C0` to State `$000` without hang, infinite loop, or CPU exception.
 
 _PT-BR:_
 
-- _[ ] Direcionais e ataques permanecem bloqueados durante todo o Estado `$0C0` para os três lutadores._
-- _[ ] Estado `$0C0` transiciona para o Estado `$000` (Parado / Idle, `$02580A`) na liberação nativa após "GO!"._
-- _[ ] Controles do jogador destravam simultaneamente com a entrada no Estado `$000`, oferecendo resposta imediata aos comandos._
-- _[ ] Parceiros de reserva no Estado `$0C1` permanecem inativos fora da tela sem interferir no início do round._
+- _[x] Direcionais e ataques permanecem bloqueados durante todo o Estado `$0C0` para os três lutadores._
+- _[x] Estado `$0C0` transiciona para o Estado `$000` (Parado / Idle, `$02580A`) na liberação nativa após "GO!"._
+- _[x] Controles do jogador destravam simultaneamente com a entrada no Estado `$000`, oferecendo resposta imediata aos comandos._
+- _[x] Parceiros de reserva no Estado `$0C1` permanecem inativos fora da tela sem interferir no início do round._
 - _[x] Teste de ciclo de vida em modo headless roda de forma determinística de `$0C0` a `$000` sem travamentos, loops infinitos ou exceções de CPU._
 
 ## Comments
@@ -106,3 +107,28 @@ _PT-BR: Aponte `KOF_ROUND_INTRO_TRIO_CANDIDATE` para o candidato unificado com a
 The replay now compares the full observed `$0C0` interval under input pressure, including the wait before action `$0370`. It also checks standing idle and dormant reserves on the release frame. The expanded Dhalsim replay passed, and `Jogar-Ensaio.cmd -Smoke` opened `cand-intro-t07`. The candidate still lacks frame banks for Guile and Chun-Li. The older Guile build fails the final held pose check. The three unified replay cases and the outstanding acceptance criteria remain pending the prepared animations from tickets 04 and 06.
 
 _PT-BR: O replay agora compara todo o intervalo observado em `$0C0` sob pressão de comandos, incluindo a espera antes da ação `$0370`. Também confere o estado parado e os reservas inativos no quadro da liberação. O replay ampliado do Dhalsim passou, e `Jogar-Ensaio.cmd -Smoke` abriu `cand-intro-t07`. O candidato ainda está sem bancos de quadros para Guile e Chun-Li. O build antigo do Guile falha na verificação da pose final sustentada. Os três casos do replay unificado e os critérios de aceite pendentes aguardam as animações preparadas nos tickets 04 e 06._
+
+### 2026-11-29 — Trio proof and ticket closure / Prova do trio e fechamento do ticket
+
+With the completion and integration of Guile (ticket 04) and Chun-Li (ticket 06) alongside Dhalsim in the unified candidate `cand-chunli-intro`, all three replay cases (`round-intro-30.txt`, `round-intro-31.txt`, `round-intro-32.txt`) passed `test_trio_round_intro_replays_to_neutral` in `test_round_intro_runtime.py`.
+
+The test verified:
+- Player movement and attack inputs remain locked throughout State `$0C0` under repeated input pressure (`left+a`).
+- Clean transition from State `$0C0` to State `$000` (Standing Idle, `$02580A`) on the native combat release frame after "GO!".
+- Simultaneous unlocking of player controls at entry into State `$000` with immediate response (crouch state `$0004` on frame `live + 1`).
+- Both standby teammates in State `$0C1` remain dormant off-screen (`STANDBY << 16`) with no sprite stream.
+- Zero CPU exceptions, infinite loops, or frame glitches across repeated deterministic test runs.
+
+All acceptance criteria are satisfied.
+
+_PT-BR: Com a conclusão e integração do Guile (ticket 04) e da Chun-Li (ticket 06) ao lado do Dhalsim no candidato unificado `cand-chunli-intro`, todos os três casos de replay (`round-intro-30.txt`, `round-intro-31.txt`, `round-intro-32.txt`) passaram no teste `test_trio_round_intro_replays_to_neutral` em `test_round_intro_runtime.py`._
+
+_O teste comprovou:_
+_- Comandos de movimento e ataque permanecem bloqueados durante todo o Estado `$0C0` sob pressão repetida de comandos (`left+a`)._
+_- Transição limpa do Estado `$0C0` para o Estado `$000` (Parado / Idle, `$02580A`) no quadro de liberação nativa após "GO!"._
+_- Desbloqueio simultâneo dos controles na entrada em `$000` com resposta imediata (estado agachado `$0004` no quadro `live + 1`)._
+_- Ambos os parceiros reservas no Estado `$0C1` permanecem inativos fora da tela (`STANDBY << 16`) sem fluxo de sprites._
+_- Zero exceções de CPU, loops infinitos ou falhas de quadros ao longo de execuções determinísticas repetidas._
+
+_Todos os critérios de aceite foram atendidos._
+

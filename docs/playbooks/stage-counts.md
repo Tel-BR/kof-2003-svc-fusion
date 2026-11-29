@@ -149,9 +149,9 @@ remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados d
 
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
-| Shared registration and Dhalsim runtime proof / Registro compartilhado e prova do Dhalsim | 5 | 2 | 0 | — | [Open ticket 07](../specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) |
+| Shared registration and trio runtime proof / Registro compartilhado e prova do trio | 7 | 2 | 0 | 0 | [Closed ticket 07](../specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) |
 
-T counts four installer tests and one headless replay test. E counts the cutscene skip guard and the registry validation added after the first passing replay. R counts feedback for this candidate. Runtime evidence for Guile and Chun-Li remains pending. / _T conta quatro testes do instalador e um replay headless. E conta o bloqueio do atalho de pular a cena e a validação do registro feitos depois do primeiro replay verde. R se refere a este candidato. A prova em execução do Guile e da Chun-Li ainda está pendente._
+T counts four installer tests and three headless replay tests (Guile, Dhalsim, Chun-Li in `cand-chunli-intro`). E counts the cutscene skip guard and registry validation added after the first passing replay. R counts zero rejections. I counts zero inferences with the automated verification of locked inputs, state $000 transition, control responsiveness and dormant $0C1 reserves across all three fighters. / _T conta quatro testes do instalador e três testes de replay headless (Guile, Dhalsim e Chun-Li no `cand-chunli-intro`). E conta o bloqueio do atalho de pular a cena e a validação do registro feitos após o primeiro replay verde. R conta zero reprovações. I conta zero inferências com a verificação automatizada de comandos bloqueados, transição para o estado $000, resposta dos controles e reservas em $0C1 inativos para os três lutadores._
 
 ## Headless visual proof (2026-11-27) / Prova visual headless
 
