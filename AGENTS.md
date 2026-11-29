@@ -97,6 +97,14 @@ ou triage), depois pergunte qual delas ele quer, a menos que o pedido ao redor n
 exatamente um caminho ou título. Nunca escolha uma correspondência em silêncio apenas
 pelo número.
 
+## Roadmap dashboard
+
+The owner follows the roadmap through `Abrir-Roadmap.cmd` at the repository root. It runs `tools/roadmap/build_roadmap.py`, which reads every map, ticket, spec and issue and writes `private/roadmap/roadmap.html`. The Markdown tracker stays the only source: never edit the generated HTML. The dashboard depends on the conventions in `docs/agents/issue-tracker.md`, so keep them exact: every ticket and issue carries `status:`, blocking edges live in `blocked_by` or under `## Blocked by`, and resolutions go under a `Resolution` heading. When the generator or those conventions change, run `python -m pytest tools/roadmap`.
+
+### Painel do roadmap
+
+O dono acompanha o roadmap pelo `Abrir-Roadmap.cmd` na raiz do repositório. Ele roda `tools/roadmap/build_roadmap.py`, que lê todos os mapas, tickets, specs e issues e grava `private/roadmap/roadmap.html`. Os arquivos Markdown continuam sendo a única fonte: nunca edite o HTML gerado. O painel depende das convenções de `docs/agents/issue-tracker.md`, então mantenha-as exatas: todo ticket e toda issue têm `status:`, os bloqueios ficam em `blocked_by` ou em `## Blocked by`, e as resoluções ficam sob um título `Resolution`. Quando o gerador ou essas convenções mudarem, rode `python -m pytest tools/roadmap`.
+
 ## Agent skills
 
 ### Issue tracker

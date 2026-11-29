@@ -12,6 +12,8 @@ Never paste game data (ROM bytes, extracted assets, disassembly of copyrighted c
 - The spec is `docs/specs/<feature-slug>/spec.md`
 - Implementation tickets are one file per ticket at `docs/specs/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `triage:` field in each ticket's frontmatter (see `triage-labels.md` for the role strings)
+- Progress is recorded as `status: open` or `status: closed` in each ticket's frontmatter, and `assignee:` names whoever has claimed it. The roadmap dashboard (`tools/roadmap/`) infers a missing status from the acceptance checkboxes and flags the ticket.
+- Blocking edges are links under a `## Blocked by` heading; the resolution goes under a heading containing `Resolution`
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
 ## When a skill says "publish to the issue tracker"
