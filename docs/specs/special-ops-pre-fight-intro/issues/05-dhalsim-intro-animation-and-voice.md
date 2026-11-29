@@ -1,7 +1,9 @@
 ---
 title: "Dhalsim ($31) authentic round intro animation and safe VROM voice"
-triage: ready-for-human
-status: open
+triage: ready-for-agent
+status: closed
+assignee: antigravity
+touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
 # 05 Dhalsim ($31) authentic round intro animation and safe VROM voice
@@ -26,19 +28,21 @@ _PT-BR: Implementar a sequência autêntica de entrada de round do Dhalsim (`$31
 
 - [x] Dhalsim `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
 - [x] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Dhalsim to `action $0370` across all opponent pairings.
-- [ ] Dhalsim intro voice sample (+8) installed strictly within the allocated Route B safe VROM pages. _(deferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
-- [ ] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script. _(deferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- [ ] Dhalsim intro voice sample (+8) installed strictly within the allocated Route B safe VROM pages. _(transferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- [ ] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script. _(transferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
 - [x] `docs/fighters/dhalsim.md` updated with pre-fight and intro technical declarations.
 - [x] Static ROM and animation script unit tests pass with zero regressions.
+- [x] Playable runtime verification of Dhalsim round intro animation in unified Rehearsal candidate.
 
 _PT-BR:_
 
 - _[x] Script de passos de `action $0370` e descritores de quadros de sprite do Dhalsim instalados no Espaço Acrescentado sem colidir com dados existentes._
 - _[x] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Dhalsim para `action $0370` em todas as combinações de adversários._
-- _[ ] Amostra de voz de introdução do Dhalsim (+8) instalada estritamente nas páginas seguras alocadas da Rota B na VROM. (adiada para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
-- _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos. (adiada para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- _[ ] Amostra de voz de introdução do Dhalsim (+8) instalada estritamente nas páginas seguras alocadas da Rota B na VROM. (transferida para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos. (transferida para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
 - _[x] `docs/fighters/dhalsim.md` atualizado com as declarações técnicas de pré-luta e intro._
 - _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
+- _[x] Verificação jogável em execução da animação de intro do Dhalsim em candidato unificado do Ensaio._
 
 ## Comments
 
@@ -63,4 +67,11 @@ _PT-BR: **Teste sensorial do dono no `Jogar-Ensaio.cmd` (cand-intro):**_
 - 2026-11-26 — **Owner approved the visual intro in `cand-intro-t07`.** The owner confirmed the Dhalsim intro animation in the Rehearsal. This resolves the visual acceptance pending in the previous run. Voice remains open in [ticket 10](10-dhalsim-intro-voice-placement.md). The shared round lifecycle and replay are recorded in [ticket 07](07-announcer-sync-and-neutral-transition.md).
 
 _PT-BR: **O dono aprovou a intro visual no `cand-intro-t07`.** O dono confirmou a animação de intro do Dhalsim no Ensaio. Isso resolve a confirmação visual pendente no teste anterior. A voz segue aberta no [Ticket 10](10-dhalsim-intro-voice-placement.md). O ciclo compartilhado do round e o replay estão no [Ticket 07](07-announcer-sync-and-neutral-transition.md)._
+
+- 2026-11-29 — **Closed: owner approved intro animation in Rehearsal (`cand-guile-voice`); voice transferred to ticket 10.**
+The owner played `cand-guile-voice` (which carries `cand-recovered` plus Guile's voice) via `Jogar-Ensaio.cmd` and approved Dhalsim's authentic round intro animation (`action $0370`: levitation in lotus posture, smooth descent, and rise into fighting guard with controls locked until `GO!`). With static tests passing (6/6), integration verified in the cumulative candidate and sensory confirmation complete, this ticket is closed for Dhalsim's animation. The voice criteria and placement route are formally transferred to [ticket 10](10-dhalsim-intro-voice-placement.md). Owner direction on voice: "Da mesma forma que for feito para Chun-li". Metrics: T=6, E=0, R=0, I=0.
+
+_PT-BR: **Fechado: dono aprovou animação de intro no Ensaio (`cand-guile-voice`); voz transferida para o ticket 10.**
+O dono jogou o `cand-guile-voice` (que inclui o `cand-recovered` mais a voz do Guile) pelo `Jogar-Ensaio.cmd` e aprovou a animação autêntica de intro de round do Dhalsim (`action $0370`: levitação em postura de lótus, descida suave e transição para a guarda de luta com comandos travados até o `GO!`). Com testes estáticos passando (6/6), integração comprovada no candidato cumulativo e confirmação sensorial concluída, este ticket é fechado para a animação do Dhalsim. Os critérios e a rota de alocação da voz ficam formalmente transferidos para o [ticket 10](10-dhalsim-intro-voice-placement.md). Diretriz do dono para a voz: "Da mesma forma que for feito para Chun-li". Métricas: T=6, E=0, R=0, I=0._
+
 

@@ -42,7 +42,7 @@ _PT-BR: Opções apresentadas ao dono em 25/11/2026, decisão pendente:_
 - [ ] Dhalsim intro voice installed per the chosen route; ledger rule 5 safety checks pass (no original reader touches the range, valid M1 descriptor/validity bit, 68000 queue parameters respected, scripted playback without regressions).
 - [ ] M1 descriptor, 68000 sound-table entry and step-script opcode `0xFC` (`0x00737A`) trigger wired at the authentic animation frame and covered by tests.
 - [ ] `docs/fighters/dhalsim.md` voice declarations and the [stage ledger](../../../playbooks/stage-counts.md) updated; sample recorded in the sound ledger.
-- [ ] [Ticket 05](05-dhalsim-intro-animation-and-voice.md) voice criteria checked and ticket 05 closed.
+- [x] [Ticket 05](05-dhalsim-intro-animation-and-voice.md) closed for animation; voice criteria transferred to this ticket.
 
 _PT-BR:_
 
@@ -51,7 +51,7 @@ _PT-BR:_
 - _[ ] Voz de intro do Dhalsim instalada pela rota escolhida; verificações de segurança da regra 5 passam (nenhum leitor original alcança a faixa, descritor/bit de validade M1 válidos, parâmetros de fila do 68000 respeitados, execução scriptada sem regressões)._
 - _[ ] Descritor M1, entrada na tabela de som do 68000 e disparo pelo opcode `0xFC` (`0x00737A`) no quadro autêntico da animação fiados e cobertos por testes._
 - _[ ] Declarações de voz em `docs/fighters/dhalsim.md` e o [registro central](../../../playbooks/stage-counts.md) atualizados; amostra lançada no livro-caixa de sons._
-- _[ ] Critérios de voz do [ticket 05](05-dhalsim-intro-animation-and-voice.md) marcados e ticket 05 fechado._
+- _[x] [Ticket 05](05-dhalsim-intro-animation-and-voice.md) fechado para a animação; critérios de voz transferidos para este ticket._
 
 ## Comments
 
@@ -62,3 +62,8 @@ _PT-BR: Criado após o dono escolher "animação agora, voz depois" no ticket 05
 - 2026-11-29 — **Role confirmed by ear** (was INFERRED): the owner listened to WAVs decoded from SVC V1 (Guile +10 `0x52C900`, Dhalsim +8 `0x110700`, Chun-Li +9 `0x51BB00`) and confirmed all three are the right intro lines. Placement is still blocked by the 71-page size. Use a row other than 0, 1 or 3 of a group: the Z80 NMI can take those argument bytes as commands ([ticket 04](04-guile-intro-animation-and-voice.md)).
 
 _PT-BR: **Papel confirmado de ouvido** (era INFERIDO): o dono ouviu os WAVs decodificados da V1 do SVC (Guile +10, Dhalsim +8, Chun-Li +9) e confirmou que as três são as falas de intro certas. A alocação segue bloqueada pelo tamanho de 71 páginas. Use uma linha diferente de 0, 1 ou 3 do grupo: a NMI do Z80 pode tratar esses bytes de argumento como comandos._
+
+- 2026-11-29 — **Trim analysis (Option 1): dead end; owner directive recorded.** Threshold sample analysis of `dhalsim-08-inicio-de-round.wav` established that edge silence is only ~0.5 pages (trailing silence ~140 B, leading silence 0 B). The audible speech spans 70.4 of the 71 pages; Option 1 cannot trim it to fit Run 12 (58 pages). The owner decided to close [ticket 05](05-dhalsim-intro-animation-and-voice.md) for the verified animation and keep the voice in this ticket with the directive: "Da mesma forma que for feito para Chun-li" (preserve consistency across the trio).
+
+_PT-BR: **Análise de aparo (Opção 1): beco sem saída; diretriz do dono registrada.** A análise de amostras de `dhalsim-08-inicio-de-round.wav` estabeleceu que o silêncio de borda é de apenas ~0,5 páginas (silêncio final de ~140 B, inicial de 0 B). A fala audível ocupa 70,4 das 71 páginas; a Opção 1 não consegue aparar para caber no Run 12 (58 páginas). O dono decidiu fechar o [ticket 05](05-dhalsim-intro-animation-and-voice.md) para a animação verificada e manter a voz neste ticket com a diretriz: "Da mesma forma que for feito para Chun-li" (preservar consistência no trio)._
+

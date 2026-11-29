@@ -132,16 +132,16 @@ sempre com evidência e atribuição compartilhada._
 | Order Select & leader registration | 5 | 0 | 0 | 0 | [Closed ticket 01](../specs/special-ops-pre-fight-intro/issues/01-order-select-and-leader-registration.md); `test_order_leader_registration.py` (5) |
 | Match object allocation & standby setup | 5 | 1 | 0 | 0 | [Closed ticket 03](../specs/special-ops-pre-fight-intro/issues/03-match-object-allocation-and-standby-setup.md); `test_match_object_allocation.py` (5) |
 | Guile ($30) intro animation & safe VROM voice | 5 | 0 | 0 | 0 | [Closed ticket 04](../specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md); `test_guile_intro_animation_voice.py` (5) |
-| Dhalsim ($31) intro animation (voice deferred to ticket 10) | 6 | 0 | 0 | 1 | [Open ticket 05](../specs/special-ops-pre-fight-intro/issues/05-dhalsim-intro-animation-and-voice.md); `test_dhalsim_intro_animation.py` (6) |
+| Dhalsim ($31) intro animation (voice deferred to ticket 10) | 6 | 0 | 0 | 0 | [Closed ticket 05](../specs/special-ops-pre-fight-intro/issues/05-dhalsim-intro-animation-and-voice.md); `test_dhalsim_intro_animation.py` (6) |
 | HUD alphabet, not yet installed | 0 | 1 | — | ? | [Open ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md) |
 
 The 3 new parametrized cases for ticket 02 were not confirmed red/green: the initial run
-failed during collection. Tickets 01, 03 and 04 are verified closed; ticket 05's animation
-half adds 6 (voice deferred to ticket 10), 21 red/green tests total. Dhalsim's E=0 counts
+failed during collection. Tickets 01, 03, 04 and 05 are verified closed; ticket 05's animation
+half adds 6 (voice transferred to ticket 10), 21 red/green tests total. Dhalsim's E=0 counts
 production-code rework after first green (none); the code review's extra coverage test is
-counted in T. Its I=1 is the frame-by-frame visual match of the levitation, pending ticket 08.
+counted in T. Its visual inference resolved to I=0 upon the owner's playable Rehearsal confirmation.
 These are partial counts, not a completed stage total; sensory proof and
-remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados do ticket 02 não foram confirmados red/green: a execução inicial falhou durante a coleta. Os tickets 01, 03 e 04 estão verificados e fechados; a metade da animação do ticket 05 acrescenta 6 (voz adiada para o ticket 10), 21 testes red/green no total. O E=0 do Dhalsim conta retrabalho de código de produção após o primeiro verde (nenhum); o teste extra de cobertura da revisão entra em T. O I=1 é a correspondência visual quadro a quadro da levitação, pendente no ticket 08. Contagens parciais, não o total da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
+remaining behavior have not been evaluated. / _Os 3 novos casos parametrizados do ticket 02 não foram confirmados red/green: a execução inicial falhou durante a coleta. Os tickets 01, 03, 04 e 05 estão verificados e fechados; a metade da animação do ticket 05 acrescenta 6 (voz transferida para o ticket 10), 21 testes red/green no total. O E=0 do Dhalsim conta retrabalho de código de produção após o primeiro verde (nenhum); o teste extra de cobertura da revisão entra em T. A inferência visual foi resolvida para I=0 com a confirmação sensorial do dono no Ensaio. Contagens parciais, não o total da etapa; prova sensorial e comportamento restante ainda não foram avaliados._
 
 ## Round intro lifecycle (2026-11-26) / Ciclo da intro de round
 
