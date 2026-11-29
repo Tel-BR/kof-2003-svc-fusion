@@ -724,6 +724,24 @@ def prepare_trio(program: bytes, declarations: list[Path]):
     return prepare_round_intros(program, declarations)
 
 
+def _install_rival_tables(program, slots):
+    """Keep the 37 native rival lists. A row of terminators selects the generic intro."""
+    row = wire_slot_lookups.INTRO_ROW
+    size = ID_COUNT * row
+    for original, table, readers in wire_slot_lookups.INTRO_TABLES:
+        if any(long(program, reader) != original for reader in readers):
+            raise ValueError(f'unexpected rival table reader for 0x{original:X}')
+        if program[table:table + size] != b'\xff' * size:
+            raise ValueError(f'rival table destination at 0x{table:X} is occupied')
+        # Retain previous indexed reads for IDs without a pre-fight declaration.
+        program[table:table + size] = program[original:original + size]
+        for slot in slots:
+            start = table + slot * row
+            program[start:start + row] = b'\xff' * row
+        for reader in readers:
+            put_long(program, reader, table)
+
+
 def prepare_round_intros(program: bytes, declarations: list[Path]):
     """Compose the declared slots and enable their intros from one Selection image."""
     fighters: dict[int, tuple[int, FighterDeclaration]] = {}
@@ -757,6 +775,7 @@ def prepare_round_intros(program: bytes, declarations: list[Path]):
     result = bytearray(shared)
     for plan in plans:
         _write_slot(result, plan)
+    _install_rival_tables(result, fighters)
     standby_registry = round_intro.ENABLED_IDS
     if len(plans) < len(SLOTS):
         standby_registry = STANDBY_IDS

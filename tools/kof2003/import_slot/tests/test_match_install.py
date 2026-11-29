@@ -360,6 +360,10 @@ def trio(work):
         for index, table in enumerate(selection.LOOKUPS.values(), start=1):
             put_word(program, table + 2 * slot, slot * index)
     program[intro.ENTRY:intro.ENABLED_IDS + intro.ID_COUNT] = b'\xff' * (intro.ENABLED_IDS + intro.ID_COUNT - intro.ENTRY)
+    for original, table, readers in match.wire_slot_lookups.INTRO_TABLES:
+        program[table:table + 256] = b'\xff' * 256
+        for reader in readers:
+            put_long(program, reader, original)
     # Use accepted round hook bytes with invented inputs. The round tests cover
     # validation against the hashes of unpatched hook sites separately.
     for address, _, patch in intro.PATCHES:
@@ -388,6 +392,13 @@ def test_one_command_composes_three_registered_match_slots(work, trio):
     assert out[intro.ENABLED_IDS:intro.ENABLED_IDS + 64] == bytes(slot in TRIO for slot in range(64))
     assert out[match.REGISTRY:match.REGISTRY + 64] == bytes(slot in TRIO for slot in range(64))
     allowed = [(intro.ENTRY, intro.ENABLED_IDS + intro.ID_COUNT)]
+    for original, table, readers in match.wire_slot_lookups.INTRO_TABLES:
+        assert all(long(out, reader) == table for reader in readers)
+        assert out[table:table + 4 * 37] == program[original:original + 4 * 37]
+        for slot in range(37, 64):
+            expected = b'\xff' * 4 if slot in TRIO else program[original + 4 * slot:original + 4 * slot + 4]
+            assert out[table + 4 * slot:table + 4 * slot + 4] == expected
+        allowed.extend([(table, table + 256), *((reader, reader + 4) for reader in readers)])
     for slot, bank, palette, declaration in zip(TRIO, (0x600000, 0x800000, 0x300000),
                                                 (0x7000, 0x7040, 0x7080), declarations):
         assert 0x100000 + long(out, match.FRAME_BANKS + 4 * slot) == bank

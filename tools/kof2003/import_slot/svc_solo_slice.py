@@ -442,7 +442,7 @@ def frame_tiles(data, start):
     return tiles
 
 
-def build_frame_directory(svc, table_id):
+def build_frame_directory(svc, table_id, *, allow_multiple_pairs=False):
     """KOF frame directory bytes for the SVC pose table, tiles moved to the Added Space."""
     table, poses, block = svc_pose_table(svc, table_id)
     if len(poses) >= FRAME_ENTRIES:
@@ -450,7 +450,9 @@ def build_frame_directory(svc, table_id):
     if block % 2 or any(p % 2 for p in poses):
         raise ValueError('SVC frame records must start at even offsets')
     tiles = sorted({t for p in poses for t in frame_tiles(svc, p)})
-    if not tiles or tiles[0] // SVC_PAIR_TILES != tiles[-1] // SVC_PAIR_TILES or tiles[-1] >= ADDED_SPACE_SHIFT:
+    if not tiles or tiles[-1] >= ADDED_SPACE_SHIFT:
+        raise ValueError('the poses must draw tiles below the Added Space')
+    if not allow_multiple_pairs and tiles[0] // SVC_PAIR_TILES != tiles[-1] // SVC_PAIR_TILES:
         raise ValueError('the poses must draw tiles from one graphics pair below the Added Space')
     head = 2 * FRAME_ENTRIES
     # Frame 0's record must come first (its offset is the count), so it leads, copied once more

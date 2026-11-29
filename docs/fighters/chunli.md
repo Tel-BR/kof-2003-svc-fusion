@@ -116,3 +116,22 @@ integração nativa. O dono aprovou a prévia; há capturas P1/P2, ícones na es
 ordem. As três CLIs passaram na idempotência final. A grade elevada e o relógio no
 rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
 no ticket 07._
+
+
+## Round entrance and standing stance / Entrada de round e postura de luta
+
+The pre-fight declaration uses Chun-Li's SVC Table 18. KOF action $0370 plays SVC animation 352 for 91 ticks (22 display steps) and holds the last pose until the announcer releases the round. Action $0000 then loops SVC animation 0, with eight poses in 32 ticks. [Pre-fight ticket 06](../specs/special-ops-pre-fight-intro/issues/06-chunli-intro-animation-and-voice.md)
+
+_A declaração de pré-luta usa a tabela 18 da Chun-Li no SVC. A ação $0370 do KOF reproduz os 22 passos da animação 352 por 91 ticks e mantém a pose final até a liberação do round. A ação $0000 então repete a animação 0 do SVC, com oito poses em 32 ticks._
+
+| Resource / Recurso | Source / Origem | Placement / Destino |
+|---|---|---|
+| Graphics / Gráficos | 656 pose records, 13,784 tiles across SVC C3/C4 and C5/C6 | Frame directory at $700000, tiles $8F597– in C9/C10 |
+| Script and palettes / Script e paletas | Table 18 animations and colours | Steps at $709000, palette indices $7280– |
+| Rival scans / Tabelas de rivais | Both native tables, 37 original rows each | $052C00 and $052D00, slot $32 selects the generic intro |
+| Voice / Voz | SVC +9, V1 $51BB00, M1 descriptor $5B1A, animation sound $0979 | Route B Run 59, 31 pages $CAAB–. M1 group 1 row $2E, driver command $1A2E |
+| Trigger / Disparo | SVC sound opcode before display step 6 (20 ticks elapsed) | KOF step sound word $4050 at that step, native handler $00737A |
+
+To rebuild, run chunli_round.py SVC_PROGRAM SVC_DIR EXISTING_ROMS OUTPUT under 	ools/kof2003/import_slot/ with private paths. Supply the existing C9/C10 chips containing Selection, Guile and Dhalsim. Compose the three declarations with match_install.py (one --declaration per fighter), use the two extended chips from OUTPUT and install the sample with intro_voice.py ROMS_DIR SVC_DIR --voice chunli. The private candidate recipe and hashes are in private/work/special-ops-trio/cand-chunli-intro/.
+
+_Para remontar, execute a ferramenta acima com caminhos privados e os C9/C10 que já contêm a Seleção, Guile e Dhalsim. Componha as três declarações com um argumento --declaration por lutador, use os dois chips estendidos da saída e instale a amostra com --voice chunli. A receita do candidato e os hashes ficam na pasta privada indicada acima._

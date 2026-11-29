@@ -1,6 +1,8 @@
 ---
 title: "Chun-Li ($32) authentic round intro animation and safe VROM voice"
 triage: ready-for-agent
+status: closed
+touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
 # 06 Chun-Li ($32) authentic round intro animation and safe VROM voice
@@ -23,21 +25,21 @@ _PT-BR: Implementar a sequência autêntica de entrada de round da Chun-Li (`$32
 
 ## Acceptance criteria
 
-- [ ] Chun-Li `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
-- [ ] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Chun-Li to `action $0370` across all opponent pairings.
-- [ ] Chun-Li intro voice sample (+9) installed strictly within the allocated Route B safe VROM pages.
-- [ ] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script.
-- [ ] `docs/fighters/chunli.md` updated with pre-fight and intro technical declarations.
-- [ ] Static ROM and animation script unit tests pass with zero regressions.
+- [x] Chun-Li `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
+- [x] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Chun-Li to `action $0370` across all opponent pairings.
+- [x] Chun-Li intro voice sample (+9) installed strictly within the allocated Route B safe VROM pages.
+- [x] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script.
+- [x] `docs/fighters/chunli.md` updated with pre-fight and intro technical declarations.
+- [x] Static ROM and animation script unit tests pass with zero regressions.
 
 _PT-BR:_
 
-- _[ ] Script de passos de `action $0370` e descritores de quadros de sprite da Chun-Li instalados no Espaço Acrescentado sem colidir com dados existentes._
-- _[ ] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Chun-Li para `action $0370` em todas as combinações de adversários._
-- _[ ] Amostra de voz de introdução da Chun-Li (+9) instalada estritamente nas páginas seguras alocadas da Rota B na VROM._
-- _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
-- _[ ] `docs/fighters/chunli.md` atualizado com as declarações técnicas de pré-luta e intro._
-- _[ ] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
+- _[x] Script de passos de `action $0370` e descritores de quadros de sprite da Chun-Li instalados no Espaço Acrescentado sem colidir com dados existentes._
+- _[x] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Chun-Li para `action $0370` em todas as combinações de adversários._
+- _[x] Amostra de voz de introdução da Chun-Li (+9) instalada estritamente nas páginas seguras alocadas da Rota B na VROM._
+- _[x] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos._
+- _[x] `docs/fighters/chunli.md` atualizado com as declarações técnicas de pré-luta e intro._
+- _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
 
 ## Comments
 
@@ -52,3 +54,19 @@ _PT-BR: A próxima etapa nas tabelas compartilhadas é `wire_slot_lookups.py`. O
 - 2026-11-29 — **Intro voice confirmed by ear** (was INFERRED): the owner listened to WAVs decoded from SVC V1 (Guile +10 `0x52C900`, Dhalsim +8 `0x110700`, Chun-Li +9 `0x51BB00`) and confirmed all three are the right intro lines. When installing it, use `intro_voice.py` and avoid rows 0, 1 and 3 of the group ([ticket 04](04-guile-intro-animation-and-voice.md)).
 
 _PT-BR: **Voz de intro confirmada de ouvido** (era INFERIDA): o dono ouviu os WAVs decodificados da V1 do SVC (Guile +10, Dhalsim +8, Chun-Li +9) e confirmou que as três são as falas de intro certas. Ao instalá-la, use o `intro_voice.py` e evite as linhas 0, 1 e 3 do grupo._
+
+## Resolution / Resolução
+
+The unified candidate `cand-chunli-intro` builds on the approved Selection, Guile voice and silent Dhalsim intro. The generic Match composer now relocates both rival tables and their four readers, preserving the original fighters. Chun-Li's declaration covers both SVC graphics pairs, the salute, standing stance and the +9 voice. The legacy template lookup command mentioned above is outside this build path. [Fighter declaration and build instructions](../../../fighters/chunli.md)
+
+Two clean preparations produced the same 19 ROM hashes. In the normal-menu replay, P1 Chun-Li ran the salute on frames 4502–4664 and entered neutral on 4665. Eight distinct standing poses followed. The YM2610 played her sample once on frame 4532. Compared with the same trio with her trigger silenced, every other sample start and interruption matched. The three fighters passed the round-release replays. The grid, Order Select and leader-tag checks passed. The private receipt is `private/work/special-ops-trio/cand-chunli-intro/metadata.json`. The owner can check the result through `Jogar-Ensaio.cmd` by putting Chun-Li first in Order Select.
+
+_O candidato integrado `cand-chunli-intro` reúne a Seleção aprovada, a voz do Guile, a intro silenciosa do Dhalsim e a saudação, postura de luta e voz +9 da Chun-Li. A montagem usa as duas tabelas de rivais realocadas, com os quatro leitores e as entradas dos lutadores originais preservados. Os gráficos da Chun-Li vêm de dois pares de chips do SVC._
+
+_Duas montagens produziram os mesmos 19 hashes. Pelo menu normal, a Chun-Li fez a saudação nos quadros 4502–4664, entrou em neutro no 4665 e percorreu oito poses em pé. A fala tocou uma vez, no quadro 4532. Na comparação com a mesma montagem com o disparo dela silenciado, todos os demais inícios e interrupções de amostra coincidiram. Os três replays passaram pela liberação do round. Também passaram as conferências da grade, da ordem e das trocas de líder. Para conferir jogando, abra `Jogar-Ensaio.cmd` e confirme Chun-Li primeiro na ordem._
+
+- [x] Owner playtest of the salute, voice and stance / Conferência do dono jogando da saudação, voz e postura.
+
+- 2026-11-29 — **Closed: owner approved salute, voice and stance.** The owner played `cand-chunli-intro` through `Jogar-Ensaio.cmd` and confirmed that her intro animation, audio, and stance are perfect.
+
+_PT-BR: **Fechado: saudação, voz e postura aprovadas pelo dono.** O dono jogou o `cand-chunli-intro` pelo `Jogar-Ensaio.cmd` e confirmou que a intro da Chun-Li está perfeita com áudio e stance._

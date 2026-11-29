@@ -87,7 +87,12 @@ GUILE = IntroVoice(
     fighter='Guile', slot=0x30, svc_offset=0x52C900, size=7424,
     sha256='0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f',
     svc_descriptor=0x5BCE, svc_word=0x09CA, first_page=0xCDAA, group=1, index=2, request=0x4F)
-VOICES = {'guile': GUILE}
+# Chun-Li's +9, Route B Run 59. Guile keeps Run 61 and his driver row.
+CHUNLI = IntroVoice(
+    fighter='Chun-Li', slot=0x32, svc_offset=0x51BB00, size=31 * 256,
+    sha256='12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac',
+    svc_descriptor=0x5B1A, svc_word=0x0979, first_page=0xCAAB, group=1, index=0x2E, request=0x50)
+VOICES = {'guile': GUILE, 'chunli': CHUNLI}
 
 
 def row_count(m1, group):
