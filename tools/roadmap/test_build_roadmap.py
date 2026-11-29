@@ -62,11 +62,11 @@ def test_build_states_edges_and_prompts(tree):
     assert t["w/demo/03"]["state"] == "blocked"
     assert t["w/demo/01"]["blocks"] == ["w/demo/02", "s/feat/02"]
     assert t["w/demo/02"]["summary"] == "pergunta 02?"
-    assert t["w/demo/02"]["prompt"] == "/research docs/wayfinder/demo/tickets/02-second.md"
+    assert t["w/demo/02"]["prompt"].startswith("/research docs/wayfinder/demo/tickets/02-second.md\n")
     assert t["w/demo/03"]["prompt"].startswith("/wayfinder docs/wayfinder/demo/map.md\n")
     a = t["s/feat/01"]
     assert a["accept"] == [1, 2] and a["state"] == "doing" and a["inferred"]
-    assert a["prompt"] == "/implement docs/specs/feat/issues/01-a.md"
+    assert a["prompt"].startswith("/implement docs/specs/feat/issues/01-a.md\n")
     assert t["s/feat/02"]["blockedBy"] == ["s/feat/01", "w/demo/01"]
     groups = {g["id"]: g for g in data["groups"]}
     assert groups["w/demo"]["title"] == "Demonstração"
@@ -84,3 +84,50 @@ def test_render_escapes_script_close(tree):
     html = rb.render(data)
     assert "</script><b>x" not in html
     assert "/*__ROADMAP_DATA__*/" not in html
+
+
+def test_every_open_prompt_points_to_the_parallel_protocol(tree):
+    data = rb.build(tree)
+    for t in data["tickets"]:
+        if t["status"] in rb.DONE:
+            assert t["prompt"] == ""
+        else:
+            assert t["prompt"].endswith(rb.PARALLEL_LINE)
+
+
+def test_default_resources_and_declared_touches(tree):
+    m = tree / "docs" / "wayfinder" / "demo" / "tickets"
+    write(m / "04-touchy.md", wf_ticket("04", "open").replace("blocked_by: []", "blocked_by: []\ntouches: [rehearsal]"))
+    data = rb.build(tree)
+    t = {x["id"]: x for x in data["tickets"]}
+    assert t["w/demo/02"]["resources"] == []  # research: throwaway branch
+    assert t["w/demo/03"]["resources"] == ["map:demo"]
+    assert t["s/feat/01"]["resources"] == ["spec:feat"]
+    assert t["w/demo/04"]["resources"] == ["rehearsal"]
+
+
+def test_plan_puts_same_resource_tickets_in_line(tree):
+    s = tree / "docs" / "specs" / "feat" / "issues"
+    write(s / "03-c.md", "---\ntitle: \"C\"\ntriage: ready-for-agent\nstatus: open\n---\n\n## What to build\n\nC.\n")
+    data = rb.build(tree)
+    plan = data["plan"]
+    # 01 (doing) and 03 (ready) share spec:feat; research 02 holds nothing and runs too.
+    assert "s/feat/01" in plan["run"] and "w/demo/02" in plan["run"]
+    assert {"id": "s/feat/03", "after": "s/feat/01", "resource": "spec:feat"} in plan["wait"]
+    t = {x["id"]: x for x in data["tickets"]}
+    assert {"id": "s/feat/01", "shared": ["spec:feat"]} in t["s/feat/03"]["conflicts"]
+    assert "w/demo/02" in t["s/feat/03"]["parallelWith"]
+
+
+def test_live_report_verdicts(tree):
+    s = tree / "docs" / "specs" / "feat" / "issues"
+    write(s / "03-c.md", "---\ntitle: \"C\"\ntriage: ready-for-agent\nstatus: open\nassignee: codex\n---\n\n## What to build\n\nC.\n")
+    write(s / "04-d.md", "---\ntitle: \"D\"\ntriage: ready-for-agent\nstatus: open\ntouches: [docs]\n---\n\n## What to build\n\nD.\n")
+    data = rb.build(tree)
+    _, verdict = rb.report_now(data, "docs/specs/feat/issues/01-a.md")
+    assert verdict == "CONFLITO"  # codex holds spec:feat through 03
+    text, verdict = rb.report_now(data, "s/feat/04")
+    assert verdict == "LIVRE"
+    assert "codex em checkout principal" in text
+    _, verdict = rb.report_now(data, "nao/existe.md")
+    assert verdict == "DESCONHECIDO"

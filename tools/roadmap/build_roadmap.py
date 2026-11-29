@@ -18,6 +18,7 @@ import datetime as dt
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +36,12 @@ KIND_LABEL = {
     "issue": "Implementação",
 }
 DONE = {"closed", "wontfix"}
+PARALLEL_DOC = "docs/agents/parallel-work.md"
+STALE_DAYS = 3  # a claim untouched for longer is shown as possibly abandoned
+PARALLEL_LINE = (
+    "Pode haver outro agente trabalhando ao mesmo tempo: antes de começar, "
+    f"siga {PARALLEL_DOC}."
+)
 
 
 # --------------------------------------------------------------------------- parsing
@@ -207,24 +214,161 @@ def derive_status(fm: dict, accept: tuple[int, int], has_resolution: bool) -> tu
 # --------------------------------------------------------------------------- prompts
 
 def ticket_prompt(t: dict) -> str:
-    """Pointer prompt in the AGENTS.md style: skill + path, nothing the repo carries."""
+    """Pointer prompt in the AGENTS.md style: skill + path, nothing the repo carries.
+
+    Every prompt ends with the parallel-work pointer, because the owner may start any
+    ticket while another agent is running.
+    """
     if t["status"] in DONE:
         return ""
     path = t["path"]
     if t["source"] == "wayfinder":
         if t["kind"] == "research":
-            return f"/research {path}"
-        return f"/wayfinder {t['groupPath']}\nResolver o ticket {t['num']}: {path}"
-    triage = t.get("triage", "")
-    if triage in ("needs-info", "needs-triage"):
-        return f"/triage {path}"
-    if triage == "ready-for-human":
-        return (
-            f"/implement {path}\n"
-            "É ready-for-human: faça o que for de agente e me guie, passo a passo, "
-            "no que só eu posso fazer."
-        )
-    return f"/implement {path}"
+            head = f"/research {path}"
+        else:
+            head = f"/wayfinder {t['groupPath']}\nResolver o ticket {t['num']}: {path}"
+    else:
+        triage = t.get("triage", "")
+        if triage in ("needs-info", "needs-triage"):
+            head = f"/triage {path}"
+        elif triage == "ready-for-human":
+            head = (
+                f"/implement {path}\n"
+                "É ready-for-human: faça o que for de agente e me guie, passo a passo, "
+                "no que só eu posso fazer."
+            )
+        else:
+            head = f"/implement {path}"
+    return f"{head}\n{PARALLEL_LINE}"
+
+
+# --------------------------------------------------------------------------- parallel work
+
+def resources_of(t: dict) -> list[str]:
+    """Shared resources a ticket holds while it runs (see docs/agents/parallel-work.md).
+
+    Declared `touches:` wins. Otherwise: research runs on a throwaway branch and holds
+    nothing; other wayfinder tickets hold their map (one per map at a time); spec
+    issues hold their whole spec.
+    """
+    if t["touches"]:
+        return sorted(set(t["touches"]))
+    if t["kind"] == "research":
+        return []
+    slug = t["group"].split("/", 1)[1]
+    return [f"{'map' if t['source'] == 'wayfinder' else 'spec'}:{slug}"]
+
+
+def needs_owner(t: dict) -> bool:
+    return t.get("mode") == "HITL" or t.get("triage") == "ready-for-human"
+
+
+def worktrees() -> list[dict]:
+    found: list[dict] = []
+    current: dict = {}
+    for line in git("worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            current = {"path": line[9:].strip()}
+            found.append(current)
+        elif line.startswith("branch "):
+            current["branch"] = line[7:].strip().replace("refs/heads/", "")
+        elif line.startswith("prunable"):
+            current["prunable"] = True
+    return found
+
+
+def collect_claims(tickets: list[dict]) -> None:
+    """Attach `claims` to every open ticket: who has it, in which checkout or worktree.
+
+    A claim is an `assignee:` on a ticket that is not closed. The main checkout's copy is
+    already parsed; every other worktree that exists on this disk is read directly, so a
+    claim saved in a worktree is visible before it is merged.
+    """
+    now = dt.datetime.now().timestamp()
+    main = ROOT.resolve()
+    open_tickets = [t for t in tickets if t["status"] not in DONE]
+    for t in tickets:
+        t["claims"] = []
+    def age(file: Path) -> float:
+        return round((now - file.stat().st_mtime) / 86400, 1)
+
+    for t in open_tickets:
+        if t["assignee"]:
+            t["claims"].append({
+                "assignee": t["assignee"], "where": "checkout principal", "branch": "",
+                "days": age(ROOT / t["path"]),
+            })
+    for wt in worktrees():
+        path = Path(wt["path"])
+        try:
+            if wt.get("prunable") or not path.exists() or path.resolve() == main:
+                continue
+        except OSError:
+            continue
+        try:
+            where = path.resolve().relative_to(main).as_posix()
+        except ValueError:
+            where = path.as_posix()
+        for t in open_tickets:
+            copy = path / t["path"]
+            if not copy.exists():
+                continue
+            fm, _ = parse_frontmatter(copy.read_text(encoding="utf-8", errors="replace"))
+            assignee = str(fm.get("assignee", "")).strip().strip('"')
+            # A worktree cut from an older commit carries the same claim as the main
+            # checkout; only a different assignee there is news.
+            if assignee and assignee != t["assignee"] and str(fm.get("status", "")).lower() != "closed":
+                t["claims"].append({
+                    "assignee": assignee,
+                    "where": where,
+                    "branch": wt.get("branch", ""),
+                    "days": age(copy),
+                })
+
+
+def plan_parallel(tickets: list[dict], group_rank: dict[str, int]) -> dict:
+    """Which actionable tickets can run together now, and which wait for a resource.
+
+    Greedy: claimed tickets first (they already hold their resources), then tickets in
+    progress, then ready ones, in dashboard order. Tickets that need the owner are not
+    exclusive of each other; they are listed under `owner` so the owner can pace them.
+    """
+    for t in tickets:
+        t["conflicts"] = []
+        t["parallelWith"] = []
+    cands = [t for t in tickets if t["state"] in ("ready", "doing")]
+    for t in cands:
+        for o in cands:
+            if o is t:
+                continue
+            shared = sorted(set(t["resources"]) & set(o["resources"]))
+            if shared:
+                t["conflicts"].append({"id": o["id"], "shared": shared})
+            else:
+                t["parallelWith"].append(o["id"])
+    order = sorted(
+        cands,
+        key=lambda t: (
+            0 if t["claims"] else 1,
+            0 if t["state"] == "doing" else 1,
+            group_rank.get(t["group"], 99),
+            t["num"],
+        ),
+    )
+    taken: dict[str, str] = {}
+    run: list[str] = []
+    wait: list[dict] = []
+    for t in order:
+        clash = next((r for r in t["resources"] if r in taken), None)
+        if clash:
+            wait.append({"id": t["id"], "after": taken[clash], "resource": clash})
+            continue
+        for r in t["resources"]:
+            taken[r] = t["id"]
+        run.append(t["id"])
+    by_id = {t["id"]: t for t in cands}
+    owner = [i for i in run if by_id[i]["needsOwner"]]
+    return {"run": run, "owner": owner, "wait": wait}
 
 
 def group_prompt(g: dict, tickets: list[dict]) -> str:
@@ -233,10 +377,10 @@ def group_prompt(g: dict, tickets: list[dict]) -> str:
     open_ = [t for t in tickets if t["status"] not in DONE]
     if g["type"] == "map":
         if open_:
-            return f"/wayfinder {g['path']}"
-        return f"/to-spec {g['path']}"
+            return f"/wayfinder {g['path']}\n{PARALLEL_LINE}"
+        return f"/to-spec {g['path']}\n{PARALLEL_LINE}"
     if not tickets:
-        return f"/to-tickets {g['path']}"
+        return f"/to-tickets {g['path']}\n{PARALLEL_LINE}"
     ready = [t for t in open_ if t["state"] == "ready"] or open_
     return ticket_prompt(ready[0]) if ready else ""
 
@@ -314,6 +458,7 @@ def load_ticket(path: Path, group: dict) -> dict:
         "summary": summary,
         "resolution": res,
         "research": str(fm.get("research", "")),
+        "touches": as_list(fm.get("touches")),
         "_blocked_ids": [x.zfill(2) for x in as_list(fm.get("blocked_by"))] if wayfinder else [],
         "_blocked_links": [
             resolve_link(path, l) for l in LINK_RE.findall(section(body, "Blocked by"))
@@ -413,6 +558,17 @@ def build(root: Path = ROOT) -> dict:
         if t["inferred"]:
             t["note"] = "Sem campo status: estado inferido pelos critérios de aceite."
         t["prompt"] = ticket_prompt(t)
+        t["resources"] = resources_of(t)
+        t["needsOwner"] = needs_owner(t)
+
+    # Live claims in the main checkout and every worktree ------------------------
+    collect_claims(tickets)
+    for t in tickets:
+        if t["claims"] and t["state"] == "ready":
+            t["state"] = "doing"
+        owners = {c["assignee"] for c in t["claims"]}
+        if len(owners) > 1:
+            warnings.append({"ticket": t["id"], "text": "Assumido por mais de um agente: " + ", ".join(sorted(owners)) + "."})
 
     # Groups ---------------------------------------------------------------------
     for g in groups:
@@ -447,7 +603,9 @@ def build(root: Path = ROOT) -> dict:
         del g["fmStatus"]
 
     groups.sort(key=lambda g: (g["status"] in DONE, -g["updated"]))
+    plan = plan_parallel(tickets, {g["id"]: i for i, g in enumerate(groups)})
     return {
+        "plan": plan,
         "generated": dt.datetime.now().strftime("%d/%m/%Y %H:%M"),
         "head": git("rev-parse", "--short", "HEAD").strip(),
         "branch": git("branch", "--show-current").strip(),
@@ -464,13 +622,132 @@ def render(data: dict, template: Path = TEMPLATE) -> str:
     return template.read_text(encoding="utf-8").replace("/*__ROADMAP_DATA__*/null", payload)
 
 
+# --------------------------------------------------------------------------- live check
+
+RESOURCE_LABEL = {
+    "rehearsal": "Ensaio (candidato e Jogar-Ensaio.cmd)",
+    "selection-build": "build aprovado da Seleção",
+    "program-rom": "ROM de programa (P) e hooks em src/",
+    "graphics-rom": "gráficos (C ROM, Espaço Acrescentado)",
+    "sound-rom": "som (M1 e V)",
+    "fix-layer": "camada fixa (S1) e HUD",
+    "import-tools": "ferramentas de importação (tools/kof2003/import_slot)",
+    "docs": "só documentação",
+}
+
+
+def res_label(resource: str) -> str:
+    if resource.startswith("spec:"):
+        return f"spec {resource[5:]} inteira"
+    if resource.startswith("map:"):
+        return f"mapa {resource[4:]} (um ticket por vez)"
+    return RESOURCE_LABEL.get(resource, resource)
+
+
+def find_ticket(data: dict, ref: str) -> dict | None:
+    ref = ref.strip().strip('"').replace("\\", "/")
+    for t in data["tickets"]:
+        if t["id"] == ref:
+            return t
+    path = Path(ref)
+    if path.is_absolute():
+        try:
+            ref = path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            pass
+    while ref.startswith("./"):
+        ref = ref[2:]
+    for t in data["tickets"]:
+        if t["path"] == ref or t["path"].endswith("/" + ref):
+            return t
+    return None
+
+
+def describe_claim(c: dict) -> str:
+    where = c["where"] + (f" (branch {c['branch']})" if c.get("branch") else "")
+    days = c.get("days")
+    age = f", arquivo mexido há {days} dia(s)" if days is not None else ""
+    stale = " (claim antigo: confirme com o dono se ainda está ativo)" if days is not None and days > STALE_DAYS else ""
+    return f"{c['assignee']} em {where}{age}{stale}"
+
+
+def report_now(data: dict, ref: str | None = None) -> tuple[str, str | None]:
+    """Live text report for agents: who is active, what can run together, and a verdict
+    for the caller's ticket (LIVRE or CONFLITO). See docs/agents/parallel-work.md."""
+    tickets = {t["id"]: t for t in data["tickets"]}
+    active = [t for t in data["tickets"] if t["claims"]]
+    out = ["Ativos agora (tickets abertos com assignee, no checkout principal e nas worktrees):"]
+    if not active:
+        out.append("  nenhum")
+    for t in active:
+        out.append(f"  - {t['id']}  {t['title']}")
+        for c in t["claims"]:
+            out.append(f"      {describe_claim(c)}")
+        out.append("      recursos: " + (", ".join(res_label(r) for r in t["resources"]) or "nenhum"))
+    plan = data["plan"]
+    out += ["", "Podem rodar juntos agora:"]
+    for i in plan["run"]:
+        flag = " (precisa do dono)" if tickets[i]["needsOwner"] else ""
+        out.append(f"  - {i}  {tickets[i]['title']}{flag}")
+    if plan["wait"]:
+        out.append("Esperam a vez:")
+        for w in plan["wait"]:
+            out.append(f"  - {w['id']}: {res_label(w['resource'])} está com {w['after']}")
+    verdict = None
+    if ref:
+        out.append("")
+        t = find_ticket(data, ref)
+        if not t:
+            out.append(f"Ticket não encontrado: {ref}")
+            return "\n".join(out), "DESCONHECIDO"
+        out.append(f"Seu ticket: {t['id']}  {t['title']}")
+        out.append("  recursos: " + (", ".join(res_label(r) for r in t["resources"]) or "nenhum"))
+        problems = []
+        if t["status"] in DONE:
+            problems.append("o ticket já está fechado")
+        for c in t["claims"]:
+            problems.append(f"já tem assignee: {describe_claim(c)}. Se não for você, pare.")
+        if t["openBlockers"]:
+            problems.append("ainda depende de " + ", ".join(t2 for t2 in t["openBlockers"]))
+        for o in active:
+            if o["id"] == t["id"]:
+                continue
+            shared = sorted(set(o["resources"]) & set(t["resources"]))
+            if shared:
+                who = "; ".join(describe_claim(c) for c in o["claims"])
+                problems.append(f"{o['id']} ({who}) está usando " + ", ".join(res_label(r) for r in shared))
+        verdict = "CONFLITO" if problems else "LIVRE"
+        out.append(f"Veredito: {verdict}")
+        out += [f"  - {p}" for p in problems]
+        if verdict == "LIVRE":
+            out.append("  Faça o claim (assignee no ticket) agora, antes de qualquer outra coisa.")
+        else:
+            out.append("  Não comece: diga ao dono o que está acima e pergunte se deve esperar ou seguir.")
+    return "\n".join(out), verdict
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("-o", "--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument(
+        "--agora", nargs="?", const="", metavar="TICKET",
+        help="relatório ao vivo de quem está trabalhando; com um ticket, diz se ele está LIVRE ou em CONFLITO",
+    )
+    parser.add_argument("-q", "--quiet", action="store_true", help="não imprime o resumo (usado pelo hook)")
     args = parser.parse_args()
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
     data = build()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(data), encoding="utf-8")
+    if args.agora is not None:
+        text, _ = report_now(data, args.agora or None)
+        print(text)
+        return 0
+    if args.quiet:
+        return 0
     c = {s: sum(1 for t in data["tickets"] if t["state"] == s) for s in ("ready", "doing", "blocked", "closed", "wontfix")}
     print(
         f"Roadmap: {len(data['groups'])} grupos, {len(data['tickets'])} tickets "

@@ -14,6 +14,7 @@ Never paste game data (ROM bytes, extracted assets, disassembly of copyrighted c
 - Triage state is recorded as a `triage:` field in each ticket's frontmatter (see `triage-labels.md` for the role strings)
 - Progress is recorded as `status: open` or `status: closed` in each ticket's frontmatter, and `assignee:` names whoever has claimed it. The roadmap dashboard (`tools/roadmap/`) infers a missing status from the acceptance checkboxes and flags the ticket.
 - Blocking edges are links under a `## Blocked by` heading; the resolution goes under a heading containing `Resolution`
+- Shared resources the ticket holds while it runs go in an optional `touches:` list (e.g. `touches: [rehearsal, sound-rom]`); `/to-tickets` fills it on every new ticket. Vocabulary and defaults: `parallel-work.md`. Wayfinder tickets may carry it too.
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
 ## When a skill says "publish to the issue tracker"

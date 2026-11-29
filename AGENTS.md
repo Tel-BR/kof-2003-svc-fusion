@@ -101,9 +101,17 @@ pelo número.
 
 The owner follows the roadmap through `Abrir-Roadmap.cmd` at the repository root. It runs `tools/roadmap/build_roadmap.py`, which reads every map, ticket, spec and issue and writes `private/roadmap/roadmap.html`. The Markdown tracker stays the only source: never edit the generated HTML. The dashboard depends on the conventions in `docs/agents/issue-tracker.md`, so keep them exact: every ticket and issue carries `status:`, blocking edges live in `blocked_by` or under `## Blocked by`, and resolutions go under a `Resolution` heading. When the generator or those conventions change, run `python -m pytest tools/roadmap`.
 
+The dashboard is regenerated before every commit by the versioned hook in `tools/git-hooks/` ([ADR 0006](docs/adr/0006-roadmap-dashboard-regenerated-before-every-commit.md)). If `git config core.hooksPath` does not print `tools/git-hooks`, run `git config core.hooksPath tools/git-hooks` once. If you commit with hooks bypassed, run `python tools/roadmap/build_roadmap.py` yourself before reporting completion.
+
+Other agents may be working at the same time. Before starting any ticket, follow `docs/agents/parallel-work.md`: check `python tools/roadmap/build_roadmap.py --agora <ticket>`, claim, and stay inside your ticket's shared resources.
+
 ### Painel do roadmap
 
 O dono acompanha o roadmap pelo `Abrir-Roadmap.cmd` na raiz do repositório. Ele roda `tools/roadmap/build_roadmap.py`, que lê todos os mapas, tickets, specs e issues e grava `private/roadmap/roadmap.html`. Os arquivos Markdown continuam sendo a única fonte: nunca edite o HTML gerado. O painel depende das convenções de `docs/agents/issue-tracker.md`, então mantenha-as exatas: todo ticket e toda issue têm `status:`, os bloqueios ficam em `blocked_by` ou em `## Blocked by`, e as resoluções ficam sob um título `Resolution`. Quando o gerador ou essas convenções mudarem, rode `python -m pytest tools/roadmap`.
+
+O painel é regenerado antes de cada commit pelo hook versionado em `tools/git-hooks/` ([ADR 0006](docs/adr/0006-roadmap-dashboard-regenerated-before-every-commit.md)). Se `git config core.hooksPath` não mostrar `tools/git-hooks`, rode `git config core.hooksPath tools/git-hooks` uma vez. Se commitar com os hooks desligados, rode `python tools/roadmap/build_roadmap.py` antes de informar a conclusão.
+
+Outros agentes podem estar trabalhando ao mesmo tempo. Antes de começar qualquer ticket, siga `docs/agents/parallel-work.md`: confira `python tools/roadmap/build_roadmap.py --agora <ticket>`, faça o claim e fique dentro dos recursos compartilhados do seu ticket.
 
 ## Agent skills
 
@@ -121,11 +129,11 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ## Rehearsal shortcut
 
-The owner tests the Rehearsal with the git-ignored shortcut `Jogar-Ensaio.cmd` at the repository root. Whenever the Rehearsal candidate changes (its ROM image, any patched code, or the native player built for it), rebuild what is needed and repoint the shortcut's launcher at the new candidate before reporting completion, check that it starts, and say in the report which candidate it opens and how the owner should test it. Keep the launcher and builds under `private/`; never commit them.
+The owner tests the Rehearsal with the git-ignored shortcut `Jogar-Ensaio.cmd` at the repository root. Whenever the Rehearsal candidate changes (its ROM image, any patched code, or the native player built for it), rebuild what is needed and repoint the shortcut's launcher at the new candidate before reporting completion, check that it starts, and say in the report which candidate it opens and how the owner should test it. Keep the launcher and builds under `private/`; never commit them. When another agent is active, repoint the shortcut only as step 5 of `docs/agents/parallel-work.md` allows.
 
 ### Atalho do Ensaio
 
-O dono testa o Ensaio pelo atalho `Jogar-Ensaio.cmd` na raiz do repositório, ignorado pelo git. Sempre que o candidato do Ensaio mudar (a imagem de ROM, qualquer código remendado ou o player nativo compilado para ele), recompile o que for preciso e aponte o lançador do atalho para o novo candidato antes de relatar a conclusão, confira que ele abre e diga no relatório qual candidato ele abre e como o dono deve testar. Mantenha o lançador e os builds em `private/`; nunca os versione.
+O dono testa o Ensaio pelo atalho `Jogar-Ensaio.cmd` na raiz do repositório, ignorado pelo git. Sempre que o candidato do Ensaio mudar (a imagem de ROM, qualquer código remendado ou o player nativo compilado para ele), recompile o que for preciso e aponte o lançador do atalho para o novo candidato antes de relatar a conclusão, confira que ele abre e diga no relatório qual candidato ele abre e como o dono deve testar. Mantenha o lançador e os builds em `private/`; nunca os versione. Quando outro agente estiver ativo, só reaponte o atalho como permite o passo 5 de `docs/agents/parallel-work.md`.
 
 ## Task completion
 

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Regenerates the roadmap dashboard before every commit (docs/adr/0006).
+# Always uses the main checkout's generator and tracker, also when committing from a
+# worktree, and never blocks the commit.
+# Regera o painel do roadmap antes de cada commit; nunca impede o commit.
+
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+main=$(dirname "$common")
+gen="$main/tools/roadmap/build_roadmap.py"
+[ -f "$gen" ] || exit 0
+
+for py in python py python3; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "import sys" >/dev/null 2>&1; then
+    if ! "$py" "$gen" --quiet; then
+      echo "roadmap: o painel nao foi regenerado (erro acima); o commit segue." >&2
+    fi
+    exit 0
+  fi
+done
+echo "roadmap: Python nao encontrado; o painel nao foi regenerado." >&2
+exit 0

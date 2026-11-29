@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Git hooks run under sh on every platform: keep LF line endings.
+# Os hooks de git rodam em sh em qualquer sistema: manter fim de linha LF.
+tools/git-hooks/* text eol=lf

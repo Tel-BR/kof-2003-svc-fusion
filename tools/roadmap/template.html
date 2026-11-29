@@ -90,7 +90,7 @@ code { font-family: var(--f-code); font-size: .86em; background: rgba(255,255,25
 
 /* ---------------------------------------------------------------- now strip */
 .now {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 28px;
+  display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 4px 28px;
   padding: 10px 20px 12px; border-bottom: 1px solid var(--line);
   background: linear-gradient(var(--lane-alt), var(--bg));
 }
@@ -98,15 +98,23 @@ code { font-family: var(--f-code); font-size: .86em; background: rgba(255,255,25
 .now h2 b { color: var(--text); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .chip {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; max-width: 330px;
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; max-width: 480px;
   background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--c);
   border-radius: 6px; padding: 5px 10px 5px 8px; text-align: left;
 }
 .chip:hover { background: var(--raise); }
 .chip .n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--c); }
-.chip .t { font-family: var(--f-cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.chip .g { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.chip .t { font-family: var(--f-cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 140px; max-width: 230px; }
+.chip .g { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; flex-shrink: 1; }
+.chip .tag { flex-shrink: 0; }
 .none { color: var(--faint); margin: 2px 0; font-size: 13px; }
+.now h2 .sub { font-weight: 400; color: var(--faint); margin-left: 10px; font-size: 12.5px; }
+.chip.wait { opacity: .78; }
+.chip.wait .g { color: var(--muted); }
+.tag { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; border: 1px solid var(--line-2); color: var(--muted); }
+.tag.live { color: var(--coral); border-color: rgba(234,90,67,.5); }
+.tag.you { color: var(--gold); border-color: rgba(242,182,50,.5); }
+.mark.who { font-weight: 600; color: var(--coral); font-size: 11px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-ready { --c: var(--gold); }
 .s-doing { --c: var(--coral); }
 .s-blocked { --c: var(--slate); }
@@ -250,6 +258,10 @@ code { font-family: var(--f-code); font-size: .86em; background: rgba(255,255,25
   border-radius: 6px; padding: 8px 10px; margin: 0 0 12px; font-size: 13px;
 }
 .alert.soft { border-color: var(--line); background: var(--bg); color: var(--muted); }
+.alert.ok { border-color: rgba(88,161,150,.5); background: rgba(88,161,150,.1); color: var(--text); }
+.par .who { margin: 0 0 4px; font-size: 13px; }
+.par .who.stale { color: var(--coral); }
+.par h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .drawer section { border-top: 1px solid var(--line); padding: 12px 0 4px; }
 .drawer h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .drawer p { margin: 0 0 8px; max-width: 68ch; }
@@ -498,7 +510,8 @@ function nodeHTML(t) {
   const p = ui.pos.get(t.id);
   const marks = (t.state === 'closed' ? '<span class="mark ok" aria-label="fechado">✓</span>' : '')
     + (t.inferred ? '<span class="mark inf" title="Estado inferido: o arquivo não tem campo status">~</span>' : '')
-    + (WARN.has(t.id) ? '<span class="mark warn" title="Aviso">!</span>' : '');
+    + (WARN.has(t.id) ? '<span class="mark warn" title="Aviso">!</span>' : '')
+    + (t.claims.length ? `<span class="mark who" title="${esc('Ativo: ' + t.claims.map(claimText).join('; '))}">${esc(t.claims[0].assignee)}</span>` : '');
   return `<button class="node s-${t.state}" data-id="${t.id}" style="left:${p.x}px;top:${p.y}px" title="${esc(t.num + ' ' + t.title)}">
     <span class="row"><span class="n">${esc(t.num)}</span><span>${esc(t.kindLabel)}</span>${marks}</span>
     <span class="t">${esc(t.title)}</span></button>`;
@@ -584,16 +597,41 @@ function renderTally() {
   $('#tally').innerHTML = ['ready', 'doing', 'blocked', 'closed'].map((s) => btn(s, n[s], PLURAL[s], 's-' + s)).join('')
     + (WARN.size ? btn('warn', DATA.warnings.length, DATA.warnings.length === 1 ? 'aviso' : 'avisos', 'warn') : '');
 }
-function chip(t) {
-  return `<button class="chip s-${t.state}" data-id="${t.id}" data-scroll="1" title="${esc(t.title)}"><span class="n">${esc(t.num)}</span><span class="t">${esc(t.title)}</span><span class="g">${esc(gOf(t).slug)}</span>${WARN.has(t.id) ? '<span class="mark warn">!</span>' : ''}</button>`;
-}
 function renderNow() {
-  const rank = new Map(DATA.groups.map((g, i) => [g.id, i]));
-  const pick = (s) => DATA.tickets.filter((t) => t.state === s).sort((a, b) => rank.get(a.group) - rank.get(b.group) || a.num.localeCompare(b.num));
-  const doing = pick('doing'), ready = pick('ready');
+  const plan = DATA.plan;
+  const owner = new Set(plan.owner);
+  const runChip = (id) => {
+    const t = T.get(id);
+    const tags = (t.claims.length ? `<span class="tag live" title="${esc(t.claims.map(claimText).join('\n'))}">com ${esc(t.claims[0].assignee)}</span>` : '')
+      + (owner.has(id) ? '<span class="tag you">precisa de você</span>' : '');
+    return `<button class="chip s-${t.state}" data-id="${id}" data-scroll="1" title="${esc(t.title)}"><span class="n">${esc(t.num)}</span><span class="t">${esc(t.title)}</span><span class="g">${esc(gOf(t).slug)}</span>${tags}</button>`;
+  };
+  const waitChip = (w) => {
+    const t = T.get(w.id), a = T.get(w.after);
+    return `<button class="chip wait s-${t.state}" data-id="${t.id}" data-scroll="1" title="${esc(t.title + ' — espera ' + a.num + ' liberar ' + resLabel(w.resource))}"><span class="n">${esc(t.num)}</span><span class="t">${esc(t.title)}</span><span class="g">depois de ${esc(a.num)}</span></button>`;
+  };
+  const you = plan.owner.length;
   $('#now').innerHTML = `
-    <div><h2>Em andamento<b>${doing.length}</b></h2><div class="chips">${doing.map(chip).join('') || '<p class="none">Nada em andamento.</p>'}</div></div>
-    <div><h2>Prontos para pegar<b>${ready.length}</b></h2><div class="chips">${ready.map(chip).join('') || '<p class="none">Nenhum ticket livre. Abra um mapa para ver o próximo passo.</p>'}</div></div>`;
+    <div class="now-run"><h2>Pode rodar agora, em paralelo<b>${plan.run.length}</b><span class="sub">${you ? `${you} ${you === 1 ? 'precisa' : 'precisam'} de você; os outros um agente faz sozinho` : 'nenhum precisa de você'}</span></h2>
+      <div class="chips">${plan.run.map(runChip).join('') || '<p class="none">Nenhum ticket livre. Abra um mapa para ver o próximo passo.</p>'}</div></div>
+    <div class="now-wait"><h2>Espera a vez<b>${plan.wait.length}</b><span class="sub">mexe no mesmo lugar que um ticket ao lado</span></h2>
+      <div class="chips">${plan.wait.map(waitChip).join('') || '<p class="none">Nada esperando.</p>'}</div></div>`;
+}
+const RES = {
+  rehearsal: 'Ensaio (candidato e atalho)', 'selection-build': 'build aprovado da Seleção',
+  'program-rom': 'ROM de programa (P) e hooks', 'graphics-rom': 'gráficos (C ROM)', 'sound-rom': 'som (M1 e V)',
+  'fix-layer': 'camada fixa (S1) e HUD', 'import-tools': 'ferramentas de importação', docs: 'só documentação',
+};
+function resLabel(r) {
+  if (r.startsWith('spec:')) return `spec ${r.slice(5)} inteira`;
+  if (r.startsWith('map:')) return `mapa ${r.slice(4)} (um ticket por vez)`;
+  return RES[r] || r;
+}
+const STALE_DAYS = 3;
+function claimText(c) {
+  const where = c.where + (c.branch ? ` (branch ${c.branch})` : '');
+  const age = c.days != null ? `, mexido há ${String(c.days).replace('.', ',')} dia(s)` : '';
+  return `${c.assignee} em ${where}${age}`;
 }
 
 // ---------------------------------------------------------------- drawer
@@ -626,6 +664,27 @@ function alerts(id, t) {
   return out;
 }
 
+function parallelBlock(t) {
+  if (DONE(t.state)) return '';
+  const stale = (c) => c.days != null && c.days > STALE_DAYS;
+  const claims = t.claims.length
+    ? t.claims.map((c) => `<p class="who${stale(c) ? ' stale' : ''}">Assumido por ${esc(claimText(c))}${stale(c) ? '. Claim antigo: confirme se ainda está ativo.' : '.'}</p>`).join('')
+    : '<p class="none">Ninguém assumiu este ticket ainda.</p>';
+  const res = `<p class="hint">Mexe em: ${t.resources.length ? t.resources.map((r) => esc(resLabel(r))).join(', ') : 'nada compartilhado (pesquisa em branch descartável)'}.${t.touches.length ? '' : ' Regra padrão: o ticket não declara <code>touches</code>.'}</p>`;
+  let verdict;
+  if (t.state === 'blocked') {
+    verdict = '<p class="alert soft">Ainda bloqueado: só começa depois do que está em "Depende de".</p>';
+  } else {
+    const wait = DATA.plan.wait.find((w) => w.id === t.id);
+    verdict = wait
+      ? `<p class="alert soft">Espera a vez: ${esc(T.get(wait.after).num)} (${esc(gOf(T.get(wait.after)).slug)}) está usando ${esc(resLabel(wait.resource))}.</p>`
+      : `<p class="alert ok">Pode rodar agora${t.needsOwner ? ', com você na conversa' : ', um agente sozinho'}.</p>`;
+  }
+  const conflicts = t.conflicts.length ? `<h4>Não rodar junto com</h4>${listOf(t.conflicts.map((c) => c.id), t, '')}` : '';
+  const peers = t.parallelWith.length ? `<h4>Pode rodar junto com</h4>${listOf(t.parallelWith, t, '')}` : '';
+  return `<section class="par"><h3>Paralelismo</h3>${verdict}${claims}${res}${conflicts}${peers}</section>`;
+}
+
 function openTicket(t) {
   const g = gOf(t);
   const [done, total] = t.accept;
@@ -643,6 +702,7 @@ function openTicket(t) {
       ${t.assignee ? `<span>Com ${esc(t.assignee)}</span>` : ''}
     </div>
     ${alerts(t.id, t)}
+    ${parallelBlock(t)}
     ${t.summary ? `<section><h3>${t.source === 'wayfinder' ? 'Pergunta' : 'O que construir'}</h3><p>${rich(t.summary)}</p></section>` : ''}
     ${total ? `<section><h3>Critérios de aceite</h3><div class="meter">${bar({ closed: done, blocked: total - done }, total)}<span>${done} de ${total}</span></div></section>` : ''}
     ${t.resolution ? `<section><h3>Resolução</h3><p>${rich(t.resolution)}</p></section>` : ''}
