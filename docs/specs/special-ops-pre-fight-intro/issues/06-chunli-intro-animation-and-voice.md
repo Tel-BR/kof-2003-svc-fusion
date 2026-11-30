@@ -70,3 +70,5 @@ _Duas montagens produziram os mesmos 19 hashes. Pelo menu normal, a Chun-Li fez 
 - 2026-11-29 — **Closed: owner approved salute, voice and stance.** The owner played `cand-chunli-intro` through `Jogar-Ensaio.cmd` and confirmed that her intro animation, audio, and stance are perfect.
 
 _PT-BR: **Fechado: saudação, voz e postura aprovadas pelo dono.** O dono jogou o `cand-chunli-intro` pelo `Jogar-Ensaio.cmd` e confirmou que a intro da Chun-Li está perfeita com áudio e stance._
+
+- 2026-11-30 — **Counts mirrored from the stage ledger** ([ticket 09](09-stage-playbook-skill-and-counts.md)): T=3 (`test_chunli_round.py` 2, `test_intro_voice_runtime.py` 1), E=0, R=0, I=0. [Closing ledger](../../../playbooks/stage-counts.md#pre-fight--intro-closing-ledger-2026-11-30--registro-de-fechamento-da-pré-luta-e-intro) / _Contagens espelhadas do livro-caixa da etapa: T=3, E=0, R=0, I=0._

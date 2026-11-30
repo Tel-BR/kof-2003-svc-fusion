@@ -35,7 +35,7 @@ comprova o histórico red/green de cada caso. Commits não medem edições._
 | Import Stage / Etapa de Importação | Metric | Guile ($30) | Dhalsim ($31) | Chun-Li ($32) | Round 1 Total | Ryu ($33) | Ken ($34) | Dan ($35) | Round 2 Total |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **01. Selection** (grid, names, portraits, icons & order) | T / E / R / I | 5 / ? / ≥1 / 1 | 5 / ? / ≥2 / 1 | 4 / ? / ≥1 / 1 | **32 / ≥4 / ≥2 / 3** | — / — / — / — | — / — / — / — | — / — / — / — | **— / — / — / —** |
-| **02. Pre-fight & Intro** (order & leader) | T / E / R / I | 5 / 0 / 0 / 0 | 6 / 0 / 0 / 0 | 3 / 0 / 0 / 0 | **24 / 1 / 0 / 0** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **02. Pre-fight & Intro** (order, leader, HUD, intro & voice) | T / E / R / I | ≥21 / ≥1 / ≥1 / ≥0 | 14 / 3 / 2 / 0 | 3 / 0 / 0 / 0 | **≥73 / ≥18 / ≥3 / ≥1** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **03. Idle Stance** (frame-by-frame) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **04. Movement & Boxes** (speed & hurtboxes) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **05. Normals** (ground & aerial attacks) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
@@ -45,7 +45,7 @@ comprova o histórico red/green de cada caso. Commits não medem edições._
 | **09. Supers & Leader Super** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **10. KOF Systems** (rolls, GC, shift, MAX) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **11. Victory** (pose & win screen) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **5 / ? / ≥1 / 1** | **5 / ? / ≥2 / 1** | **4 / ? / ≥1 / 1** | **32 / ≥4 / ≥2 / 3** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
+| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **≥26 / ≥1 / ≥2 / ≥1** | **19 / ≥3 / ≥4 / 1** | **7 / ≥0 / ≥1 / 1** | **≥105 / ≥22 / ≥5 / ≥4** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
 
 Unfilled later-stage cells (`-`) also mean not started. Order **art** is already
 part of selection; later pre-fight work concerns behavior, leader and intro.
@@ -193,3 +193,64 @@ E counts the change from M1 row 1 to row 2 and the argument guard made after the
 | Dhalsim `$31` two-part Route B voice installer, voiced declaration and runtime comparison / Instalador da voz em duas partes na Rota B, declaração com voz e comparação em execução | 6 | 1 | 0 | 0 | [Ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md); `test_intro_voice.py` (2), `test_dhalsim_round.py` (3), `test_intro_voice_runtime.py` (1) |
 
 T counts two new unit tests in `test_intro_voice.py` (split V2+V1 placement and Dhalsim declaration), three declaration and coexistence tests in `test_dhalsim_round.py`, and the `dhalsim` runtime trace comparison case in `test_intro_voice_runtime.py`. E=1 counts moving the leading step-0 trigger to display step 1 and the continuation from step 5 to step 6 after the YM2610 runtime trace showed a step-0 sound request firing during `$023BEA` match initialization on frame 4502 and delaying the stage BGM start by 2 frames. With display steps 1 and 6 (25 ticks apart), both parts play on ADPCM-A channel 3 (frames 4517 and 4542) and every native sound and interruption is unchanged. R=0 and I=0. / _T conta dois novos testes unitários em `test_intro_voice.py` (alocação dividida V2+V1 e declaração do Dhalsim), três testes de declaração e coexistência em `test_dhalsim_round.py` e o caso parametrizado `dhalsim` de comparação em execução em `test_intro_voice_runtime.py`. E=1 conta o deslocamento do disparo inicial do passo 0 para o passo 1 e da continuação do passo 5 para o passo 6 após o registro do YM2610 mostrar que um pedido de som no passo 0 dispara durante a inicialização da luta (`$023BEA`) no quadro 4502 e atrasa o início da música do cenário em 2 quadros. Com os passos 1 e 6 (25 ticks de intervalo), as duas partes tocam no canal 3 do ADPCM-A (quadros 4517 e 4542) e todos os sons e interrupções nativos permanecem inalterados. R=0 e I=0._
+
+## Pre-fight & Intro closing ledger (2026-11-30) / Registro de fechamento da pré-luta e intro
+
+This table consolidates Stage 2 from the counts recorded in each ticket or, where a ticket carries none, in the dated sections above. The matrix row uses this table. `n/a` marks a metric that does not apply to the row. [Ticket 09](../specs/special-ops-pre-fight-intro/issues/09-stage-playbook-skill-and-counts.md) · [Stage playbook](pre-fight-intro.md)
+
+_PT-BR: Esta tabela consolida a etapa 2 a partir das contagens registradas em cada ticket ou, quando o ticket não traz nenhuma, nas seções datadas acima. A matriz usa esta tabela. `n/a` marca uma métrica que não se aplica à linha._
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Shared: Order Select and leader registration / Ordem e líder | 5 | 0 | 0 | 0 | [Ticket 01](../specs/special-ops-pre-fight-intro/issues/01-order-select-and-leader-registration.md) |
+| Shared: HUD alphabet, partial (2026-11-24) / Alfabeto do HUD, parcial | 0 | 1 | ? | ? | [Ticket 02](../specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md), first comment |
+| Shared: HUD installation / Instalação do HUD | 4 | 7 | 0 | 0 | Ticket 02, 2026-11-27 |
+| Shared: match objects and standby / Objetos da luta e reservas | 5 | 1 | 0 | 0 | [Ticket 03](../specs/special-ops-pre-fight-intro/issues/03-match-object-allocation-and-standby-setup.md) |
+| Guile `$30`: intro animation / animação da intro | 5 | 0 | 0 | 0 | [Partial pre-fight section](#partial-pre-fight-work-2026-11-25--trabalho-parcial-de-pré-luta) (2026-11-25); [ticket 04](../specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md) carries no count for this slice |
+| Guile `$30`: voice and runtime comparison / voz e comparação | 16 | 1 | ≥1 | 0 | Ticket 04, 2026-11-29 |
+| Shared: YM2610 key-on trace / Registro do YM2610 | 11 | 0 | n/a | 0 | Ticket 04, 2026-11-29 |
+| Guile `$30`: reintegration / reintegração | ? | ? | ? | ? | [Ticket 12](../specs/special-ops-pre-fight-intro/issues/12-reintegrate-guile-round-intro.md) records no counts |
+| Dhalsim `$31`: intro animation / animação da intro | 6 | 0 | 0 | 0 | [Ticket 05](../specs/special-ops-pre-fight-intro/issues/05-dhalsim-intro-animation-and-voice.md) |
+| Dhalsim `$31`: two-part voice / voz em duas partes | 6 | 1 | 0 | 0 | [Ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md) |
+| Dhalsim `$31`: reintegration / reintegração | 2 | 2 | 0 | 0 | [Ticket 13](../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md) |
+| Dhalsim `$31`: candidate rejections / reprovações de candidato | n/a | n/a | 2 | n/a | [Ticket 08](../specs/special-ops-pre-fight-intro/issues/08-visual-proof-candidate-and-rehearsal.md), 2026-11-25 and 2026-11-26 |
+| Chun-Li `$32`: intro, voice and stance / intro, voz e postura | 3 | 0 | 0 | 0 | [Partial pre-fight section](#partial-pre-fight-work-2026-11-25--trabalho-parcial-de-pré-luta) (2026-11-29), mirrored in [ticket 06](../specs/special-ops-pre-fight-intro/issues/06-chunli-intro-animation-and-voice.md) on 2026-11-30 |
+| Shared: frame-bank extension to slot `$32` / Extensão do banco de quadros | ? | ? | ? | ? | Ticket 06, 2026-11-26 comment; commit `4954340` added 2 cases without a recorded red/green |
+| Shared: round lifecycle and trio replay / Ciclo do round e replay do trio | 7 | 2 | 0 | 0 | [Round intro section](#round-intro-lifecycle-2026-11-26--ciclo-da-intro-de-round): four installer and three replay cases, I=0. [Ticket 07](../specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md) records T=5, E=2, R=0 before its batch registration and no I |
+| Shared: proof runner / Executor de provas | 2 | 3 | 0 | 0 | Ticket 08, 2026-11-27 |
+| Shared: Selection-plus-HUD check / Conferência Seleção e HUD | 0 | 0 | ? | ? | Ticket 08, 2026-11-27 |
+| Shared: teammate standby, jump-out and final capture / Guarda e salto dos parceiros e captura final | ? | ? | ? | ? | Ticket 08 resolution records no counts; commits `cf7125f` and `b90533e` change 3 existing cases |
+| Shared: life-bar leader highlight / Destaque na barra | ≥1 | ? | ? | ? | [Ticket 11](../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md) |
+| Shared: recovered Rehearsal / Ensaio recuperado | ? | ? | ? | ? | [Ticket 14](../specs/special-ops-pre-fight-intro/issues/14-publish-recovered-rehearsal-candidate.md) records no counts; commit `be56e86` added 3 cases |
+| Shared: clean trio composition / Composição limpa do trio | ? | ? | ? | ? | [Composition spec](../specs/special-ops-trio-composition/spec.md) tickets 01–03 record no counts; `test_match_install.py` collects 71 cases on 2026-11-30 |
+| Shared: stage closure audit / Auditoria do fechamento | 0 | 0 | 0 | 1 | Ticket 09: the leader combat flag lacks a runtime check ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md)) |
+
+**T:** Guile 5 + 16 = 21, Dhalsim 6 + 6 + 2 = 14, Chun-Li 3, shared 5 + 4 + 5 + 11 + 7 + 2 + 1 = 35, for a round minimum of **73**. Guile's 21 is a lower bound because ticket 12 is unrecorded. Three of Guile's five animation-ticket cases were removed with the retired `patch_voice_sample.py` on 2026-11-30, and `test_guile_intro_animation_voice.py` now collects 2. Tests written stay counted. Slices without recorded counts (the frame-bank extension, the final ticket 08 changes, the recovered Rehearsal and composition) are excluded.
+
+**E:** Guile 1, Dhalsim 3, Chun-Li 0, shared 14, for a round minimum of **18**. Edits are taken from the tickets and are never inferred from commits.
+
+**R:** three distinct owner rejections are recorded. On 2026-11-25, `cand-selection` played a wrong, doubled voice and a silhouette for Dhalsim. On 2026-11-26, `cand-intro` showed no Dhalsim intro. Also on 2026-11-26, `cand-guile` changed the announcer and played wrong crouch and button reactions for Guile. The two Dhalsim events came from candidate integration (ticket 08), not from his animation ticket. They are attributed to Dhalsim as the fighter involved and are counted once in the round. Owner requests that were not recorded as rejections stay out. The round value is **≥3**.
+
+**I:** every slice with a recorded I closed at 0. Dhalsim's animation inference resolved to 0 with the owner's in-game approval. This closure records **1** new inference. On 2026-11-30, `intro_proof.py` stopped requiring bit 3 of `+$15D`, and no runtime observation of that flag for an imported leader exists. Only the static check of ticket 01 remains. Unrecorded slices keep the round at **≥1**.
+
+**Owner proof at closure:**
+- **Approved in play:** Guile's intro and voice (`cand-guile-voice`), Dhalsim's intro animation and Chun-Li's salute, voice and stance (`cand-chunli-intro`), all on 2026-11-29.
+- **Confirmed on 2026-11-30:** the HUD plates in the current `cand-intro`.
+- **Not yet recorded:** an in-game check of Dhalsim's two-part voice and of the teammates' standby and jump-out in `cand-intro`.
+- **Defective proof:** the published `match-hud-plates.png` shows no HUD and is tracked in ticket 15.
+
+_PT-BR:_
+
+_**T:** Guile 21, Dhalsim 14, Chun-Li 3 e compartilhados 35, mínimo de **73** na rodada. O valor do Guile é mínimo porque o ticket 12 não registrou contagens. Três dos cinco casos do ticket de animação do Guile saíram com o `patch_voice_sample.py` aposentado em 30/11/2026, e o arquivo agora coleta 2. Testes escritos continuam contados. Frações sem contagens registradas (extensão do banco de quadros, mudanças finais do ticket 08, Ensaio recuperado e composição) ficam fora._
+
+_**E:** Guile 1, Dhalsim 3, Chun-Li 0 e compartilhados 14, mínimo de **18**. Edições vêm dos tickets e nunca são deduzidas de commits._
+
+_**R:** há três reprovações distintas registradas. Em 25/11, o `cand-selection` tocou voz errada e dobrada e mostrou silhueta para o Dhalsim. Em 26/11, o `cand-intro` não mostrou a intro do Dhalsim. Também em 26/11, o `cand-guile` alterou o narrador e as reações de agachar e botões do Guile. As duas do Dhalsim vieram da integração do candidato (ticket 08) e são atribuídas a ele, contadas uma vez na rodada. Pedidos do dono que não foram registrados como reprovação ficam fora. A rodada fica com **≥3**._
+
+_**I:** todas as frações com I registrado fecharam em 0. Este fechamento registra **1** inferência nova: desde 30/11/2026 o `intro_proof.py` não exige o bit 3 de `+$15D`, e não há observação em execução dessa flag para um líder importado. Resta só a verificação estática do ticket 01. A rodada fica com **≥1**._
+
+_**Prova do dono no fechamento:**_
+- _**Aprovados jogando** em 29/11: intro e voz do Guile, animação do Dhalsim e saudação, voz e postura da Chun-Li._
+- _**Confirmado em 30/11:** o placar no `cand-intro` atual._
+- _**Ainda sem registro:** a conferência jogando da voz em duas partes do Dhalsim e da guarda e salto dos parceiros no `cand-intro`._
+- _**Prova com defeito:** o `match-hud-plates.png` publicado não mostra o placar e segue no ticket 15._
