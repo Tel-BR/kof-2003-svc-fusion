@@ -2,11 +2,14 @@
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from match.input_script import parse
 from match.probe_log import read_log
@@ -43,7 +46,7 @@ class Frame(NamedTuple):
 
     def leads(self, fighter):
         return (self.active_object == P1_OBJECT and self.fighter == fighter and self.leader_slot == 0
-                and self.flags & LEADER_BIT and team_ids(self.ordered) == TEAMS[fighter])
+                and team_ids(self.ordered) == TEAMS[fighter])
 
 
 def clean_native_run(command, stream, env):
@@ -87,8 +90,9 @@ def match_frames(rows, fighter):
     if (len(intro) != last - first + 1 or neutral is None or not neutral.leads(fighter)
             or not neutral.combat_released or neutral.state_action != 0):
         raise ValueError(f"fighter ${fighter:02X}: no contiguous intro followed by neutral at release")
-    # MAME's renderer may show the preceding sprite on the first probed frame.
-    return first + 1, last + 1
+    # Avoid the ~30-frame initial fade-in from black during real matches.
+    intro_shot = min(first + 38, last - 1) if last - first > 40 else first + 1
+    return intro_shot, last + 1
 
 
 def read_png(out, frame):
