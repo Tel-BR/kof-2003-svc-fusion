@@ -5,6 +5,8 @@ All extracted pixels remain runtime data. The hyphen is original project art.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from PIL import Image
 from selection_source import render_frame
 
@@ -18,9 +20,9 @@ GLYPH_SOURCES = {
     "G": (0x2A, 35, 8), "H": (0x1D, 44, 8), "I": (0x24, 52, 2),
     "J": (0x1F, 38, 10), "K": (0x24, 43, 8), "L": (0x27, 31, 8),
     "M": (0x24, 55, 9), "N": (0x1D, 62, 9), "O": (0x21, 58, 8),
-    "R": (0x21, 40, 8), "S": (0x1D, 35, 8), "T": (0x1E, 31, 8),
-    "U": (0x23, 47, 8), "X": (0x37, 45, 8), "Y": (0x21, 49, 8),
-    "Z": (0x3B, 46, 8),
+    "P": (0x38, 59, 8), "R": (0x21, 40, 8), "S": (0x1D, 35, 8),
+    "T": (0x1E, 31, 8), "U": (0x23, 47, 8), "W": (0x38, 37, 9),
+    "X": (0x37, 45, 8), "Y": (0x21, 49, 8), "Z": (0x3B, 46, 8),
 }
 
 
@@ -77,9 +79,8 @@ def extract_alphabet(kof_program: bytes, kof_graphics: bytes) -> dict[str, Image
     return alphabet
 
 
-def render_name(kof_program: bytes, kof_graphics: bytes, text: str) -> Image.Image:
-    """Spell a name in the declared native font in an exact 112x16 label."""
-    alphabet = extract_alphabet(kof_program, kof_graphics)
+def compose_name(alphabet: Mapping[str, Image.Image], text: str) -> Image.Image:
+    """Spell an uppercase name in 112x16 pixels using the full extract_alphabet result."""
     missing = set(text) - alphabet.keys()
     if missing:
         raise ValueError(f"unavailable name glyph: {','.join(sorted(missing))}")
@@ -100,3 +101,8 @@ def render_name(kof_program: bytes, kof_graphics: bytes, text: str) -> Image.Ima
         image.paste(glyph, (x, 3))
         x += glyph.width + 1
     return image
+
+
+def render_name(kof_program: bytes, kof_graphics: bytes, text: str) -> Image.Image:
+    """Extract and compose a single selection name from local KOF data."""
+    return compose_name(extract_alphabet(kof_program, kof_graphics), text)

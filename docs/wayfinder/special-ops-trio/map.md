@@ -45,6 +45,8 @@ _PT-BR:_
 
 ## Decisions so far
 
+- [Selection Name Alphabet and hyphen](../../specs/special-ops-selection/issues/03-name-alphabet-and-hyphen.md) can be compiled once for multiple names. The three labels passed exact glyph and 7×1 tile checks against the active Rehearsal. / _O Alfabeto de Nomes e o hífen da seleção podem ser compilados uma vez para vários nomes. Os três rótulos passaram na conferência de glifos e tiles 7×1 com o Ensaio atual._
+
 - [Group $2C selection lookup tables](../../specs/special-ops-selection/issues/02-group-2c-lookup-tables.md) preserve the original indexes and give each reserved ID four banked animation targets. The ROM audit confirmed four animation lookup sites. / _As tabelas do Grupo $2C preservam os índices originais e dão quatro destinos de animação bancados a cada ID reservado. A ROM confirmou quatro pontos de busca de animação._
 
 - [Recovered Rehearsal](../../specs/special-ops-pre-fight-intro/issues/14-publish-recovered-rehearsal-candidate.md) — Published the verified two-intro candidate and recorded the [integration checks](../../playbooks/rehearsal-integration.md). / _Publicado o candidato com duas intros e registrado o roteiro de integração._
