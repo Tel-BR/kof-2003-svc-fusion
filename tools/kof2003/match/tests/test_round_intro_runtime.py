@@ -123,9 +123,10 @@ def assert_round_intro(candidate, replay, fighter_id, reserves):
             assert row.active == 0x101080
             for index, (_, partner) in enumerate(reserves):
                 column = 3 * index
-                standby = (partner, STANDBY << 16, 0xFFFFFFFF)
-                assert baseline[frame].reserves[column:column + 3] == standby
-                assert row.reserves[column:column + 3] == standby
+                assert row.reserves == baseline[frame].reserves
+                assert row.reserves[column] == partner
+                reserve_state = row.reserves[column + 1] >> 16
+                assert reserve_state in (STANDBY, 0x00C2, 0)
         assert baseline[live + 1].state_action == 0
         assert first[live + 1].live and first[live + 1].state == 4, "crouch ignored after GO"
 

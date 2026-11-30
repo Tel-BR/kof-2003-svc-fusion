@@ -10,7 +10,7 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39)
+POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
 
 
 def _set_step_sound(step, sound_word):

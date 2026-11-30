@@ -1,6 +1,11 @@
 import os
 import struct
+import sys
+from pathlib import Path
 import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
 
 ROM_PATH = 'private/work/mvs-control-v0.1.0/roms/271-pd.bin'
 
@@ -197,10 +202,12 @@ def test_object_ram_boundary_isolation():
     assert set(ram[post_slot_start:]) == {0xAA}
 
 def test_kof_compiler_standby_handler_constant():
-    """Verify that kof_compiler defines canonical standby handler 0x040CF2 for State $0C1."""
+    """Verify that kof_compiler defines canonical standby handler 0x040CF2 for State $0C1 and jump out 0x040D6C for State $0C2."""
     import kof_compiler as C
     assert C.H_ROUND_ENTRY == 0x0409CC
     assert C.H_STANDBY_PARTNER == 0x040CF2
+    assert C.H_TEAMMATE_JUMP_OUT == 0x040D6C
     matrix = C.build_universal_state_matrix()
     assert matrix[0x0C0].canonical_handler == 0x0409CC
     assert matrix[0x0C1].canonical_handler == 0x040CF2
+    assert matrix[0x0C2].canonical_handler == 0x040D6C

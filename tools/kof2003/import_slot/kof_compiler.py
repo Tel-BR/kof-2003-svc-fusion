@@ -97,6 +97,7 @@ H_CROUCH_JUMP_NOR = 0x025BDC  # States $04C..$05B
 # Canonical Reaction & Lifecycle Handlers
 H_ROUND_ENTRY     = 0x0409CC  # State $0C0
 H_STANDBY_PARTNER = 0x040CF2  # State $0C1 (genuine KOF 2003 standby handler; 0x040C50 was historical spec typo)
+H_TEAMMATE_JUMP_OUT = 0x040D6C  # State $0C2 (genuine KOF 2003 teammate jump-out)
 H_GUARD_BREAK     = 0x03DAEA  # State $0D4
 H_SAFE_FALL_ROLL  = 0x03D720  # State $0D5 (Tech roll / Ukemi)
 H_STUN_LAUNCH     = 0x03DBAE  # State $0D8 (Dizzy entry)
@@ -272,8 +273,10 @@ ACT_GUARD_BREAK_STUN   = 0x197
 ACT_TAUNT              = 0x37E
 ACT_WIN_POSE_1         = 0x380
 ACT_WIN_POSE_2         = 0x381
-ACT_WIN_POSE_3         = 0x382
-ACT_WIN_POSE_4         = 0x383
+ACT_TEAMMATE_STANDBY   = 0x382  # State $0C1 (genuine KOF 2003 teammate standby; was ACT_WIN_POSE_3)
+ACT_TEAMMATE_JUMP_OUT  = 0x383  # State $0C2 (genuine KOF 2003 teammate jump-out; was ACT_WIN_POSE_4)
+ACT_WIN_POSE_3         = ACT_TEAMMATE_STANDBY
+ACT_WIN_POSE_4         = ACT_TEAMMATE_JUMP_OUT
 ACT_TAG_KO_NEXT_ENTRY  = 0x384
 ACT_TAG_KO_NEXT_LAND   = 0x385
 ACT_PUSHBOX_SET        = 0x3FF
@@ -449,9 +452,10 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
     for s in range(0x063, 0x070):
         add(s, f'Unused Universal Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
-    # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0D4, $0D5, $0D8, $0D9, $0E0, $0E2, $0E4)
+    # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0C2, $0D4, $0D5, $0D8, $0D9, $0E0, $0E2, $0E4)
     add(0x0C0, 'Round Intro / Entry', H_ROUND_ENTRY, [0x370, 0x371], [348, 352, 0x47, 0x00])
-    add(0x0C1, 'Standby Team Partner', H_STANDBY_PARTNER, [ACT_IDLE], [0x00], loop=True)
+    add(0x0C1, 'Standby Team Partner Standby', H_STANDBY_PARTNER, [ACT_TEAMMATE_STANDBY], [0x00], loop=True)
+    add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45])
     add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT, ACT_GUARD_BREAK_STUN], [0x2C, 0x35])
     add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45])
     add(0x0D8, 'Stun Launch', H_STUN_LAUNCH, [ACT_HITSTUN_HEAVY], [0x2C, 0x31])

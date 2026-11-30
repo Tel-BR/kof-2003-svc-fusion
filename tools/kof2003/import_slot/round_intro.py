@@ -100,13 +100,13 @@ def routines(standby_registry=ENABLED_IDS):
         # $107D60 is the round director's release after GO; $02732A requests a fighter state.
         (WAIT_GO, bytes.fromhex('4a2dfd6067147000') + jsr(SET_WANTED_STATE) + jsr(COMMIT_STATE)
          + jump(IDLE) + jsr(PROLOGUE) + jump(DRAW_INTRO)),
-        # The negative step pointer suppresses the standby fighter's shadow as well as its sprite.
-        (STANDBY, bytes.fromhex('426c0022297cffffffff0044') + continuation(DORMANT) + RTS),
+        # Authentic standby lifecycle: STANDBY is kept as an RTS stub so [ENTRY, STANDBY) boundary remains valid.
+        (STANDBY, RTS),
         (READY, bytes.fromhex('0c90') + longword(WAIT_GO) + bytes.fromhex('67044a680020') + RTS),
         (SKIP_P1, skip(0x01300000)),
         (SKIP_P2, skip(0x01D00000)),
         (DISPATCH_INTRO, dispatch(NATIVE_INTRO, ENTRY)),
-        (DISPATCH_STANDBY, dispatch(NATIVE_STANDBY, STANDBY, standby_registry)),
+        (DISPATCH_STANDBY, jsr(PROLOGUE) + jump(NATIVE_STANDBY + 6) + RTS),
         # Suppress the native button-driven cutscene skip while either intro owns its fighter.
         (SKIP_INPUT, bytes.fromhex('48e78080206dfd1c') + jsr(INTRO_ACTIVE)
          + bytes.fromhex('4a00661c206dfd3c') + jsr(INTRO_ACTIVE)

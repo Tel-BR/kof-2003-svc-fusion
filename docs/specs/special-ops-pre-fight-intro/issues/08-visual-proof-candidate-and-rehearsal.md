@@ -2,6 +2,8 @@
 title: "Automated visual proof battery, candidate build and Rehearsal shortcut"
 triage: ready-for-human
 status: open
+assignee: antigravity
+touches: [rehearsal, program-rom, import-tools]
 ---
 
 # 08 Automated visual proof battery, candidate build and Rehearsal shortcut
