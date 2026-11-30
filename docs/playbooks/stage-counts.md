@@ -223,34 +223,35 @@ _PT-BR: Esta tabela consolida a etapa 2 a partir das contagens registradas em ca
 | Shared: life-bar leader highlight / Destaque na barra | ≥1 | ? | ? | ? | [Ticket 11](../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md) |
 | Shared: recovered Rehearsal / Ensaio recuperado | ? | ? | ? | ? | [Ticket 14](../specs/special-ops-pre-fight-intro/issues/14-publish-recovered-rehearsal-candidate.md) records no counts; commit `be56e86` added 3 cases |
 | Shared: clean trio composition / Composição limpa do trio | ? | ? | ? | ? | [Composition spec](../specs/special-ops-trio-composition/spec.md) tickets 01–03 record no counts; `test_match_install.py` collects 71 cases on 2026-11-30 |
-| Shared: stage closure audit / Auditoria do fechamento | 0 | 0 | 0 | 1 | Ticket 09: the leader combat flag lacks a runtime check ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md)) |
+| Shared: stage closure audit / Auditoria do fechamento | 0 | 0 | 0 | 0 | Ticket 09: the leader combat flag probe record in [ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md) explains its absence, resolving I=0 |
+| Shared: HUD capture proof and leader flag probe / Prova do HUD e sonda da flag de líder | 3 | 0 | 0 | 0 | [Ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md): 3 red/green cases in `test_intro_proof.py`, verified plates in `cand-intro` |
 
-**T:** Guile 5 + 16 = 21, Dhalsim 6 + 6 + 2 = 14, Chun-Li 3, shared 5 + 4 + 5 + 11 + 7 + 2 + 1 = 35, for a round minimum of **73**. Guile's 21 is a lower bound because ticket 12 is unrecorded. Three of Guile's five animation-ticket cases were removed with the retired `patch_voice_sample.py` on 2026-11-30, and `test_guile_intro_animation_voice.py` now collects 2. Tests written stay counted. Slices without recorded counts (the frame-bank extension, the final ticket 08 changes, the recovered Rehearsal and composition) are excluded.
+**T:** Guile 5 + 16 = 21, Dhalsim 6 + 6 + 2 = 14, Chun-Li 3, shared 5 + 4 + 5 + 11 + 7 + 2 + 1 + 3 = 38, for a round minimum of **76**. Guile's 21 is a lower bound because ticket 12 is unrecorded. Three of Guile's five animation-ticket cases were removed with the retired `patch_voice_sample.py` on 2026-11-30, and `test_guile_intro_animation_voice.py` now collects 2. Tests written stay counted. Slices without recorded counts (the frame-bank extension, the final ticket 08 changes, the recovered Rehearsal and composition) are excluded.
 
 **E:** Guile 1, Dhalsim 3, Chun-Li 0, shared 14, for a round minimum of **18**. Edits are taken from the tickets and are never inferred from commits.
 
 **R:** three distinct owner rejections are recorded. On 2026-11-25, `cand-selection` played a wrong, doubled voice and a silhouette for Dhalsim. On 2026-11-26, `cand-intro` showed no Dhalsim intro. Also on 2026-11-26, `cand-guile` changed the announcer and played wrong crouch and button reactions for Guile. The two Dhalsim events came from candidate integration (ticket 08), not from his animation ticket. They are attributed to Dhalsim as the fighter involved and are counted once in the round. Owner requests that were not recorded as rejections stay out. The round value is **≥3**.
 
-**I:** every slice with a recorded I closed at 0. Dhalsim's animation inference resolved to 0 with the owner's in-game approval. This closure records **1** new inference. On 2026-11-30, `intro_proof.py` stopped requiring bit 3 of `+$15D`, and no runtime observation of that flag for an imported leader exists. Only the static check of ticket 01 remains. Unrecorded slices keep the round at **≥1**.
+**I:** every slice with a recorded I closed at 0. Dhalsim's animation inference resolved to 0 with the owner's in-game approval. Ticket 15 records the probe disassembly and runtime log explaining that `+$15D` bit 3 is set only by opcode `0xF0` during special moves (LDMs), remaining `0x00` in neutral/intro, resolving the inference to 0. Unrecorded slices keep the round at **≥0**.
 
 **Owner proof at closure:**
 - **Approved in play:** Guile's intro and voice (`cand-guile-voice`), Dhalsim's intro animation and Chun-Li's salute, voice and stance (`cand-chunli-intro`), all on 2026-11-29.
 - **Confirmed on 2026-11-30:** the HUD plates in the current `cand-intro`.
 - **Not yet recorded:** an in-game check of Dhalsim's two-part voice and of the teammates' standby and jump-out in `cand-intro`.
-- **Defective proof:** the published `match-hud-plates.png` shows no HUD and is tracked in ticket 15.
+- **Visual proof published:** the published `match-hud-plates.png` shows each leader's fix-layer name plate and white life-bar highlight in `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md)).
 
 _PT-BR:_
 
-_**T:** Guile 21, Dhalsim 14, Chun-Li 3 e compartilhados 35, mínimo de **73** na rodada. O valor do Guile é mínimo porque o ticket 12 não registrou contagens. Três dos cinco casos do ticket de animação do Guile saíram com o `patch_voice_sample.py` aposentado em 30/11/2026, e o arquivo agora coleta 2. Testes escritos continuam contados. Frações sem contagens registradas (extensão do banco de quadros, mudanças finais do ticket 08, Ensaio recuperado e composição) ficam fora._
+_**T:** Guile 21, Dhalsim 14, Chun-Li 3 e compartilhados 38, mínimo de **76** na rodada. O valor do Guile é mínimo porque o ticket 12 não registrou contagens. Três dos cinco casos do ticket de animação do Guile saíram com o `patch_voice_sample.py` aposentado em 30/11/2026, e o arquivo agora coleta 2. Testes escritos continuam contados. Frações sem contagens registradas (extensão do banco de quadros, mudanças finais do ticket 08, Ensaio recuperado e composição) ficam fora._
 
 _**E:** Guile 1, Dhalsim 3, Chun-Li 0 e compartilhados 14, mínimo de **18**. Edições vêm dos tickets e nunca são deduzidas de commits._
 
 _**R:** há três reprovações distintas registradas. Em 25/11, o `cand-selection` tocou voz errada e dobrada e mostrou silhueta para o Dhalsim. Em 26/11, o `cand-intro` não mostrou a intro do Dhalsim. Também em 26/11, o `cand-guile` alterou o narrador e as reações de agachar e botões do Guile. As duas do Dhalsim vieram da integração do candidato (ticket 08) e são atribuídas a ele, contadas uma vez na rodada. Pedidos do dono que não foram registrados como reprovação ficam fora. A rodada fica com **≥3**._
 
-_**I:** todas as frações com I registrado fecharam em 0. Este fechamento registra **1** inferência nova: desde 30/11/2026 o `intro_proof.py` não exige o bit 3 de `+$15D`, e não há observação em execução dessa flag para um líder importado. Resta só a verificação estática do ticket 01. A rodada fica com **≥1**._
+_**I:** todas as frações com I registrado fecharam em 0. O registro de sonda do ticket 15 demonstra que o bit 3 de `+$15D` só é acionado pelo opcode `0xF0` de movimentos especiais (especiais de líder), permanecendo `0x00` no neutro e na intro, resolvendo a inferência para 0. A rodada fica com **≥0**._
 
 _**Prova do dono no fechamento:**_
 - _**Aprovados jogando** em 29/11: intro e voz do Guile, animação do Dhalsim e saudação, voz e postura da Chun-Li._
 - _**Confirmado em 30/11:** o placar no `cand-intro` atual._
 - _**Ainda sem registro:** a conferência jogando da voz em duas partes do Dhalsim e da guarda e salto dos parceiros no `cand-intro`._
-- _**Prova com defeito:** o `match-hud-plates.png` publicado não mostra o placar e segue no ticket 15._
+- _**Prova visual publicada:** o `match-hud-plates.png` publicado exibe a placa de nome na camada fixa e o destaque branco na barra de cada líder no `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md))._

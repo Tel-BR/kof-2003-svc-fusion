@@ -32,6 +32,11 @@ def team_ids(packed):
     return tuple(packed >> shift & 0x3F for shift in (24, 16, 8))
 
 
+# Note on +$15D (0x1011DD): The leader combat flag (bit 3) is set by subroutine
+# 0x0232FA when a move script step executes opcode 0xF0 (e.g. Leader Desperation
+# Moves). During standing neutral and round intro, opcode 0xF0 is not executed,
+# so +$15D remains 0x00. Runtime leader status is established via leader_slot ($107D18),
+# the ordered team ($107D12), and the verified HUD leader highlight on the life bar.
 class Frame(NamedTuple):
     selected: int
     ordered: int
@@ -86,13 +91,30 @@ def match_frames(rows, fighter):
     if not intro or len({rows[frame].pose for frame in intro}) < 2:
         raise ValueError(f"fighter ${fighter:02X}: no advancing leader intro in state $0C0")
     first, last = intro[0], intro[-1]
-    neutral = rows.get(last + 1)
-    if (len(intro) != last - first + 1 or neutral is None or not neutral.leads(fighter)
-            or not neutral.combat_released or neutral.state_action != 0):
+    if len(intro) != last - first + 1:
+        raise ValueError(f"fighter ${fighter:02X}: no contiguous intro in state $0C0")
+    neutral_frames = [frame for frame in range(last + 1, max(rows) + 1)
+                      if rows.get(frame) and rows[frame].leads(fighter)
+                      and rows[frame].combat_released and rows[frame].state_action == 0]
+    if not neutral_frames or neutral_frames[0] != last + 1:
         raise ValueError(f"fighter ${fighter:02X}: no contiguous intro followed by neutral at release")
     # Avoid the ~30-frame initial fade-in from black during real matches.
     intro_shot = min(first + 38, last - 1) if last - first > 40 else first + 1
-    return intro_shot, last + 1
+    # Sample a frame after release where the fix-layer HUD has appeared.
+    hud_shot = neutral_frames[min(4, len(neutral_frames) - 1)]
+    return intro_shot, hud_shot
+
+
+def verify_hud_plate(image, fighter):
+    """Verify that the in-match HUD name plate and leader highlight are rendered."""
+    offset = 8 if image.width == 304 else 0
+    tip = [image.getpixel((x - offset, 19)) for x in (18, 19, 20)]
+    if not all(pixel == (255, 255, 255) for pixel in tip):
+        raise ValueError(f"fighter ${fighter:02X}: missing leader life-bar highlight in HUD proof")
+    plate_white = sum(1 for y in range(40, 48) for x in range(26 - offset, 82 - offset)
+                      if image.getpixel((x, y)) == (255, 255, 255))
+    if plate_white < 20:
+        raise ValueError(f"fighter ${fighter:02X}: no HUD name plate present in proof capture")
 
 
 def read_png(out, frame):
@@ -148,7 +170,9 @@ def capture(candidate, scripts, frames, order_frame, output, backend):
             if fighter == 0x30:
                 read_png(out, order_frame).save(publish / "order-select-leader.png")
             intro_panels.append(read_png(out, intro))
-            hud_panels.append(read_png(out, hud))
+            hud_image = read_png(out, hud)
+            verify_hud_plate(hud_image, fighter)
+            hud_panels.append(hud_image)
             print(f"${fighter:02X}: intro frame {intro}, HUD frame {hud}")
         save_panels(hud_panels, publish / "match-hud-plates.png")
         save_panels(intro_panels, publish / "round-intro-poses.png")

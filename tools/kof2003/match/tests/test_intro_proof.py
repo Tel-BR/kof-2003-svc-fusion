@@ -20,7 +20,8 @@ def candidate(tmp_path, monkeypatch):
     return candidate
 
 
-def install_replay(monkeypatch, *, incomplete=False, corrupt=False, divergent=False, wrong_scene=False):
+def install_replay(monkeypatch, *, incomplete=False, corrupt=False, divergent=False, wrong_scene=False,
+                   without_plate=False, without_highlight=False):
     def play(replay, frames, shots, out, *, runner, player, rom_path, verify, environment):
         assert player == replay.parent / "build" / "KOF 2003.exe"
         assert rom_path == replay.parent / "roms"
@@ -49,6 +50,14 @@ def install_replay(monkeypatch, *, incomplete=False, corrupt=False, divergent=Fa
             shot = out / f"frame-{frame:05d}.png"
             image = Image.new("RGB", (320, 224), (fighter, frame, 0))
             image.putpixel((0, 0), (0, 0, 1))
+            if frame >= 6:
+                if not without_highlight:
+                    for x in (18, 19, 20):
+                        image.putpixel((x, 19), (255, 255, 255))
+                if not without_plate:
+                    for y in range(40, 48):
+                        for x in range(26, 40):
+                            image.putpixel((x, y), (255, 255, 255))
             image.save(shot)
             if corrupt and fighter == 0x32:
                 shot.write_bytes(shot.read_bytes()[:24])
@@ -66,7 +75,7 @@ def test_capture_cli_publishes_three_pngs_with_original_frames(candidate, monkey
     with Image.open(output / "order-select-leader.png") as image:
         assert image.size == (320, 224)
         assert image.getpixel((1, 0)) == (0x30, 2, 0)
-    for name, frame in [("match-hud-plates.png", 6), ("round-intro-poses.png", 4)]:
+    for name, frame in [("match-hud-plates.png", 7), ("round-intro-poses.png", 4)]:
         with Image.open(output / name) as image:
             assert image.size == (960, 224)
             assert [image.getpixel((320 * panel + 1, 0)) for panel in range(3)] == [
@@ -79,6 +88,8 @@ def test_capture_cli_publishes_three_pngs_with_original_frames(candidate, monkey
     ("corrupt", "PNG"),
     ("divergent", "diverged"),
     ("wrong_scene", "Order Select"),
+    ("without_plate", r"\$30.*no HUD name plate"),
+    ("without_highlight", r"\$30.*missing leader life-bar highlight"),
 ])
 def test_capture_cli_leaves_no_published_proof_on_failure(candidate, monkeypatch, capsys, failure, message):
     install_replay(monkeypatch, **{failure: True})
@@ -87,3 +98,29 @@ def test_capture_cli_leaves_no_published_proof_on_failure(candidate, monkeypatch
     assert error.value.code == 1
     assert re.search(message, capsys.readouterr().err)
     assert not (candidate / "proof-intro-native").exists()
+
+
+def test_capture_cli_rejects_hud_panel_without_plates_and_accepts_one_with_them(candidate, monkeypatch, capsys):
+    # Red: rejects panel without plates
+    install_replay(monkeypatch, without_plate=True)
+    with pytest.raises(SystemExit) as error:
+        intro_proof.main([str(candidate), "--frames", "8", "--order-frame", "2"])
+    assert error.value.code == 1
+    assert re.search(r"\$30.*no HUD name plate", capsys.readouterr().err)
+    assert not (candidate / "proof-intro-native").exists()
+
+    # Red: rejects panel without leader highlight
+    install_replay(monkeypatch, without_highlight=True)
+    with pytest.raises(SystemExit) as error:
+        intro_proof.main([str(candidate), "--frames", "8", "--order-frame", "2"])
+    assert error.value.code == 1
+    assert re.search(r"\$30.*missing leader life-bar highlight", capsys.readouterr().err)
+    assert not (candidate / "proof-intro-native").exists()
+
+    # Green: accepts panel with both plates and leader highlight
+    install_replay(monkeypatch, without_plate=False, without_highlight=False)
+    intro_proof.main([str(candidate), "--frames", "8", "--order-frame", "2"])
+    output = candidate / "proof-intro-native"
+    assert (output / "match-hud-plates.png").is_file()
+
+
