@@ -28,8 +28,8 @@ _PT-BR: Implementar a sequência autêntica de entrada de round do Dhalsim (`$31
 
 - [x] Dhalsim `action $0370` step script and sprite frame descriptors installed in Added Space without colliding with existing entries.
 - [x] Round 1 rival scanning tables (`$052C00`/`$052D00`) dispatch Dhalsim to `action $0370` across all opponent pairings.
-- [ ] Dhalsim intro voice sample (+8) installed strictly within the allocated Route B safe VROM pages. _(transferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
-- [ ] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script. _(transferred to [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- [x] Dhalsim intro voice sample (+8) installed strictly within the allocated Route B safe VROM pages. _(transferred to and resolved in [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- [x] M1 sound descriptors and 68000 sound command words configured and triggered via opcode `0xFC` in the step script. _(transferred to and resolved in [ticket 10](10-dhalsim-intro-voice-placement.md))_
 - [x] `docs/fighters/dhalsim.md` updated with pre-fight and intro technical declarations.
 - [x] Static ROM and animation script unit tests pass with zero regressions.
 - [x] Playable runtime verification of Dhalsim round intro animation in unified Rehearsal candidate.
@@ -38,8 +38,8 @@ _PT-BR:_
 
 - _[x] Script de passos de `action $0370` e descritores de quadros de sprite do Dhalsim instalados no Espaço Acrescentado sem colidir com dados existentes._
 - _[x] Tabelas de varredura de rivais da 1ª rodada (`$052C00`/`$052D00`) despacham Dhalsim para `action $0370` em todas as combinações de adversários._
-- _[ ] Amostra de voz de introdução do Dhalsim (+8) instalada estritamente nas páginas seguras alocadas da Rota B na VROM. (transferida para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
-- _[ ] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos. (transferida para o [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- _[x] Amostra de voz de introdução do Dhalsim (+8) instalada estritamente nas páginas seguras alocadas da Rota B na VROM. (transferida e resolvida no [ticket 10](10-dhalsim-intro-voice-placement.md))_
+- _[x] Descritores de som no M1 e palavras de comando de som no 68000 configurados e acionados via opcode `0xFC` no script de passos. (transferida e resolvida no [ticket 10](10-dhalsim-intro-voice-placement.md))_
 - _[x] `docs/fighters/dhalsim.md` atualizado com as declarações técnicas de pré-luta e intro._
 - _[x] Testes unitários estáticos de ROM e scripts de animação passam com zero regressões._
 - _[x] Verificação jogável em execução da animação de intro do Dhalsim em candidato unificado do Ensaio._

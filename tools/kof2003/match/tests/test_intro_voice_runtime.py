@@ -52,8 +52,9 @@ def play(player, roms, replay, out, slot):
 
 @pytest.mark.parametrize(("voice", "prefix"), [
     (intro_voice.GUILE, "KOF_INTRO_VOICE"),
+    (intro_voice.DHALSIM, "KOF_DHALSIM_INTRO_VOICE"),
     (intro_voice.CHUNLI, "KOF_CHUNLI_INTRO_VOICE"),
-], ids=["guile", "chunli"])
+], ids=["guile", "dhalsim", "chunli"])
 def test_voice_plays_once_in_the_intro_and_every_native_sound_is_unchanged(voice, prefix):
     candidate = private_dir(prefix + "_CANDIDATE")
     baseline = private_dir(prefix + "_BASELINE")
@@ -65,9 +66,11 @@ def test_voice_plays_once_in_the_intro_and_every_native_sound_is_unchanged(voice
     def starts(writes):
         return [(k.frame, k.engine, k.start, k.end) for k in ym_trace.keyons(writes)]
 
-    added = [k for k in starts(after) if (k[2], k[3]) == (voice.first_page, voice.last_page)]
+    expected = [(part.first_page, part.last_page) for part in voice.parts]
+    added = [k for k in starts(after) if (k[2], k[3]) in expected]
     assert intro, f"{voice.fighter} never played their intro"
-    assert len(added) == 1 and intro[0] < added[0][0] <= intro[-1], f"voice key-ons {added}"
+    assert [(k[2], k[3]) for k in added] == expected and all(intro[0] < k[0] <= intro[-1] for k in added), (
+        f"voice key-ons {added}")
     assert [k for k in starts(after) if k not in added] == starts(before), "a native sound changed"
 
     def cuts(writes):

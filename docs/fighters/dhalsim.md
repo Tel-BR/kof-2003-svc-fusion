@@ -73,27 +73,36 @@ ordem. As três CLIs passaram na idempotência final. A grade elevada e o relóg
 rodapé seguem a decisão do dono. A matriz automatizada por posição de caixa fica
 no ticket 07._
 
-## Pre-fight & Intro Stage (2026-11-25)
+## Pre-fight & Intro Stage (2026-11-29)
 
-Slot `$31` authentic round intro sequence — animation half. The intro voice is
-deferred to [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md)
-by owner decision (2026-11-25): the 71-page sample does not fit any contiguous
-safe VROM run (largest 58 pages).
+Slot `$31` authentic round intro sequence and two-part Route B intro voice ([ticket 05](../specs/special-ops-pre-fight-intro/issues/05-dhalsim-intro-animation-and-voice.md), [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md), [ticket 13](../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md)).
 
 - **Action:** `action D0 = $0370` mapped to State `$0C0` (`H_ROUND_ENTRY`).
-- **Animation:** SVC animation 348 (levitates down in lotus posture, touches ground, rises into fighting guard).
-  - 28 display frames, 130 ticks total, ending with `END_HOLD` (`0x00`). The 30 SVC steps are 28 display frames + a leading sound opcode + `OP_HOLD` (`0xFE`).
-  - Frames and step script compiled into Added Space (`$80000+` in Graphics Set, Bank 1 and Bank 2 table expansions). ID `$31` receives its own frame bank through `relocate_frames.place_frames(..., imported_id=0x31)`; `install_fighter_slice(fighter_id=0x31)` places frames at the bank window and steps in free space, byte-identical on repeated fresh installs.
-- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) set to `b'\xff\xff\xff\xff'` at index `$31` (`$052CC4`/`$052DC4`), ensuring universal dispatch to generic `action $0370` across all opponent pairings.
-- **Intro voice — deferred (ticket 10):** source SVC V1 offset `$110700`, 18,176 bytes (71 pages), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`. The compiled step script is **silent**: the sound opcode `0xFC` (row `$0A18`, preceding display frame 0) is suppressed by an empty sound whitelist in `kof_compiler` until the owner chooses a placement route. No VROM pages, M1 descriptor rows or 68000 sound-table entries are allocated for Dhalsim.
-- **Tests:** `tools/kof2003/import_slot/tests/test_dhalsim_intro_animation.py` (6 cases). The frame-by-frame visual match to the levitation sequence is the spec's description; runtime visual proof belongs to ticket 08.
+- **Animation:** SVC Table 20 animation 348 (levitates down in lotus posture, touches ground, rises into fighting guard).
+  - 28 display frames, 130 ticks total, ending with `END_HOLD` (`0x00`). The 30 SVC steps are 28 display frames + a leading sound opcode (`0x0A18`) + `OP_HOLD` (`0xFE`).
+  - Frames and step script compiled into the slot's own frame bank (`$300000`) and step table (`$306000`), with tiles in Added Space (`$85149`–`$873B6` in the Graphics Set).
+- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) relocated to 64 rows; slot `$31` is filled with `0xFFFFFFFF` terminators, ensuring universal dispatch to generic `action $0370` across all opponent pairings.
+- **Intro voice (+8, split across Route B Run 57 and Run 12):** source SVC V1 offset `$110700`–`$114DFF`, 18,176 bytes (71 pages), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`, SVC M1 descriptor `$5C6A`, animation sound `$0A18`. By owner decision (2026-11-29), the 71-page sample is split at the natural speech pause after page 14 (`acc=0, idx=0`, where fresh ADPCM-A decode is bit-for-bit identical to the continuous decode):
+  - **Part 1 (15 pages, 3,840 B):** SVC V1 `$110700`–`$1115FF` (SHA-256 `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab`) → Route B **Run 57** in `271-v2c.v2`, logical V pages `$C060`–`$C06E` (V2 offset `$406000`). M1 Group 1 row `$2F` (`$452A`: `70 60 C0 6E C0 DA`, validity bit 0 at `$3F09`), 68000 sound-table entry `$51` (`$16D64`: `$1A2F`), triggered by step sound word `$4051` on display step 1 (deferred from step 0 so it does not collide with the `$023BEA` match-init stage BGM command in the 68000 queue).
+  - **Part 2 (56 pages, 14,336 B):** SVC V1 `$111600`–`$114DFF` (SHA-256 `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f`) → Route B **Run 12** in `271-v1c.v1`, logical V pages `$4EDA`–`$4F11` (V1 offset `$4EDA00`). M1 Group 1 row `$30` (`$4530`: `70 DA 4E 11 4F DA`, validity bit 7 at `$3F0A`), 68000 sound-table entry `$52` (`$16D66`: `$1A30`), triggered by step sound word `$4052` on display step 6 (25 ticks after step 1, 0.45 frames after Part 1's 24.55-frame playback completes).
 
-_PT-BR: Sequência autêntica de entrada de round do slot `$31` — metade da animação. A voz de intro fica adiada para o [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md) por decisão do dono (25/11/2026): a amostra de 71 páginas não cabe em nenhum trecho seguro contíguo da VROM (maior 58 páginas)._
+| Resource / Recurso | Source / Origem | Placement / Destino |
+|---|---|---|
+| Graphics / Gráficos | 487 pose records, 8,814 tiles in SVC C5/C6 | Frame directory at `$300000`, tiles `$85149`–`$873B6` in C9/C10 |
+| Script and palettes / Script e paletas | Table 20 animations and colours | Fixed storage `$59000`–`$5BC0A`, steps at `$306000`, palette indices `$7240`– |
+| Rival scans / Tabelas de rivais | Both native tables, 37 original rows each | Relocated `$052C00` and `$052D00`, slot `$31` selects generic intro `$0370` |
+| Voice Part 1 / Voz Parte 1 | SVC +8 pages 0–14 (`$110700`–`$1115FF`), M1 `$5C6A`, sound `$0A18` | Route B Run 57, 15 pages `$C060`–`$C06E` in `271-v2c.v2`; M1 group 1 row `$2F`, command `$1A2F` |
+| Voice Part 2 / Voz Parte 2 | SVC +8 pages 15–70 (`$111600`–`$114DFF`) | Route B Run 12, 56 pages `$4EDA`–`$4F11` in `271-v1c.v1`; M1 group 1 row `$30`, command `$1A30` |
+| Triggers / Disparos | Leading SVC `OP_SOUND $0A18` + natural pause at page 15 (25 ticks) | KOF step sound words `$4051` (display step 1) and `$4052` (display step 6), handler `$00737A` |
+
+To rebuild, run `dhalsim_round.py SVC_PROGRAM ODD_C5 EVEN_C6 EXISTING_ROMS OUTPUT --voice` under `tools/kof2003/import_slot/` with private paths, supplying the C9/C10 chips after `guile_round.py`, then compose the trio with `match_install.py` and install the voice with `intro_voice.py ROMS_DIR SVC_DIR --voice dhalsim`. Tests: `test_dhalsim_intro_animation.py` (6 cases), `test_dhalsim_round.py` (3 cases), `test_intro_voice.py` (14 cases) and `test_intro_voice_runtime.py` (`dhalsim`). Private candidate receipt: `private/work/special-ops-trio/cand-dhalsim-voice/metadata.json`.
+
+_PT-BR: Sequência autêntica de entrada de round do slot `$31` e voz de intro em duas partes na Rota B ([ticket 05](../specs/special-ops-pre-fight-intro/issues/05-dhalsim-intro-animation-and-voice.md), [ticket 10](../specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md), [ticket 13](../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md))._
 
 - _**Ação:** `action D0 = $0370` mapeada para o Estado `$0C0` (`H_ROUND_ENTRY`)._
-- _**Animação:** SVC animação 348 (levita em postura de lótus, toca o chão, ergue-se na guarda)._
-  - _28 quadros exibidos, 130 ticks no total, finalizando com `END_HOLD` (`0x00`). Os 30 passos SVC são 28 quadros + opcode de som inicial + `OP_HOLD` (`0xFE`)._
-  - _Quadros e script de passos compilados no Espaço Acrescentado (`$80000+` no Conjunto Gráfico, expansões dos Bancos 1 e 2). O ID `$31` recebe banco de quadros próprio via `relocate_frames.place_frames(..., imported_id=0x31)`; `install_fighter_slice(fighter_id=0x31)` coloca os quadros na janela do banco e os passos em espaço livre, byte-idêntico em reinstalações frescas._
-- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com `b'\xff\xff\xff\xff'` no índice `$31` (`$052CC4`/`$052DC4`), garantindo despacho universal para `action $0370` contra qualquer oponente._
-- _**Voz de intro — adiada (ticket 10):** origem SVC V1 offset `$110700`, 18.176 bytes (71 páginas), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`. O script de passos compilado é **silencioso**: o opcode de som `0xFC` (linha `$0A18`, antes do quadro 0) é suprimido por uma lista branca de som vazia no `kof_compiler` até o dono escolher a rota de alocação. Nenhuma página VROM, linha de descritor M1 ou entrada na tabela de som do 68000 é alocada para o Dhalsim._
-- _**Testes:** `tools/kof2003/import_slot/tests/test_dhalsim_intro_animation.py` (6 casos). A correspondência visual quadro a quadro da levitação é a descrição da spec; a prova visual em execução pertence ao ticket 08._
+- _**Animação:** SVC Tabela 20 animação 348 (levita em postura de lótus, toca o chão, ergue-se na guarda): 28 quadros exibidos, 130 ticks no total, finalizando com `END_HOLD` (`0x00`)._
+- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) realocadas para 64 linhas; o slot `$31` usa terminadores `0xFFFFFFFF`, garantindo despacho universal para `action $0370`._
+- _**Voz de intro (+8, dividida entre Run 57 e Run 12 da Rota B):** origem SVC V1 `$110700`–`$114DFF`, 18.176 bytes (71 páginas), SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`, descritor M1 `$5C6A`, som `$0A18`. Por decisão do dono (29/11/2026), a amostra de 71 páginas é dividida na pausa natural da fala após a página 14 (`acc=0, idx=0`):_
+  - _**Parte 1 (15 páginas, 3.840 B):** SVC V1 `$110700`–`$1115FF` → **Run 57** da Rota B em `271-v2c.v2`, páginas V lógicas `$C060`–`$C06E` (offset V2 `$406000`). Linha `$2F` do Grupo 1 da M1 (`$452A`, bit 0 em `$3F09`), entrada `$51` do 68000 (`$16D64`: `$1A2F`), disparada pela palavra `$4051` no passo 1 da intro (adiada do passo 0 para não colidir com o comando de música de abertura da luta em `$023BEA`)._
+  - _**Parte 2 (56 páginas, 14.336 B):** SVC V1 `$111600`–`$114DFF` → **Run 12** da Rota B em `271-v1c.v1`, páginas V lógicas `$4EDA`–`$4F11` (offset V1 `$4EDA00`). Linha `$30` do Grupo 1 da M1 (`$4530`, bit 7 em `$3F0A`), entrada `$52` do 68000 (`$16D66`: `$1A30`), disparada pela palavra `$4052` no passo 6 (25 ticks após o passo 1, 0,45 quadros após o fim dos 24,55 quadros da Parte 1)._
+- _Para remontar, execute `dhalsim_round.py ... --voice` e `intro_voice.py ... --voice dhalsim` com caminhos privados. Recibo do candidato privado: `private/work/special-ops-trio/cand-dhalsim-voice/metadata.json`._

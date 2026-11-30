@@ -13,6 +13,15 @@ import svc_solo_slice as svc
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39)
 
 
+def _set_step_sound(step, sound_word):
+    if sound_word is None:
+        step['control_b'] &= ~0x80
+        step['sound'] = None
+    else:
+        step['control_b'] |= 0x80
+        step['sound'] = sound_word
+
+
 def round_tables(fighter, intro_animation, voice=None):
     """State and step tables; `voice` (an intro_voice.IntroVoice) maps its SVC sound row
     to the KOF request in the intro, and every other SVC sound stays silent."""
@@ -28,9 +37,21 @@ def round_tables(fighter, intro_animation, voice=None):
                 animation, fighter, action, loop=spec.loop, sound_map={})
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
-    actions[round_intro.INTRO_ACTION] = compiler.compile_animation_to_step_script(
+    intro_script = compiler.compile_animation_to_step_script(
         fighter.animations[intro_animation], fighter, round_intro.INTRO_ACTION,
         sound_map={voice.svc_word: voice.sound_word} if voice else {})
+    if voice:
+        decoded = svc.decode_script(intro_script, 0)
+        # Original step 0 load occurs during $023BEA match init on the same frame the stage BGM is queued
+        # and before the 8-frame pre‑intro hold; we now defer the leading trigger to display step 1.
+        if len(decoded) > 1 and decoded[0]['sound'] is not None and decoded[1]['sound'] is None:
+            _set_step_sound(decoded[1], decoded[0]['sound'])
+            _set_step_sound(decoded[0], None)
+        for part in voice.parts:
+            if part.step is not None:
+                _set_step_sound(decoded[part.step], part.sound_word)
+        intro_script = b''.join(svc.encode_step(step) for step in decoded)
+    actions[round_intro.INTRO_ACTION] = intro_script
     steps = bytearray(2 * match.DIRECTORY_ENTRIES)
     offsets = {}
     for action, script in sorted(actions.items()):
@@ -93,8 +114,9 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
-        # The intro's one request. Without --voice the scripts emit none.
-        'sound': (voice.sound_word.to_bytes(2, 'big') + b'\xff\xff', {'at': fixed + 0x2C04}),
+        # The intro's sound request(s). Without --voice the scripts emit none.
+        'sound': (b''.join(w.to_bytes(2, 'big') for w in voice.sound_words) + b'\xff\xff',
+                  {'at': fixed + 0x2C04}),
         'rows': (bytes(match.ROWS_SIZE), {}),
         'frames': (frames, {'bank': bank}),
         'steps': (steps, {'at': steps_at}),

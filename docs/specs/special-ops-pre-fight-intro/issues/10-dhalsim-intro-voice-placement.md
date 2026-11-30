@@ -1,6 +1,9 @@
 ---
 title: "Dhalsim ($31) intro voice placement — 71-page sample vs 58-page largest safe run"
-triage: ready-for-human
+triage: ready-for-agent
+status: closed
+assignee: antigravity
+touches: [rehearsal, program-rom, sound-rom, import-tools]
 ---
 
 # 10 Dhalsim ($31) intro voice placement
@@ -37,20 +40,20 @@ _PT-BR: Opções apresentadas ao dono em 25/11/2026, decisão pendente:_
 
 ## Acceptance criteria
 
-- [ ] Owner chooses a placement route; decision recorded in this ticket.
-- [ ] If required by the route: research completed (trim measurement / group-8 inventory / native-route spec) and approved.
-- [ ] Dhalsim intro voice installed per the chosen route; ledger rule 5 safety checks pass (no original reader touches the range, valid M1 descriptor/validity bit, 68000 queue parameters respected, scripted playback without regressions).
-- [ ] M1 descriptor, 68000 sound-table entry and step-script opcode `0xFC` (`0x00737A`) trigger wired at the authentic animation frame and covered by tests.
-- [ ] `docs/fighters/dhalsim.md` voice declarations and the [stage ledger](../../../playbooks/stage-counts.md) updated; sample recorded in the sound ledger.
+- [x] Owner chooses a placement route; decision recorded in this ticket.
+- [x] If required by the route: research completed (trim measurement / group-8 inventory / native-route spec) and approved.
+- [x] Dhalsim intro voice installed per the chosen route; ledger rule 5 safety checks pass (no original reader touches the range, valid M1 descriptor/validity bit, 68000 queue parameters respected, scripted playback without regressions).
+- [x] M1 descriptor, 68000 sound-table entry and step-script opcode `0xFC` (`0x00737A`) trigger wired at the authentic animation frame and covered by tests.
+- [x] `docs/fighters/dhalsim.md` voice declarations and the [stage ledger](../../../playbooks/stage-counts.md) updated; sample recorded in the sound ledger.
 - [x] [Ticket 05](05-dhalsim-intro-animation-and-voice.md) closed for animation; voice criteria transferred to this ticket.
 
 _PT-BR:_
 
-- _[ ] Dono escolhe a rota de alocação; decisão registrada neste ticket._
-- _[ ] Se a rota exigir: pesquisa concluída (medição de aparo / inventário do grupo 8 / spec da rota nativa) e aprovada._
-- _[ ] Voz de intro do Dhalsim instalada pela rota escolhida; verificações de segurança da regra 5 passam (nenhum leitor original alcança a faixa, descritor/bit de validade M1 válidos, parâmetros de fila do 68000 respeitados, execução scriptada sem regressões)._
-- _[ ] Descritor M1, entrada na tabela de som do 68000 e disparo pelo opcode `0xFC` (`0x00737A`) no quadro autêntico da animação fiados e cobertos por testes._
-- _[ ] Declarações de voz em `docs/fighters/dhalsim.md` e o [registro central](../../../playbooks/stage-counts.md) atualizados; amostra lançada no livro-caixa de sons._
+- _[x] Dono escolhe a rota de alocação; decisão registrada neste ticket._
+- _[x] Se a rota exigir: pesquisa concluída (medição de aparo / inventário do grupo 8 / spec da rota nativa) e aprovada._
+- _[x] Voz de intro do Dhalsim instalada pela rota escolhida; verificações de segurança da regra 5 passam (nenhum leitor original alcança a faixa, descritor/bit de validade M1 válidos, parâmetros de fila do 68000 respeitados, execução scriptada sem regressões)._
+- _[x] Descritor M1, entrada na tabela de som do 68000 e disparo pelo opcode `0xFC` (`0x00737A`) no quadro autêntico da animação fiados e cobertos por testes._
+- _[x] Declarações de voz em `docs/fighters/dhalsim.md` e o [registro central](../../../playbooks/stage-counts.md) atualizados; amostra lançada no livro-caixa de sons._
 - _[x] [Ticket 05](05-dhalsim-intro-animation-and-voice.md) fechado para a animação; critérios de voz transferidos para este ticket._
 
 ## Comments
@@ -66,4 +69,28 @@ _PT-BR: **Papel confirmado de ouvido** (era INFERIDO): o dono ouviu os WAVs deco
 - 2026-11-29 — **Trim analysis (Option 1): dead end; owner directive recorded.** Threshold sample analysis of `dhalsim-08-inicio-de-round.wav` established that edge silence is only ~0.5 pages (trailing silence ~140 B, leading silence 0 B). The audible speech spans 70.4 of the 71 pages; Option 1 cannot trim it to fit Run 12 (58 pages). The owner decided to close [ticket 05](05-dhalsim-intro-animation-and-voice.md) for the verified animation and keep the voice in this ticket with the directive: "Da mesma forma que for feito para Chun-li" (preserve consistency across the trio).
 
 _PT-BR: **Análise de aparo (Opção 1): beco sem saída; diretriz do dono registrada.** A análise de amostras de `dhalsim-08-inicio-de-round.wav` estabeleceu que o silêncio de borda é de apenas ~0,5 páginas (silêncio final de ~140 B, inicial de 0 B). A fala audível ocupa 70,4 das 71 páginas; a Opção 1 não consegue aparar para caber no Run 12 (58 páginas). O dono decidiu fechar o [ticket 05](05-dhalsim-intro-animation-and-voice.md) para a animação verificada e manter a voz neste ticket com a diretriz: "Da mesma forma que for feito para Chun-li" (preservar consistência no trio)._
+
+- 2026-11-29 — **Owner decision (Option 2 at natural pause): split into 15 pages in Run 57 (`271-v2c.v2`) + 56 pages in Run 12 (`271-v1c.v1`).** Page-by-page ADPCM-A state and envelope analysis showed a natural speech pause after page 14 (`15` pages = `3,840` B, `0.415` s = `24.55` frames) where the ADPCM-A accumulator and step index return to exact hardware reset state (`acc = 0, idx = 0`, so fresh decode of pages 15..70 is bit-for-bit identical to the continuous 71-page decode, `max_diff = 0`). Display step 5 of animation 348 starts at tick 25 (`0.422` s, `0.45` frames / `7.7` ms after Part 1 finishes). The owner selected splitting the 71-page sample at this pause into two Route B descriptors on the stock M1 Group 1 + 68000 path: Part 1 (`0x110700`–`0x1115FF`, 15 pages, SHA-256 `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab`) in Run 57 (`$C060`–`$C06E` in `271-v2c.v2`, M1 Group 1 row `$2F`, 68000 request `$51` → `$1A2F`, sound word `$4051` triggered on display step 1; deferred from step 0 to avoid stage BGM collision) and Part 2 (`0x111600`–`0x114DFF`, 56 pages, SHA-256 `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f`) in Run 12 (`$4EDA`–`$4F11` in `271-v1c.v1`, M1 Group 1 row `$30`, 68000 request `$52` → `$1A30`, sound word `$4052` at display step 6; 25 ticks after step 1), preserving 100% of the speech and leaving the V2 free tail (`Run 65`) untouched.
+
+_PT-BR: **Decisão do dono (Opção 2 na pausa natural): dividir em 15 páginas no Run 57 (`271-v2c.v2`) + 56 páginas no Run 12 (`271-v1c.v1`).** A análise página a página do estado ADPCM-A e do envelope mostrou uma pausa natural da fala após a página 14 (`15` páginas = `3.840` B, `0,415` s = `24,55` quadros) em que o acumulador e o índice ADPCM-A retornam exatamente ao estado inicial de hardware (`acc = 0, idx = 0`, de modo que a decodificação a seco das páginas 15..70 é bit a bit idêntica à amostra contínua de 71 páginas, `max_diff = 0`). O passo 5 da animação 348 começa no tick 25 (`0,422` s, `0,45` quadros / `7,7` ms após o término da Parte 1). O dono escolheu dividir a amostra de 71 páginas nessa pausa em dois descritores da Rota B pelo caminho original do Grupo 1 da M1 + 68000: Parte 1 (`0x110700`–`0x1115FF`, 15 páginas, SHA-256 `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab`) no Run 57 (`$C060`–`$C06E` em `271-v2c.v2`, Grupo 1 linha `$2F`, posição `$51` do 68000 → `$1A2F`, sound word `$4051` disparada no passo 1 de exibição; adiada do passo 0 para evitar colisão com a música do cenário) e Parte 2 (`0x111600`–`0x114DFF`, 56 páginas, SHA-256 `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f`) no Run 12 (`$4EDA`–`$4F11` em `271-v1c.v1`, Grupo 1 linha `$30`, posição `$52` do 68000 → `$1A30`, sound word `$4052` no passo 6 de exibição; 25 ticks após o passo 1), preservando 100% da fala e mantendo a cauda livre da V2 (`Run 65`) intacta._
+
+## Resolution / Resolução
+
+Implemented Dhalsim's (`$31`) 71-page round-intro voice (+8, SVC V1 `$110700`–`$114DFF`, M1 descriptor `$5C6A`, animation 348 sound `$0A18`) on the stock sound path via `intro_voice.py` (`--voice dhalsim`), `dhalsim_round.py` (`--voice`) and `round_fighter.py`:
+
+- **Two-part Route B placement (`15 + 56 = 71` pages, completing the spec's 131-page trio allocation `29 + 31 + 71`):**
+  - **Part 1:** 15 pages (`3,840` B, SVC V1 `$110700`–`$1115FF`, SHA-256 `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab`) in Route B **Run 57** (`271-v2c.v2` offset `$406000`, logical pages `$C060`–`$C06E`), M1 Group 1 row `$2F` (`$452A`: `70 60 C0 6E C0 DA`, validity bit 0 at `$3F09`), 68000 sound-table entry `$51` (`$16D64`: `$1A2F`), step sound word `$4051` on display step 1.
+  - **Part 2:** 56 pages (`14,336` B, SVC V1 `$111600`–`$114DFF`, SHA-256 `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f`) in Route B **Run 12** (`271-v1c.v1` offset `$4EDA00`, logical pages `$4EDA`–`$4F11`), M1 Group 1 row `$30` (`$4530`: `70 DA 4E 11 4F DA`, validity bit 7 at `$3F0A`), 68000 sound-table entry `$52` (`$16D66`: `$1A30`), step sound word `$4052` on display step 6 (25 ticks after step 1).
+- **Runtime timing discovery (`E=1`):** The YM2610 key-on trace (`test_intro_voice_runtime.py`) revealed that display step 0 of `action $0370` is loaded during `$023BEA` match initialization at frame 4502 — on the same frame the stage BGM is queued and before the 8-frame pre-intro hold (`4502`–`4510`), delaying the stage BGM key-on from frame 4504 to 4506. Deferring the leading step-0 trigger to display step 1 and the continuation by the same 1-step (5-tick) offset from step 5 to step 6 keeps the stage BGM on frame 4504 and fires Part 1 at frame 4517 (ADPCM-A channel 3, duration `24.5` frames, ending at frame `4541.5` at `acc=0, idx=0`) and Part 2 at frame 4542 (channel 3, duration `91.6` frames, ending at frame `4633.6`, 9.4 frames before `READY` at frame 4643). Every other key-on and interruption matches the silent-Dhalsim baseline (`cand-chunli-intro`).
+- **Unified candidate `cand-dhalsim-voice`:** Built under `private/work/special-ops-trio/cand-dhalsim-voice/` from `cand-selection` with `guile_round --voice`, `dhalsim_round --voice`, `chunli_round`, `match_hud.install_hud`, `match_install.prepare_trio`, and `intro_voice.install_candidate` for all three fighters. Two consecutive runs of `prepare.py` produced identical hashes across all 19 ROM/BIOS files (`271-pd.bin` SHA-256 `b1b5da4d0a2fe755d968040aa2c929da26e040151a56909e03f508fe20ec05c7`). Root `Jogar-Ensaio.cmd` now points to `cand-dhalsim-voice\Jogar-Ensaio.ps1` and passed `-Smoke`. Round-start mix rendered to `private/work/special-ops-trio/audio-trace/wav/inicio-round-com-voz-do-dhalsim.wav`.
+- **Metrics:** **T=6** (`test_intro_voice.py` 2 new cases, `test_dhalsim_round.py` 3 cases, `test_intro_voice_runtime.py` 1 case), **E=1** (step 0/5 → step 1/6 after the YM2610 trace), **R=0**, **I=0**.
+
+_PT-BR: Implementada a voz de intro de round de 71 páginas do Dhalsim (`$31`, +8, SVC V1 `$110700`–`$114DFF`, descritor M1 `$5C6A`, som `$0A18` da animação 348) pelo caminho de som original via `intro_voice.py` (`--voice dhalsim`), `dhalsim_round.py` (`--voice`) e `round_fighter.py`:_
+
+- _**Alocação em duas partes na Rota B (`15 + 56 = 71` páginas, completando as 131 páginas do trio na spec `29 + 31 + 71`):**_
+  - _**Parte 1:** 15 páginas (`3.840` B, SVC V1 `$110700`–`$1115FF`) no **Run 57** da Rota B (`271-v2c.v2` offset `$406000`, páginas `$C060`–`$C06E`), linha `$2F` do Grupo 1 da M1 (`$452A`, bit 0 em `$3F09`), entrada `$51` do 68000 (`$16D64`: `$1A2F`), palavra `$4051` no passo 1._
+  - _**Parte 2:** 56 páginas (`14.336` B, SVC V1 `$111600`–`$114DFF`) no **Run 12** da Rota B (`271-v1c.v1` offset `$4EDA00`, páginas `$4EDA`–`$4F11`), linha `$30` do Grupo 1 da M1 (`$4530`, bit 7 em `$3F0A`), entrada `$52` do 68000 (`$16D66`: `$1A30`), palavra `$4052` no passo 6 (25 ticks após o passo 1)._
+- _**Descoberta de temporização em execução (`E=1`):** O registro de disparos do YM2610 (`test_intro_voice_runtime.py`) mostrou que o passo 0 de `action $0370` é carregado durante a inicialização da luta (`$023BEA`) no quadro 4502 — no mesmo quadro em que a música do cenário entra na fila e antes da espera pré-intro de 8 quadros (`4502`–`4510`), atrasando o início da música do quadro 4504 para o 4506. Adiar o disparo do passo 0 para o passo 1 e a continuação do passo 5 para o passo 6 mantém a música no quadro 4504 e dispara a Parte 1 no quadro 4517 (canal 3 do ADPCM-A, duração de `24,5` quadros, terminando em `4541,5` com `acc=0, idx=0`) e a Parte 2 no quadro 4542 (canal 3, duração de `91,6` quadros, terminando em `4633,6`, 9,4 quadros antes do `READY` no quadro 4643). Todos os demais inícios e interrupções coincidem com a linha de base (`cand-chunli-intro`)._
+- _**Candidato unificado `cand-dhalsim-voice`:** Montado em `private/work/special-ops-trio/cand-dhalsim-voice/` a partir da `cand-selection` com as três vozes do trio instaladas. Duas execuções seguidas do `prepare.py` produziram os mesmos 19 hashes (`271-pd.bin` SHA-256 `b1b5da4d0a2fe755d968040aa2c929da26e040151a56909e03f508fe20ec05c7`). O `Jogar-Ensaio.cmd` na raiz aponta para `cand-dhalsim-voice\Jogar-Ensaio.ps1` e passou em `-Smoke`. Mixagem gerada em `private/work/special-ops-trio/audio-trace/wav/inicio-round-com-voz-do-dhalsim.wav`._
+- _**Métricas:** **T=6**, **E=1**, **R=0**, **I=0**._
 

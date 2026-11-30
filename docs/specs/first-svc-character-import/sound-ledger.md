@@ -24,11 +24,14 @@ All samples in the tail are allocated on a first-come, first-served basis, whole
 
 ### Route B allocations (special-ops-trio, research 05)
 
-| Item | Fighter | Role | Source (SVC V1) | Logical V range | V2 offset | Pages | SHA-256 | M1 row (Group 1) | 68k entry | Sound word |
+| Item | Fighter | Role | Source (SVC V1) | Logical V range | V chip & offset | Pages | SHA-256 | M1 row (Group 1) | 68k entry | Sound word |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Intro voice | Guile ($30) | Round start, anim 348 frame 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Row 2 (`$441C`, bit 5 at `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+| Intro voice | Guile ($30) | Round start, anim 348 frame 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | V2 `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Row 2 (`$441C`, bit 5 at `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+| Intro voice | Chun-Li ($32) | Round start, anim 352 step 5 | `0x51BB00` | `[$CAAB00, $CACA00)` (Run 59) | V2 `0x4AAB00` | `$CAAB`–`$CAC9` (31) | `12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac` | Row `$2E` (`$4524`, bit 1 at `$3F09`) | `0x50` (`$16D62`): `0x1A2E` | `0x4050` |
+| Intro voice (Part 1) | Dhalsim ($31) | Round start, anim 348 step 1 | `0x110700` | `[$C06000, $C06F00)` (Run 57) | V2 `0x406000` | `$C060`–`$C06E` (15) | `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab` | Row `$2F` (`$452A`, bit 0 at `$3F09`) | `0x51` (`$16D64`): `0x1A2F` | `0x4051` |
+| Intro voice (Part 2) | Dhalsim ($31) | Round start, anim 348 step 6 | `0x111600` | `[$4EDA00, $4F1200)` (Run 12) | V1 `0x4EDA00` | `$4EDA`–`$4F11` (56) | `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f` | Row `$30` (`$4530`, bit 7 at `$3F0A`) | `0x52` (`$16D66`): `0x1A30` | `0x4052` |
 
-Installed by `tools/kof2003/import_slot/intro_voice.py` ([pre-fight ticket 04](../special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md)); runtime proof with the YM2610 key-on trace (`tools/kof2003/match/ym_trace.py`). The tail voices above belong to the superseded first import and are not installed in the trio candidates.
+Installed by `tools/kof2003/import_slot/intro_voice.py` ([pre-fight ticket 04](../special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md), [ticket 06](../special-ops-pre-fight-intro/issues/06-chunli-intro-animation-and-voice.md), [ticket 10](../special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md)); runtime proof with the YM2610 key-on trace (`tools/kof2003/match/ym_trace.py`). Dhalsim's full 71-page SVC +8 sample (`0x110700`–`0x114DFF`, 18,176 B, SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`) is split at the natural pause after page 14 (`acc=0, idx=0`) into 15 pages in Run 57 and 56 pages in Run 12 (total trio Route B allocation: 29 + 31 + 15 + 56 = 131 pages). The tail voices above belong to the superseded first import and are not installed in the trio candidates.
 
 **Argument bytes.** The row index is sent to the driver as the byte after the group command. The Z80 NMI takes `$00` (ignored), `$03` (driver reset) and, unless the driver is already waiting for an argument, `$01` as commands of its own, so rows 0, 1 and 3 of a group cannot be used for imported sounds without changing the driver. Row 1 silenced Guile's voice and replaced the round-start music and announcer calls (ticket 04).
 
@@ -92,11 +95,14 @@ Todas as amostras na cauda são alocadas por ordem de chegada, completas e alinh
 
 ### Alocações na Rota B (special-ops-trio, pesquisa 05)
 
-| Item | Lutador | Papel | Origem (SVC V1) | Faixa V lógica | Deslocamento em V2 | Páginas | SHA-256 | Linha M1 (Grupo 1) | Entrada 68k | Sound word |
+| Item | Lutador | Papel | Origem (SVC V1) | Faixa V lógica | Chip V e deslocamento | Páginas | SHA-256 | Linha M1 (Grupo 1) | Entrada 68k | Sound word |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Voz de intro | Guile ($30) | Início de round, anim 348 quadro 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Linha 2 (`$441C`, bit 5 em `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+| Voz de intro | Guile ($30) | Início de round, anim 348 quadro 1 | `0x52C900` | `[$CDAA00, $CDC700)` (Run 61) | V2 `0x4DAA00` | `$CDAA`–`$CDC6` (29) | `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f` | Linha 2 (`$441C`, bit 5 em `$3F04`) | `0x4F` (`$16D60`): `0x1A02` | `0x404F` |
+| Voz de intro | Chun-Li ($32) | Início de round, anim 352 passo 5 | `0x51BB00` | `[$CAAB00, $CACA00)` (Run 59) | V2 `0x4AAB00` | `$CAAB`–`$CAC9` (31) | `12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac` | Linha `$2E` (`$4524`, bit 1 em `$3F09`) | `0x50` (`$16D62`): `0x1A2E` | `0x4050` |
+| Voz de intro (Parte 1) | Dhalsim ($31) | Início de round, anim 348 passo 1 | `0x110700` | `[$C06000, $C06F00)` (Run 57) | V2 `0x406000` | `$C060`–`$C06E` (15) | `4923fb3fb6df4b4b6d4c57926520146f265d6803bc42190f6d6c90e6159978ab` | Linha `$2F` (`$452A`, bit 0 em `$3F09`) | `0x51` (`$16D64`): `0x1A2F` | `0x4051` |
+| Voz de intro (Parte 2) | Dhalsim ($31) | Início de round, anim 348 passo 6 | `0x111600` | `[$4EDA00, $4F1200)` (Run 12) | V1 `0x4EDA00` | `$4EDA`–`$4F11` (56) | `c28fe2fe706139fb73ac262e35ecea9949a2369a55da7ea2bc107905f0f1423f` | Linha `$30` (`$4530`, bit 7 em `$3F0A`) | `0x52` (`$16D66`): `0x1A30` | `0x4052` |
 
-Instalada pelo `intro_voice.py` (ticket 04 da pré-luta), com prova em execução pelo registro de amostras do YM2610. As vozes da cauda acima pertencem ao primeiro import, superado, e não estão instaladas nos candidatos do trio.
+Instaladas pelo `intro_voice.py` (tickets 04, 06 e 10 da pré-luta), com prova em execução pelo registro de amostras do YM2610. A amostra completa +8 do Dhalsim (`0x110700`–`0x114DFF`, 18.176 B, 71 páginas, SHA-256 `34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8`) é dividida na pausa natural após a página 14 (`acc=0, idx=0`) em 15 páginas no Run 57 e 56 páginas no Run 12 (alocação total do trio na Rota B: 29 + 31 + 15 + 56 = 131 páginas). As vozes da cauda acima pertencem ao primeiro import, superado, e não estão instaladas nos candidatos do trio.
 
 **Bytes de argumento.** O número da linha vai ao driver no byte seguinte ao comando do grupo. A NMI do Z80 trata `$00` (ignorado), `$03` (reset do driver) e, quando o driver ainda não espera um argumento, `$01` como comandos próprios. Por isso as linhas 0, 1 e 3 de um grupo não servem para sons importados sem mudar o driver. A linha 1 calou a voz do Guile e trocou a música e as falas do narrador no início do round (ticket 04).
 

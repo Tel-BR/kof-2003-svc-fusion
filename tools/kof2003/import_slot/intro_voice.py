@@ -1,10 +1,11 @@
-"""Install one imported fighter's round-intro voice on the stock sound path (pre-fight intro, ticket 04).
+"""Install one imported fighter's round-intro voice on the stock sound path (pre-fight intro, tickets 04/06/10).
 
-    py -3 intro_voice.py ROMS_DIR SVC_PORT_DIR [--voice guile]
+    py -3 intro_voice.py ROMS_DIR SVC_PORT_DIR [--voice {chunli,dhalsim,guile}]
 
 writes, in ROMS_DIR (under private/), exactly three things for the declared voice:
 
-1. the SVC sample, whole and page-aligned, at its declared Route B pages in 271-v2c.v2;
+1. the SVC sample (or its declared parts), whole and page-aligned, at its declared Route B
+   pages in 271-v1c.v1 and/or 271-v2c.v2;
 2. its M1 sample row (KOF page numbers, with the SVC row's own priority and level byte)
    and the row's validity bit; the row index travels as the driver command's argument
    byte, so indices the driver's NMI treats as commands ($00, $01, $03) are refused;
@@ -55,18 +56,24 @@ def word_le(data, at):
 
 
 @dataclass(frozen=True)
-class IntroVoice:
-    fighter: str
-    slot: int
-    svc_offset: int       # in SVC 269-v1.v1, which is V page 0 onwards
-    size: int
-    sha256: str
-    svc_descriptor: int   # the SVC M1 row that plays this sample
-    svc_word: int         # SVC animation sound command row
-    first_page: int       # KOF V page of the placed sample
+class VoiceContinuation:
+    first_pages: int      # pages placed in the first part; the continuation holds the rest
+    step: int             # intro display step index that triggers the continuation
+    first_page: int       # KOF V page of the continuation sample
     group: int
     index: int
-    request: int          # 68000 sound-table index
+    request: int          # 68000 sound-table index for the continuation
+
+
+@dataclass(frozen=True)
+class VoicePart:
+    offset: int           # byte offset inside the SVC sample
+    size: int             # byte length of this part
+    first_page: int       # KOF V page of the placed part
+    group: int
+    index: int
+    request: int
+    step: int | None = None
 
     @property
     def last_page(self):
@@ -81,18 +88,72 @@ class IntroVoice:
         return GROUP_COMMANDS[self.group] << 8 | self.index
 
 
+@dataclass(frozen=True)
+class IntroVoice:
+    fighter: str
+    slot: int
+    svc_offset: int       # in SVC 269-v1.v1, which is V page 0 onwards
+    size: int
+    sha256: str
+    svc_descriptor: int   # the SVC M1 row that plays this sample
+    svc_word: int         # SVC animation sound command row
+    first_page: int       # KOF V page of the placed sample (or first part)
+    group: int
+    index: int
+    request: int          # 68000 sound-table index
+    continuation: VoiceContinuation | None = None
+
+    @property
+    def parts(self):
+        if self.continuation is None:
+            return (VoicePart(0, self.size, self.first_page, self.group, self.index, self.request),)
+        first_size = self.continuation.first_pages * 256
+        return (
+            VoicePart(0, first_size, self.first_page, self.group, self.index, self.request),
+            VoicePart(first_size, self.size - first_size, self.continuation.first_page,
+                      self.continuation.group, self.continuation.index, self.continuation.request,
+                      self.continuation.step),
+        )
+
+    @property
+    def last_page(self):
+        return self.parts[0].last_page
+
+    @property
+    def sound_word(self):
+        return REQUEST_FLAGS | self.request
+
+    @property
+    def sound_words(self):
+        return tuple(part.sound_word for part in self.parts)
+
+    @property
+    def command(self):
+        return GROUP_COMMANDS[self.group] << 8 | self.index
+
+
 # Guile's round-start voice (+10, SVC row $09CA, animation 348; confirmed by ear in
 # guile-adelheid ticket 33) in Route B Run 61, `$CDAA00`-`$CDC6FF`, M1 group 1 row 2.
 GUILE = IntroVoice(
     fighter='Guile', slot=0x30, svc_offset=0x52C900, size=7424,
     sha256='0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f',
     svc_descriptor=0x5BCE, svc_word=0x09CA, first_page=0xCDAA, group=1, index=2, request=0x4F)
+# Dhalsim's +8 (SVC row $0A18, animation 348; confirmed by ear), 71 pages split at the
+# natural page-14 pause (acc=0, idx=0): 15 pages in Route B Run 57 (V2 $C060-$C06E) at
+# display step 1 (after match-init stage BGM) and 56 pages in Route B Run 12 (V1 $4EDA-$4F11)
+# at display step 6 (25 ticks after step 1).
+DHALSIM = IntroVoice(
+    fighter='Dhalsim', slot=0x31, svc_offset=0x110700, size=71 * 256,
+    sha256='34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8',
+    svc_descriptor=0x5C6A, svc_word=0x0A18, first_page=0xC060, group=1, index=0x2F, request=0x51,
+    continuation=VoiceContinuation(
+        first_pages=15, step=6, first_page=0x4EDA, group=1, index=0x30, request=0x52))
 # Chun-Li's +9, Route B Run 59. Guile keeps Run 61 and his driver row.
 CHUNLI = IntroVoice(
     fighter='Chun-Li', slot=0x32, svc_offset=0x51BB00, size=31 * 256,
     sha256='12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac',
     svc_descriptor=0x5B1A, svc_word=0x0979, first_page=0xCAAB, group=1, index=0x2E, request=0x50)
-VOICES = {'guile': GUILE, 'chunli': CHUNLI}
+VOICES = {'guile': GUILE, 'dhalsim': DHALSIM, 'chunli': CHUNLI}
 
 
 def row_count(m1, group):
@@ -121,57 +182,77 @@ def _rows(m1):
             yield group, row, at, word_le(m1, at + 1), word_le(m1, at + 3)
 
 
-def _descriptor(voice, svc_m1):
+def _descriptors(voice, svc_m1):
     row = svc_m1[voice.svc_descriptor:voice.svc_descriptor + 6]
     first = voice.svc_offset >> 8
-    if word_le(row, 1) != first or word_le(row, 3) != first + voice.last_page - voice.first_page:
+    if word_le(row, 1) != first or word_le(row, 3) != first + voice.size // 256 - 1:
         raise ValueError(f'SVC descriptor at ${voice.svc_descriptor:04X} does not play the declared sample')
-    return bytes([row[0]]) + voice.first_page.to_bytes(2, 'little') \
-        + voice.last_page.to_bytes(2, 'little') + bytes([row[5]])
+    return tuple(
+        bytes([row[0]]) + part.first_page.to_bytes(2, 'little')
+        + part.last_page.to_bytes(2, 'little') + bytes([row[5]])
+        for part in voice.parts
+    )
+
+
+def _v_chip(part):
+    if 0 <= part.first_page <= part.last_page < V2_FIRST_PAGE:
+        return '271-v1c.v1', part.first_page * 256
+    if V2_FIRST_PAGE <= part.first_page <= part.last_page <= 0xFFFF:
+        return '271-v2c.v2', (part.first_page - V2_FIRST_PAGE) * 256
+    raise ValueError('the voice must be whole pages inside 271-v1c.v1 or 271-v2c.v2')
 
 
 def install(roms, svc_v1, svc_m1, voice):
     """Return a copy of `roms` (file name -> bytes) with the voice installed."""
-    if voice.size % 256 or voice.first_page < V2_FIRST_PAGE or voice.last_page > 0xFFFF:
-        raise ValueError('the voice must be whole pages inside 271-v2c.v2')
-    if voice.group not in GROUP_COMMANDS:
-        raise ValueError(f'no driver command is known for group {voice.group}')
-    if voice.index in INTERCEPTED_ARGUMENTS:
-        raise ValueError(f'row {voice.index} would send argument ${voice.index:02X}, which the driver NMI '
-                         'can take as a command')
+    parts = voice.parts
+    if voice.size <= 0 or voice.size % 256 or any(part.size <= 0 or part.size % 256 for part in parts):
+        raise ValueError('the voice must be whole pages inside 271-v1c.v1 or 271-v2c.v2')
+    for part in parts:
+        chip, _ = _v_chip(part)
+        if chip not in roms:
+            raise ValueError(f'missing {chip} for pages ${part.first_page:04X}-${part.last_page:04X}')
+        if part.group not in GROUP_COMMANDS:
+            raise ValueError(f'no driver command is known for group {part.group}')
+        if part.index in INTERCEPTED_ARGUMENTS:
+            raise ValueError(f'row {part.index} would send argument ${part.index:02X}, which the driver NMI '
+                             'can take as a command')
     sample = svc_v1[voice.svc_offset:voice.svc_offset + voice.size]
     if hashlib.sha256(sample).hexdigest() != voice.sha256:
         raise ValueError(f'{voice.fighter} sample SHA-256 does not match the declaration')
-    descriptor = _descriptor(voice, svc_m1)
+    descriptors = _descriptors(voice, svc_m1)
 
     m1 = bytearray(roms['271-m1c.m1'])
-    target = word_le(m1, TABLE_DIRECTORY + 2 * voice.group) + ROW_SIZES[voice.group] * voice.index
-    validity, bit = _validity(m1, voice.group, voice.index)
-    ours = m1[target:target + 6] == descriptor and m1[validity] & bit
-    stock_empty = word_le(m1, target + 1) == 0 and word_le(m1, target + 3) == 0 and not m1[validity] & bit
-    if not (ours or stock_empty):
-        raise ValueError(f'M1 group {voice.group} row {voice.index} is in use')
-    for group, row, at, start, end in _rows(m1):
-        if at == target or (group == ADPCM_B_GROUP and not _enabled(m1, group, row)):
-            continue
-        low, high = (start, end) if start <= end else (0, 0xFFFF)
-        if low <= voice.last_page and voice.first_page <= high:
-            raise ValueError(f'group {group} row {row} reads pages ${low:04X}-${high:04X}')
-    m1[target:target + 6] = descriptor
-    m1[validity] |= bit
-
     pd = bytearray(roms['271-pd.bin'])
-    position = SOUND_TABLE + 2 * voice.request
-    current = int.from_bytes(pd[position:position + 2], 'big')
-    if current not in (0, voice.command):
-        raise ValueError(f'68000 sound position ${voice.request:02X} is in use (${current:04X})')
-    pd[position:position + 2] = voice.command.to_bytes(2, 'big')
+    v_chips = {}
+    for part, descriptor in zip(parts, descriptors):
+        target = word_le(m1, TABLE_DIRECTORY + 2 * part.group) + ROW_SIZES[part.group] * part.index
+        validity, bit = _validity(m1, part.group, part.index)
+        ours = m1[target:target + 6] == descriptor and m1[validity] & bit
+        stock_empty = word_le(m1, target + 1) == 0 and word_le(m1, target + 3) == 0 and not m1[validity] & bit
+        if not (ours or stock_empty):
+            raise ValueError(f'M1 group {part.group} row {part.index} is in use')
+        for group, row, at, start, end in _rows(m1):
+            if at == target or (group == ADPCM_B_GROUP and not _enabled(m1, group, row)):
+                continue
+            low, high = (start, end) if start <= end else (0, 0xFFFF)
+            if low <= part.last_page and part.first_page <= high:
+                raise ValueError(f'group {group} row {row} reads pages ${low:04X}-${high:04X}')
+        m1[target:target + 6] = descriptor
+        m1[validity] |= bit
 
-    v2 = bytearray(roms['271-v2c.v2'])
-    at = (voice.first_page - V2_FIRST_PAGE) * 256
-    v2[at:at + voice.size] = sample
+        position = SOUND_TABLE + 2 * part.request
+        current = int.from_bytes(pd[position:position + 2], 'big')
+        if current not in (0, part.command):
+            raise ValueError(f'68000 sound position ${part.request:02X} is in use (${current:04X})')
+        pd[position:position + 2] = part.command.to_bytes(2, 'big')
 
-    return {**roms, '271-m1c.m1': bytes(m1), '271-pd.bin': bytes(pd), '271-v2c.v2': bytes(v2)}
+        chip, at = _v_chip(part)
+        if chip not in v_chips:
+            v_chips[chip] = bytearray(roms[chip])
+        v_chips[chip][at:at + part.size] = sample[part.offset:part.offset + part.size]
+
+    return {**roms, '271-m1c.m1': bytes(m1), '271-pd.bin': bytes(pd),
+            **{chip: bytes(data) for chip, data in v_chips.items()}}
 
 
 def install_candidate(roms_dir, svc_dir, voice):
@@ -179,7 +260,8 @@ def install_candidate(roms_dir, svc_dir, voice):
     private = PRIVATE.resolve(strict=True)
     if not all(p.resolve().is_relative_to(private) for p in (roms_dir, svc_dir)):
         raise ValueError('ROM and SVC directories must be inside private/')
-    names = ('271-m1c.m1', '271-v2c.v2', '271-pd.bin')
+    v_names = tuple(dict.fromkeys(_v_chip(part)[0] for part in voice.parts))
+    names = ('271-m1c.m1', *v_names, '271-pd.bin')
     roms = {name: (roms_dir / name).read_bytes() for name in names}
     result = install(roms, (svc_dir / '269-v1.v1').read_bytes(), (svc_dir / '269-m1.m1').read_bytes(), voice)
     for name in names:

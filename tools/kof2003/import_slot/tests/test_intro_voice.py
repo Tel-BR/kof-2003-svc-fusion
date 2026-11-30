@@ -150,3 +150,41 @@ def test_guile_round_start_voice_declaration():
         1, 2, 0x4F, 0x09CA, 0x404F)
     assert voice.command == 0x1A02
     assert voice.sha256 == '0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f'
+
+
+def test_split_voice_across_v2_and_v1_is_placed_described_enabled_and_requested():
+    svc_v1, svc_m1 = svc_sources()
+    split = dataclasses.replace(
+        VOICE,
+        continuation=V.VoiceContinuation(
+            first_pages=1, step=5, first_page=0x4EDA, group=1, index=0x30, request=0x52))
+    images = {**roms(), '271-v1c.v1': bytes(V2_SIZE)}
+    out = V.install(images, svc_v1, svc_m1, split)
+    v2_at = (0xCDAA - 0x8000) * 256
+    v1_at = 0x4EDA * 256
+    assert out['271-v2c.v2'][v2_at:v2_at + 256] == SAMPLE[:256]
+    assert out['271-v1c.v1'][v1_at:v1_at + 512] == SAMPLE[256:]
+    row1 = 0x4410 + 6 * 2
+    row2 = 0x4410 + 6 * 0x30
+    assert out['271-m1c.m1'][row1:row1 + 6] == bytes([0x55, 0xAA, 0xCD, 0xAA, 0xCD, 0xC3])
+    assert out['271-m1c.m1'][row2:row2 + 6] == bytes([0x55, 0xDA, 0x4E, 0xDB, 0x4E, 0xC3])
+    assert out['271-m1c.m1'][0x3F04] == 0x20
+    assert out['271-m1c.m1'][0x3F0A] == 0x80
+    assert out['271-pd.bin'][0x16D60:0x16D62] == bytes([0x1A, 0x02])
+    assert out['271-pd.bin'][0x16D66:0x16D68] == bytes([0x1A, 0x30])
+    assert split.sound_words == (0x404F, 0x4052)
+    assert V.install(out, svc_v1, svc_m1, split) == out
+
+
+def test_dhalsim_round_start_voice_declaration():
+    voice = V.DHALSIM
+    assert V.VOICES['dhalsim'] is voice
+    assert (voice.slot, voice.svc_offset, voice.size, voice.svc_descriptor, voice.svc_word) == (
+        0x31, 0x110700, 71 * 256, 0x5C6A, 0x0A18)
+    assert voice.sha256 == '34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8'
+    assert [(p.first_page, p.last_page, p.group, p.index, p.request, p.sound_word, p.command, p.step)
+            for p in voice.parts] == [
+        (0xC060, 0xC06E, 1, 0x2F, 0x51, 0x4051, 0x1A2F, None),
+        (0x4EDA, 0x4F11, 1, 0x30, 0x52, 0x4052, 0x1A30, 6),
+    ]
+    assert voice.sound_words == (0x4051, 0x4052)
