@@ -1,7 +1,7 @@
 ---
 title: "Probe fighter memory in the native player"
-triage: ready-for-agent
-assignee: claude
+status: closed
+triage: wontfix
 ---
 
 # 08 Probe fighter memory in the native player
@@ -48,3 +48,9 @@ _Os comandos do README, executados como estão no PowerShell 7, deram o mesmo re
 _**A vida do P2 e o quadro de vantagem.** O `match/scripts/iori-hits-whip.txt` acrescenta um C no quadro 5.300. O Iori acerta a Whip nos dois runtimes e o primeiro byte de vida do P2 cai (no nativo no quadro 5.306, no MAME no 5.307, com valores um pouco diferentes), o que confirma `$2FED1D` como a vida do P2. Os logs diferem a partir do quadro 5.301: o nativo começa o golpe um quadro antes da repetição do MAME. Com o botão no quadro 5.410, o golpe inteiro do Iori corre um quadro adiantado no log nativo (o quadro N do nativo é igual ao N + 1 do MAME) e os dois voltam a coincidir quando a Whip o acerta no quadro 5.459. Com o botão no quadro 5.480, enquanto o Iori apanha, nada muda e os logs ficam idênticos até o quadro 5.999. O comando durante a luta chega ao jogo, portanto, um quadro antes no nativo do que no `replay.lua`. É uma evidência nova para o [ticket 07](07-explain-in-fight-input-divergence.md), que o dono fechou; não foi investigada aqui._
 
 _**Controle.** O build com a sonda e a opção desligada repete o controle MVS nativo (6.000 quadros, `tests/play.txt`) com `--verify`: 3.583.428 blocos verificados, 0 divergências de estado, 2.669 diferenças de ciclos (as mesmas do build de controle), 0 instruções interpretadas e 0 pontos de entrada sem cobertura. Com a sonda ligada, a mesma execução também tem 0 divergências e 0 instruções interpretadas e grava 6.000 linhas._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

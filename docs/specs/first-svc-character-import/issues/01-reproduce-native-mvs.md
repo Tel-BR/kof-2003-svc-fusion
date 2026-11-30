@@ -1,6 +1,7 @@
 ---
 title: "Reproduce native KOF 2003 in MVS"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 01 Reproduce native KOF 2003 in MVS
@@ -82,3 +83,9 @@ Em 13/11/2026, o executável Windows recompilado localmente completou o mesmo co
 The port's full Windows headless script also completed with zero state divergences in its two verification runs. Its separate 2,000-frame boot used 198 fallback instructions. The 9,000-frame gameplay run used 18,817 fallback instructions and reported 99.99% native coverage. The local profile was built for the 6,000-frame control.
 
 O script completo de testes do port para Windows em modo sem janela também terminou com zero divergências de estado nas duas verificações. A inicialização separada de 2.000 quadros usou 198 instruções em fallback. A luta de 9.000 quadros usou 18.817 instruções em fallback e teve 99,99% de cobertura nativa. O perfil local foi preparado para o controle de 6.000 quadros.
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

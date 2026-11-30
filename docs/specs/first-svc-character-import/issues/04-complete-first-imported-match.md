@@ -1,6 +1,7 @@
 ---
 title: "Complete the first Imported Character match"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 04 Complete the first Imported Character match
@@ -592,3 +593,9 @@ preparação parcial de tabelas, quadros, paletas e seleção, o monitor e a rot
 repetição; o trabalho específico do Kyo inclui as candidatas de quadros/paletas
 do clone e a entrada de diretório de golpes diagnosticada. Essas observações não
 estabelecem o esforço do Guile._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

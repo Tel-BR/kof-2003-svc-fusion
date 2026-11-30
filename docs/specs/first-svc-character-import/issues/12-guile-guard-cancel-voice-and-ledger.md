@@ -1,7 +1,7 @@
 ---
 title: "Guile's Guard Cancel attack voice and the sample ledger"
-triage: ready-for-human
-assignee: tel
+status: closed
+triage: wontfix
 ---
 
 # 12 Guile's Guard Cancel attack voice and the sample ledger
@@ -105,3 +105,9 @@ O ataque de Guard Cancel do Guile toca a voz própria do SVC (2.048 bytes) toda 
 6. **Sem regressão e suíte de testes:**
    - Lutadores originais e músicas continuam 100% inalterados (558 eventos key-on na luta de controle do Kyo).
    - Todos os 103 testes unitários em `tools/kof2003/import_slot/tests/` aprovados.
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

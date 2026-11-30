@@ -1,6 +1,7 @@
 ---
 title: "Diagnose the native victory screen and the clone's missing victory assets"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 17 Diagnose the native victory screen and the clone's missing victory assets
@@ -245,3 +246,9 @@ para esse fundo.
 The owner asked to record that `private/work/first-import/victory-prints/print1-clone-wins-native.png` was captured before the clone was fully fixed. It shows defects that were fixed later and must not guide any decision about how the victory screen should look; capture the current candidate instead. A note beside the file says the same.
 
 _PT-BR — **Não usar `print1-clone-wins-native.png` como referência (dono).** O dono pediu para registrar que esse print foi capturado quando o clone ainda não estava completamente corrigido. Ele mostra defeitos corrigidos depois e não serve para orientar nenhuma decisão sobre a tela de vitória; para referência, gere uma captura do candidato atual. Um aviso ao lado do arquivo diz o mesmo._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

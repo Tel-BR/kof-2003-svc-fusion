@@ -1,6 +1,7 @@
 ---
 title: "Dispatch imported fighters' routine tables through the presentation map"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 19 Dispatch imported fighters' routine tables through the presentation map
@@ -210,3 +211,9 @@ _- Tabela 1 em `$2B336` (entrada `$30` em `$2B3F6`)_
 _- Tabela 2 em `$2B45A` (entrada `$30` em `$2B51A`)_
 
 _Por padrão (ou com `--stub`), ambas as entradas apontam para uma tabela stub neutra e segura em espaço fixo livre (`$53600`, 1.024 entradas), onde cada ponteiro de rotina aponta para uma instrução `rts` segura (`$03C670`). Isso garante que um lutador importado como Guile não execute as rotinas do Kyo (como as chamas do Orochinagi) nem desvie para os golpes da Maki quando ações ainda não convertidas acionarem os despachantes. Para o modo clone, `--fighter-id` copia diretamente os ponteiros do lutador de origem para os próprios slots do `$30`. Em ambos os modos, os pontos de despacho em `$2B314` e `$2B438` usam a aritmética nativa de índice direto do jogo base sem tocar no mapa de apresentação. Todos os 68 testes unitários em `tools/kof2003/import_slot/tests/` passam com 100% de sucesso._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

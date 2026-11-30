@@ -1,7 +1,7 @@
 ---
 title: "Guile plays the KOF 2003 sounds of his shared actions"
-triage: ready-for-agent
-assignee: subagent
+status: closed
+triage: wontfix
 ---
 
 # 10 Guile plays the KOF 2003 sounds of his shared actions
@@ -139,3 +139,9 @@ A regra mecânica de reaproveitamento de sons do KOF 2003 foi validada e documen
 - As tabelas de sons de situação dos lutadores originais (`$6CF1E`, 1.184 bytes) e os scripts do Kyo (`$1E`) permanecem 100% idênticos à ROM de controle.
 - A suíte com 97 testes (incluindo `test_guile_sounds.py`) passou com 100% de sucesso.
 - Nenhum byte de jogo foi adicionado ao git.
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

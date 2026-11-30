@@ -1,6 +1,7 @@
 ---
 title: "Capture the SVC Exclusive Character reference"
-triage: needs-info
+status: closed
+triage: wontfix
 ---
 
 # 03 Capture the SVC Exclusive Character reference
@@ -130,3 +131,9 @@ Acerto, defesa e golpe no vazio foram medidos com o mesmo C em pé, no modo vers
 Cancelamento de normal em especial: com baixo-trás carregado, C agachado seguido 3 quadros depois de frente + A cortou o C agachado após 5 de seus 33 quadros e iniciou o Sonic Boom.
 
 Todos os critérios estão cobertos. O custo dos cancelamentos mantidos fica para o ticket 05 ([ADR 0003](../../../adr/0003-imported-cancels-come-from-svc-data.md)).
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

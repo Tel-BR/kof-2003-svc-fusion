@@ -1,6 +1,7 @@
 ---
 title: "Complete a native team match"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 02 Complete a native team match
@@ -106,3 +107,9 @@ O dono informou as regras de estoque do KOF 2003 no modo de equipes do MVS. A eq
 Observações de apoio: na RAM de trabalho do MAME, o número de estoques do jogador 1 fica em `$102EAC`, o do jogador 2 em `$102EAD`, e o progresso da barra rumo ao próximo estoque em `$102FDA`. Em uma execução por roteiro no MAME, a Whip controlada pela CPU usou um super de brilho azul e seus estoques caíram de 3 para 2. Na sessão do MAME gravada pelo dono, o Leader Super de Iori no início da primeira luta teve brilho vermelho e o número no HUD caiu de 3 para 1. Os comandos de Leader Super por roteiro não executaram o golpe: Iori foi atingido durante o movimento, ou o jogo leu apenas a primeira meia-lua como movimento especial.
 
 Resolução: o fluxo da partida no nativo coincide com a referência MVS até o fim normal da partida. O dono considerou as regras de estoque lógica do jogo, que o port não altera, e fechou o segundo critério com base nisso. O Leader Super não foi exercitado separadamente no executável nativo. A divergência durante a luta continua aberta no [ticket 07](07-explain-in-fight-input-divergence.md).
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

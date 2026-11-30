@@ -1,7 +1,7 @@
 ---
 title: "Guile's standing-punch voice plays from SVC data"
-triage: ready-for-human
-assignee: tel
+status: closed
+triage: wontfix
 ---
 
 # 11 Guile's standing-punch voice plays from SVC data
@@ -101,3 +101,9 @@ A primeira amostra importada do SVC toca de ponta a ponta no KOF 2003 nativo: a 
    - BGM e sons dos lutadores originais continuam tocando normalmente (validado em `kyo-lone-match.txt` com 558 eventos de som).
    - Bateria de testes em `tools/kof2003/import_slot/tests/`: 103 testes aprovados (100%).
    - Atalho `Jogar-Ensaio.cmd` pronto na raiz para conferência auditiva pelo dono do projeto.
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

@@ -1,7 +1,7 @@
 ---
 title: "Read imported fighters' per-opponent rows through a proxy"
-triage: ready-for-agent
-assignee: claude
+status: closed
+triage: wontfix
 ---
 
 # 16 Read imported fighters' per-opponent rows through a proxy
@@ -159,3 +159,9 @@ _**Regressão.** Duas equipes só de originais contra o programa de controle sem
 0 px em cinco quadros e estados idênticos nos 9.001 quadros._
 
 _**Candidato.** `roms-t16` com `build-t16`; o atalho `Jogar-Ensaio.cmd` abre esse candidato._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

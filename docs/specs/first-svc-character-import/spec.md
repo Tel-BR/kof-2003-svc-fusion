@@ -1,9 +1,16 @@
 ---
 title: "First SVC Chaos character import into KOF 2003"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # First SVC Chaos character import into KOF 2003
+
+> [!CAUTION]
+> **SUPERSEDED AND ARCHIVED — WONTFIX**
+> This exploratory specification represented the initial prototype to import a single fighter (Guile) onto Slot `$30` using a Template Fighter (Ash Crimson). It has been formally closed as `wontfix` following ADR 0005. The entire template-based approach, manual dictionaries, letter-spliced HUD plates, and slot-sniffing heuristics were abandoned and archived under [Archival Record: Guile and Hugo Prototype Phase](../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean, template-free Special Operations trio specifications (`special-ops-selection`, `special-ops-pre-fight-intro`).
+>
+> _PT-BR: Esta especificação exploratória representava o protótipo inicial para importar um único lutador (Guile) no Slot `$30` usando um Lutador-molde (Ash Crimson). Foi formalmente encerrada como `wontfix` após a ADR 0005. Toda a abordagem baseada em moldes, dicionários manuais, placas recortadas letra a letra e ganchos com leitura de tags na memória foi abandonada e arquivada em [Registro de Arquivamento](../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (`special-ops-selection`, `special-ops-pre-fight-intro`)._
 
 ## Problem Statement
 

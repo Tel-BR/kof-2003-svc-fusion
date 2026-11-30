@@ -1,6 +1,7 @@
 ---
 title: "Validate the Imported Character moveset in team play"
-triage: ready-for-agent
+status: closed
+triage: wontfix
 ---
 
 # 05 Validate the Imported Character moveset in team play
@@ -97,3 +98,9 @@ _**Ainda não conferido (critério 2 segue aberto):** o Leader Super não saiu e
 _PT-BR — **21/11/2026 — Teste do dono no cand-t05g e resultado do grilling.**_
 _**Fatos:** o Leader Super sai com `A, B, C, D` e mostra a arte do Sonic Hurricane, mas herda o Sans-Culotte: o Guile pisca preto (o Ash pisca verde) e solta Sonic Boom e Somersault Kick sem carga. O Sonic Boom anima certo mas vai rente ao chão; o erro é o ponto de referência dos deslocamentos do projétil (origem do objeto no SVC contra a origem do objeto do molde), não uma altura a compensar; a versão forte solta dois projéteis, como o Ash. Os dois supers mostram a mesma animação (o Slash usa a arte do Strike), o Strike mostra os efeitos do Somersault Kick, e ambos herdam o Ash: o super de soco solta a magia redonda verde (invisível, mas acerta) e o Guile queima em verde. O C+D ("Guard Break" do dono) funciona, pisca branco e acerta, mas desenha o atordoamento pesado: no código do Ash o soco forte em pé de longe é o estado `$47`, ação `$83`, onde a fase 5 tinha posto o golpe de Guard Cancel do Guile, e o C+D na defesa é o Guard Cancel do KOF, ação `$5E`._
 _**Decisões do dono:** (1) trocar: `$5E` recebe o golpe de Guard Cancel do Guile no SVC, `$83` recebe o soco forte em pé do SVC (31 quadros), e o atordoamento pesado espera a conversão das reações a golpe; (2) praticamente toda herança do molde deve sair, primeiro o Guile não queimar em verde; se vale o esforço está em aberto: o dono pondera se adaptar um lutador-molde custa mais que construir do zero, dado o baixo nível envolvido e a quantidade de lutadores — **é preciso um mapa wayfinder dessa estratégia de porte** antes de mais trabalho de repertório; (3) o ponto de referência dos objetos filhos fica para esse wayfinder; (4) comando novo espelhado do Somersault Strike: `↓↘→ ↓↘→` + soco também faz o Strike; o Leader Super vai tentar o comando original do Exceed no SVC, `[←]→←→ + A+C`, com os mesmos buffers de tempo de lá._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

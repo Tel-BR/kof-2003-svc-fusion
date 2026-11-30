@@ -1,7 +1,7 @@
 ---
 title: "Give imported fighters their source fighter's hit-box kind set"
-triage: ready-for-agent
-assignee: claude
+status: closed
+triage: wontfix
 ---
 
 # 20 Give imported fighters their source fighter's hit-box kind set
@@ -119,3 +119,9 @@ modificação, roteiros de P1 e P2: VERDE com tolerância 0 nas capturas dos qua
 9.000 (a luta). Ainda não se sabe que golpes usam
 os 2 bits; com o conjunto do lutador de origem isso deixa de importar para o `$30`. A Guile
 vai precisar do próprio conjunto quando ganhar o ID dela._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

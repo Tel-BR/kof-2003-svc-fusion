@@ -1,5 +1,6 @@
 ---
 title: "Explain the in-fight input divergence between native and MAME"
+status: closed
 triage: wontfix
 ---
 
@@ -54,3 +55,9 @@ _PT-BR: os dois runtimes tinham o mesmo adversário, Whip, no mesmo cenário e c
 At the owner's request, the same 30-frame walk forward from frame 5,600 was repeated with two other teams chosen by moving the selection cursor. Yamazaki vs. Maxima and Kyo vs. K' stayed identical in both runtimes through frame 6,000, apart from the usual one-frame sprite latch. Only the Iori vs. Whip fight diverged. The divergence is therefore specific to Whip or to that pairing, not a general difference in CPU behaviour. Difficulty and the calendar clock are unlikely causes, because they apply equally to all three fights. Both runtimes start with empty MVS backup RAM, and each reads the calendar from the host clock. The ticket stays closed unless the owner reopens it.
 
 _PT-BR: a pedido do dono, a mesma caminhada para a frente de 30 quadros a partir do quadro 5.600 foi repetida com outras duas equipes, escolhidas movendo o cursor da seleção. Yamazaki contra Maxima e Kyo contra K' continuaram idênticos nos dois runtimes até o quadro 6.000, exceto pela diferença habitual de um quadro nos sprites. Só a luta de Iori contra Whip divergiu. A divergência é, portanto, específica da Whip ou desse confronto, e não uma diferença geral no comportamento da CPU. Dificuldade e relógio do calendário são causas improváveis, porque valem igualmente para as três lutas. Os dois runtimes começam com a memória de backup do MVS vazia e cada um lê o calendário do relógio do PC. O ticket continua fechado, a menos que o dono o reabra._
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

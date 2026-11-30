@@ -1,7 +1,7 @@
 ---
 title: "Verify the free V tail and the M1 room for imported sounds"
-triage: ready-for-agent
-assignee: codex
+status: closed
+triage: wontfix
 ---
 
 # 09 Verify the free V tail and the M1 room for imported sounds
@@ -43,3 +43,9 @@ Nenhum (pode começar já)
 The read-only verification passed and the result is **Go**. The page-register paths, V-tail boundary, two group-1 descriptor slots, validity-map requirement and exact placement are recorded in [Imported-sound space verification](../sound-space-verification.md). No item under `private/` was added.
 
 A verificação somente de leitura passou e o resultado é **Seguir**. Os caminhos dos registradores de página, o limite da cauda V, os dois slots de descritor do grupo 1, a exigência do mapa de validade e a colocação exata estão registrados em [Verificação de espaço para sons importados](../sound-space-verification.md). Nenhum item de `private/` foi adicionado.
+
+## Archival & Closure (ADR 0005)
+
+Closed as wontfix. This issue belongs to the retired first prototype spec (irst-svc-character-import). All prototype methods (Ash template wrapping, manual moveset tables, spliced HUD plates) were officially deprecated, banned, and archived in [Archival Record: Guile and Hugo Prototype Phase](../../../legacy/guile-hugo-prototypes-archival.md). Work continues under the clean template-free Special Operations trio specifications (special-ops-selection, special-ops-pre-fight-intro).
+
+_PT-BR: Fechado como wontfix. Esta issue pertence à spec de protótipo inicial aposentada (irst-svc-character-import). Todos os métodos de protótipo (molde sobre o Ash, dicionários manuais, placas recortadas) foram oficialmente descontinuados, banidos e arquivados em [Registro de Arquivamento: Fase de Protótipos](../../../legacy/guile-hugo-prototypes-archival.md). O desenvolvimento continua sob as especificações limpas e sem molde do trio Operações Especiais (special-ops-selection, special-ops-pre-fight-intro)._

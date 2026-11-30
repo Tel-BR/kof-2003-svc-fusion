@@ -3,8 +3,8 @@ id: 05
 title: "Prototype Hugo in the Rehearsal"
 label: wayfinder:prototype
 mode: HITL
-status: open
-assignee: "owner"
+status: closed
+assignee: ""
 blocked_by: ["02", "03", "04"]
 ---
 
@@ -298,3 +298,10 @@ Diagnosticado com `/diagnosing-bugs` sobre um ciclo de teste que dispensa o dono
      - Atalho `Jogar-Ensaio.cmd` reapontado para `cand-t05-guile-v2`.
      - Simulação de partida sem tela validada por 5.400 quadros com código de saída 0 e zero erros fatais.
      - 126 de 126 testes unitários aprovados (100%).
+
+## Resolution
+
+Abandoned and closed per ADR 0005. The prototype of Hugo on top of the Ash Crimson template (TEMPLATE_ID = 0x00) proved that wrapping an imported character inside an existing fighter's template creates flawed hybrids (audio bleed, inverted name plates, engine flag collisions). The template fighter method was officially deprecated, banned, and archived in docs/legacy/guile-hugo-prototypes-archival.md. Work proceeds under the template-free Curated Tier (special-ops-trio).
+
+_PT-BR: Abandonado e fechado conforme a ADR 0005. O protótipo do Hugo sobre o molde do Ash Crimson (TEMPLATE_ID = 0x00) comprovou que envelopar um personagem importado no molde de um lutador existente gera híbridos defeituosos (vazamento de áudio, placas de nome invertidas, colisões de flags do motor). O método de lutador-molde foi oficialmente descontinuado, banido e arquivado em docs/legacy/guile-hugo-prototypes-archival.md. O desenvolvimento segue sob o Elenco Curado sem molde (special-ops-trio)._
+
