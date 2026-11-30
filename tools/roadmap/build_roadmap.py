@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = Path(__file__).with_name("template.html")
 DEFAULT_OUT = ROOT / "private" / "roadmap" / "roadmap.html"
+ROOT_OUT = ROOT / "ROADMAP.html"
 
 FM_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---[ \t]*\r?\n?", re.S)
 LINK_RE = re.compile(r"\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
@@ -42,6 +43,68 @@ PARALLEL_LINE = (
     "Pode haver outro agente trabalhando ao mesmo tempo: antes de começar, "
     f"siga {PARALLEL_DOC}."
 )
+
+RESOURCE_LABEL = {
+    "rehearsal": "Ensaio (candidato e Jogar-Ensaio.cmd)",
+    "selection-build": "build aprovado da Seleção",
+    "program-rom": "ROM de programa (P) e hooks em src/",
+    "graphics-rom": "gráficos (C ROM, Espaço Acrescentado)",
+    "sound-rom": "som (M1 e V)",
+    "fix-layer": "camada fixa (S1) e HUD",
+    "import-tools": "ferramentas de importação (tools/kof2003/import_slot)",
+    "docs": "só documentação",
+}
+
+
+def res_label(resource: str) -> str:
+    if resource.startswith("spec:"):
+        return f"spec {resource[5:]} inteira"
+    if resource.startswith("map:"):
+        return f"mapa {resource[4:]} (um ticket por vez)"
+    return RESOURCE_LABEL.get(resource, resource)
+
+
+TRACK_DEFS = [
+    {
+        "id": "code",
+        "name": "Código & ROM",
+        "rule": "1 agente por subsistema",
+        "desc": "Mexe na ROM MVS, hooks em C (src/), gráficos ou som. Exige compilação ou teste no emulador.",
+    },
+    {
+        "id": "selection",
+        "name": "Seleção & Ensaio",
+        "rule": "1 agente por vez",
+        "desc": "Mexe na grade de lutadores, no candidato do Ensaio (Jogar-Ensaio.cmd) ou no importador.",
+    },
+    {
+        "id": "decisions",
+        "name": "Decisões (Wayfinder)",
+        "rule": "1 por mapa · você na conversa",
+        "desc": "Mapas de decisão arquitetural. Precisa de você na conversa para responder às perguntas.",
+    },
+    {
+        "id": "docs",
+        "name": "Documentos & Pesquisa",
+        "rule": "em paralelo",
+        "desc": "Triagem, documentação e pesquisa. Não mexe em ROM nem executáveis; livre para rodar junto.",
+    },
+]
+
+
+def track_of(t: dict) -> str:
+    res = t.get("resources", [])
+    if any(r in ("program-rom", "graphics-rom", "sound-rom", "fix-layer") for r in res):
+        return "code"
+    if any(r in ("rehearsal", "selection-build", "import-tools") for r in res) or "selection" in t.get("group", ""):
+        return "selection"
+    if "docs" in res or t.get("kind") == "research":
+        return "docs"
+    if t.get("source") == "wayfinder":
+        return "decisions"
+    if any("import" in r or "growth" in r for r in res):
+        return "code"
+    return "docs"
 
 
 # --------------------------------------------------------------------------- parsing
@@ -239,7 +302,25 @@ def ticket_prompt(t: dict) -> str:
             )
         else:
             head = f"/implement {path}"
-    return f"{head}\n{PARALLEL_LINE}"
+
+    mode_desc = (
+        "Interativo (HITL - acompanhe a conversa para responder a perguntas e decisões)"
+        if needs_owner(t)
+        else "Autônomo (AFK - o agente executa e valida de ponta a ponta)"
+    )
+    res_list = t.get("resources", [])
+    res_desc = ", ".join(res_label(r) for r in res_list) if res_list else "nenhum (pesquisa livre)"
+
+    context = (
+        f"\nTarefa: {t.get('title', '')}\n"
+        f"Modo de execução: {mode_desc}\n"
+        f"Recursos compartilhados: {res_desc}\n\n"
+        "Protocolo em paralelo:\n"
+        f"1. Antes de iniciar, confira quem mais está ativo: python tools/roadmap/build_roadmap.py --agora {t.get('id', path)}\n"
+        "2. Registre claim no ticket (campo `assignee:` no frontmatter).\n"
+        "3. Isole o trabalho conforme docs/agents/parallel-work.md e faça commit apenas dos seus arquivos.\n"
+    )
+    return f"{head}\n{context}\n{PARALLEL_LINE}"
 
 
 # --------------------------------------------------------------------------- parallel work
@@ -368,7 +449,28 @@ def plan_parallel(tickets: list[dict], group_rank: dict[str, int]) -> dict:
         run.append(t["id"])
     by_id = {t["id"]: t for t in cands}
     owner = [i for i in run if by_id[i]["needsOwner"]]
-    return {"run": run, "owner": owner, "wait": wait}
+
+    # Suggested parallel combo:
+    combo = []
+    seen_tracks = set()
+    for tid in run:
+        cand = by_id[tid]
+        if not cand["needsOwner"]:
+            trk = cand.get("track", "code")
+            if trk not in seen_tracks:
+                seen_tracks.add(trk)
+                combo.append({
+                    "id": tid,
+                    "slot": chr(65 + len([c for c in combo if c["slot"] != "você"])),
+                    "kind": "auto",
+                })
+    for tid in run:
+        cand = by_id[tid]
+        if cand["needsOwner"]:
+            combo.append({"id": tid, "slot": "você", "kind": "interactive"})
+            break
+
+    return {"run": run, "owner": owner, "wait": wait, "combo": combo}
 
 
 def group_prompt(g: dict, tickets: list[dict]) -> str:
@@ -490,7 +592,9 @@ def load_group(kind: str, folder: Path) -> tuple[dict, list[dict]] | None:
     return group, tickets
 
 
-def build(root: Path = ROOT) -> dict:
+def build(root: Path | None = None) -> dict:
+    if root is None:
+        root = ROOT
     groups: list[dict] = []
     tickets: list[dict] = []
     for kind, base in (("map", root / "docs" / "wayfinder"), ("spec", root / "docs" / "specs")):
@@ -557,9 +661,11 @@ def build(root: Path = ROOT) -> dict:
         t["openBlockers"] = open_blockers
         if t["inferred"]:
             t["note"] = "Sem campo status: estado inferido pelos critérios de aceite."
-        t["prompt"] = ticket_prompt(t)
         t["resources"] = resources_of(t)
         t["needsOwner"] = needs_owner(t)
+        t["track"] = track_of(t)
+        t["trackName"] = next((x["name"] for x in TRACK_DEFS if x["id"] == t["track"]), t["track"])
+        t["prompt"] = ticket_prompt(t)
 
     # Live claims in the main checkout and every worktree ------------------------
     collect_claims(tickets)
@@ -606,6 +712,7 @@ def build(root: Path = ROOT) -> dict:
     plan = plan_parallel(tickets, {g["id"]: i for i, g in enumerate(groups)})
     return {
         "plan": plan,
+        "tracks": TRACK_DEFS,
         "generated": dt.datetime.now().strftime("%d/%m/%Y %H:%M"),
         "head": git("rev-parse", "--short", "HEAD").strip(),
         "branch": git("branch", "--show-current").strip(),
@@ -623,26 +730,6 @@ def render(data: dict, template: Path = TEMPLATE) -> str:
 
 
 # --------------------------------------------------------------------------- live check
-
-RESOURCE_LABEL = {
-    "rehearsal": "Ensaio (candidato e Jogar-Ensaio.cmd)",
-    "selection-build": "build aprovado da Seleção",
-    "program-rom": "ROM de programa (P) e hooks em src/",
-    "graphics-rom": "gráficos (C ROM, Espaço Acrescentado)",
-    "sound-rom": "som (M1 e V)",
-    "fix-layer": "camada fixa (S1) e HUD",
-    "import-tools": "ferramentas de importação (tools/kof2003/import_slot)",
-    "docs": "só documentação",
-}
-
-
-def res_label(resource: str) -> str:
-    if resource.startswith("spec:"):
-        return f"spec {resource[5:]} inteira"
-    if resource.startswith("map:"):
-        return f"mapa {resource[4:]} (um ticket por vez)"
-    return RESOURCE_LABEL.get(resource, resource)
-
 
 def find_ticket(data: dict, ref: str) -> dict | None:
     ref = ref.strip().strip('"').replace("\\", "/")
@@ -741,7 +828,13 @@ def main() -> int:
         pass
     data = build()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(data), encoding="utf-8")
+    html_content = render(data)
+    args.out.write_text(html_content, encoding="utf-8")
+    if args.out.resolve() != ROOT_OUT.resolve():
+        try:
+            ROOT_OUT.write_text(html_content, encoding="utf-8")
+        except OSError:
+            pass
     if args.agora is not None:
         text, _ = report_now(data, args.agora or None)
         print(text)
@@ -754,7 +847,7 @@ def main() -> int:
         f"({c['ready']} prontos, {c['doing']} em andamento, {c['blocked']} bloqueados, "
         f"{c['closed']} fechados, {c['wontfix']} descartados), {len(data['warnings'])} avisos."
     )
-    print(f"Gerado em {args.out}")
+    print(f"Gerado em {args.out} e {ROOT_OUT}")
     return 0
 
 

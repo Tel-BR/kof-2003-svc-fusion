@@ -131,3 +131,34 @@ def test_live_report_verdicts(tree):
     assert "codex em checkout principal" in text
     _, verdict = rb.report_now(data, "nao/existe.md")
     assert verdict == "DESCONHECIDO"
+
+
+def test_tracks_and_combo(tree):
+    data = rb.build(tree)
+    assert "tracks" in data and len(data["tracks"]) >= 4
+    t = {x["id"]: x for x in data["tickets"]}
+    assert t["w/demo/02"]["track"] == "docs"  # research
+    assert t["w/demo/03"]["track"] == "decisions"  # wayfinder map ticket
+    assert t["s/feat/01"]["track"] in ("code", "docs", "selection")
+    combo = data["plan"]["combo"]
+    assert isinstance(combo, list)
+    assert any(c["slot"] == "você" for c in combo)
+
+
+def test_prompt_context_and_mode(tree):
+    data = rb.build(tree)
+    t = {x["id"]: x for x in data["tickets"]}
+    p02 = t["w/demo/02"]["prompt"]
+    assert "Modo de execução:" in p02
+    assert "Protocolo em paralelo:" in p02
+    assert p02.endswith(rb.PARALLEL_LINE)
+
+
+def test_main_generates_root_html(tree, monkeypatch):
+    monkeypatch.setattr(rb, "ROOT_OUT", tree / "ROADMAP.html")
+    monkeypatch.setattr(rb, "DEFAULT_OUT", tree / "private" / "roadmap" / "roadmap.html")
+    monkeypatch.setattr("sys.argv", ["build_roadmap.py", "-q"])
+    rc = rb.main()
+    assert rc == 0
+    assert (tree / "private" / "roadmap" / "roadmap.html").exists()
+    assert (tree / "ROADMAP.html").exists()

@@ -44,6 +44,7 @@ target/
 Thumbs.db
 desktop.ini
 .DS_Store
+/ROADMAP.html
 
 # Python bytecode / Bytecode Python
 __pycache__/
