@@ -356,9 +356,6 @@ def trio_declaration(work, slot):
 @pytest.fixture
 def trio(work):
     program = selection_program()
-    for slot in TRIO:
-        for index, table in enumerate(selection.LOOKUPS.values(), start=1):
-            put_word(program, table + 2 * slot, slot * index)
     program[intro.ENTRY:intro.ENABLED_IDS + intro.ID_COUNT] = b'\xff' * (intro.ENABLED_IDS + intro.ID_COUNT - intro.ENTRY)
     for original, table, readers in match.wire_slot_lookups.INTRO_TABLES:
         program[table:table + 256] = b'\xff' * 256

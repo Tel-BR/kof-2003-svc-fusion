@@ -15,13 +15,31 @@ import sys
 PROGRAM_SIZE = 0x900000
 FRAME_DIRECTORY = 0x721000
 STEP_DIRECTORY = 0x730000
+GROUP_STORAGE_END = 0x740000
+DIRECTORY_ENTRIES = 1024
+BLANK_FRAME_INDEX = 899
+BLANK_FRAME = 0x727FF6
+BLANK_STEP = 0x733FF4
+SLOT_FRAMES = 0x728000
+SLOT_STEPS = 0x734000
+ORIGINAL_IDS = range(0x25)
+IMPORT_IDS = range(0x30, 0x3F)
+FIRST_IMPORT_ANIMATION = 512
 MAPPING = 0x54000
-LOOKUPS = dict(zip(('name', 'portrait', 'icon', 'order'), range(0x54800, 0x54A00, 128)))
+# Family: (lookup table, native action base, native call site).
+LOOKUP_LAYOUT = {
+    'name': (0x54800, 0x1B, 0x9068),
+    'portrait': (0x54880, 0x49, 0x914A),
+    'icon': (0x54900, 0x6E, 0x9270),
+    'order': (0x54980, 0x100, 0x9E04),
+}
+LOOKUPS = {family: table for family, (table, _, _) in LOOKUP_LAYOUT.items()}
 GRID_MAPS = {0x12: 0x2FAF00, 0x13: 0x2FB000}
 MARKER = 0x54FF0
-SIGNATURE = b'SEL-STAGE-V1'
+LEGACY_SIGNATURE = b'SEL-STAGE-V1'
+SIGNATURE = b'SEL-STAGE-V2'
 # Storage the shared selection install claims; later stages must leave it alone.
-STORAGE = ((0x52A20, 0x52B80), (MAPPING, 0x55000), (0x720000, 0x740000),
+STORAGE = ((0x52A20, 0x52B80), (MAPPING, 0x55000), (0x720000, GROUP_STORAGE_END),
            (0x1F0000, 0x1F0300), (0x2FAF00, 0x2FB100))
 TABLE_HELPER = 0x52B40
 TABLE_HELPER_CODE = (bytes.fromhex('47f9') + (0x52A20).to_bytes(4, 'big') +
@@ -33,7 +51,7 @@ BANK_HELPER = 0x54B00
 BANK_HELPER_CODE = bytes.fromhex('0c6c002c001e6608203c006200004e75203c001000004e75')
 FRAME_SITES = (0x10AB8, 0x10BF8, 0x10D26, 0xF85D4, 0xF8704, 0xF8834)
 FRAME_SITE_CODE = bytes.fromhex('4eb9') + BANK_HELPER.to_bytes(4, 'big')
-LOOKUP_SITES = (0x9068, 0x914A, 0x9270, 0x9E04)
+LOOKUP_SITES = tuple(site for _, _, site in LOOKUP_LAYOUT.values())
 LOOKUP_ROUTINES = tuple(0x54A00 + number * 0x30 for number in range(len(LOOKUP_SITES)))
 PRIVATE = Path(__file__).resolve().parents[3] / 'private'
 
@@ -59,21 +77,20 @@ def _empty(data, start, end):
         raise ValueError(f'occupied selection storage at 0x{start:X}')
 
 
-def _copy_directory(result, source, base, destination, size):
+def _copy_directory(result, source, base, destination, size, native_limit):
     """Keep original records intact, widening only the pointer directory."""
     old = base + long(source, base + 0x2C * 4)
     count = word(source, old)
-    if not 1 < count <= 1024 or max(word(source, old + i * 2) for i in range(1, count)) * 2 >= size:
+    if not 1 < count <= native_limit or max(word(source, old + i * 2) for i in range(1, count)) * 2 >= size:
         raise ValueError('unexpected original Group $2C directory')
-    copied = destination + 2048
+    copied = destination + 2 * DIRECTORY_ENTRIES
     body_size = size - count * 2
     result[copied:copied + body_size] = source[old + count * 2:old + size]
-    result[destination:destination + 2048] = bytes(2048)
-    put_word(result, destination, 1024)
+    result[destination:copied] = bytes(2 * DIRECTORY_ENTRIES)
     # Word zero doubles as the first pointer and the animation/frame count.
     # There is no separate count header before the pointer array.
     for index in range(count):
-        put_word(result, destination + index * 2, word(source, old + index * 2) + 1024 - count)
+        put_word(result, destination + index * 2, word(source, old + index * 2) + DIRECTORY_ENTRIES - count)
 
 
 def _lookup_routine(table):
@@ -86,12 +103,72 @@ def _lookup_call(routine):
     return bytes.fromhex('4eb9') + routine.to_bytes(4, 'big') + bytes.fromhex('4e71')
 
 
+def _selection_actions(native_base: int, family: int) -> list[int]:
+    actions = [0xFFFF] * 64
+    for fighter_id in ORIGINAL_IDS:
+        actions[fighter_id] = native_base + fighter_id
+    for fighter_id in IMPORT_IDS:
+        actions[fighter_id] = FIRST_IMPORT_ANIMATION + 4 * (fighter_id - IMPORT_IDS.start) + family
+    return actions
+
+
+def _install_lookup_entries(result: bytearray) -> None:
+    frame_entry = FRAME_DIRECTORY + 2 * BLANK_FRAME_INDEX
+    if word(result, frame_entry):
+        raise ValueError('occupied selection blank frame entry')
+    for address, record in ((BLANK_FRAME, BLANK_FRAME_RECORD), (BLANK_STEP, BLANK_STEP_RECORD)):
+        _empty(result, address, address + len(record))
+        result[address:address + len(record)] = record
+    put_word(result, frame_entry, (BLANK_FRAME - FRAME_DIRECTORY) // 2)
+    for family, (table, native_base, _) in enumerate(LOOKUP_LAYOUT.values()):
+        for fighter_id, animation in enumerate(_selection_actions(native_base, family)):
+            put_word(result, table + 2 * fighter_id, animation)
+            if fighter_id in IMPORT_IDS:
+                entry = STEP_DIRECTORY + 2 * animation
+                # A V1 image may already have a populated step for this fighter.
+                if word(result, entry) == 0:
+                    put_word(result, entry, (BLANK_STEP - STEP_DIRECTORY) // 2)
+
+
+def _valid_import_step(program: bytes, animation: int, family: str) -> bool:
+    if word(program, MAPPING + 2 * animation) != animation:
+        return False
+    step = STEP_DIRECTORY + 2 * word(program, STEP_DIRECTORY + 2 * animation)
+    if step == BLANK_STEP:
+        return True
+    layers = 2 if family in ('portrait', 'order') else 1
+    control = step + 6 + 4 * layers
+    if not (SLOT_STEPS <= step and control + 2 <= GROUP_STORAGE_END):
+        return False
+    if word(program, control) != (0x9000 if family == 'name' else 0x8000):
+        return False
+    for layer in range(layers):
+        reference = word(program, step + 6 + 4 * layer)
+        if bool(reference & 0x800) != (layer + 1 < layers):
+            return False
+        index = reference & 0x3FF
+        frame = FRAME_DIRECTORY + 2 * word(program, FRAME_DIRECTORY + 2 * index)
+        if not (SLOT_FRAMES <= frame and frame + 4 <= STEP_DIRECTORY):
+            return False
+    return True
+
+
 def install_shared(program: bytes) -> bytes:
     """Install collision-free shared selection machinery, once or repeatedly."""
     if len(program) != PROGRAM_SIZE:
         raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
-    if program[MARKER:MARKER + len(SIGNATURE)] == SIGNATURE:
+    marker = program[MARKER:MARKER + len(SIGNATURE)]
+    if marker == SIGNATURE:
+        check_installed(program, frame_sites=False)
         return program
+    if marker == LEGACY_SIGNATURE:
+        # Match may already own the frame sites in a composed V1 image.
+        check_installed(program, frame_sites=False)
+        result = bytearray(program)
+        _install_lookup_entries(result)
+        result[MARKER:MARKER + len(SIGNATURE)] = SIGNATURE
+        check_installed(result, frame_sites=False)
+        return bytes(result)
     for start, end in STORAGE:
         _empty(program, start, end)
     if program[0x9523] != 10 or word(program, 0x9556) != 10:
@@ -128,25 +205,23 @@ def install_shared(program: bytes) -> bytes:
     # Replace PC-relative table load with an authored trampoline.
     result[TABLE_HELPER:TABLE_HELPER + len(TABLE_HELPER_CODE)] = TABLE_HELPER_CODE
     result[TABLE_SITE:TABLE_SITE + len(TABLE_SITE_CODE)] = TABLE_SITE_CODE
-    _copy_directory(result, program, 0x200000, FRAME_DIRECTORY, 0x4000)
-    _copy_directory(result, program, 0x380000, STEP_DIRECTORY, 0x2100)
+    _copy_directory(result, program, 0x200000, FRAME_DIRECTORY, 0x4000, BLANK_FRAME_INDEX)
+    _copy_directory(result, program, 0x380000, STEP_DIRECTORY, 0x2100, FIRST_IMPORT_ANIMATION)
     # Step readers already support arbitrary banked Group directories.
     put_long(result, 0x380000 + 0x2C * 4, STEP_DIRECTORY - 0x380000)
     original_mapping = long(program, 0xB8C90 + 0x2C * 4)
-    for index in range(1024):
-        put_word(result, MAPPING + index * 2, word(program, original_mapping + index * 2) if index < 512 else index)
+    for index in range(DIRECTORY_ENTRIES):
+        original = word(program, original_mapping + index * 2) if index < FIRST_IMPORT_ANIMATION else index
+        put_word(result, MAPPING + index * 2, original)
     put_long(result, 0xB8C90 + 0x2C * 4, MAPPING)
     # Selection Group $2C gets a dedicated frame bank. Other Groups stay original.
     put_long(result, 0x720000 + 0x2C * 4, FRAME_DIRECTORY - 0x720000)
     result[BANK_HELPER:BANK_HELPER + len(BANK_HELPER_CODE)] = BANK_HELPER_CODE
     for site in FRAME_SITES:
         result[site:site + len(FRAME_SITE_CODE)] = FRAME_SITE_CODE
-    for number, (family, offset, site) in enumerate(zip(LOOKUPS, (0x1B, 0x49, 0x6E, 0x100), LOOKUP_SITES)):
-        table = LOOKUPS[family]
-        for fighter_id in range(64):
-            animation = offset + fighter_id if fighter_id < 0x30 else 512 + (fighter_id - 0x30) * 4 + number
-            put_word(result, table + fighter_id * 2, animation)
-        routine, code = LOOKUP_ROUTINES[number], _lookup_routine(table)
+    _install_lookup_entries(result)
+    for table, site, routine in zip(LOOKUPS.values(), LOOKUP_SITES, LOOKUP_ROUTINES):
+        code = _lookup_routine(table)
         result[routine:routine + len(code)] = code
         result[site:site + 8] = _lookup_call(routine)
     # BACK OBJ maps are moved, preserving original cells rather than overwriting
@@ -175,10 +250,13 @@ def check_installed(program: bytes, frame_sites=True) -> None:
     """
     if len(program) != PROGRAM_SIZE:
         raise ValueError('expected a 9 MiB CPU-order KOF 2003 program')
-    if program[MARKER:MARKER + len(SIGNATURE)] != SIGNATURE:
+    marker = program[MARKER:MARKER + len(SIGNATURE)]
+    if marker not in (SIGNATURE, LEGACY_SIGNATURE):
         raise ValueError('expected the Selection Import Stage: no selection marker')
     expected = [(TABLE_HELPER, TABLE_HELPER_CODE), (TABLE_SITE, TABLE_SITE_CODE),
                 (BANK_HELPER, BANK_HELPER_CODE)]
+    if marker == SIGNATURE:
+        expected += [(BLANK_FRAME, BLANK_FRAME_RECORD), (BLANK_STEP, BLANK_STEP_RECORD)]
     for table, site, routine in zip(LOOKUPS.values(), LOOKUP_SITES, LOOKUP_ROUTINES):
         expected.append((routine, _lookup_routine(table)))
         expected.append((site, _lookup_call(routine)))
@@ -191,12 +269,23 @@ def check_installed(program: bytes, frame_sites=True) -> None:
                      (0x95DA, 2, 41), (0x95E1, 1, 41),
                      (0x380000 + 0x2C * 4, 4, STEP_DIRECTORY - 0x380000),
                      (0x720000 + 0x2C * 4, 4, FRAME_DIRECTORY - 0x720000),
-                     (0xB8C90 + 0x2C * 4, 4, MAPPING)]
+                     (0xB8C90 + 0x2C * 4, 4, MAPPING),
+                     (STEP_DIRECTORY, 2, DIRECTORY_ENTRIES), (FRAME_DIRECTORY, 2, DIRECTORY_ENTRIES)]
     configuration += [(0x2D99A8 + map_id * 2, 2, (destination - 0x2D99A8) // 4)
                       for map_id, destination in GRID_MAPS.items()]
+    if marker == SIGNATURE:
+        configuration.append((FRAME_DIRECTORY + 2 * BLANK_FRAME_INDEX, 2,
+                              (BLANK_FRAME - FRAME_DIRECTORY) // 2))
     for address, size, value in configuration:
         if int.from_bytes(program[address:address + size], 'big') != value:
             raise ValueError(f'unexpected selection configuration at 0x{address:X}')
+    if marker == SIGNATURE:
+        for number, (family, (table, native_base, _)) in enumerate(LOOKUP_LAYOUT.items()):
+            for fighter_id, animation in enumerate(_selection_actions(native_base, number)):
+                if word(program, table + 2 * fighter_id) != animation:
+                    raise ValueError(f'unexpected selection lookup at 0x{table + 2 * fighter_id:X}')
+                if fighter_id in IMPORT_IDS and not _valid_import_step(program, animation, family):
+                    raise ValueError(f'invalid selection step for animation 0x{animation:X}')
 
 
 def _frame(palette, columns, rows, tile, masks=None):
@@ -214,13 +303,21 @@ def _step(frame_indices, foreground=False):
     return result + (0x9000 if foreground else 0x8000).to_bytes(2, 'big')
 
 
+BLANK_FRAME_RECORD = _frame(0, 1, 1, 0, [0])
+BLANK_STEP_RECORD = bytes(_step((BLANK_FRAME_INDEX,)))
+
+
 def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_image, profile: dict):
     """Populate one slot; preserve every other slot and allow byte-identical reruns."""
     from PIL import Image
     from selection_source import encode_tiles
 
-    if program[MARKER:MARKER + len(SIGNATURE)] != SIGNATURE:
+    marker = program[MARKER:MARKER + len(SIGNATURE)]
+    if marker == LEGACY_SIGNATURE:
+        program = install_shared(program)
+    elif marker != SIGNATURE:
         raise ValueError('install shared selection machinery first')
+    check_installed(program, frame_sites=False)
     slot = profile['slot_id']
     if slot not in (0x30, 0x31, 0x32):
         raise ValueError('unsupported selection slot')
@@ -262,17 +359,17 @@ def install_fighter(program: bytes, added_graphics: bytes, assets: dict, name_im
         *[_frame(pal, 2, 7, tiles(image)) for pal, image in zip(profile['order_palettes'], assets['order_layers'])],
     ]
     frame_indices = list(range(900 + ordinal * 8, 906 + ordinal * 8))
-    cursor = 0x728000 + ordinal * 0x1000
+    cursor = SLOT_FRAMES + ordinal * 0x1000
     for index, record in zip(frame_indices, records):
         put_word(result, FRAME_DIRECTORY + index * 2, (cursor - FRAME_DIRECTORY) // 2)
         result[cursor:cursor + len(record)] = record
         cursor += (len(record) + 1) & ~1
     families = ((frame_indices[0],), tuple(frame_indices[1:3]), (frame_indices[3],), tuple(frame_indices[4:6]))
-    cursor = 0x734000 + ordinal * 0x100
-    for family_number, indices in enumerate(families):
-        animation = 512 + ordinal * 4 + family_number
+    cursor = SLOT_STEPS + ordinal * 0x100
+    for (family, table), indices in zip(LOOKUPS.items(), families):
+        animation = word(program, table + 2 * slot)
         put_word(result, STEP_DIRECTORY + animation * 2, (cursor - STEP_DIRECTORY) // 2)
-        record = _step(indices, foreground=family_number == 0)
+        record = _step(indices, foreground=family == 'name')
         result[cursor:cursor + len(record)] = record
         cursor += (len(record) + 1) & ~1
 

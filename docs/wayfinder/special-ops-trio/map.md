@@ -45,6 +45,8 @@ _PT-BR:_
 
 ## Decisions so far
 
+- [Group $2C selection lookup tables](../../specs/special-ops-selection/issues/02-group-2c-lookup-tables.md) preserve the original indexes and give each reserved ID four banked animation targets. The ROM audit confirmed four animation lookup sites. / _As tabelas do Grupo $2C preservam os índices originais e dão quatro destinos de animação bancados a cada ID reservado. A ROM confirmou quatro pontos de busca de animação._
+
 - [Recovered Rehearsal](../../specs/special-ops-pre-fight-intro/issues/14-publish-recovered-rehearsal-candidate.md) — Published the verified two-intro candidate and recorded the [integration checks](../../playbooks/rehearsal-integration.md). / _Publicado o candidato com duas intros e registrado o roteiro de integração._
 
 - [Pre-fight HUD marker](../../specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md). The active imported leader uses the native highlight on the life bar. Both sides passed the tag replay. / _O líder importado ativo usa o destaque nativo na barra de vida. O replay confirmou a troca nos dois lados._
