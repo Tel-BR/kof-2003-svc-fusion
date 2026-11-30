@@ -42,7 +42,6 @@ import map_opponent_rows  # noqa: E402
 import map_victory_screen  # noqa: E402
 import name_plate  # noqa: E402
 import neutral_template  # noqa: E402
-import patch_voice_sample  # noqa: E402
 import presentation_assets  # noqa: E402
 import rehearsal_descriptor  # noqa: E402
 import rehearsal_palettes  # noqa: E402
@@ -78,7 +77,7 @@ def check_inside_private(*paths):
 
 
 def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5, svc_c6,
-                         svc_v1=None, template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000,
+                         template_id=TEMPLATE_ID, imported_id=0x30, frame_offset=0x700000,
                          fighter='hugo', pipeline='automated'):
     """Build the complete patched ROM set for the candidate on the given template fighter."""
     fighter_id = template_id
@@ -231,11 +230,9 @@ def build_candidate_roms(control_dir, out_roms_dir, chain_dir, svc_prog, svc_c5,
         name_plate.prepare(cur_pd, final_pd, cur_hash, base_s1, final_s1, sha256(base_s1),
                            letter_sources=letter_sources)
 
-    # 2.14 Imported voice sample (Ticket 11, Guile only)
-    if fighter == 'guile':
-        if svc_v1 is None:
-            svc_v1 = PRIVATE / 'work/decryption-mame/results/svc-port/269-v1.v1'
-        patch_voice_sample.patch_candidate_roms(out_roms_dir, svc_v1)
+    # Imported voices are no longer installed here. The first import's patch put Guile's
+    # intro voice on M1 row 1, whose argument byte the Z80 NMI can take as a command; use
+    # intro_voice.py on a candidate instead (special-ops-pre-fight-intro ticket 04).
 
     # 3. Graphics pair: extract fighter tiles into Added Space pair
     c13 = out_roms_dir / f'{fighter}-svc.c13'
@@ -404,7 +401,7 @@ def compile_candidate(cand_dir, entries_path, parallel=4):
 
 
 def build_candidate(out_dir=None, control_dir=None, svc_prog=None, svc_c5=None, svc_c6=None,
-                    svc_v1=None, port_src=None, runtime_src=None, entries_path=None, parallel=4,
+                    port_src=None, runtime_src=None, entries_path=None, parallel=4,
                     template_id=TEMPLATE_ID, fighter='hugo', pipeline='automated'):
     """Main orchestration function to build the complete candidate."""
     if control_dir is None:
@@ -415,8 +412,6 @@ def build_candidate(out_dir=None, control_dir=None, svc_prog=None, svc_c5=None, 
         svc_c5 = PRIVATE / 'work/decryption-mame/results/svc-port/269-c5r.c5'
     if svc_c6 is None:
         svc_c6 = PRIVATE / 'work/decryption-mame/results/svc-port/269-c6r.c6'
-    if svc_v1 is None:
-        svc_v1 = PRIVATE / 'work/decryption-mame/results/svc-port/269-v1.v1'
     if port_src is None:
         port_src = PRIVATE / 'work/kof2003-port/src'
     if runtime_src is None:
@@ -433,7 +428,7 @@ def build_candidate(out_dir=None, control_dir=None, svc_prog=None, svc_c5=None, 
 
     print(f'[1/4] Building candidate ROMs ({fighter}, pipeline={pipeline}) into {out_dir / "roms"}...')
     build_candidate_roms(control_dir, out_dir / 'roms', out_dir / 'chain',
-                         svc_prog, svc_c5, svc_c6, svc_v1=svc_v1, template_id=template_id,
+                         svc_prog, svc_c5, svc_c6, template_id=template_id,
                          fighter=fighter, pipeline=pipeline)
 
     odd_name = f'{fighter}-svc.c13'

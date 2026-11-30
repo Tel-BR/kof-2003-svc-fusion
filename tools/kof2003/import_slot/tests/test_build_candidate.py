@@ -63,7 +63,6 @@ def _record_pipeline(monkeypatch, tmp):
         Path(srom_out).write_bytes(Path(srom_in).read_bytes())
 
     monkeypatch.setattr(B.name_plate, 'prepare', plate)
-    monkeypatch.setattr(B.patch_voice_sample, 'patch_candidate_roms', lambda roms, v1: None)
 
     def graphics(c5, c6, c13, c14, *args, **kwargs):
         Path(c13).write_bytes(b'x')
@@ -85,7 +84,7 @@ def test_candidate_uses_the_template_fighter_for_code_and_data(monkeypatch):
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
-        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1, fighter='guile')
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, fighter='guile')
     assert B.TEMPLATE_ID == 0x00
     for step in ('tables', 'frames', 'palettes', 'wired', 'hitbox', 'opponents', 'slice'):
         assert calls[step] == B.TEMPLATE_ID, step
@@ -98,7 +97,7 @@ def test_candidate_template_can_be_chosen(monkeypatch):
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
-        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1,
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6,
                                template_id=0x1E, fighter='guile')
     assert calls['slice'] == 0x1E and calls['handlers'][1]['fighter_id'] == 0x1E
 
@@ -108,9 +107,9 @@ def test_a_chain_built_on_another_template_is_refused(monkeypatch):
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
-        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1)
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6)
         with pytest.raises(ValueError, match='was built on'):
-            B.build_candidate_roms(control, tmp / 'roms2', tmp / 'chain', prog, c5, c6, svc_v1=v1,
+            B.build_candidate_roms(control, tmp / 'roms2', tmp / 'chain', prog, c5, c6,
                                    template_id=0x1E)
 
 
@@ -119,6 +118,6 @@ def test_hugo_candidate_installs_the_neutral_template_on_the_template_fighter(mo
     with tempfile.TemporaryDirectory(dir=ROOT / 'private/work') as temp:
         tmp = Path(temp)
         calls, control, (prog, c5, c6, v1) = _record_pipeline(monkeypatch, tmp)
-        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, svc_v1=v1, fighter='hugo')
+        B.build_candidate_roms(control, tmp / 'roms', tmp / 'chain', prog, c5, c6, fighter='hugo')
     assert calls['neutral'] == B.TEMPLATE_ID
     assert calls['handlers'][1].get('stub') is True

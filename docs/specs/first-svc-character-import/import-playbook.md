@@ -22,7 +22,7 @@ An imported fighter is **an original fighter's code and data wearing the donor's
 | Frames (own bank at file `$700000`), tiles (Added Space pair), palettes | SVC: pose table, graphics pair, colour sets **and effect palettes** | `svc_solo_slice`, `relocate_frames`, `rehearsal_descriptor` |
 | Step scripts of the converted actions | template steps + SVC records (§3) | `svc_solo_slice.convert_action` |
 | Name plate, portrait, icon | SVC art cut to KOF formats | `name_plate`, `presentation_assets` |
-| Own voices | SVC samples in the free V tail | `patch_voice_sample` |
+| Own voices | SVC samples in driver-unread V pages | `intro_voice` (rows 0, 1 and 3 refused) |
 
 `tools/kof2003/import_slot/build_candidate.py` runs the whole chain from the validated control and compiles the native player (≈17 minutes). **Data-only changes do not need a recompile**: the player reads the ROM data live, so `build_candidate_roms` plus the previous build's `KOF 2003.exe` (pointed at the new `--rom-path`) is enough while only step scripts, frames or palettes change; `--verify` proves it.
 
@@ -94,7 +94,7 @@ Um lutador importado é **o código e os dados de um lutador original vestindo a
 | Quadros (banco próprio), tiles (par no Espaço acrescentado), paletas | SVC: tabela de poses, par gráfico, conjuntos de cores **e paletas de efeito** | `svc_solo_slice`, `relocate_frames`, `rehearsal_descriptor` |
 | Scripts de passos das ações convertidas | passos do molde + registros do SVC (§3) | `svc_solo_slice.convert_action` |
 | Placa de nome, retrato, ícone | arte do SVC recortada nos formatos do KOF | `name_plate`, `presentation_assets` |
-| Vozes próprias | amostras do SVC na cauda livre do V | `patch_voice_sample` |
+| Vozes próprias | amostras do SVC em páginas da V que o driver não lê | `intro_voice` (linhas 0, 1 e 3 recusadas) |
 
 O `build_candidate.py` roda a cadeia inteira a partir do controle validado e compila o player nativo (cerca de 17 minutos). **Mudança só de dados não pede recompilação**: o player lê os dados da ROM ao vivo, então `build_candidate_roms` mais o `KOF 2003.exe` do build anterior (apontado para o novo `--rom-path`) bastam enquanto só scripts de passos, quadros ou paletas mudam; o `--verify` comprova.
 

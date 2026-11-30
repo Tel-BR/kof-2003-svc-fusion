@@ -5,11 +5,10 @@ Verifies:
 2. Step script frame 1 carries sound trigger opcode 0xFC mapped to KOF sound word 0x404F.
 3. Frame descriptors reference Added Space tile offset ($80000+).
 4. Rival scanner tables ($052C00 and $052D00) terminate immediately for Guile ($30) with 0xFFFFFFFF.
-5. Voice 3 (round-start intro voice) adheres to Route B Safe VROM page ledger (Run 61, 29 pages, 7,424 bytes).
-6. M1 descriptor at $4416 and validity bit 6 ($40) at $3F04.
-7. 68000 sound table at $16CC2 entry 0x4F mapped to command 0x1A01.
+
+The voice installation itself is covered by test_intro_voice.py (row 2, not the first
+import's row 1, whose argument byte the driver NMI can take as a command).
 """
-import hashlib
 import sys
 from pathlib import Path
 import pytest
@@ -18,39 +17,11 @@ ROOT = Path(__file__).resolve().parents[4]
 IMPORT_SLOT = ROOT / 'tools/kof2003/import_slot'
 sys.path.insert(0, str(IMPORT_SLOT))
 
+import intro_voice  # noqa: E402
 import kof_compiler as C  # noqa: E402
 import map_intro_opponent as M  # noqa: E402
-import patch_voice_sample as P  # noqa: E402
 import svc_extract as E  # noqa: E402
 import svc_solo_slice as S  # noqa: E402
-
-
-def test_guile_intro_constants_and_ledger():
-    """Verify Voice 3 constants adhere to Route B safe runs."""
-    assert P.VOICE3_SIZE == 7424
-    assert P.VOICE3_START_PAGE == 0xCDAA
-    assert P.VOICE3_END_PAGE == 0xCDC6
-    assert P.VOICE3_END_PAGE - P.VOICE3_START_PAGE + 1 == 29
-    assert 29 * 256 == P.VOICE3_SIZE
-    assert P.VOICE3_START_PAGE * 256 == 0xCDAA00
-    assert (P.VOICE3_END_PAGE + 1) * 256 == 0xCDC700
-    assert P.VOICE3_V2_OFFSET == 0xCDAA00 - 0x800000
-    assert P.VOICE3_V2_OFFSET == 0x4DAA00
-
-    # M1 and 68K mapping
-    assert P.VOICE3_M1_VALIDITY_BIT == 0x40  # bit 6 for Group 1, index 1
-    assert P.VOICE3_M1_DESCRIPTOR_OFFSET == 0x4416  # Group 1, index 1
-    assert P.VOICE3_M1_DESCRIPTOR_BYTES == bytes([0x70, 0xAA, 0xCD, 0xC6, 0xCD, 0xDA])
-    assert P.VOICE3_SOUND_INDEX_68K == 0x4F
-    assert P.VOICE3_SOUND_CMD_68K == 0x1A01
-    assert P.VOICE3_SOUND_WORD_STEP == 0x404F
-
-    # Route B Ledger accounting
-    assert P.ROUTE_B_SAFE_PAGES == 269
-    assert P.ROUTE_B_TRIO_BUDGET_PAGES == 131
-    assert P.ROUTE_B_RUN61_PAGES == 29
-    assert P.ROUTE_B_RUN61_START == 0xCDAA00
-    assert P.ROUTE_B_RUN61_END == 0xCDC700
 
 
 def test_universal_state_intro_action_and_sound_trigger():
@@ -79,7 +50,7 @@ def test_universal_state_intro_action_and_sound_trigger():
     assert snd_steps[0].sound_id == 0x09CA
 
     # Compile with sound mapping {0x09CA: 0x404F}
-    sound_map = {0x09CA: P.VOICE3_SOUND_WORD_STEP}
+    sound_map = {0x09CA: intro_voice.GUILE.sound_word}
     script_bytes = C.compile_animation_to_step_script(guile_anim, guile, action_id=0x0370, sound_map=sound_map)
 
     # Decode compiled step script
@@ -92,7 +63,7 @@ def test_universal_state_intro_action_and_sound_trigger():
     step1 = S.decode_step(script_bytes, step0['end'])
     assert step1['duration'] == 3
     assert step1['control_b'] & 0x80 != 0
-    assert step1['sound'] == P.VOICE3_SOUND_WORD_STEP
+    assert step1['sound'] == intro_voice.GUILE.sound_word
 
     # Universal state matrix mapping for Guile (table_id 19)
     state_matrix = C.build_universal_state_matrix()
@@ -109,7 +80,7 @@ def test_universal_state_intro_action_and_sound_trigger():
     assert act370_steps[0]['duration'] == 7
     assert act370_steps[1]['duration'] == 3
     assert act370_steps[1]['control_b'] & 0x80 != 0
-    assert act370_steps[1]['sound'] == P.VOICE3_SOUND_WORD_STEP
+    assert act370_steps[1]['sound'] == intro_voice.GUILE.sound_word
 
 
 def test_rival_scanner_generic_tables():
@@ -133,44 +104,3 @@ def test_rival_scanner_generic_tables():
     # Check other rows were untouched
     assert patched[table_p1:table_p1 + 4] == b'\x11\x11\x11\x11'
     assert patched[table_p2:table_p2 + 4] == b'\x22\x22\x22\x22'
-
-
-def test_voice3_patching_mocks():
-    """Verify Voice 3 patching for V2 safe pages, M1 descriptor/bit, and 68K sound table."""
-    # 1. V2 sample placement in Route B safe pages
-    mock_v2 = bytearray(0x800000)
-    mock_sample = b'\x77' * P.VOICE3_SIZE
-    patched_v2 = P.patch_v2_sample(mock_v2, mock_sample, P.VOICE3_V2_OFFSET)
-    assert patched_v2[P.VOICE3_V2_OFFSET:P.VOICE3_V2_OFFSET + P.VOICE3_SIZE] == mock_sample
-
-    # 2. M1 descriptor and validity bit 6
-    mock_m1 = bytearray(0x80000)
-    mock_m1[P.M1_NMI_FIX_OFFSET:P.M1_NMI_FIX_OFFSET + len(P.M1_NMI_OLD_BYTES)] = P.M1_NMI_OLD_BYTES
-    mock_m1[P.M1_VALIDITY_OFFSET] = 0x0F
-    patched_m1 = P.patch_m1_program(mock_m1)
-    assert patched_m1[P.M1_VALIDITY_OFFSET] & P.VOICE3_M1_VALIDITY_BIT == P.VOICE3_M1_VALIDITY_BIT
-    assert (
-        patched_m1[P.VOICE3_M1_DESCRIPTOR_OFFSET:P.VOICE3_M1_DESCRIPTOR_OFFSET + 6]
-        == P.VOICE3_M1_DESCRIPTOR_BYTES
-    )
-
-    # 3. 68K sound table mapping
-    mock_pd = bytearray(0x900000)
-    offset = P.SOUND_TABLE_68K_BASE + P.VOICE3_SOUND_INDEX_68K * 2
-    mock_pd[offset:offset + 2] = b'\x00\x00'
-    patched_pd = P.patch_68k_sound_table(mock_pd)
-    assert patched_pd[offset:offset + 2] == (P.VOICE3_SOUND_CMD_68K).to_bytes(2, 'big')
-
-
-def test_real_voice3_extraction_if_available():
-    """Verify extracting Voice 3 sample from real SVC V1 dump if present."""
-    svc_v1_path = ROOT / 'private/work/decryption-mame/results/svc-port/269-v1.v1'
-    if not svc_v1_path.exists():
-        pytest.skip('SVC V1 ROM not found in private/')
-
-    svc_v1 = svc_v1_path.read_bytes()
-    sample3 = P.extract_sample_from_svc_v1(
-        svc_v1, P.VOICE3_SVC_OFFSET, P.VOICE3_SIZE, P.VOICE3_SHA256
-    )
-    assert len(sample3) == P.VOICE3_SIZE
-    assert hashlib.sha256(sample3).hexdigest() == P.VOICE3_SHA256
