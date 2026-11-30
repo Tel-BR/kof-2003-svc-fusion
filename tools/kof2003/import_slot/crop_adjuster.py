@@ -1,16 +1,19 @@
-"""Interactive keyboard-driven crop adjuster for KOF 2003 selection artwork.
+"""Interactive keyboard-driven crop adjuster and Color Edit tool for KOF 2003 selection artwork.
 
 Allows the owner to interactively adjust and fine-tune character artwork crops:
 1. Grid cell head crop (22x14 px) over the idle standing animation.
 2. Large portrait crop X (112x128 px) over victory illustration.
 3. Order portrait crop X (32x112 px) over victory illustration.
+4. Color Edit (C and D): customize the two extra color palettes for KOF 2003 (buttons C and D)
+   with live sprite preview and native Neo Geo 5-bit RGB sliders (0..31).
 
 Controls:
-- Arrow keys (Up, Down, Left, Right): Move crop by 1 px
-- Shift + Arrow keys: Move crop by 5 px
+- Arrow keys (Up, Down, Left, Right):
+  • In Crop Modes: Move crop by 1 px (Shift: 5 px)
+  • In Color Edit: Left/Right adjusts active RGB slider (Shift: 5 steps), Up/Down switches R/G/B channel
 - 1 / 2 / 3 or PageUp / PageDown: Switch character (Guile, Dhalsim, Chun-Li)
-- Tab: Switch crop mode (Head Crop, Victory Crop, Order Crop)
-- Ctrl+S or Enter or Save button: Write updated values to selection_<fighter>.py
+- Tab: Switch mode (Head Crop, Victory Crop, Order Crop, Color Edit)
+- Ctrl+S or Enter or Save button: Write updated values to selection_<fighter>.py or custom_palettes.json
 """
 from __future__ import annotations
 
@@ -31,6 +34,16 @@ sys.path.insert(0, str(HERE))
 from svc_extract import load_svc_rom
 from selection_source import render_idle, render_frame, _aligned_crop, PALETTE_BASE
 from selection_theme import get_theme, style_grid_cell, style_portrait_layers, style_order_layers, neogeo_to_rgb
+from custom_palettes import (
+    rgb5_to_neogeo,
+    neogeo_to_rgb5,
+    neogeo_to_rgb24,
+    neogeo_to_hex,
+    words_to_rgb_flat,
+    load_custom_palettes,
+    save_custom_palettes,
+    get_fighter_all_palettes,
+)
 
 FIGHTERS = [
     ("guile", "Guile (Slot $30)"),
@@ -38,13 +51,20 @@ FIGHTERS = [
     ("chunli", "Chun-Li (Slot $32)"),
 ]
 
+MODES = [
+    ("head", "Grade (22×14)"),
+    ("victory", "Retrato Grande (X)"),
+    ("order", "Retrato Ordem (X)"),
+    ("color", "🎨 Color Edit (Cores C e D)"),
+]
+
 
 class CropAdjusterApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("KOF 2003 × SVC — Ajuste Interativo de Crops")
-        self.geometry("980x720")
-        self.minsize(800, 600)
+        self.title("KOF 2003 × SVC — Ajuste Interativo de Crops & Color Edit")
+        self.geometry("1060x760")
+        self.minsize(860, 640)
         self.configure(bg="#1E1E24")
 
         self.program_path = PRIVATE / "work/decryption-mame/results/svc-program-mame/maincpu.bin"
@@ -63,11 +83,19 @@ class CropAdjusterApp(tk.Tk):
         self.svc_gfx = self.graphics_path.read_bytes()
 
         self.current_fighter_idx = 0
-        self.current_mode = "head"  # 'head', 'victory', 'order'
+        self.current_mode = "head"  # 'head', 'victory', 'order', 'color'
+
+        # Color edit state
+        self.custom_store = load_custom_palettes()
+        self.active_color_variant = "C"   # 'A', 'B', 'C', 'D'
+        self.selected_color_idx = 1       # 1..15
+        self.selected_rgb_channel = 0     # 0: R, 1: G, 2: B
+        self.updating_sliders = False     # Guard against feedback loops
 
         self.cached_idle = {}
         self.cached_victory = {}
         self.cached_palettes = {}
+        self.active_palettes = {}
         self.profiles = {}
 
         self.load_all_fighters()
@@ -78,7 +106,6 @@ class CropAdjusterApp(tk.Tk):
     def load_all_fighters(self):
         for key, label in FIGHTERS:
             mod = importlib.import_module("selection_" + key)
-            # Create a mutable copy of profile
             self.profiles[key] = dict(mod.PROFILE)
             profile = self.profiles[key]
 
@@ -111,6 +138,11 @@ class CropAdjusterApp(tk.Tk):
                 "victory_rgb": vic_rgbs,
             }
 
+            # 4-palette store for Color Edit
+            self.active_palettes[key] = get_fighter_all_palettes(
+                key, self.svc_prog, profile["svc_table"], self.custom_store
+            )
+
     def build_ui(self):
         # Top toolbar
         toolbar = tk.Frame(self, bg="#2A2A32", pady=8, padx=12)
@@ -130,7 +162,7 @@ class CropAdjusterApp(tk.Tk):
 
         tk.Label(toolbar, text="Modo de Ajuste:", fg="#E0E0E0", bg="#2A2A32", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
         self.mode_var = tk.StringVar(value="head")
-        for mode_key, mode_label in [("head", "Grade (22×14)"), ("victory", "Retrato Grande (X)"), ("order", "Retrato Ordem (X)")]:
+        for mode_key, mode_label in MODES:
             rb = tk.Radiobutton(
                 toolbar,
                 text=mode_label,
@@ -161,12 +193,12 @@ class CropAdjusterApp(tk.Tk):
         )
         save_btn.pack(side=tk.RIGHT, padx=6)
 
-        # Main content area (Left: Full sprite with crop box; Right: Live preview)
+        # Main content area (Left: Full sprite; Right: Live preview or Color Edit controls)
         content = tk.Frame(self, bg="#1E1E24")
         content.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
 
         # Left panel: Source Sprite
-        left_box = tk.LabelFrame(
+        self.left_box = tk.LabelFrame(
             content,
             text=" Sprite de Origem & Área de Corte ",
             fg="#4ADE80",
@@ -175,13 +207,14 @@ class CropAdjusterApp(tk.Tk):
             padx=8,
             pady=8,
         )
-        left_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.left_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
 
-        self.source_canvas = tk.Canvas(left_box, bg="#141418", highlightthickness=0)
+        self.source_canvas = tk.Canvas(self.left_box, bg="#141418", highlightthickness=0)
         self.source_canvas.pack(fill=tk.BOTH, expand=True)
+        self.source_canvas.bind("<Button-1>", self.on_source_canvas_click)
 
         # Right panel: Previews & Info
-        right_box = tk.LabelFrame(
+        self.right_box = tk.LabelFrame(
             content,
             text=" Visualização em Tempo Real (Padrão KOF 2003) ",
             fg="#4ADE80",
@@ -189,14 +222,16 @@ class CropAdjusterApp(tk.Tk):
             font=("Segoe UI", 10, "bold"),
             padx=8,
             pady=8,
-            width=360,
+            width=380,
         )
-        right_box.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(6, 0))
-        right_box.pack_propagate(False)
+        self.right_box.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(6, 0))
+        self.right_box.pack_propagate(False)
 
-        # Info coordinate label
+        # Container 1: Crop controls panel
+        self.crop_panel = tk.Frame(self.right_box, bg="#25252D")
+
         self.info_label = tk.Label(
-            right_box,
+            self.crop_panel,
             text="Coordenadas:",
             fg="#FFFFFF",
             bg="#25252D",
@@ -205,22 +240,20 @@ class CropAdjusterApp(tk.Tk):
         )
         self.info_label.pack(anchor=tk.W, pady=(0, 10))
 
-        # Preview canvas
-        self.preview_canvas = tk.Canvas(right_box, bg="#141418", width=340, height=360, highlightthickness=0)
+        self.preview_canvas = tk.Canvas(self.crop_panel, bg="#141418", width=340, height=360, highlightthickness=0)
         self.preview_canvas.pack(pady=10)
 
-        # Help / Instructions box
         help_text = (
             "Atalhos do Teclado:\n"
             " • Setas: Mover corte em 1 px\n"
             " • Shift + Setas: Mover corte em 5 px\n"
-            " • Tab: Alternar modo de corte\n"
+            " • Tab: Alternar modo de ajuste\n"
             " • PageUp / PageDown: Mudar lutador\n"
             " • Enter ou Ctrl+S: Salvar no código\n"
             " • R: Restaurar valores originais"
         )
-        help_lbl = tk.Label(
-            right_box,
+        self.help_lbl = tk.Label(
+            self.crop_panel,
             text=help_text,
             fg="#9CA3AF",
             bg="#1E1E24",
@@ -230,12 +263,16 @@ class CropAdjusterApp(tk.Tk):
             pady=8,
             relief=tk.SUNKEN,
         )
-        help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
+        self.help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
+
+        # Container 2: Color Edit panel
+        self.color_panel = tk.Frame(self.right_box, bg="#25252D")
+        self.build_color_edit_panel()
 
         # Status bar
         self.status_bar = tk.Label(
             self,
-            text="Pronto. Use as setas do teclado para ajustar.",
+            text="Pronto. Use as abas para ajustar crops ou editar cores.",
             fg="#A1A1AA",
             bg="#18181B",
             font=("Segoe UI", 9),
@@ -245,24 +282,221 @@ class CropAdjusterApp(tk.Tk):
         )
         self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
 
-    def bind_keys(self):
-        self.bind("<Left>", lambda e: self.move_crop(-1, 0))
-        self.bind("<Right>", lambda e: self.move_crop(1, 0))
-        self.bind("<Up>", lambda e: self.move_crop(0, -1))
-        self.bind("<Down>", lambda e: self.move_crop(0, 1))
+    def build_color_edit_panel(self):
+        """Construct the dedicated Color Edit controls inside self.color_panel."""
+        # Top title & variant selector
+        v_frame = tk.Frame(self.color_panel, bg="#25252D")
+        v_frame.pack(fill=tk.X, pady=(0, 8))
 
-        self.bind("<Shift-Left>", lambda e: self.move_crop(-5, 0))
-        self.bind("<Shift-Right>", lambda e: self.move_crop(5, 0))
-        self.bind("<Shift-Up>", lambda e: self.move_crop(0, -5))
-        self.bind("<Shift-Down>", lambda e: self.move_crop(0, 5))
+        tk.Label(v_frame, text="Paleta em Edição:", fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
+
+        var_subframe = tk.Frame(v_frame, bg="#25252D")
+        var_subframe.pack(fill=tk.X)
+
+        self.color_variant_var = tk.StringVar(value="C")
+        for v_code, v_title in [("A", "A (SVC)"), ("B", "B (SVC)"), ("C", "C (KOF)"), ("D", "D (KOF)")]:
+            rb = tk.Radiobutton(
+                var_subframe,
+                text=v_title,
+                value=v_code,
+                variable=self.color_variant_var,
+                command=self.on_color_variant_changed,
+                bg="#25252D",
+                fg="#FFFFFF",
+                selectcolor="#1E1E24",
+                activebackground="#25252D",
+                activeforeground="#F59E0B",
+                font=("Segoe UI", 9, "bold" if v_code in ("C", "D") else "normal"),
+            )
+            rb.pack(side=tk.LEFT, padx=2)
+
+        # Quick Copy buttons
+        copy_frame = tk.Frame(self.color_panel, bg="#25252D")
+        copy_frame.pack(fill=tk.X, pady=(0, 8))
+
+        self.btn_copy_a = tk.Button(
+            copy_frame,
+            text="📋 Copiar da Cor A",
+            command=lambda: self.copy_palette_from("A"),
+            bg="#374151",
+            fg="#FFFFFF",
+            font=("Segoe UI", 8),
+            relief=tk.FLAT,
+            padx=6,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_copy_a.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.btn_copy_b = tk.Button(
+            copy_frame,
+            text="📋 Copiar da Cor B",
+            command=lambda: self.copy_palette_from("B"),
+            bg="#374151",
+            fg="#FFFFFF",
+            font=("Segoe UI", 8),
+            relief=tk.FLAT,
+            padx=6,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_copy_b.pack(side=tk.LEFT, padx=4)
+
+        # Swatches grid title
+        tk.Label(
+            self.color_panel,
+            text="Cartela de Cores (Índices 1 a 15):",
+            fg="#4ADE80",
+            bg="#25252D",
+            font=("Segoe UI", 9, "bold"),
+        ).pack(anchor=tk.W, pady=(4, 2))
+
+        # Swatches frame (3 rows of 5)
+        self.swatches_frame = tk.Frame(self.color_panel, bg="#1E1E24", padx=6, pady=6, relief=tk.SUNKEN)
+        self.swatches_frame.pack(fill=tk.X, pady=(0, 8))
+
+        self.swatch_widgets = []
+        for i in range(1, 16):
+            r_idx = (i - 1) // 5
+            c_idx = (i - 1) % 5
+            box = tk.Label(
+                self.swatches_frame,
+                text=f"#{i}",
+                width=5,
+                height=2,
+                font=("Consolas", 8, "bold"),
+                relief=tk.SOLID,
+                bd=1,
+                cursor="hand2",
+            )
+            box.grid(row=r_idx, column=c_idx, padx=3, pady=3, sticky="nsew")
+            box.bind("<Button-1>", lambda e, idx=i: self.select_color_index(idx))
+            self.swatch_widgets.append(box)
+
+        for col in range(5):
+            self.swatches_frame.columnconfigure(col, weight=1)
+
+        # Color Detail & Sliders Box
+        sliders_box = tk.LabelFrame(
+            self.color_panel,
+            text=" Ajuste Neo Geo RGB555 (0 a 31) ",
+            fg="#F59E0B",
+            bg="#25252D",
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=6,
+        )
+        sliders_box.pack(fill=tk.X, pady=(0, 4))
+
+        # Selected color indicator header
+        ind_frame = tk.Frame(sliders_box, bg="#25252D")
+        ind_frame.pack(fill=tk.X, pady=(0, 6))
+
+        self.color_preview_box = tk.Label(
+            ind_frame,
+            text="",
+            width=8,
+            height=2,
+            relief=tk.SOLID,
+            bd=2,
+        )
+        self.color_preview_box.pack(side=tk.LEFT, padx=(0, 10))
+
+        self.color_info_label = tk.Label(
+            ind_frame,
+            text="Índice #1\nNeoGeo: 0x0000",
+            fg="#FFFFFF",
+            bg="#25252D",
+            font=("Consolas", 10, "bold"),
+            justify=tk.LEFT,
+        )
+        self.color_info_label.pack(side=tk.LEFT, anchor=tk.W)
+
+        # 3 Sliders: R, G, B
+        slider_grid = tk.Frame(sliders_box, bg="#25252D")
+        slider_grid.pack(fill=tk.X)
+
+        # Red
+        self.lbl_r = tk.Label(slider_grid, text="R (Vermelho):", fg="#EF4444", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_r.grid(row=0, column=0, sticky="w", pady=2)
+        self.val_r = tk.Label(slider_grid, text="0", fg="#EF4444", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_r.grid(row=0, column=1, sticky="w", pady=2)
+        self.scale_r = tk.Scale(
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#EF4444",
+            activebackground="#EF4444", highlightthickness=0, command=lambda v: self.on_slider_moved(0, int(v))
+        )
+        self.scale_r.grid(row=0, column=2, sticky="ew", padx=(4, 0), pady=2)
+
+        # Green
+        self.lbl_g = tk.Label(slider_grid, text="G (Verde):", fg="#22C55E", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_g.grid(row=1, column=0, sticky="w", pady=2)
+        self.val_g = tk.Label(slider_grid, text="0", fg="#22C55E", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_g.grid(row=1, column=1, sticky="w", pady=2)
+        self.scale_g = tk.Scale(
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#22C55E",
+            activebackground="#22C55E", highlightthickness=0, command=lambda v: self.on_slider_moved(1, int(v))
+        )
+        self.scale_g.grid(row=1, column=2, sticky="ew", padx=(4, 0), pady=2)
+
+        # Blue
+        self.lbl_b = tk.Label(slider_grid, text="B (Azul):", fg="#38BDF8", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_b.grid(row=2, column=0, sticky="w", pady=2)
+        self.val_b = tk.Label(slider_grid, text="0", fg="#38BDF8", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_b.grid(row=2, column=1, sticky="w", pady=2)
+        self.scale_b = tk.Scale(
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#38BDF8",
+            activebackground="#38BDF8", highlightthickness=0, command=lambda v: self.on_slider_moved(2, int(v))
+        )
+        self.scale_b.grid(row=2, column=2, sticky="ew", padx=(4, 0), pady=2)
+
+        slider_grid.columnconfigure(2, weight=1)
+
+        # Instructions / Help box
+        c_help_text = (
+            "Dicas do Color Edit:\n"
+            " • Clique direto no sprite ou na cartela para escolher a cor\n"
+            " • Setas Esquerda/Direita: Ajusta o slider ativo (Shift: 5)\n"
+            " • Setas Cima/Baixo: Alterna entre canais R, G e B\n"
+            " • C / D: Alterna edição entre Cor C e Cor D\n"
+            " • Enter ou Salvar: Grava as paletas C e D no projeto"
+        )
+        c_help_lbl = tk.Label(
+            self.color_panel,
+            text=c_help_text,
+            fg="#9CA3AF",
+            bg="#1E1E24",
+            font=("Segoe UI", 9),
+            justify=tk.LEFT,
+            padx=8,
+            pady=6,
+            relief=tk.SUNKEN,
+        )
+        c_help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
+
+    def bind_keys(self):
+        self.bind("<Left>", lambda e: self.on_arrow_key(-1, 0))
+        self.bind("<Right>", lambda e: self.on_arrow_key(1, 0))
+        self.bind("<Up>", lambda e: self.on_arrow_key(0, -1))
+        self.bind("<Down>", lambda e: self.on_arrow_key(0, 1))
+
+        self.bind("<Shift-Left>", lambda e: self.on_shift_arrow_key(-5, 0))
+        self.bind("<Shift-Right>", lambda e: self.on_shift_arrow_key(5, 0))
+        self.bind("<Shift-Up>", lambda e: self.on_shift_arrow_key(0, -5))
+        self.bind("<Shift-Down>", lambda e: self.on_shift_arrow_key(0, 5))
 
         self.bind("<Prior>", lambda e: self.cycle_fighter(-1))
         self.bind("<Next>", lambda e: self.cycle_fighter(1))
         self.bind("<Tab>", lambda e: self.cycle_mode())
         self.bind("<Return>", lambda e: self.save_current_profile())
         self.bind("<Control-s>", lambda e: self.save_current_profile())
-        self.bind("<r>", lambda e: self.reset_current_crop())
-        self.bind("<R>", lambda e: self.reset_current_crop())
+        self.bind("<r>", lambda e: self.reset_current_mode())
+        self.bind("<R>", lambda e: self.reset_current_mode())
+
+        # Color Edit shortcuts
+        self.bind("<c>", lambda e: self.set_color_variant("C"))
+        self.bind("<C>", lambda e: self.set_color_variant("C"))
+        self.bind("<d>", lambda e: self.set_color_variant("D"))
+        self.bind("<D>", lambda e: self.set_color_variant("D"))
 
     def on_fighter_selected(self, event=None):
         self.current_fighter_idx = self.fighter_combo.current()
@@ -278,11 +512,29 @@ class CropAdjusterApp(tk.Tk):
         self.refresh_display()
 
     def cycle_mode(self):
-        modes = ["head", "victory", "order"]
-        idx = (modes.index(self.current_mode) + 1) % len(modes)
-        self.current_mode = modes[idx]
+        mode_keys = [k for k, _ in MODES]
+        idx = (mode_keys.index(self.current_mode) + 1) % len(mode_keys)
+        self.current_mode = mode_keys[idx]
         self.mode_var.set(self.current_mode)
         self.refresh_display()
+
+    def on_arrow_key(self, dx: int, dy: int):
+        if self.current_mode == "color":
+            if dx != 0:
+                self.nudge_active_slider(dx)
+            elif dy != 0:
+                self.cycle_rgb_channel(dy)
+        else:
+            self.move_crop(dx, dy)
+
+    def on_shift_arrow_key(self, dx: int, dy: int):
+        if self.current_mode == "color":
+            if dx != 0:
+                self.nudge_active_slider(dx)
+            elif dy != 0:
+                self.cycle_rgb_channel(dy // 5)
+        else:
+            self.move_crop(dx, dy)
 
     def move_crop(self, dx: int, dy: int):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -301,18 +553,132 @@ class CropAdjusterApp(tk.Tk):
 
         self.refresh_display()
 
-    def reset_current_crop(self):
+    def reset_current_mode(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        mod = importlib.import_module("selection_" + fighter_key)
-        self.profiles[fighter_key] = dict(mod.PROFILE)
-        self.status_bar.config(text="Corte restaurado aos valores do arquivo.")
+        if self.current_mode == "color":
+            # Revert custom palettes from file
+            self.custom_store = load_custom_palettes()
+            self.active_palettes[fighter_key] = get_fighter_all_palettes(
+                fighter_key, self.svc_prog, self.profiles[fighter_key]["svc_table"], self.custom_store
+            )
+            self.status_bar.config(text=f"Paletas de {fighter_key.upper()} restauradas aos valores do arquivo.")
+            self.refresh_display()
+        else:
+            mod = importlib.import_module("selection_" + fighter_key)
+            self.profiles[fighter_key] = dict(mod.PROFILE)
+            self.status_bar.config(text="Corte restaurado aos valores do arquivo.")
+            self.refresh_display()
+
+    # -------------------------------------------------------------------------
+    # Color Edit Operations
+    # -------------------------------------------------------------------------
+    def on_color_variant_changed(self):
+        self.active_color_variant = self.color_variant_var.get()
+        # Enable or disable editing for native vs custom
+        is_custom = self.active_color_variant in ("C", "D")
+        state = tk.NORMAL if is_custom else tk.DISABLED
+        self.scale_r.config(state=state)
+        self.scale_g.config(state=state)
+        self.scale_b.config(state=state)
+        self.btn_copy_a.config(state=state)
+        self.btn_copy_b.config(state=state)
         self.refresh_display()
 
+    def set_color_variant(self, variant: str):
+        if self.current_mode == "color" and variant in ("A", "B", "C", "D"):
+            self.color_variant_var.set(variant)
+            self.on_color_variant_changed()
+
+    def copy_palette_from(self, source_var: str):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        if self.active_color_variant not in ("C", "D"):
+            return
+        src_words = self.active_palettes[fighter_key][source_var]
+        self.active_palettes[fighter_key][self.active_color_variant] = list(src_words)
+        self.status_bar.config(text=f"Paleta {self.active_color_variant} copiada de {source_var} com sucesso!")
+        self.refresh_display()
+
+    def select_color_index(self, idx: int):
+        if 1 <= idx <= 15:
+            self.selected_color_idx = idx
+            self.refresh_display()
+
+    def cycle_rgb_channel(self, step: int):
+        self.selected_rgb_channel = (self.selected_rgb_channel + step) % 3
+        self.refresh_color_sliders_ui()
+
+    def nudge_active_slider(self, delta: int):
+        scales = [self.scale_r, self.scale_g, self.scale_b]
+        active_scale = scales[self.selected_rgb_channel]
+        cur_val = active_scale.get()
+        new_val = max(0, min(31, cur_val + delta))
+        active_scale.set(new_val)
+        self.on_slider_moved(self.selected_rgb_channel, new_val)
+
+    def on_slider_moved(self, channel: int, new_val: int):
+        if self.updating_sliders:
+            return
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        if self.active_color_variant not in ("C", "D"):
+            return
+
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+        old_word = words[self.selected_color_idx]
+        r5, g5, b5 = neogeo_to_rgb5(old_word)
+        dark = (old_word >> 15) & 1
+
+        if channel == 0:
+            r5 = new_val
+        elif channel == 1:
+            g5 = new_val
+        elif channel == 2:
+            b5 = new_val
+
+        new_word = rgb5_to_neogeo(r5, g5, b5, dark)
+        words[self.selected_color_idx] = new_word
+
+        # Fast partial refresh: update preview box and canvas without recreating entire panel
+        self.refresh_display_color_edit_fast()
+
+    def on_source_canvas_click(self, event):
+        if self.current_mode != "color":
+            return
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        idle = self.cached_idle[fighter_key]
+
+        scale = 3
+        ox, oy = 30, 20
+        px = (event.x - ox) // scale
+        py = (event.y - oy) // scale
+
+        if 0 <= px < idle.width and 0 <= py < idle.height:
+            pixel_val = idle.getpixel((px, py))
+            if 1 <= pixel_val <= 15:
+                self.select_color_index(pixel_val)
+                self.status_bar.config(text=f"Cor selecionada pelo clique no sprite: Índice #{pixel_val}")
+
+    # -------------------------------------------------------------------------
+    # Display Refresh Logic
+    # -------------------------------------------------------------------------
     def refresh_display(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         profile = self.profiles[fighter_key]
         theme = get_theme(profile.get("team", "special_ops"))
 
+        if self.current_mode == "color":
+            # Switch right panel
+            self.crop_panel.pack_forget()
+            self.color_panel.pack(fill=tk.BOTH, expand=True)
+            self.left_box.config(text=f" Sprite Idle — {profile['name']} [Modo Color Edit] ")
+            self.refresh_color_edit_view()
+        else:
+            # Switch right panel
+            self.color_panel.pack_forget()
+            self.crop_panel.pack(fill=tk.BOTH, expand=True)
+            self.left_box.config(text=" Sprite de Origem & Área de Corte ")
+            self.refresh_crop_view(fighter_key, profile, theme)
+
+    def refresh_crop_view(self, fighter_key: str, profile: dict, theme):
         # Update info text
         if self.current_mode == "head":
             x, y, w, h = profile["head_crop"]
@@ -329,7 +695,6 @@ class CropAdjusterApp(tk.Tk):
         scale = 3
         if self.current_mode == "head":
             idle = self.cached_idle[fighter_key].copy()
-            # Apply palette for display
             rgb_flat = self.cached_palettes[fighter_key]["grid_rgb"]
             full_rgb = rgb_flat + [0] * (768 - len(rgb_flat))
             idle.putpalette(full_rgb)
@@ -338,14 +703,12 @@ class CropAdjusterApp(tk.Tk):
             self._src_photo = ImageTk.PhotoImage(disp)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
-            # Draw bounding box
             x, y, w, h = profile["head_crop"]
             bx0, by0 = 20 + x * scale, 20 + y * scale
             bx1, by1 = bx0 + w * scale, by0 + h * scale
             self.source_canvas.create_rectangle(bx0, by0, bx1, by1, outline="#EF4444", width=2)
             self.source_canvas.create_text(bx0, by0 - 8, text=f"({x}, {y})", fill="#EF4444", anchor=tk.W, font=("Segoe UI", 9, "bold"))
         else:
-            # Victory layers composite
             v_layers = self.cached_victory[fighter_key]
             dx = profile["victory_dx"]
             total_w = max(v_layers[0].width, v_layers[1].width + dx)
@@ -377,13 +740,11 @@ class CropAdjusterApp(tk.Tk):
         # Render Right: Live Preview
         self.preview_canvas.delete("all")
         if self.current_mode == "head":
-            # Styled 24x16 grid cell
             x, y, w, h = profile["head_crop"]
             crop = self.cached_idle[fighter_key].crop((x, y, x + w, y + h))
             raw_pal = self.cached_palettes[fighter_key]["grid_raw"]
             styled_cell, new_pal_bytes = style_grid_cell(crop, raw_pal, theme)
 
-            # Palette for preview
             words = [int.from_bytes(new_pal_bytes[i:i + 2], "big") for i in range(0, 32, 2)]
             preview_rgb = []
             for w in words:
@@ -398,12 +759,8 @@ class CropAdjusterApp(tk.Tk):
             self.preview_canvas.create_text(170, 30, text="Célula da Grade (Zoom 8x):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 110, anchor=tk.CENTER, image=self._cell_photo)
             self.preview_canvas.create_text(
-                170,
-                190,
-                text="Moldura Branca + Fundo Verde KOF\n+ Contorno Branco Automático",
-                fill="#4ADE80",
-                justify=tk.CENTER,
-                font=("Segoe UI", 9),
+                170, 190, text="Moldura Branca + Fundo Verde KOF\n+ Contorno Branco Automático",
+                fill="#4ADE80", justify=tk.CENTER, font=("Segoe UI", 9)
             )
         elif self.current_mode == "victory":
             v_layers = self.cached_victory[fighter_key]
@@ -412,7 +769,6 @@ class CropAdjusterApp(tk.Tk):
             cropped_layers = tuple(_aligned_crop(im, x, crop_x, (112, 128)) for im, x in zip(v_layers, (0, dx)))
             pals = self.cached_palettes[fighter_key]["victory_rgb"]
 
-            # Pure authentic composite for preview
             comp = Image.new("RGBA", (112, 128), (0, 0, 0, 0))
             for l_idx, (layer, ox) in enumerate(zip(cropped_layers, (0, dx))):
                 l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
@@ -445,8 +801,138 @@ class CropAdjusterApp(tk.Tk):
             self.preview_canvas.create_text(170, 20, text="Retrato de Ordem (32×112):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._order_photo)
 
+    def refresh_color_edit_view(self):
+        """Full refresh for Color Edit mode: renders idle sprite with active palette and updates UI."""
+        self.refresh_color_sprite_on_canvas()
+        self.refresh_color_swatches()
+        self.refresh_color_sliders_ui()
+
+    def refresh_color_sprite_on_canvas(self):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        idle = self.cached_idle[fighter_key].copy()
+
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+        rgb_flat = words_to_rgb_flat(words)
+        full_rgb = rgb_flat + [0] * (768 - len(rgb_flat))
+        idle.putpalette(full_rgb)
+
+        scale = 3
+        disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
+        self._src_photo = ImageTk.PhotoImage(disp)
+
+        self.source_canvas.delete("all")
+        ox, oy = 30, 20
+        self.source_canvas.create_image(ox, oy, anchor=tk.NW, image=self._src_photo)
+
+        info_header = f"Pose Parada — Exibindo Paleta {self.active_color_variant}"
+        if self.active_color_variant in ("A", "B"):
+            info_header += " (Nativa do SVC — Somente Leitura)"
+        else:
+            info_header += " (KOF Extra — Totalmente Editável)"
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill="#4ADE80", anchor=tk.W, font=("Segoe UI", 9, "bold"))
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="💡 Clique em qualquer parte do sprite acima para selecionar a cor correspondente!", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
+
+    def refresh_color_swatches(self):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+
+        for i, box in enumerate(self.swatch_widgets, start=1):
+            w = words[i]
+            hex_color = neogeo_to_hex(w)
+            r, g, b = neogeo_to_rgb24(w)
+            # Choose text color (black or white) for readability
+            luminance = 0.299 * r + 0.587 * g + 0.114 * b
+            fg_color = "#000000" if luminance > 128 else "#FFFFFF"
+
+            is_selected = (i == self.selected_color_idx)
+            border_color = "#F59E0B" if is_selected else "#374151"
+            border_w = 3 if is_selected else 1
+
+            box.config(
+                bg=hex_color,
+                fg=fg_color,
+                highlightbackground=border_color,
+                highlightcolor=border_color,
+                highlightthickness=border_w,
+            )
+
+    def refresh_color_sliders_ui(self):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+        word = words[self.selected_color_idx]
+        r5, g5, b5 = neogeo_to_rgb5(word)
+        hex_color = neogeo_to_hex(word)
+
+        # Update preview box and text
+        self.color_preview_box.config(bg=hex_color)
+        channel_names = ["R", "G", "B"]
+        self.color_info_label.config(
+            text=f"Índice #{self.selected_color_idx} [Canal ativo: {channel_names[self.selected_rgb_channel]}]\n"
+                 f"Hex: {hex_color} | NeoGeo: 0x{word:04X}"
+        )
+
+        # Highlight active channel label
+        self.lbl_r.config(underline=0 if self.selected_rgb_channel == 0 else -1)
+        self.lbl_g.config(underline=0 if self.selected_rgb_channel == 1 else -1)
+        self.lbl_b.config(underline=0 if self.selected_rgb_channel == 2 else -1)
+
+        # Update sliders and numbers without retriggering callback
+        self.updating_sliders = True
+        self.scale_r.set(r5)
+        self.val_r.config(text=str(r5))
+        self.scale_g.set(g5)
+        self.val_g.config(text=str(g5))
+        self.scale_b.set(b5)
+        self.val_b.config(text=str(b5))
+        self.updating_sliders = False
+
+    def refresh_display_color_edit_fast(self):
+        """Fast update when moving a slider: redraws canvas and swatch without reconstructing frames."""
+        self.refresh_color_sprite_on_canvas()
+        self.refresh_color_swatches()
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+        word = words[self.selected_color_idx]
+        r5, g5, b5 = neogeo_to_rgb5(word)
+        hex_color = neogeo_to_hex(word)
+
+        self.color_preview_box.config(bg=hex_color)
+        channel_names = ["R", "G", "B"]
+        self.color_info_label.config(
+            text=f"Índice #{self.selected_color_idx} [Canal ativo: {channel_names[self.selected_rgb_channel]}]\n"
+                 f"Hex: {hex_color} | NeoGeo: 0x{word:04X}"
+        )
+        self.val_r.config(text=str(r5))
+        self.val_g.config(text=str(g5))
+        self.val_b.config(text=str(b5))
+
+    # -------------------------------------------------------------------------
+    # Save Logic
+    # -------------------------------------------------------------------------
     def save_current_profile(self, event=None):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
+
+        if self.current_mode == "color":
+            # Save custom palettes C and D
+            if fighter_key not in self.custom_store:
+                self.custom_store[fighter_key] = {}
+            self.custom_store[fighter_key]["C"] = list(self.active_palettes[fighter_key]["C"])
+            self.custom_store[fighter_key]["D"] = list(self.active_palettes[fighter_key]["D"])
+
+            save_custom_palettes(self.custom_store)
+
+            self.status_bar.config(
+                text=f"✓ Paletas C e D de {fighter_key.upper()} salvas com sucesso em custom_palettes.json!"
+            )
+            messagebox.showinfo(
+                "Paletas Salvas",
+                f"Paletas C e D de {fighter_key.upper()} foram gravadas com sucesso em:\ncustom_palettes.json\n\n"
+                f"• Cor C: 16 palavras Neo Geo RGB555\n"
+                f"• Cor D: 16 palavras Neo Geo RGB555\n\n"
+                "As cores salvas já estão prontas para serem usadas pelo KOF 2003!",
+            )
+            return
+
         profile = self.profiles[fighter_key]
         filepath = HERE / f"selection_{fighter_key}.py"
 
