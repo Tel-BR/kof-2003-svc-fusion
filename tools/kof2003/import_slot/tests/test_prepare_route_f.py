@@ -52,7 +52,7 @@ def test_preparation_writes_the_same_sorted_little_endian_pack_twice(candidate):
     m1 = bytes(6) + struct.pack("<BHHB", 0, 1, 1, 0xD7) + struct.pack("<BHHB", 0, 2, 2, 0xDF)
     entries = [sample(4094, 512, 12, second, gain_trim_db=6.020599913279624),
                sample(1, 256, 6, first)]
-    pack = candidate / "candidate/roms/route-f.pack"
+    pack = candidate / "candidate/roms/route-f.bin"
 
     result = prepare(candidate, entries, bytes(256) + first + second, m1)
     assert result.returncode == 0, result.stderr
@@ -94,4 +94,4 @@ def test_preparation_rejects_unverified_data_without_writing_a_pack(candidate, p
 
     assert result.returncode != 0
     assert diagnostic in result.stderr
-    assert not (candidate / "candidate/roms/route-f.pack").exists()
+    assert not (candidate / "candidate/roms/route-f.bin").exists()

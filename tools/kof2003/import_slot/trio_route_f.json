@@ -1,0 +1,35 @@
+[
+  {
+    "sample_id": 1,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "intro",
+    "category": "voice",
+    "offset": 5425408,
+    "length": 7424,
+    "sha256": "0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f",
+    "descriptor_address": 23502
+  },
+  {
+    "sample_id": 2,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "intro",
+    "category": "voice",
+    "offset": 1115904,
+    "length": 18176,
+    "sha256": "34fcbb00c914f6dc84b86d107e7f5efe5c50a314714e6dae31aca107ddfdcff8",
+    "descriptor_address": 23658
+  },
+  {
+    "sample_id": 3,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "intro",
+    "category": "voice",
+    "offset": 5356288,
+    "length": 7936,
+    "sha256": "12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac",
+    "descriptor_address": 23322
+  }
+]

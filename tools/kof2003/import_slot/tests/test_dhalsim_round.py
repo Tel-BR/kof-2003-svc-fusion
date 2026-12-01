@@ -1,4 +1,4 @@
-"""Dhalsim's pre-fight declaration, two-part intro voice and coexistence with the trio (ticket 10).
+"""Dhalsim's pre-fight declaration, Route F intro voice and coexistence with the trio (ticket 10).
 
 Uses the decrypted SVC donors and private candidate ROMs when available; skips otherwise.
 """
@@ -44,15 +44,15 @@ def test_without_the_voice_every_script_is_silent(dhalsim):
     assert all(sound is None for sounds in sounds_by_action(steps).values() for sound in sounds)
 
 
-def test_with_the_voice_intro_requests_both_parts_at_step_1_and_step_6(dhalsim):
+def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     state, silent = dhalsim_round.round_tables(dhalsim)
-    voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=intro_voice.DHALSIM)
+    voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=True)
     assert voiced_state == state
-    assert len(voiced) == len(silent) + 4  # two 2-byte sound words
+    assert len(voiced) == len(silent) + 2
     scripts = sounds_by_action(voiced)
-    assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0x4051), (6, 0x4052)]
+    assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
     triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
-    assert triggers == [(INTRO, 0x4051), (INTRO, 0x4052)]
+    assert triggers == [(INTRO, 0xE002)]
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():
@@ -64,16 +64,16 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
         stage = Path(tmp)
         guile_out = stage / 'guile'
         dhalsim_out = stage / 'dhalsim'
-        guile_round.prepare(SVC_PROGRAM, c5, c6, SELECTION_ROMS, guile_out, voice=intro_voice.GUILE)
-        dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=intro_voice.DHALSIM)
+        guile_round.prepare(SVC_PROGRAM, c5, c6, SELECTION_ROMS, guile_out, voice=True)
+        dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=True)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
-        assert fighter.blobs['sound'] == b'\x40\x51\x40\x52\xff\xff'
+        assert fighter.blobs['sound'] == bytes.fromhex('E002 FFFF')
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * INTRO))
         assert len(intro) == 28 and sum(s['duration'] for s in intro) == 130
         assert sum(s['duration'] for s in intro[1:6]) == 25
-        assert [(i, s['sound']) for i, s in enumerate(intro) if s['sound']] == [(1, 0x4051), (6, 0x4052)]
+        assert [(i, s['sound']) for i, s in enumerate(intro) if s['sound']] == [(1, 0xE002)]
         assert intro[-1]['control_a'] & svc.END_HOLD
         stance = svc.decode_script(steps, 2 * svc.word(steps, 0))
         assert stance[-1]['control_a'] & svc.END_RESTART

@@ -96,7 +96,7 @@ static int read_directory(size_t length) {
 }
 
 int kof_route_f_load(const char *rom_dir) {
-    static const char filename[] = "/route-f.pack";
+    static const char filename[] = "/route-f.bin";
     size_t dir_len = strlen(rom_dir);
     char *path = malloc(dir_len + sizeof(filename));
     if (!path) return -1;
@@ -111,12 +111,12 @@ int kof_route_f_load(const char *rom_dir) {
         pack_data = read_pack(file, &length);
         fclose(file);
         if (!pack_data || read_directory(length)) {
-            fprintf(stderr, "[route-f] invalid route-f.pack in the candidate ROM directory\n");
+            fprintf(stderr, "[route-f] invalid route-f.bin in the candidate ROM directory\n");
             kof_route_f_shutdown();
             return -1;
         }
     } else if (open_error != ENOENT) {
-        fprintf(stderr, "[route-f] cannot open route-f.pack: %s\n", strerror(open_error));
+        fprintf(stderr, "[route-f] cannot open route-f.bin: %s\n", strerror(open_error));
         return -1;
     }
 

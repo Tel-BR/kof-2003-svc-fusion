@@ -10,13 +10,25 @@ import struct
 from tempfile import NamedTemporaryFile
 
 PRIVATE = Path(__file__).resolve().parents[3] / "private"
-PACK_NAME = "route-f.pack"
+PACK_NAME = "route-f.bin"
 HEADER = struct.Struct("<4sHHI")
 ENTRY = struct.Struct("<HBBB3xIII")
 CATEGORIES = {"voice": 0, "sfx": 1}
 REQUIRED = {"sample_id", "slot", "fighter", "role", "category", "offset", "length",
             "sha256", "descriptor_address"}
 PAGE_SIZE = 256
+
+
+TRIO_VOICE_MANIFEST = Path(__file__).with_name('trio_route_f.json')
+
+
+def trio_intro_word(slot):
+    entries = json.loads(TRIO_VOICE_MANIFEST.read_text(encoding='utf-8'))
+    samples = [entry['sample_id'] for entry in entries
+               if (entry['slot'], entry['role'], entry['category']) == (slot, 'intro', 'voice')]
+    if len(samples) != 1 or not 1 <= samples[0] <= 0xFFE:
+        raise ValueError(f'expected one Route F intro voice for slot ${slot:02X}')
+    return 0xE000 | samples[0]
 
 
 def private_path(path):

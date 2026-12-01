@@ -110,25 +110,15 @@ Slot `$30` authentic round intro sequence:
 - **Animation:** SVC animation 348 (adjusts sunglasses, draws comb, combs hair, pockets comb).
   - 26 display frames, 84 ticks total, ending with `END_HOLD` (`0x00`).
   - Frames and step script compiled into Added Space (`$80000+` in Graphics Set, Bank 1 and Bank 2 table expansions).
-- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) set to `b'\xff\xff\xff\xff'` at index `$30`, ensuring universal dispatch to generic `action $0370` across all opponent pairings.
-- **Intro Voice Sample (+10):**
-  - Source: SVC V1 offset `$52C900`, 7,424 bytes (29 pages), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`.
-  - Allocated strictly within Route B Safe VROM pages: Run 61 (`$CDAA00..$CDC700`, pages `$CDAA..$CDC6`, offset `$4DAA00` in `271-v2c.v2`).
-  - M1 sound driver (corrected 2026-11-29): Group 1, **row 2** at `$441C` (priority and level byte copied from the SVC row at `$5BCE`, pages `$CDAA`-`$CDC6`), validity bit 5 (`$20`) at `$3F04`. Row 1 is unusable: its argument byte `$01` can reach the driver NMI as a system command, which silenced the voice and changed the round-start music and announcer in `cand-guile` ([ticket 04](../specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md)).
-  - 68000 sound table: entry `0x4F` at `$16D60` mapped to command `$1A02`.
-  - Installed by `tools/kof2003/import_slot/intro_voice.py` (voice only, no attack voices, no driver code change); the intro is compiled with `guile_round.py --voice`. Verified by the YM2610 key-on trace: one key-on 17 frames into the intro, every native sound unchanged.
-  - Step script audio trigger: opcode `0xFC` (`0x00737A`) triggered on authentic animation frame (step 1 / frame 1) using KOF sound word `$404F`.
+- **Rival Scanner Tables:** `$052C00` (P1) and `$052D00` (P2) set to terminators at index `$30`, ensuring universal dispatch to generic `action $0370` across all opponent pairings.
+- **Intro voice (+10):** SVC V1 offset `$52C900`, 7,424 bytes (29 pages), sound word `$09CA`, M1 descriptor `$5BCE`, SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`. Route F word `$E001` fires once after display step 0, at the start of step 1. The candidate's `route-f.bin` holds the verified sample. The trio's Route B installation is retired.
+- **Rebuild and proof:** Use the [Pre-fight & Intro playbook](../playbooks/pre-fight-intro.md#2-stage-tools--ferramentas-da-etapa) and the [Route F migration ticket](../specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md).
 
 _PT-BR: Sequência autêntica de entrada de round do slot `$30`:_
 - _**Ação:** `action D0 = $0370` mapeada para o Estado `$0C0` (`H_ROUND_ENTRY`)._
 - _**Animação:** SVC animação 348 (ajeita óculos escuros, saca pente, penteia o cabelo, guarda pente)._
   - _26 quadros exibidos, 84 ticks no total, finalizando com `END_HOLD` (`0x00`)._
   - _Quadros e script de passos compilados no Espaço Acrescentado (`$80000+` no Conjunto Gráfico, expansões dos Bancos 1 e 2)._
-- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com `b'\xff\xff\xff\xff'` no índice `$30`, garantindo despacho universal para `action $0370` contra qualquer oponente._
-- _**Amostra de Voz de Entrada (+10):**_
-  - _Origem: SVC V1 offset `$52C900`, 7.424 bytes (29 páginas), SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`._
-  - _Alocada estritamente nas páginas seguras da Rota B na VROM: Run 61 (`$CDAA00..$CDC700`, páginas `$CDAA..$CDC6`, offset `$4DAA00` no `271-v2c.v2`)._
-  - _Driver de som M1 (corrigido em 29/11/2026): Grupo 1, **linha 2** em `$441C` (prioridade e nível copiados da linha do SVC em `$5BCE`, páginas `$CDAA`-`$CDC6`), bit de validade 5 (`$20`) em `$3F04`. A linha 1 não serve: o byte de argumento `$01` pode chegar à NMI do driver como comando de sistema, o que calou a voz e mudou a música e o narrador do início do round no `cand-guile`._
-  - _Tabela de som do 68000: entrada `0x4F` em `$16D60` mapeada para o comando `$1A02`._
-  - _Instalada pelo `intro_voice.py` (só a voz, sem vozes de golpe nem mudança no código do driver); a intro é compilada com `guile_round.py --voice`. Conferida pelo registro de amostras do YM2610: um início 17 quadros após o começo da intro, todos os sons nativos iguais._
-  - _Disparo de áudio no script de passos: opcode `0xFC` (`0x00737A`) acionado no quadro autêntico da animação (passo 1 / quadro 1) com a palavra de som KOF `$404F`._
+- _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com terminadores no índice `$30`, garantindo despacho universal para `action $0370` contra qualquer oponente._
+- _**Voz de intro (+10):** SVC V1 no offset `$52C900`, 7.424 bytes (29 páginas), som `$09CA`, descritor M1 `$5BCE`, SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`. A palavra `$E001` da Rota F dispara uma vez após o passo de exibição 0, no início do passo 1. O `route-f.bin` do candidato leva a amostra verificada. A instalação pela Rota B foi aposentada no trio._
+- _**Reconstrução e prova:** siga o roteiro de Pré-luta e Intro e o ticket de migração para a Rota F indicados acima._

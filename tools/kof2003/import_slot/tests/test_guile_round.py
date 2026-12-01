@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
 
 import guile_round  # noqa: E402
-import intro_voice  # noqa: E402
 import match_install as match  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
@@ -40,16 +39,16 @@ def test_without_the_voice_every_script_is_silent(guile):
 
 
 def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
-    _, steps = guile_round.round_tables(guile, voice=intro_voice.GUILE)
+    _, steps = guile_round.round_tables(guile, voice=True)
     scripts = sounds_by_action(steps)
     # SVC animation 348 places its sound command between display frames 0 and 1.
-    assert scripts[INTRO][:3] == [None, 0x404F, None]
+    assert scripts[INTRO][:3] == [None, 0xE001, None]
     triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
-    assert triggers == [(INTRO, 0x404F)]
+    assert triggers == [(INTRO, 0xE001)]
 
 
 def test_the_voice_changes_nothing_but_the_sound_trigger(guile):
     state, silent = guile_round.round_tables(guile)
-    voiced_state, voiced = guile_round.round_tables(guile, voice=intro_voice.GUILE)
+    voiced_state, voiced = guile_round.round_tables(guile, voice=True)
     assert voiced_state == state
     assert len(voiced) == len(silent) + 2  # the one sound word

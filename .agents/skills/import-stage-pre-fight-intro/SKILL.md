@@ -1,6 +1,6 @@
 ---
 name: import-stage-pre-fight-intro
-description: Execute or verify an imported fighter's Pre-fight & Intro Import Stage with the clean ADR 0005 pipeline. Covers Order Select leader registration, match HUD name plates and life-bar leader highlight, template-free match composition, the authentic SVC round entrance ($0C0/$0370) with release to neutral, intro voices on safe Route B pages, the Rehearsal candidate and stage counts. Use for pre-fight/intro tickets, a new fighter's round entrance or voice, and Rehearsal rebuilds after Selection, HUD or intro changes. Combat stages need their own specification.
+description: Execute or verify an imported fighter's Pre-fight & Intro Import Stage with the clean ADR 0005 pipeline. Covers Order Select leader registration, match HUD name plates and life-bar leader highlight, template-free match composition, the authentic SVC round entrance ($0C0/$0370) with release to neutral, intro voices through Route F, the Rehearsal candidate and stage counts. Use for pre-fight/intro tickets, a new fighter's round entrance or voice, and Rehearsal rebuilds after Selection, HUD or intro changes. Combat stages need their own specification.
 ---
 
 ## Operational Procedure
@@ -9,34 +9,24 @@ description: Execute or verify an imported fighter's Pre-fight & Intro Import St
    ticket. Read the playbook's section 1, including the banned list, and the
    fighter's declaration. If the fighter, voice placement or proof level is not
    yet decided by the owner, stop and take it through `/wayfinder` → `/to-spec`.
-   Ask about voice placement only when the sample is larger than every free safe run.
-2. Establish the donor facts. The entrance animation must end on a held pose.
-   Identify the voice by ear from a decoded WAV under `private/`. Check its page
-   count against a free Route B run. Use an M1 row outside `$00/$01/$03` and a
-   step at index 1 or later.
-3. Prepare declarations with the per-fighter `*_round.py`, chaining the chips. Apply
-   `match_hud.py` to the approved Selection, then compose with
-   `match_install.py --round-intro` and install voices with `intro_voice.py`.
-   Follow playbook section 2. Run the focused battery in section 3. Read tool or
-   test internals only when something fails or must be extended.
-4. Run `prepare.py` twice and require identical hashes. Build the probe/trace
-   player and run the runtime tests and the integration checks. Capture and
-   **look at** every proof (section 5). Repoint `Jogar-Ensaio.cmd` only when the
-   set passes and no other ticket holds `rehearsal`, then run `-Smoke` and tell
-   the owner how to test.
-5. Update the declaration using playbook section 6. Record T/E/R/I in the ticket
-   and the ledger, counting shared work once, with `?` and `≥` used honestly.
-   Run the full active suite and `/code-review`, commit only task files and update
-   the map. Speak to the owner in Brazilian Portuguese and ask questions through
-   the interactive tool.
 
-```powershell
-$env:PYTHONPATH = 'tools/kof2003'
-python tools/kof2003/import_slot/match_install.py --help
-python tools/kof2003/import_slot/intro_voice.py --help
-python -m pytest -q tools/kof2003/import_slot/tests/test_intro_voice.py tools/kof2003/import_slot/tests/test_match_install.py
-python -m pytest -q tools/kof2003/match/tests/test_round_intro_runtime.py
-```
+2. Establish the donor facts. Confirm the held final pose and identify the
+   intro voice by ear from a private WAV. Record the donor descriptor, sound
+   word, offset, length and SHA-256. Assign the Route F sample ID and confirm
+   its compiled display step.
+3. Prepare the declarations and cumulative candidate from the approved
+   Selection using playbook section 2. The trio CLI verifies V1/V2/M1 and the
+   68000 sound table, and adds the private `roms/route-f.bin`. Prepare twice and
+   compare hashes. Build a third set with `--unvoiced` as the replay control.
+4. Build the probe and trace player, then run the checks in playbook sections
+   3–5. Require one Route F play/end per intro and stock YM2610 equality
+   against the unvoiced build. Inspect the lifecycle and visual proofs.
+   Repoint `Jogar-Ensaio.cmd` only after the checks pass and the parallel-work
+   report permits it. Run `-Smoke` and tell the owner how to reach each intro.
+5. Update the declarations, record T/E/R/I in the ticket and ledger, and run
+   the full active suite and `/code-review`. Commit the task files and update
+   the map. Speak to the owner in Brazilian Portuguese and ask questions
+   through the interactive tool.
 
 ## Context Pointers
 
@@ -56,10 +46,11 @@ checkout, resolve the same repository-relative suffixes from its actual root.
 - **On HUD failure:** [match_hud.py](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/tools/kof2003/import_slot/match_hud.py),
   [HUD ticket 02](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/docs/specs/special-ops-pre-fight-intro/issues/02-match-hud-name-plates-and-leader-indicator.md),
   [life-bar ticket 11](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/docs/specs/special-ops-pre-fight-intro/issues/11-restore-leader-marker-to-life-bar.md).
-- **On voice or announcer change:** [intro_voice.py](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/tools/kof2003/import_slot/intro_voice.py),
-  [YM2610 trace](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/tools/kof2003/match/ym_trace.py),
-  [Guile voice record](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/docs/specs/special-ops-pre-fight-intro/issues/04-guile-intro-animation-and-voice.md),
-  [split voice record](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/docs/specs/special-ops-pre-fight-intro/issues/10-dhalsim-intro-voice-placement.md).
+- **On voice or announcer change:** [Route F spec](../../../docs/specs/native-audio-route-f/spec.md),
+  [trio preparation](../../../tools/kof2003/import_slot/prepare_trio_route_f.py),
+  [normal-menu audio proof](../../../tools/kof2003/match/tests/test_route_f_trio_runtime.py).
+  The [migration ticket](../../../docs/specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md)
+  records the trio's Route B retirement and links the candidate handoff.
 - **On lifecycle or proof failure:** [Runtime tests](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/tools/kof2003/match/tests/test_round_intro_runtime.py),
   [intro_proof.py](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/tools/kof2003/match/intro_proof.py),
   [Lifecycle ticket 07](file:///C:/Users/Admin/Projetos-vibecoding/kof2003-svc-recomp/docs/specs/special-ops-pre-fight-intro/issues/07-announcer-sync-and-neutral-transition.md).
