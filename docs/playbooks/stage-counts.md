@@ -237,7 +237,7 @@ _PT-BR: Esta tabela consolida a etapa 2 a partir das contagens registradas em ca
 **Owner proof at closure:**
 - **Approved in play:** Guile's intro and voice (`cand-guile-voice`), Dhalsim's intro animation and Chun-Li's salute, voice and stance (`cand-chunli-intro`), all on 2026-11-29.
 - **Confirmed on 2026-11-30:** the HUD plates in the current `cand-intro`.
-- **Not yet recorded:** an in-game check of Dhalsim's two-part voice and of the teammates' standby and jump-out in `cand-intro`.
+- **Approved in play on 2026-11-30:** Dhalsim's two-part voice and the teammates' standby and jump-out in `cand-intro`. [Owner sign-off](../wayfinder/special-ops-trio/tickets/13-confirm-pre-fight-intro-handoff.md)
 - **Visual proof published:** the published `match-hud-plates.png` shows each leader's fix-layer name plate and white life-bar highlight in `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md)).
 
 _PT-BR:_
@@ -253,5 +253,5 @@ _**I:** todas as frações com I registrado fecharam em 0. O registro de sonda d
 _**Prova do dono no fechamento:**_
 - _**Aprovados jogando** em 29/11: intro e voz do Guile, animação do Dhalsim e saudação, voz e postura da Chun-Li._
 - _**Confirmado em 30/11:** o placar no `cand-intro` atual._
-- _**Ainda sem registro:** a conferência jogando da voz em duas partes do Dhalsim e da guarda e salto dos parceiros no `cand-intro`._
+- _**Aprovados jogando em 30/11/2026:** a voz em duas partes do Dhalsim e a espera e o salto dos parceiros no `cand-intro`. [Aceite do dono](../wayfinder/special-ops-trio/tickets/13-confirm-pre-fight-intro-handoff.md)_
 - _**Prova visual publicada:** o `match-hud-plates.png` publicado exibe a placa de nome na camada fixa e o destaque branco na barra de cada líder no `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md))._
