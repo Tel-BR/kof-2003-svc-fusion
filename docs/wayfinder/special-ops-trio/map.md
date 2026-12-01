@@ -61,6 +61,8 @@ _PT-BR:_
 
 - [Confirm the trio's Pre-fight & Intro handoff](tickets/13-confirm-pre-fight-intro-handoff.md) records the owner's in-game acceptance of Dhalsim's two-part voice and the reserves' standby and jump-out in `cand-intro`. / _Registra o aceite do dono, após jogar no `cand-intro`, da voz em duas partes do Dhalsim e da espera e do salto dos reservas._
 
+- [Define the trio's Idle Stance Import Stage, ready for /to-spec](tickets/14-idle-stance-stage.md) sets frame-by-frame parity and normal-switch recovery as the acceptance criteria. The baseline found a shortened Guile cycle and two simultaneous switch failures. / _Define fidelidade quadro a quadro e retorno após troca normal como critérios de aceite. A referência do Ensaio mostrou um ciclo encurtado do Guile e duas falhas de retorno após troca simultânea._
+
 - [Dhalsim round intro](../../specs/special-ops-pre-fight-intro/issues/13-reintegrate-dhalsim-round-intro.md). The approved Selection and the two intro declarations compose in one private build. A normal menu replay verified the silent levitation and landing, both reserves and neutral after GO. / _A Seleção aprovada e as duas declarações de intro compõem um build privado. O replay pelo menu confirmou a levitação e o pouso silenciosos, os reservas e a passagem ao neutro após GO._
 
 - [What the import tools need to fill IDs $31 and $32](tickets/01-what-slots-31-and-32-need.md): Stage-1 structures already reach `$31`-`$3F`; the tools and contents only reach `$30` and must split into install-once / fill-one-ID with `--id`; selection art offsets collide for all three IDs (needs per-ID art tables); fixed room exists at `$55600`/`$56600`; Chun-Li's tiles span two SVC graphics pairs.

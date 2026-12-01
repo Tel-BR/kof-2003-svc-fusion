@@ -3,8 +3,8 @@ id: "14"
 title: "Define the trio's Idle Stance Import Stage, ready for /to-spec"
 label: wayfinder:grilling
 mode: HITL
-status: open
-assignee: ""
+status: closed
+assignee: codex
 blocked_by: ["04", "13"]
 ---
 
@@ -31,3 +31,47 @@ O que a terceira etapa de importação deve comprovar sobre Guile (`$30`), Dhals
 - **Prova do dono e conclusão.** Use o protótipo do clipe comparativo para decidir como mostrar lado a lado os ciclos completos do trio e se vale também conferir jogando. Combine os critérios de aceite, o que entra na Declaração de cada Lutador e o que fica no Roteiro da etapa, na skill e nas quatro contagens. Guarde as capturas em `private/`.
 
 Movimentação, caixas de colisão e combate pertencem às etapas seguintes. Depois de registrar as decisões e fechar o ticket, rode `/to-spec` sobre ele.
+
+## Resolution / Resolução
+
+### English
+
+On 2026-12-01 the owner accepted the stance as seen after the intro and chose side-by-side clips and automated checks as the proof for this stage. Include return to Standing Idle after a normal team switch. The baseline was measured on the approved native `cand-intro` and on SVC in MAME 0.289, starting rounds through the normal menus.
+
+| Fighter | SVC reference | Approved Rehearsal at round release, both sides |
+| --- | --- | --- |
+| Guile | 8 poses of 5 ticks, 40 ticks | 4 poses of 5 ticks, 20 ticks |
+| Dhalsim | 14 poses, 35 ticks | 14 poses, 35 ticks, with the same measured hold sequence |
+| Chun-Li | 8 poses of 4 ticks, 32 ticks | 8 poses of 4 ticks, 32 ticks |
+
+The SVC motion data for all three idle cycles has zero fighter-specific sound commands. On the KOF 2003 side, align the start-of-round comparison to combat release with state and action both zero. On the SVC side, align to the first observed step of standing animation 0 after the entrance. Confirm the pose seen on screen at the anchor. Keep the background, HUD and announcer outside the comparison, and check fighter palette, facing and feet relative to the floor.
+
+All six normal switches with input on one side returned to a repeating Standing Idle. On the simultaneous switch replay, the first switch on each side and both returns to the original leaders passed. After the second simultaneous switch, Chun-Li on P1 and Dhalsim on P2 stayed in standing-turn action `$036` for 522 and 546 ticks respectively, until the next switch input.
+
+The stage must restore Guile's full donor loop and pass the return-to-idle checks for unilateral and simultaneous normal switches. The requested clips and checks cover the owner's review. Each Fighter Declaration records the verified cycle and any fighter-specific adaptation. The Stage Playbook, stage skill and ledger capture the reusable verification and the four stage counts. [Standing Idle implementation spec](../../../specs/special-ops-idle-stance/spec.md)
+
+### Português (Brasil)
+
+Em 01/12/2026, o dono aprovou visualmente a postura que viu após a intro e escolheu clipes lado a lado e testes automatizados para a prova da etapa. O retorno à Postura Parada depois de uma troca normal entra no aceite. A referência inicial foi medida no `cand-intro` nativo aprovado e no SVC no MAME 0.289, iniciando os rounds pelo menu normal.
+
+| Lutador | Referência SVC | Ensaio aprovado após a liberação, nos dois lados |
+| --- | --- | --- |
+| Guile | 8 poses de 5 ticks, 40 ticks | 4 poses de 5 ticks, 20 ticks |
+| Dhalsim | 14 poses, 35 ticks | 14 poses, 35 ticks, com a mesma sequência de durações medida |
+| Chun-Li | 8 poses de 4 ticks, 32 ticks | 8 poses de 4 ticks, 32 ticks |
+
+As três animações de Postura Parada do SVC têm zero comandos de som próprios do lutador. No KOF 2003, alinhar o início após a liberação do round, com estado e ação em zero. No SVC, usar o primeiro passo observado da animação 0 após a entrada. Conferir qual pose aparece no quadro escolhido. Comparar paleta e orientação do lutador e alinhamento dos pés relativo ao chão. Cenário, HUD e narrador ficam fora da comparação.
+
+Nos ensaios de troca normal com entrada de um lado por vez, as seis trocas voltaram a um ciclo de Postura Parada. No replay com trocas simultâneas, a primeira troca dos dois lados e as duas voltas ao líder original passaram. Após a segunda troca simultânea, Chun-Li no J1 e Dhalsim no J2 ficaram na ação de virar em pé `$036` por 522 e 546 ticks, respectivamente, até o próximo comando de troca.
+
+A etapa deve restaurar o ciclo completo do Guile e fazer passar o retorno à Postura Parada nas trocas normais de um lado e simultâneas. Os clipes e testes solicitados cobrem a revisão do dono. A Declaração de cada Lutador registra o ciclo verificado e as adaptações próprias. Roteiro, skill e livro de contagens registram os procedimentos reaproveitáveis e as quatro contagens. [Especificação de implementação da Postura Parada](../../../specs/special-ops-idle-stance/spec.md)
+
+### Reproduction / Reprodução
+
+The 48-frame clips at quarter speed are in `private/work/special-ops-idle-baseline/clipes/`. The SVC captures and logs are in `private/work/special-ops-idle-donor/`. Run these commands from the repository root to check the saved baseline, report the switch outcomes, and regenerate the clips. / _Os três clipes de 48 quadros a ¼ da velocidade ficam em `private/work/special-ops-idle-baseline/clipes/`. Capturas e logs do SVC ficam em `private/work/special-ops-idle-donor/`. Execute na raiz para conferir a referência salva, reportar o resultado das trocas e regenerar os clipes._
+
+```powershell
+python private/work/special-ops-idle-baseline/measure.py --existing
+python private/work/special-ops-idle-baseline/verify_tags.py
+python private/work/special-ops-idle-baseline/make_clips.py
+```
