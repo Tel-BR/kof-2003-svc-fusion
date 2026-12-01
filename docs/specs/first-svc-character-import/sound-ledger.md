@@ -1,5 +1,9 @@
 # Sound Ledger — V Tail Sample Allocation & Rules
 
+> **Superseded by [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md) (2026-12-01, [ticket 09](../../../wayfinder/special-ops-trio/tickets/09-trio-sound-route.md)).** Route B and V-tail sample placement are retired for all Imported Characters in favour of **Route F (Native Audio Route in C)**. Guile's two legacy tail entries (`$FFC000`–`$FFCF00`) are archived as historical records of the superseded first import and are not installed in the clean trio builds. The three Route B intro voices recorded below remain temporary until migrated to Route F under [ticket 15](../../../wayfinder/special-ops-trio/tickets/15-native-audio-route-f.md), after which KOF 2003's V ROM and M1 return to 100% stock.
+>
+> _**Superado pela [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md) (01/12/2026, [ticket 09](../../../wayfinder/special-ops-trio/tickets/09-trio-sound-route.md)).** A Rota B e a alocação na cauda da V ficam aposentadas para todos os Personagens Importados em favor da **Rota F (Caminho de Áudio Nativo em C)**. As duas entradas antigas do Guile na cauda (`$FFC000`–`$FFCF00`) ficam arquivadas como registro histórico do primeiro protótipo superado e não estão instaladas nos builds limpos do trio. As três vozes de intro na Rota B abaixo permanecem temporárias até migrarem para a Rota F no [ticket 15](../../../wayfinder/special-ops-trio/tickets/15-native-audio-route-f.md), quando a V ROM e a M1 do KOF 2003 voltam a ficar 100% originais._
+
 _Allocation ledger and import rules for exclusive character samples placed in the free V tail `[$FFC000, $1000000)`._
 
 ## 1. Free Tail Allocation Ledger

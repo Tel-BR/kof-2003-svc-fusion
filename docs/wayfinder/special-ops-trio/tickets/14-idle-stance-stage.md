@@ -5,7 +5,7 @@ label: wayfinder:grilling
 mode: HITL
 status: open
 assignee: ""
-blocked_by: ["04", "13"]
+blocked_by: ["04", "13", "15"]
 ---
 
 # 14 Define the trio's Idle Stance Import Stage, ready for /to-spec
