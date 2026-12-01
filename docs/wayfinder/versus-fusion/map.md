@@ -30,6 +30,8 @@ _PT-BR:_
 
 <!-- Add one linked entry per resolved ticket. The confirmed destination is recorded above. -->
 
+- [Rules fidelity in local Versus](tickets/01-rules-fidelity.md): Native matchups require deterministic frame-by-frame MVS state equivalence in recorded KOF 2003 3v3 and SVC 1v1 reference matches; Imported Characters adopt the chosen Base Game's meter, round/team flow, full Exceed ↔ Leader Super conversion ([ADR 0007](../../adr/0007-imported-exceeds-become-leader-supers.md)), Super Cancel (+1 stock into Super or Leader Super in KOF 2003) and MAXIMUM Cancel Anywhere rules ([ADR 0003](../../adr/0003-imported-cancels-come-from-svc-data.md)), universal movement/throws/rolls/Front Step, full Multi-Shift with Change Attack, proportional health-fraction damage scaling, and unrestricted pairing of both Shared Character versions even on the same KOF 2003 team. / _Lutas nativas exigem equivalência determinística quadro a quadro com o MVS em replays de referência 3x3 (KOF 2003) e 1x1 (SVC); Personagens Importados seguem barra, progressão, conversão integral Exceed ↔ Leader Super ([ADR 0007](../../adr/0007-imported-exceeds-become-leader-supers.md)), Super Cancel (+1 estoque em Super ou Leader Super no KOF 2003) e Cancel Anywhere do MAXIMUM ([ADR 0003](../../adr/0003-imported-cancels-come-from-svc-data.md)), movimentação/arremessos/esquivas/Front Step universais, Multi-Shift completo com Change Attack, dano proporcional à barra de vida e uso livre das duas versões de um Personagem Compartilhado inclusive no mesmo trio._
+
 ## Not yet specified
 
 - Which adaptations can be shared across Imported Characters and which need to be defined per version or ruleset. The first cross-game fight will inform this.
