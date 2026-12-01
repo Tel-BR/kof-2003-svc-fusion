@@ -27,7 +27,7 @@ Use the approved `cand-intro` as the baseline and measure SVC against KOF 2003 f
 
 - Use the template-free per-fighter declarations and the KOF 2003 universal combat lifecycle. Read source data from the owner's dumps. Keep the imported frames and any derived data under `private/`.
 - Compare each fighter's ordered displayed poses and holds, then confirm the return to the start. Compare the displayed palette for the tested colour selection, facing on both sides and the feet relative to the floor. The two games keep their own HUD, camera, announcer and stage art.
-- For round start, anchor KOF 2003 to the first released frame in Standing Idle and SVC to the first standing animation step after the entrance. Confirm the captured pose against telemetry. Anchor the post-switch continuity check to the incoming fighter and allow its entry and facing transition to finish.
+- For round start, anchor KOF 2003 to the first released frame in Standing Idle. In SVC, establish a live round from the countdown before using the standing-animation restart as a comparison anchor. Confirm the captured pose against telemetry. Anchor the post-switch continuity check to the incoming fighter and allow its entry and facing transition to finish.
 - Keep the donor idle cycles silent. The donor standing scripts have no character-specific sound commands.
 
 ## Testing decisions
@@ -64,7 +64,7 @@ O Ensaio aprovado libera o round com os três Personagens Importados. O Guile re
 
 - Partir do `cand-intro` aprovado, usando as declarações sem molde e o ciclo normal do KOF 2003. Ler os dados dos dumps do dono e manter quadros e demais dados derivados em `private/`.
 - Comparar ordem e duração das poses, retorno ao início, paleta da cor escolhida, orientação nos dois lados e pés em relação ao chão. Cada jogo mantém seu cenário, câmera, HUD e narrador. Os ciclos do SVC não têm comandos de som próprios na Postura Parada.
-- Na saída da intro, usar como âncora o primeiro quadro liberado em Postura Parada no KOF 2003 e o primeiro passo em pé no SVC. Conferir o quadro desenhado com a sonda. Verificar dois ciclos completos nos dois lados. Guile tem 8 × 5 ticks, Dhalsim tem 4, depois 5 × 3 e 8 × 2, e Chun-Li tem 8 × 4.
+- Na saída da intro do KOF 2003, usar como âncora o primeiro quadro liberado em Postura Parada. No SVC, confirmar que o cronômetro começou a contar antes de usar o reinício da animação em pé como âncora. Conferir o quadro desenhado com a sonda. Verificar dois ciclos completos nos dois lados. Guile tem 8 × 5 ticks, Dhalsim tem 4, depois 5 × 3 e 8 × 2, e Chun-Li tem 8 × 4.
 - Repetir as trocas normais de um lado por vez e a sequência de trocas simultâneas. Conferir identidade, orientação e retorno do lutador que entra a um ciclo estável. O teste deve falhar quando a ação de virar persiste até a próxima entrada do jogador.
 - Fazer regressão da seleção e da liberação da intro. Gerar os três clipes em privado e registrar os ciclos nas Declarações dos Lutadores. Entregar Roteiro da etapa, skill e as quatro contagens no fechamento da implementação.
 
