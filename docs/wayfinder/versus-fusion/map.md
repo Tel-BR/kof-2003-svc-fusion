@@ -17,6 +17,7 @@ _PT-BR: definir o escopo e os critérios de aceitação de um futuro modo Versus
 - The owner confirmed the destination above. Local Versus is the first mode for the fusion. Use the [project glossary](../../../GLOSSARY.md).
 - [Direction decision](../base-direction/tickets/11-direction-decision.md) chose KOF 2003 for the first import. Before expanding the roster, compare the measured work from that import with a small conversion in the reverse direction using a working SVC reference. In the future Versus mode, the Base Game is chosen for each fight.
 - The current evidence covers a [native KOF 2003 test](../base-direction/tickets/09-run-kof2003-port.md) and an [interpreted SVC round with missing graphics](../base-direction/tickets/10-svc-native-cost.md). A proof that uses both rulesets depends on having a working implementation of each.
+- The choice of fights, stages and checks for [Smallest proof of cross-game Versus](tickets/03-first-cross-game-match.md) waits for [Compare fighter import effort in both directions](tickets/04-compare-import-effort.md). The comparison is a feasibility task carried in this map to inform that decision.
 - Record the acceptance criteria here through the decision tickets. The implementation spec follows the map. Keep game data and experimental outputs under `private/`.
 
 _PT-BR:_
@@ -24,6 +25,7 @@ _PT-BR:_
 - _O dono confirmou o destino acima. Versus local é o primeiro modo da fusão. Use o [glossário do projeto](../../../GLOSSARY.md)._
 - _[Direction decision](../base-direction/tickets/11-direction-decision.md) definiu KOF 2003 para a primeira importação. Antes de ampliar o elenco, compare o trabalho medido nessa importação com um teste pequeno no sentido inverso, usando uma execução funcional do SVC como referência. No futuro Versus, o jogo base é escolhido para cada luta._
 - _A evidência atual cobre um [teste nativo do KOF 2003](../base-direction/tickets/09-run-kof2003-port.md) e um [round interpretado do SVC com gráficos ausentes](../base-direction/tickets/10-svc-native-cost.md). Uma prova com os dois conjuntos de regras depende de ter uma implementação funcional de cada um._
+- _A escolha de lutas, cenários e verificações de [Smallest proof of cross-game Versus](tickets/03-first-cross-game-match.md) aguarda [Compare fighter import effort in both directions](tickets/04-compare-import-effort.md). A comparação é uma tarefa de viabilidade prevista neste mapa para orientar essa decisão._
 - _Registre os critérios de aceitação pelos tickets de decisão. A especificação de implementação vem depois do mapa. Mantenha os dados dos jogos e as saídas de experimentos em `private/`._
 
 ## Decisions so far
@@ -45,4 +47,4 @@ _PT-BR:_
 
 ## Out of scope
 
-- Arcade progression and endings, online play, and implementation. / _Progressão e finais do Arcade, jogo online e implementação._
+- Arcade progression and endings, online play, and implementation of the Versus mode. / _Progressão e finais do Arcade, jogo online e implementação do modo Versus._
