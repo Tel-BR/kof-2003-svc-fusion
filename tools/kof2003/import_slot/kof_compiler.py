@@ -51,6 +51,7 @@ END_HOLD    = 0x80
 CMD_NONE         = 0x00
 CMD_VELOCITY_SET = 0x06   # 4 bytes operands: signed dx (s16), signed dy (s16)
 CMD_VELOCITY_ADD = 0x04   # 4 bytes operands: dx, dy
+CMD_VELOCITY_ZERO = 0x02  # no operands: zero velocity and acceleration
 
 # Collision Box Kinds (KOF 2003 standard)
 BOX_KIND_HURT_HIGH = 0x01   # Body hurtbox high / head
@@ -160,6 +161,8 @@ ACT_CROUCH_TO_STAND    = 0x034
 ACT_CROUCH_IDLE        = 0x035
 ACT_STAND_TURN         = 0x036
 ACT_CROUCH_TURN        = 0x037
+
+ONE_SHOT_POSTURE_ACTIONS = frozenset({ACT_STAND_TURN, ACT_CROUCH_TURN})
 
 ACT_STAND_GUARD_START  = 0x038
 ACT_STAND_GUARD_HOLD   = 0x039
@@ -347,7 +350,7 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
     add(0x002, 'Walk Backward', H_WALK_BACK, [ACT_WALK_BACK], [0x02], loop=True)
     add(0x003, 'Taunt', H_TAUNT, [ACT_TAUNT], [0x36, 0x00])
     add(0x004, 'Stand to Crouch', H_CROUCH_DOWN, [ACT_STAND_TO_CROUCH], [0x20])
-    add(0x005, 'Crouch Idle', H_CROUCH_IDLE, [ACT_CROUCH_IDLE, ACT_CROUCH_TURN], [0x21], loop=True)
+    add(0x005, 'Crouch Idle', H_CROUCH_IDLE, [ACT_CROUCH_IDLE, ACT_CROUCH_TURN], [0x21, 0x23], loop=True)
     add(0x006, 'Crouch to Stand', H_CROUCH_UP, [ACT_CROUCH_TO_STAND], [0x22])
     add(0x007, 'Unused Idle Fallback', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
@@ -621,6 +624,15 @@ def build_action_3ff_pushbox_set(fighter: E.FighterData) -> bytes:
 # -----------------------------------------------------------------------------
 # Step Script Compiler Core
 # -----------------------------------------------------------------------------
+# Stationary actions start by zeroing velocity: an incoming fighter lands from the tag-in leap
+# with its horizontal speed, and without this brake it drifts past the opponent and the idle
+# handler keeps turning it around. The tag choreography itself is left untouched.
+STATIONARY_ACTIONS = frozenset({
+    ACT_IDLE, ACT_STAND_TO_CROUCH, ACT_CROUCH_TO_STAND, ACT_CROUCH_IDLE,
+    ACT_STAND_TURN, ACT_CROUCH_TURN, ACT_TAG_IN_LAND,
+})
+
+
 def compile_animation_to_step_script(
     anim: E.Animation,
     fighter: E.FighterData,
@@ -629,6 +641,7 @@ def compile_animation_to_step_script(
     sound_override: Optional[int] = None,
     sound_map: Optional[Dict[int, int]] = None,
     velocity_override: Optional[Tuple[int, int]] = None,
+    stop_motion: bool = False,
 ) -> bytes:
     """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format."""
     encoded_steps: List[bytes] = []
@@ -731,6 +744,8 @@ def compile_animation_to_step_script(
             vx, vy = velocity_override
             command = CMD_VELOCITY_SET
             operands = struct_pack_velocity(vx, vy)
+        elif idx == 0 and stop_motion:
+            command = CMD_VELOCITY_ZERO
 
         step_dict = {
             'duration': max(1, min(255, fstep.duration_frames or 1)),
@@ -792,7 +807,7 @@ def compile_fighter_universal_states(
     for state_id, spec in state_matrix.items():
         state_covered = True
 
-        for act_id in spec.actions:
+        for act_index, act_id in enumerate(spec.actions):
             if act_id in compiled_actions:
                 continue
 
@@ -800,8 +815,12 @@ def compile_fighter_universal_states(
             target_anim: Optional[E.Animation] = None
             used_anim_id = 0
 
-            # 1. Try primary SVC anim IDs (respecting fighter-specific intro anim override)
-            search_anim_ids = list(spec.svc_anim_ids)
+            # 1. Try primary SVC anim IDs aligned with action index (respecting intro anim override)
+            if spec.svc_anim_ids:
+                start_idx = min(act_index, len(spec.svc_anim_ids) - 1)
+                search_anim_ids = list(spec.svc_anim_ids[start_idx:]) + list(spec.svc_anim_ids[:start_idx])
+            else:
+                search_anim_ids = []
             if act_id in (0x370, 0x371) and fighter.table_id in FIGHTER_INTRO_ANIM:
                 intro_aid = FIGHTER_INTRO_ANIM[fighter.table_id]
                 if intro_aid in search_anim_ids:
@@ -831,8 +850,8 @@ def compile_fighter_universal_states(
                 state_covered = False
                 continue
 
-            # Determine loop policy
-            is_loop = spec.loop or target_anim.is_loop
+            # Determine loop policy (turn transitions inside looping posture states are one-shot)
+            is_loop = (spec.loop or target_anim.is_loop) and act_id not in ONE_SHOT_POSTURE_ACTIONS
 
             # Special velocity or travel displacements
             vel_override = None
@@ -865,6 +884,7 @@ def compile_fighter_universal_states(
                 action_id=act_id,
                 loop=is_loop,
                 velocity_override=vel_override,
+                stop_motion=act_id in STATIONARY_ACTIONS and vel_override is None,
                 sound_override=snd_override,
                 sound_map=snd_map,
             )

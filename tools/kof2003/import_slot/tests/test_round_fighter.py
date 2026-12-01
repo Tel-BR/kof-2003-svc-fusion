@@ -1,0 +1,182 @@
+"""Tests for round_fighter.round_tables and kof_compiler posture/switch step scripts."""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
+
+import kof_compiler as compiler  # noqa: E402
+import round_fighter  # noqa: E402
+import svc_extract  # noqa: E402
+import svc_solo_slice as svc  # noqa: E402
+
+SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
+
+
+def decode_action(steps_blob: bytes, action_id: int) -> list[dict]:
+    offset = 2 * svc.word(steps_blob, 2 * action_id)
+    return svc.decode_script(steps_blob, offset)
+
+
+def _synthetic_fighter() -> svc_extract.FighterData:
+    records = [
+        svc_extract.PoseRecord(
+            index=index,
+            cpu_addr=0x200000 + index * 6,
+            file_offset=index * 6,
+            x=-20,
+            y=-100,
+            pose_num=index,
+            chain_layer=False,
+            v_flip=False,
+            h_flip=False,
+            raw_hex='',
+        )
+        for index in range(16)
+    ]
+    required_anims = {
+        0x00: (True, [5, 5]),
+        0x01: (True, [4, 4]),
+        0x02: (True, [4, 4]),
+        0x04: (False, [3, 3]),
+        0x05: (False, [3, 3]),
+        0x06: (False, [3]),
+        0x0C: (False, [3, 3]),
+        0x1A: (False, [5, 5]),
+        0x20: (False, [4]),
+        0x21: (True, [7]),
+        0x22: (False, [4]),
+        0x23: (False, [3, 4]),
+        348: (False, [6, 6]),
+    }
+    animations = {}
+    for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
+        steps = [
+            svc_extract.ScriptStep(
+                step_index=step_idx,
+                cpu_addr=0x220000 + step_idx * 6,
+                file_offset=step_idx * 6,
+                is_frame=True,
+                duration_frames=duration,
+                record_index=(index + step_idx) % len(records),
+            )
+            for step_idx, duration in enumerate(durations)
+        ]
+        steps.append(
+            svc_extract.ScriptStep(
+                step_index=len(steps),
+                cpu_addr=0x220000 + len(steps) * 6,
+                file_offset=len(steps) * 6,
+                is_frame=False,
+                opcode=svc_extract.OP_LOOP if is_loop else svc_extract.OP_HOLD,
+            )
+        )
+        animations[anim_id] = svc_extract.Animation(
+            anim_id=anim_id,
+            script_index=anim_id,
+            cpu_addr=0x220000,
+            file_offset=0,
+            steps=steps,
+            is_loop=is_loop,
+        )
+    return svc_extract.FighterData(
+        table_id=99,
+        name='Synthetic',
+        record_table_cpu=0,
+        record_table_file=0,
+        records=records,
+        animations=animations,
+    )
+
+
+def test_turn_actions_hold_on_completion_while_idle_postures_loop():
+    fighter = _synthetic_fighter()
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
+
+    stand_idle = decode_action(steps_blob, compiler.ACT_IDLE)
+    crouch_idle = decode_action(steps_blob, compiler.ACT_CROUCH_IDLE)
+    stand_turn = decode_action(steps_blob, compiler.ACT_STAND_TURN)
+    crouch_turn = decode_action(steps_blob, compiler.ACT_CROUCH_TURN)
+
+    assert stand_idle[-1]['control_a'] & svc.END_RESTART
+    assert crouch_idle[-1]['control_a'] & svc.END_RESTART
+    assert stand_turn[-1]['control_a'] & svc.END_HOLD
+    assert not (stand_turn[-1]['control_a'] & svc.END_RESTART)
+    assert crouch_turn[-1]['control_a'] & svc.END_HOLD
+    assert not (crouch_turn[-1]['control_a'] & svc.END_RESTART)
+    assert [step['duration'] for step in crouch_turn] == [3, 4]
+
+    compiled = compiler.compile_fighter_universal_states(fighter)
+    compiled_stand_turn = svc.decode_script(compiled.actions[compiler.ACT_STAND_TURN], 0)
+    compiled_crouch_turn = svc.decode_script(compiled.actions[compiler.ACT_CROUCH_TURN], 0)
+    assert compiled_stand_turn[-1]['control_a'] & svc.END_HOLD
+    assert compiled_crouch_turn[-1]['control_a'] & svc.END_HOLD
+    assert [step['duration'] for step in compiled_crouch_turn] == [3, 4]
+
+
+# Fighters keep the horizontal speed of the tag-in leap when it lands, so every stationary
+# action (and the landing itself) must start by zeroing velocity; otherwise an incoming
+# fighter drifts across the opponent and the idle handler turns it around again and again.
+STATIONARY_ACTIONS = (
+    compiler.ACT_IDLE,
+    compiler.ACT_STAND_TO_CROUCH,
+    compiler.ACT_CROUCH_TO_STAND,
+    compiler.ACT_CROUCH_IDLE,
+    compiler.ACT_STAND_TURN,
+    compiler.ACT_CROUCH_TURN,
+    compiler.ACT_TAG_IN_LAND,
+)
+# The approved tag choreography takes its speed from the native handler: leave it alone.
+CHOREOGRAPHED_ACTIONS = (
+    compiler.ACT_TAG_OUT_LEAP,
+    compiler.ACT_TAG_OUT_AIR,
+    compiler.ACT_TAG_OUT_OFFSCREEN,
+    compiler.ACT_TAG_IN_LEAP,
+    compiler.ACT_TEAMMATE_STANDBY,
+    compiler.ACT_TEAMMATE_JUMP_OUT,
+)
+
+
+def assert_stationary_scripts(steps_blob):
+    for action_id in STATIONARY_ACTIONS:
+        decoded = decode_action(steps_blob, action_id)
+        assert decoded[0]['command'] == compiler.CMD_VELOCITY_ZERO, f'${action_id:03X} must zero velocity'
+        assert decoded[0]['operands'] == b''
+        assert all(step['command'] == 0x00 for step in decoded[1:])
+    for action_id in CHOREOGRAPHED_ACTIONS:
+        decoded = decode_action(steps_blob, action_id)
+        assert all(step['command'] == 0x00 for step in decoded), f'${action_id:03X} must keep its approved motion'
+
+
+def test_stationary_actions_zero_velocity_and_choreography_is_untouched():
+    fighter = _synthetic_fighter()
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
+    assert_stationary_scripts(steps_blob)
+
+    for walk_action in (compiler.ACT_WALK_FWD, compiler.ACT_WALK_BACK):
+        decoded = decode_action(steps_blob, walk_action)
+        assert decoded[0]['command'] != compiler.CMD_VELOCITY_ZERO
+
+
+def test_universal_compile_zeroes_velocity_for_stationary_actions():
+    compiled = compiler.compile_fighter_universal_states(_synthetic_fighter())
+    for action_id in STATIONARY_ACTIONS:
+        decoded = svc.decode_script(compiled.actions[action_id], 0)
+        assert decoded[0]['command'] == compiler.CMD_VELOCITY_ZERO
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim'), [(19, 348), (20, 348), (18, 352)],
+                         ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_round_tables_brake_landing_and_hold_turns(table_id, intro_anim):
+    rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(rom, table_id)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro_anim)
+    assert_stationary_scripts(steps_blob)
+
+    for turn_action in (compiler.ACT_STAND_TURN, compiler.ACT_CROUCH_TURN):
+        decoded = decode_action(steps_blob, turn_action)
+        assert decoded[-1]['control_a'] & svc.END_HOLD
+        assert not (decoded[-1]['control_a'] & svc.END_RESTART)

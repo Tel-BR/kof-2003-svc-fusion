@@ -1,0 +1,24 @@
+# Recorded run for the trio candidate: coins, start, team selection, round start, then three team switches
+# (frames 5350, 6000 and 6600) pressed by both players at once. Inputs only, no game data.
+# Frames count from power-on, native neogeorecomp semantics. Used by match/idle_proof.py.
+1200 coin+coin2
+1500 coin+coin2
+1800 coin+coin2
+2400 start+start2
+3300 start+start2
+3400 down+p2down
+3450 down+p2down
+3500 down+p2down
+3550 down+p2down
+3600 down+p2down
+3650 down+p2down
+3800 a+p2a
+
+3920 a+p2a
+4050 a+p2a
+4250 a+p2a
+4350 b+p2b
+4450 c+p2c
+5350 b+c+p2b+p2c
+6000 c+d+p2c+p2d
+6600 b+c+p2b+p2c

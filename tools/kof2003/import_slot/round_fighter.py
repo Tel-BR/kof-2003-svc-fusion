@@ -33,8 +33,10 @@ def round_tables(fighter, intro_animation, voice=None):
         handlers[state] = spec.canonical_handler
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
+            loop = spec.loop and action not in compiler.ONE_SHOT_POSTURE_ACTIONS
             actions[action] = compiler.compile_animation_to_step_script(
-                animation, fighter, action, loop=spec.loop, sound_map={})
+                animation, fighter, action, loop=loop, sound_map={},
+                stop_motion=action in compiler.STATIONARY_ACTIONS)
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
     intro_script = compiler.compile_animation_to_step_script(
