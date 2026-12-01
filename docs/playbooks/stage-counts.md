@@ -255,3 +255,17 @@ _**Prova do dono no fechamento:**_
 - _**Confirmado em 30/11:** o placar no `cand-intro` atual._
 - _**Aprovados jogando em 30/11/2026:** a voz em duas partes do Dhalsim e a espera e o salto dos parceiros no `cand-intro`. [Aceite do dono](../wayfinder/special-ops-trio/tickets/13-confirm-pre-fight-intro-handoff.md)_
 - _**Prova visual publicada:** o `match-hud-plates.png` publicado exibe a placa de nome na camada fixa e o destaque branco na barra de cada líder no `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md))._
+
+## Native Audio Route Ledger / Registro da Rota de Áudio Nativa
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Shared Route F preparation and single-voice playback / Preparo compartilhado e reprodução de uma voz pela Rota F | 8 | ≥5 | 0 | 0 | [Route F ticket 01](../specs/native-audio-route-f/issues/01-play-one-route-f-sample.md#resolution) |
+
+Shared infrastructure is recorded here before the trio migration. The eight
+cases comprise seven preparation CLI cases and one full native replay. Owner
+ear approval belongs to the migration sequence.
+
+_PT-BR: A infraestrutura compartilhada entra aqui antes da migração do trio.
+São sete casos da CLI de preparo e um replay nativo completo. O aceite de
+ouvido do dono faz parte da sequência de migração._
