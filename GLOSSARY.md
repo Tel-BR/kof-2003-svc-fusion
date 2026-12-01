@@ -66,6 +66,12 @@ _PT-BR — **Ensaio**: a prova que antecede o Guile: um lutador regular e comple
 
 ### Sound / Som
 
+**Native Audio Route** *(Route F)*:
+The native PC audio path that plays an Imported Character's own voices and character-specific sound effects alongside the Base Game's stock sound output, without modifying the Base Game's sample memory or sound driver.
+_Avoid_: external audio hack, custom sound driver, side-channel audio
+
+_PT-BR — **Rota de áudio nativa** *(Rota F)*: o caminho nativo de áudio no PC que toca as vozes próprias e efeitos exclusivos de um personagem importado junto à saída de som original do jogo base, sem alterar a memória de amostras nem o driver de som do jogo base. Evitar: hack de áudio externo, driver de som customizado, áudio paralelo._
+
 **Pending Voice**:
 A character-specific voice of an Imported Character that SVC plays but that did not fit the free sound space, so the fighter stays without it until the space grows; it is recorded in a per-fighter register so the voice can be added later.
 _Avoid_: missing voice, skipped sample
