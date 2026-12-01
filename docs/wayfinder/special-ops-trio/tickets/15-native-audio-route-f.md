@@ -38,7 +38,7 @@ Depois de registrar essas decisões e fechar este ticket, rode `/to-spec` sobre 
 
 ## Resolution
 
-Owner decisions and verified technical contract (2026-12-01), ready for `/to-spec` under [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md):
+Owner decisions and verified technical contract (2026-12-01), published in [spec](../../../specs/native-audio-route-f/spec.md) under [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md):
 
 - **Trigger and dispatch seam:**
   - All KOF 2003 step-script sounds (`0xFC` / bit 7 of `control_b`) and situation-table sounds (`$018E6E`) converge at 68000 sound request `$016A70` (`D0.w` = 16-bit sound word). Stock KOF 2003 uses upper nibbles `0..7` (`$0000`–`$7FFF`) via `$016B02`, and `$FFFF` is the end-of-list sentinel.
@@ -58,14 +58,14 @@ Owner decisions and verified technical contract (2026-12-01), ready for `/to-spe
   - Restore `271-v1c.v1`, `271-v2c.v2`, and `271-m1c.m1` to **100% stock KOF 2003 SHA-256 hashes** (zero bytes modified, eliminating Condition S exposure).
   - Retire Route B from the trio build pipeline, build a new cumulative Rehearsal candidate, and repoint `Jogar-Ensaio.cmd` once verified (following `docs/agents/parallel-work.md` step 5).
 - **Verification and owner proof:**
-  - **Automated checks:** unit tests (ADPCM-A decoder, clamping mixer, per-fighter voice cut-off vs. SFX coexistence, P1/P2 independence, manifest SHA-256 & reproducible pack build); integration tests verifying 100% stock `271-v1c.v1` / `271-v2c.v2` / `271-m1c.m1` hashes, Route F trigger trace (`NG_ROUTE_F_TRACE`) confirming exact frame & ID for all three intros (including Dhalsim's single 71-page trigger), and rendered mixed WAV/metrics checks proving non-silent playback, zero clipping, and unchanged `ROUND 1 / READY / GO` YM2610 announcer frames.
+  - **Automated checks (two high-level seams, no separate C library unit-test harness):** preparation CLI & candidate image checks (manifest SHA-256 & reproducible pack build on synthetic and private inputs, plus 100% stock `271-v1c.v1` / `271-v2c.v2` / `271-m1.m1` hashes) and full native player replay checks (`KOF2003_YM_TRACE` stock invariance including unchanged `ROUND 1 / READY / GO` frames, `NG_ROUTE_F_TRACE` exact frame & ID for all three intros including Dhalsim's single 71-page trigger, P1/P2 independence and voice cut-off vs. SFX coexistence, and rendered mixed WAV/metrics proving non-silent playback and zero clipping).
   - **Owner proof:** open the migrated candidate via `Jogar-Ensaio.cmd` and approve by ear all three intros (Guile, Dhalsim unsplit, Chun-Li) alongside stock music and announcer before proceeding to Idle Stance.
 
 _PT-BR:_
 
 ## Resolução
 
-Decisões do dono e contrato técnico verificado (01/12/2026), prontos para `/to-spec` sob a [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md):
+Decisões do dono e contrato técnico verificado (01/12/2026), publicados na [spec](../../../specs/native-audio-route-f/spec.md) sob a [ADR 0008](../../../adr/0008-native-audio-route-for-imported-fighters.md):
 
 - **Gatilho e costura de despacho:**
   - Todos os sons de script de passos (`0xFC` / bit 7 de `control_b`) e das tabelas de situação (`$018E6E`) do KOF 2003 convergem na rotina `$016A70` do 68000 (`D0.w` = palavra de som de 16 bits). O KOF 2003 original usa os nibbles superiores `0..7` (`$0000`–`$7FFF`) via `$016B02`, e `$FFFF` é o sentinela de fim de lista.
@@ -85,5 +85,5 @@ Decisões do dono e contrato técnico verificado (01/12/2026), prontos para `/to
   - Restaurar `271-v1c.v1`, `271-v2c.v2` e `271-m1c.m1` aos **hashes SHA-256 100% originais do KOF 2003** (zero bytes alterados, eliminando a exposição à Condição S).
   - Aposentar a Rota B no pipeline de build do trio, gerar o novo candidato cumulativo do Ensaio e atualizar `Jogar-Ensaio.cmd` após a verificação (respeitando o passo 5 de `docs/agents/parallel-work.md`).
 - **Verificação e prova do dono:**
-  - **Testes automáticos:** testes unitários (decodificador ADPCM-A, mixer com proteção contra estouro, corte de voz por lutador vs. convivência com SFX, independência P1/P2, validação SHA-256 do manifesto e reprodutibilidade do pacote); testes de integração comprovando hashes 100% originais de `271-v1c.v1` / `271-v2c.v2` / `271-m1c.m1`, rastro de disparo da Rota F (`NG_ROUTE_F_TRACE`) com quadro e ID exatos nas 3 intros (incluindo o disparo único de 71 páginas do Dhalsim) e conferência do áudio renderizado (WAV/métricas) provando reprodução não-muda, sem estouro e com `ROUND 1 / READY / GO` nos mesmos quadros do YM2610.
+  - **Testes automáticos (duas costuras externas altas, sem arnês unitário separado para C):** costura da CLI de preparação e imagem do candidato (validação SHA-256 do manifesto, reprodutibilidade do pacote em entradas sintéticas e privadas, e hashes 100% originais de `271-v1c.v1` / `271-v2c.v2` / `271-m1.m1`) e costura de replay completo no player nativo (`KOF2003_YM_TRACE` intacto com `ROUND 1 / READY / GO` nos mesmos quadros, `NG_ROUTE_F_TRACE` com quadro e ID exatos nas 3 intros incluindo o disparo único de 71 páginas do Dhalsim, independência P1/P2 e corte de voz vs. convivência com SFX, e WAV/métricas provando áudio não-mudo e sem estouro).
   - **Prova do dono:** abrir o candidato migrado pelo `Jogar-Ensaio.cmd` e aprovar de ouvido as três intros (Guile, Dhalsim inteiro e Chun-Li) junto com a música e o narrador antes de seguir para a Postura Parada.
