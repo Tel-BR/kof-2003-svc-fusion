@@ -54,9 +54,15 @@ def attach_hooks(name, source):
                "    if (kof_route_f_replay_open()) { kof_route_f_shutdown(); platform_shutdown(); return 1; }\n"
                "#endif\n"
                "    int route_f_result = 0;\n")
-        insert("        run_frame();", "#ifdef KOF2003_ROUTE_F_REPLAY\n"
-               "        if (kof_route_f_replay_frame(frame)) { route_f_result = 1; break; }\n"
-               "#endif\n")
+        marker = "        run_frame();\n        platform_audio(samples, audio_take_samples(samples, 4096));\n"
+        source = replace(source, marker,
+                         "#ifdef KOF2003_ROUTE_F_REPLAY\n"
+                         "        if (kof_route_f_replay_frame(frame)) { route_f_result = 1; break; }\n"
+                         "        for (int steps = kof_route_f_replay_steps(); steps > 0; steps--) {\n"
+                         "            run_frame();\n"
+                         "            platform_audio(samples, audio_take_samples(samples, 4096));\n"
+                         "        }\n"
+                         "#else\n" + marker + "#endif\n", name)
         marker = "    audio_shutdown();\n    return 0;"
         source = replace(source, marker,
                          "    audio_shutdown();\n"

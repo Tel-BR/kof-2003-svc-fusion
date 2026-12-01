@@ -9,7 +9,10 @@
 
 static FILE *script;
 static long next_frame = -1;
-static int guest, injecting;
+static enum { REQUEST_PLAY, REQUEST_68K, REQUEST_CUT, REQUEST_RESET, REQUEST_PACE } kind;
+static enum { PACE_PAUSE, PACE_RESUME, PACE_STEP, PACE_FAST } pace;
+static int paused, frames_this_tick = 1, fast_frames;
+static int injecting;
 static unsigned request, a4;
 static kof_route_f_owner owner;
 
@@ -51,6 +54,14 @@ static int replay_request(uint16_t sound_word, uint32_t a4) {
     return ok ? returned : -1;
 }
 
+static int parse_owner(const char *name) {
+    if (!strcmp(name, "global")) owner = KOF_ROUTE_F_GLOBAL;
+    else if (!strcmp(name, "p1")) owner = KOF_ROUTE_F_P1;
+    else if (!strcmp(name, "p2")) owner = KOF_ROUTE_F_P2;
+    else return 1;
+    return 0;
+}
+
 static int read_request(void) {
     char line[128], interface[8], argument[24], target[24], trailing;
     long frame;
@@ -63,20 +74,45 @@ static int read_request(void) {
         frame < 0 || frame < next_frame) return 1;
 
     char *end;
+    /* Test-only stand-ins for the player controls it does not have. A tick is one pass of
+     * the player's frame loop: it runs one emulated frame, none while paused, one on
+     * `step` while paused, or `ff N` frames. */
+    if (!strcmp(interface, "pace")) {
+        if (!strcmp(argument, "pause")) pace = PACE_PAUSE;
+        else if (!strcmp(argument, "resume")) pace = PACE_RESUME;
+        else if (!strcmp(argument, "step")) pace = PACE_STEP;
+        else if (!strcmp(argument, "ff")) pace = PACE_FAST;
+        else return 1;
+        if (pace == PACE_FAST) {
+            unsigned long count = strtoul(target, &end, 10);
+            if (*end || end == target || count < 1 || count > 32) return 1;
+            fast_frames = (int)count;
+        } else if (strcmp(target, "-")) return 1;
+        kind = REQUEST_PACE;
+        next_frame = frame;
+        return 0;
+    }
+    if (!strcmp(interface, "reset")) {
+        if (strcmp(argument, "audio") || strcmp(target, "all")) return 1;
+        kind = REQUEST_RESET;
+        next_frame = frame;
+        return 0;
+    }
+    if (!strcmp(interface, "cut")) {
+        if (strcmp(argument, "voice") || parse_owner(target)) return 1;
+        kind = REQUEST_CUT;
+        next_frame = frame;
+        return 0;
+    }
     unsigned long long value = strtoull(argument, &end, strcmp(interface, "68k") == 0 ? 16 : 10);
     if (*end || end == argument || value > UINT16_MAX) return 1;
     request = (unsigned)value;
-    guest = strcmp(interface, "68k") == 0;
-    if (guest) {
+    kind = strcmp(interface, "68k") == 0 ? REQUEST_68K : REQUEST_PLAY;
+    if (kind == REQUEST_68K) {
         value = strtoull(target, &end, 16);
         if (*end || end == target || value > UINT32_MAX) return 1;
         a4 = (unsigned)value;
-    } else if (!strcmp(interface, "c")) {
-        if (!strcmp(target, "global")) owner = KOF_ROUTE_F_GLOBAL;
-        else if (!strcmp(target, "p1")) owner = KOF_ROUTE_F_P1;
-        else if (!strcmp(target, "p2")) owner = KOF_ROUTE_F_P2;
-        else return 1;
-    } else return 1;
+    } else if (strcmp(interface, "c") || parse_owner(target)) return 1;
     next_frame = frame;
     return 0;
 }
@@ -95,9 +131,22 @@ int kof_route_f_replay_open(void) {
     return bad_script();
 }
 
+int kof_route_f_replay_steps(void) {
+    return frames_this_tick;
+}
+
 int kof_route_f_replay_frame(long frame) {
+    frames_this_tick = paused ? 0 : 1;
     while (next_frame == frame) {
-        if (guest) {
+        if (kind == REQUEST_PACE) {
+            if (pace == PACE_PAUSE) paused = 1;
+            if (pace == PACE_RESUME) paused = 0;
+            frames_this_tick = pace == PACE_PAUSE ? 0 : pace == PACE_FAST ? fast_frames : 1;
+        } else if (kind == REQUEST_RESET) {
+            audio_reset();
+        } else if (kind == REQUEST_CUT) {
+            kof_route_f_cut_voice(owner);
+        } else if (kind == REQUEST_68K) {
             int result = replay_request((uint16_t)request, a4);
             if (result < 0) return bad_script();
             kof_route_f_trace_probe(frame, (uint16_t)request, result);

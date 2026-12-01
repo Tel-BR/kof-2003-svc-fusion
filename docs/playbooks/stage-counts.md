@@ -261,11 +261,14 @@ _**Prova do dono no fechamento:**_
 | Attribution / Atribuição | T | E | R | I | Source / Fonte |
 |---|---:|---:|---:|---:|---|
 | Shared Route F preparation and single-voice playback / Preparo compartilhado e reprodução de uma voz pela Rota F | 8 | ≥5 | 0 | 0 | [Route F ticket 01](../specs/native-audio-route-f/issues/01-play-one-route-f-sample.md#resolution) |
+| Independent voices and effects through Route F / Vozes e efeitos independentes pela Rota F | 12 | ≥3 | 0 | 1 | [Route F ticket 02](../specs/native-audio-route-f/issues/02-keep-route-f-voices-and-effects-independent.md#resolution) |
 
-Shared infrastructure is recorded here before the trio migration. The eight
-cases comprise seven preparation CLI cases and one full native replay. Owner
-ear approval belongs to the migration sequence.
+Shared infrastructure is recorded here before the trio migration. Ticket 01's
+eight cases comprise seven preparation CLI cases and one full native replay.
+Ticket 02 adds twelve full native replay cases. Owner ear approval belongs to the
+migration sequence.
 
 _PT-BR: A infraestrutura compartilhada entra aqui antes da migração do trio.
-São sete casos da CLI de preparo e um replay nativo completo. O aceite de
-ouvido do dono faz parte da sequência de migração._
+Os oito casos do ticket 01 são sete da CLI de preparo e um replay nativo
+completo. O ticket 02 acrescenta doze casos de replay nativo completo. O aceite
+de ouvido do dono faz parte da sequência de migração._

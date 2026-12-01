@@ -12,6 +12,12 @@
 #define HEADER_BYTES 12u
 #define ENTRY_BYTES 20u
 #define ADPCM_PAGE_BYTES 256u
+#define OWNERS 3u
+#define SFX_SLOTS 4u
+#define CHANNELS (1u + SFX_SLOTS)
+#define VOICE_CATEGORY 0u
+#define VOICE_CHANNEL 0u
+#define FIRST_SFX_CHANNEL 1u
 
 typedef struct {
     const uint8_t *data;
@@ -29,11 +35,14 @@ typedef struct {
     int step_index;
     int64_t held;
     unsigned remaining;
+    uint64_t serial;
 } route_f_voice;
 
 static route_f_sample samples[MAX_SAMPLE_ID + 1];
 static uint8_t *pack_data;
-static route_f_voice voice;
+/* Per owner: channel 0 is the voice, the rest are effect slots. */
+static route_f_voice channels[OWNERS][CHANNELS];
+static uint64_t play_serial;
 static FILE *trace;
 static const char *const owner_names[] = {"global", "p1", "p2"};
 static const char *const categories[] = {"voice", "sfx"};
@@ -123,12 +132,22 @@ int kof_route_f_load(const char *rom_dir) {
     return 0;
 }
 
+static void trace_event(const route_f_voice *voice, const char *event, int64_t cycles) {
+    if (trace)
+        fprintf(trace, "%lld\t%u\t%s\t%s\t%s\n", (long long)(cycles / NG_CLOCKS_PER_FRAME),
+                voice->id, owner_names[voice->owner], categories[voice->sample->category], event);
+}
+
+/* An audio reset silences every voice and effect at once, in step with the YM2610. */
 void kof_route_f_reset(void) {
-    voice = (route_f_voice){0};
+    for (unsigned owner = 0; owner < OWNERS; owner++)
+        for (unsigned slot = 0; slot < CHANNELS; slot++)
+            if (channels[owner][slot].sample) trace_event(&channels[owner][slot], "cut", ng_cycles);
+    memset(channels, 0, sizeof(channels));
 }
 
 void kof_route_f_shutdown(void) {
-    kof_route_f_reset();
+    memset(channels, 0, sizeof(channels));
     memset(samples, 0, sizeof(samples));
     free(pack_data);
     pack_data = NULL;
@@ -136,18 +155,31 @@ void kof_route_f_shutdown(void) {
     trace = NULL;
 }
 
-static void trace_event(const char *event, int64_t cycles) {
-    if (trace)
-        fprintf(trace, "%lld\t%u\t%s\t%s\t%s\n", (long long)(cycles / NG_CLOCKS_PER_FRAME),
-                voice.id, owner_names[voice.owner], categories[voice.sample->category], event);
-}
-
 void kof_route_f_play(unsigned sample_id, kof_route_f_owner owner) {
     if (sample_id == 0 || sample_id > MAX_SAMPLE_ID || !samples[sample_id].data ||
-        (unsigned)owner >= sizeof(owner_names) / sizeof(*owner_names)) return;
+        (unsigned)owner >= OWNERS) return;
     kof_route_f_sync();
-    voice = (route_f_voice){.sample = &samples[sample_id], .id = sample_id, .owner = owner};
-    trace_event("play", ng_cycles);
+    route_f_voice *voice = NULL;
+    if (samples[sample_id].category == VOICE_CATEGORY) voice = &channels[owner][VOICE_CHANNEL];
+    else {
+        /* A free effect slot, otherwise this owner's oldest effect. */
+        voice = &channels[owner][FIRST_SFX_CHANNEL];
+        for (unsigned slot = FIRST_SFX_CHANNEL + 1; slot < CHANNELS && voice->sample; slot++) {
+            route_f_voice *candidate = &channels[owner][slot];
+            if (!candidate->sample || candidate->serial < voice->serial) voice = candidate;
+        }
+    }
+    if (voice->sample) trace_event(voice, "cut", ng_cycles);
+    *voice = (route_f_voice){.sample = &samples[sample_id], .id = sample_id, .owner = owner,
+                             .serial = ++play_serial};
+    trace_event(voice, "play", ng_cycles);
+}
+
+void kof_route_f_cut_voice(kof_route_f_owner owner) {
+    if ((unsigned)owner >= OWNERS || !channels[owner][VOICE_CHANNEL].sample) return;
+    kof_route_f_sync();
+    trace_event(&channels[owner][VOICE_CHANNEL], "cut", ng_cycles);
+    channels[owner][VOICE_CHANNEL] = (route_f_voice){0};
 }
 
 int kof_route_f_dispatch(void) {
@@ -165,25 +197,25 @@ int kof_route_f_dispatch(void) {
     return 1;
 }
 
-static int64_t decode_nibble(void) {
+static int64_t decode_nibble(route_f_voice *voice) {
     static const uint16_t steps[] = {
         16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
         107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
         494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552
     };
     static const int8_t adaptation[] = {-1, -1, -1, -1, 2, 5, 7, 9};
-    unsigned byte = voice.sample->data[voice.nibble / 2];
-    unsigned nibble = (voice.nibble++ & 1) ? byte & 15 : byte >> 4;
+    unsigned byte = voice->sample->data[voice->nibble / 2];
+    unsigned nibble = (voice->nibble++ & 1) ? byte & 15 : byte >> 4;
     unsigned magnitude = nibble & 7;
-    int delta = steps[voice.step_index] * (2 * magnitude + 1) / 8;
-    voice.accumulator += (nibble & 8) ? -delta : delta;
+    int delta = steps[voice->step_index] * (2 * magnitude + 1) / 8;
+    voice->accumulator += (nibble & 8) ? -delta : delta;
     /* Accumulation wraps in the chip's 12-bit register. */
-    voice.accumulator = (unsigned)voice.accumulator & 0xFFF;
-    if (voice.accumulator >= 0x800) voice.accumulator -= 0x1000;
-    voice.step_index += adaptation[magnitude];
-    if (voice.step_index < 0) voice.step_index = 0;
-    if (voice.step_index > 48) voice.step_index = 48;
-    return (int64_t)voice.accumulator * 16 * voice.sample->gain_q15 / 32768;
+    voice->accumulator = (unsigned)voice->accumulator & 0xFFF;
+    if (voice->accumulator >= 0x800) voice->accumulator -= 0x1000;
+    voice->step_index += adaptation[magnitude];
+    if (voice->step_index < 0) voice->step_index = 0;
+    if (voice->step_index > 48) voice->step_index = 48;
+    return (int64_t)voice->accumulator * 16 * voice->sample->gain_q15 / 32768;
 }
 
 static int16_t clamp_pcm(int64_t sample) {
@@ -193,17 +225,29 @@ static int16_t clamp_pcm(int64_t sample) {
 }
 
 void kof_route_f_mix(int16_t *stereo, size_t frames, int64_t first_cycle, int cycles_per_sample) {
-    for (size_t i = 0; voice.sample && i < frames; i++) {
-        if (!voice.remaining) {
-            voice.held = decode_nibble();
-            voice.remaining = 3;
-        }
-        stereo[i * 2] = clamp_pcm((int64_t)stereo[i * 2] + voice.held);
-        stereo[i * 2 + 1] = clamp_pcm((int64_t)stereo[i * 2 + 1] + voice.held);
-        if (--voice.remaining == 0 && voice.nibble == (size_t)voice.sample->length * 2) {
-            trace_event("end", first_cycle + (int64_t)i * cycles_per_sample);
-            kof_route_f_reset();
-        }
+    for (size_t i = 0; i < frames; i++) {
+        int64_t mixed = 0;
+        for (unsigned owner = 0; owner < OWNERS; owner++)
+            for (unsigned slot = 0; slot < CHANNELS; slot++) {
+                route_f_voice *voice = &channels[owner][slot];
+                if (!voice->sample) continue;
+                if (!voice->remaining) {
+                    voice->held = decode_nibble(voice);
+                    voice->remaining = 3;
+                }
+                mixed += voice->held;
+            }
+        stereo[i * 2] = clamp_pcm((int64_t)stereo[i * 2] + mixed);
+        stereo[i * 2 + 1] = clamp_pcm((int64_t)stereo[i * 2 + 1] + mixed);
+        for (unsigned owner = 0; owner < OWNERS; owner++)
+            for (unsigned slot = 0; slot < CHANNELS; slot++) {
+                route_f_voice *voice = &channels[owner][slot];
+                if (voice->sample && --voice->remaining == 0 &&
+                    voice->nibble == (size_t)voice->sample->length * 2) {
+                    trace_event(voice, "end", first_cycle + (int64_t)i * cycles_per_sample);
+                    *voice = (route_f_voice){0};
+                }
+            }
     }
 }
 
