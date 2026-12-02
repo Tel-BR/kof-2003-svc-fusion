@@ -34,7 +34,35 @@ if(NOT EXISTS "${program}" OR NOT EXISTS "${bios}")
     message(FATAL_ERROR "Set KOF2003_ROMS to the prepared ROM directory with the Europe MVS v2 BIOS.")
 endif()
 
+option(KOF2003_ROUTE_F_REPLAY "Enable scripted Route F requests for native replay proof" OFF)
+
 add_subdirectory("${NEOGEORECOMP_SOURCE}" toolkit)
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+set(route_f_adapter "${CMAKE_CURRENT_LIST_DIR}/import_slot/route_f_runtime.py")
+set(route_f_inputs exec.c audio.c neogeo.c)
+if(KOF2003_ROUTE_F_REPLAY)
+    list(APPEND route_f_inputs io.c)
+endif()
+foreach(source IN LISTS route_f_inputs)
+    set(original "${NEOGEORECOMP_SOURCE}/src/${source}")
+    set(adapted "${CMAKE_CURRENT_BINARY_DIR}/route-f-runtime/${source}")
+    add_custom_command(
+        OUTPUT "${adapted}"
+        COMMAND "${Python3_EXECUTABLE}" "${route_f_adapter}" "${original}" "${adapted}"
+        DEPENDS "${route_f_adapter}" "${original}"
+        VERBATIM
+    )
+    set_source_files_properties("${original}" TARGET_DIRECTORY neogeorecomp PROPERTIES HEADER_FILE_ONLY TRUE)
+    target_sources(neogeorecomp PRIVATE "${adapted}")
+    list(APPEND route_f_sources "${adapted}")
+endforeach()
+add_custom_target(kof2003_route_f_runtime DEPENDS ${route_f_sources})
+add_dependencies(neogeorecomp kof2003_route_f_runtime)
+target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../src/kof_route_f.c")
+if(KOF2003_ROUTE_F_REPLAY)
+    target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/match/route_f_replay.c")
+    target_compile_definitions(neogeorecomp PRIVATE KOF2003_ROUTE_F_REPLAY)
+endif()
 target_sources(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../src/kof2003_hooks.c")
 target_include_directories(neogeorecomp PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../src")
 if(KOF2003_REHEARSAL_MONITOR)

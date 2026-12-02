@@ -1,0 +1,59 @@
+"""Proof of the trio candidate preparation CLI using the owner's private inputs."""
+
+import hashlib
+from pathlib import Path
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+PRIVATE = ROOT / 'private'
+DONOR = PRIVATE / 'work/decryption-mame/results'
+SELECTION = PRIVATE / 'work/special-ops-trio/cand-selection/roms'
+STOCK = DONOR / 'kof2003-port'
+SCRIPT = ROOT / 'tools/kof2003/import_slot/prepare_trio_route_f.py'
+
+
+def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice():
+    if not all(path.is_dir() for path in (DONOR / 'svc-port', SELECTION, STOCK)):
+        pytest.skip('requires approved Selection and private stock and donor dumps')
+
+    with TemporaryDirectory(dir=PRIVATE) as temporary:
+        outputs = []
+        for name in ('first', 'second', 'control'):
+            output = Path(temporary) / name
+            result = subprocess.run([
+                sys.executable, str(SCRIPT), '--selection', str(SELECTION),
+                '--stock', str(STOCK), '--svc-dir', str(DONOR / 'svc-port'),
+                '--svc-program', str(DONOR / 'svc-program-mame/maincpu.bin'),
+                '--output', str(output),
+                *(['--unvoiced'] if name == 'control' else []),
+            ], capture_output=True, text=True, timeout=90)
+            assert result.returncode == 0, result.stderr
+            outputs.append(output / 'roms')
+
+        for name, digest in {
+            '271-v1c.v1': 'd62cfd0bbe4974c6e2d4a0968ea8f38ae9a2b06220da11dbb6b3ed912bda0f28',
+            '271-v2c.v2': 'e10f0698963c5d17012558c44340ae58543f192d9fae51c7539dfbe2cfdd726a',
+            '271-m1c.m1': '13e6ed399292eff412d5c7ddb2285111afda8342efb06ba6d2d865775abfadc6',
+        }.items():
+            assert hashlib.sha256((outputs[0] / name).read_bytes()).hexdigest() == digest
+        table = slice(0x016CC2, 0x018860)
+        assert (outputs[0] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
+
+        assert not (outputs[2] / 'route-f.bin').exists()
+        assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
+        pack = (outputs[0] / 'route-f.bin').read_bytes()
+        assert pack == (outputs[1] / 'route-f.bin').read_bytes()
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 3, 72)
+        descriptor = struct.Struct('<HBBB3xIII')
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(3)] == [
+            (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
+        ]
+        _, _, _, _, _, offset, length = descriptor.unpack_from(pack, 32)
+        assert length == 71 * 256
+        donor_voice = (DONOR / 'svc-port/269-v1.v1').read_bytes()[0x110700:0x114E00]
+        assert pack[offset:offset + length] == donor_voice

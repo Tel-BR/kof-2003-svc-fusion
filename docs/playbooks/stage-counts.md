@@ -255,3 +255,21 @@ _**Prova do dono no fechamento:**_
 - _**Confirmado em 30/11:** o placar no `cand-intro` atual._
 - _**Aprovados jogando em 30/11/2026:** a voz em duas partes do Dhalsim e a espera e o salto dos parceiros no `cand-intro`. [Aceite do dono](../wayfinder/special-ops-trio/tickets/13-confirm-pre-fight-intro-handoff.md)_
 - _**Prova visual publicada:** o `match-hud-plates.png` publicado exibe a placa de nome na camada fixa e o destaque branco na barra de cada líder no `cand-intro` ([ticket 15](../specs/special-ops-pre-fight-intro/issues/15-capture-hud-proof-after-the-hud-appears.md))._
+
+## Native Audio Route Ledger / Registro da Rota de Áudio Nativa
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Shared Route F preparation and single-voice playback / Preparo compartilhado e reprodução de uma voz pela Rota F | 8 | ≥5 | 0 | 0 | [Route F ticket 01](../specs/native-audio-route-f/issues/01-play-one-route-f-sample.md#resolution) |
+| Independent voices and effects through Route F / Vozes e efeitos independentes pela Rota F | 12 | ≥3 | 0 | 1 | [Route F ticket 02](../specs/native-audio-route-f/issues/02-keep-route-f-voices-and-effects-independent.md#resolution) |
+| Trio intros migrated to Route F and stock audio verified / Intros do trio migradas para a Rota F e som original verificado | 4 | ≥4 | 0 | 0 | [Route F ticket 03](../specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md#resolution--resolução) |
+| Owner ear approval for all three Route F intros / Aceite de ouvido do dono para as três intros pela Rota F | 0 | 0 | 0 | 0 | [Route F ticket 04](../specs/native-audio-route-f/issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução) |
+
+Ticket 01's eight cases comprise seven preparation CLI cases and one full native
+replay. Ticket 02 adds twelve full native replay cases. Ticket 03 adds one trio
+CLI case and three normal-menu replay cases. The owner approved all three voices in ticket 04 on 2026-12-01.
+
+_PT-BR: Os oito casos do ticket 01 são sete da CLI de preparo e um replay nativo
+completo. O ticket 02 acrescenta doze replays nativos. O ticket 03 acrescenta
+um caso da CLI do trio e três replays pelo menu normal. O dono aprovou as três vozes no
+ticket 04 em 01/12/2026._

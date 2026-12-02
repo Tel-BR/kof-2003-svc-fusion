@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import sleep
 
 import kof_compiler as compiler
 import match_install as match
@@ -13,18 +14,8 @@ import svc_solo_slice as svc
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
 
 
-def _set_step_sound(step, sound_word):
-    if sound_word is None:
-        step['control_b'] &= ~0x80
-        step['sound'] = None
-    else:
-        step['control_b'] |= 0x80
-        step['sound'] = sound_word
-
-
-def round_tables(fighter, intro_animation, voice=None):
-    """State and step tables; `voice` (an intro_voice.IntroVoice) maps its SVC sound row
-    to the KOF request in the intro, and every other SVC sound stays silent."""
+def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
+    """Compile the entrance and its one optional voice at the declared display step."""
     matrix = compiler.build_universal_state_matrix()
     handlers = [round_intro.IDLE] * match.STATE_ENTRIES
     actions = {compiler.ACT_PUSHBOX_SET: compiler.build_action_3ff_pushbox_set(fighter)}
@@ -41,17 +32,14 @@ def round_tables(fighter, intro_animation, voice=None):
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
     intro_script = compiler.compile_animation_to_step_script(
         fighter.animations[intro_animation], fighter, round_intro.INTRO_ACTION,
-        sound_map={voice.svc_word: voice.sound_word} if voice else {})
-    if voice:
+        sound_map={})
+    if sound_word is not None:
         decoded = svc.decode_script(intro_script, 0)
-        # Original step 0 load occurs during $023BEA match init on the same frame the stage BGM is queued
-        # and before the 8-frame pre‑intro hold; we now defer the leading trigger to display step 1.
-        if len(decoded) > 1 and decoded[0]['sound'] is not None and decoded[1]['sound'] is None:
-            _set_step_sound(decoded[1], decoded[0]['sound'])
-            _set_step_sound(decoded[0], None)
-        for part in voice.parts:
-            if part.step is not None:
-                _set_step_sound(decoded[part.step], part.sound_word)
+        if voice_step is None or not 0 <= voice_step < len(decoded):
+            raise ValueError(f'intro voice step {voice_step} is outside the display script')
+        step = decoded[voice_step]
+        step['control_b'] |= 0x80
+        step['sound'] = sound_word
         intro_script = b''.join(svc.encode_step(step) for step in decoded)
     actions[round_intro.INTRO_ACTION] = intro_script
     steps = bytearray(2 * match.DIRECTORY_ENTRIES)
@@ -82,21 +70,36 @@ def round_palettes(program, table):
     return palettes
 
 
+def publish_prepared_directory(staged, output):
+    # Windows scanners can briefly hold a newly written ROM open.
+    for delay in (0.1, 0.3, 0.7):
+        try:
+            staged.rename(output)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32) or output.exists():
+                raise
+            sleep(delay)
+    staged.rename(output)
+
+
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
-                  fixed, bank, steps_at, palette_index, tile_shift, voice, play_voice=True):
+                  fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
     tile_shift maps original SVC tile numbers into the final KOF graphics set.
     """
     private = match.PRIVATE.resolve()
-    paths = [svc_program, selection_roms, output, *(path for pair in pairs.values() for path in pair)]
-    if not all(path.resolve().is_relative_to(private) for path in paths):
+    svc_program = svc_program.resolve()
+    pairs = {index: tuple(path.resolve() for path in pair) for index, pair in pairs.items()}
+    existing_chips = [(selection_roms / name).resolve() for name in ('selection-c9.bin', 'selection-c10.bin')]
+    sources = [svc_program, *existing_chips, *(path for pair in pairs.values() for path in pair)]
+    if not output.resolve().is_relative_to(private) or any(
+            not path.is_relative_to(private) for path in sources):
         raise ValueError('inputs and output must stay under private/')
     if output.exists():
         raise ValueError('choose a new output directory')
-    if voice.slot != slot:
-        raise ValueError(f'the voice belongs to slot ${voice.slot:02X}')
     program = svc_extract.load_svc_rom(svc_program)
     fighter = svc_extract.extract_fighter(program, table)
     frames, _, (first, last) = svc.build_frame_directory(program, table, allow_multiple_pairs=True)
@@ -104,7 +107,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     source_pairs = range(first // pair_tiles, last // pair_tiles + 1)
     if set(source_pairs) != set(pairs):
         raise ValueError(f'{fighter.name}: the supplied graphics pairs do not cover its tiles')
-    state, steps = round_tables(fighter, intro_animation, voice if play_voice else None)
+    state, steps = round_tables(fighter, intro_animation, voice_step=voice_step,
+                                sound_word=sound_word if voice else None)
     destination = first + tile_shift
     if not match.ADDED_SPACE[0] <= destination <= last + tile_shift < match.ADDED_SPACE[1]:
         raise ValueError('destination tiles are outside Added Space')
@@ -116,8 +120,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
-        # The intro's sound request(s). Without --voice the scripts emit none.
-        'sound': (b''.join(w.to_bytes(2, 'big') for w in voice.sound_words) + b'\xff\xff',
+        # Sound routing declares the available request even in the unvoiced control.
+        'sound': (sound_word.to_bytes(2, 'big') + b'\xff\xff',
                   {'at': fixed + 0x2C04}),
         'rows': (bytes(match.ROWS_SIZE), {}),
         'frames': (frames, {'bank': bank}),
@@ -137,7 +141,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         declaration = {'fighter': fighter.name, 'slot_id': slot, 'resources': resources}
         (staged / 'declaration.json').write_text(json.dumps(declaration, indent=2), encoding='utf-8')
         for half, name in enumerate(('selection-c9.bin', 'selection-c10.bin')):
-            existing = (selection_roms / name).read_bytes()
+            existing = existing_chips[half].read_bytes()
             start = (destination - svc.ADDED_SPACE_SHIFT) * 64
             if len(existing) > start:
                 raise ValueError(f'{name}: destination overlaps existing graphics')
@@ -151,4 +155,4 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                     low = max(first - index * pair_tiles, 0)
                     high = min(last + 1 - index * pair_tiles, pair_tiles)
                     output_chip.write(chip[low * 64:high * 64])
-        staged.rename(output)
+        publish_prepared_directory(staged, output)

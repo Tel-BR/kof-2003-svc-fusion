@@ -129,9 +129,11 @@ _A declaração de pré-luta usa a tabela 18 da Chun-Li no SVC. A ação $0370 d
 | Graphics / Gráficos | 656 pose records, 13,784 tiles across SVC C3/C4 and C5/C6 | Frame directory at $700000, tiles $8F597– in C9/C10 |
 | Script and palettes / Script e paletas | Table 18 animations and colours | Steps at $709000, palette indices $7280– |
 | Rival scans / Tabelas de rivais | Both native tables, 37 original rows each | $052C00 and $052D00, slot $32 selects the generic intro |
-| Voice / Voz | SVC +9, V1 $51BB00, M1 descriptor $5B1A, animation sound $0979 | Route B Run 59, 31 pages $CAAB–. M1 group 1 row $2E, driver command $1A2E |
-| Trigger / Disparo | SVC sound opcode before display step 6 (20 ticks elapsed) | KOF step sound word $4050 at that step, native handler $00737A |
+| Voice / Voz | SVC +9, V1 `$51BB00`, 7,936 bytes (31 pages), M1 `$5B1A`, sound `$0979` | Sample 3 in the candidate's `route-f.bin` |
+| Trigger / Disparo | Sixth display step (index 5, after 20 ticks) | Route F word `$E003`, once at the existing timing |
 
-To rebuild, run chunli_round.py SVC_PROGRAM SVC_DIR EXISTING_ROMS OUTPUT under 	ools/kof2003/import_slot/ with private paths. Supply the existing C9/C10 chips containing Selection, Guile and Dhalsim. Compose the three declarations with match_install.py (one --declaration per fighter), use the two extended chips from OUTPUT and install the sample with intro_voice.py ROMS_DIR SVC_DIR --voice chunli. The private candidate recipe and hashes are in private/work/special-ops-trio/cand-chunli-intro/.
+The donor SHA-256 is `12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac`. The trio's Route B installation is retired. For rebuild and proof, use the [Pre-fight & Intro playbook](../playbooks/pre-fight-intro.md#2-stage-tools--ferramentas-da-etapa) and the [Route F migration ticket](../specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md).
 
-_Para remontar, execute a ferramenta acima com caminhos privados e os C9/C10 que já contêm a Seleção, Guile e Dhalsim. Componha as três declarações com um argumento --declaration por lutador, use os dois chips estendidos da saída e instale a amostra com --voice chunli. A receita do candidato e os hashes ficam na pasta privada indicada acima._
+_A voz +9 usa 31 páginas do SVC (SHA-256 acima). A palavra `$E003` da Rota F dispara uma vez no sexto passo de exibição (índice 5, após 20 ticks), no momento já usado na intro. A instalação pela Rota B foi aposentada no trio. Para reconstrução e provas, siga o roteiro e o ticket indicados acima._
+
+The owner approved this Route F intro in `cand-route-f` on 2026-12-01. / _O dono aprovou esta intro pela Rota F no `cand-route-f` em 01/12/2026._ [Ear test / Teste de ouvido](../specs/native-audio-route-f/issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução)

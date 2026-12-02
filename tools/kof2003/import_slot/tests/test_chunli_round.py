@@ -30,7 +30,7 @@ def test_chunli_round_declaration_preserves_both_chips_and_plays_salute_then_sta
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * 0x370))
         assert len(intro) == 22 and sum(s['duration'] for s in intro) == 91
-        assert [(i, s['sound']) for i, s in enumerate(intro) if s['sound']] == [(5, 0x4050)]
+        assert [(i, s['sound']) for i, s in enumerate(intro) if s['sound']] == [(5, 0xE003)]
         assert intro[-1]['control_a'] & svc.END_HOLD
         stance = svc.decode_script(steps, 2 * svc.word(steps, 0))
         assert len(stance) == 8 and sum(s['duration'] for s in stance) == 32
