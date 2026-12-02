@@ -36,6 +36,10 @@ Follow the `/diagnosing-bugs` six-phase loop across four vertical slices:
 3. Diagnose why unimplemented states (hits, rolls, buttons, Quick Shift) soft-lock and why half-wired states (`$001`/`$002` walk with zeroed parameter rows) misbehave; replace the unsafe `handlers = [IDLE]` catch-all with an explicitly isolated, removable pre-stage safety guard that scales to every Imported Character without polluting future physics code (Phases 3–6).
 4. Rebuild the integrated Route F Rehearsal candidate, prove all fault-harness checks and prior stage regressions pass, repoint `Jogar-Ensaio.cmd`, and record the discovered patterns to feed the upcoming Basic Combat stage.
 
+## Handoff
+
+The patterns found here and the guard-versus-measured contract for the Basic Combat stage are in [basic-combat-handoff.md](basic-combat-handoff.md). / _Os padrões encontrados e o contrato entre guarda e mecânica medida para o Combate Básico estão em [basic-combat-handoff.md](basic-combat-handoff.md)._
+
 ## Out of scope
 
 - Measuring and implementing real walk speeds, run/backstep physics, jump arcs/velocities, pushboxes/hurtboxes/hitboxes, defense, hit reactions, normals, Quick Shift gameplay, or combat SFX/voices. Those belong to the future unified **Basic Combat** Import Stage (opened after Standing Idle ticket 04 closes).

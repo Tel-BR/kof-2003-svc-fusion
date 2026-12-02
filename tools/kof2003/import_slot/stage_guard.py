@@ -9,7 +9,7 @@ Architectural boundary (docs/specs/trio-runtime-bug-diagnosis/spec.md):
   draining power stocks into a dead state, or running half-wired mechanics
   before their Import Stage measures and installs them.
 
-Three isolated guards live together in fixed ROM ($0BA140-$0BA28F), right
+Three isolated guards live together in fixed ROM ($0BA140-$0BA29F), right
 after round_intro.INPUT_GUARD:
 1. FALLBACK_HANDLER ($0BA140): installed in every unimplemented slot of a
    fighter's 721-entry state table instead of the unsafe H_IDLE catch-all.

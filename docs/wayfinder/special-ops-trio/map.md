@@ -99,7 +99,7 @@ _PT-BR:_
 ## Not yet specified
 
 <!-- Fog of war: in-scope investigations that will sharpen as the frontier advances -->
-- **Every Import Stage after idle stance** (movement and boxes, normals, reactions, throws, specials and projectiles, supers and Leader Super, KOF systems, victory). Each graduates into its own stage ticket only after the previous stage is approved.
+- **Every Import Stage after idle stance** (movement and boxes, normals, reactions, throws, specials and projectiles, supers and Leader Super, KOF systems, victory). Each graduates into its own stage ticket only after the previous stage is approved. Basic Combat starts from the [trio runtime handoff](../../specs/trio-runtime-bug-diagnosis/basic-combat-handoff.md); the owner put KO lie-down and the KO exit / next teammate first. / _O Combate Básico parte da [passagem de bastão do diagnóstico do trio](../../specs/trio-runtime-bug-diagnosis/basic-combat-handoff.md); o dono pôs a queda de KO e a saída / próximo parceiro em primeiro lugar._
 - **Dhalsim's divergent physics and body:** floaty jump arc (the ADR 0004 example of a universal state overridden in C), stretching limbs that move hurtboxes, teleport with no KOF counterpart. Sharpens at the movement, normals and specials stages.
 - **Guile's charge supers:** still undescribed since guile-adelheid ticket 35; due at the supers stage.
 - **Which proof level each stage uses** (screenshot, comparison clip, in-game), decided inside each stage ticket.
