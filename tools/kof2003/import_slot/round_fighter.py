@@ -7,11 +7,16 @@ from time import sleep
 import kof_compiler as compiler
 import match_install as match
 import round_intro
+import stage_guard
 import svc_extract
 import svc_solo_slice as svc
 
 
-POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
+# States installed in the current Import Stage (Standing Idle, Neutral Crouch,
+# and approved Multi-Shift tag choreography). Walk states ($001/$002) stay
+# intentionally excluded in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES until
+# Basic Combat installs measured SVC walk velocities.
+POSTURE_AND_TAG_STATES = (0, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
 
 
 def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
@@ -21,7 +26,11 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
     if unverified:
         names = ', '.join(f'${state:03X}' for state in unverified)
         raise ValueError(f'unverified SVC animation ids for state {names}: measure them first')
-    handlers = [round_intro.IDLE] * match.STATE_ENTRIES
+    unmeasured = [state for state in POSTURE_AND_TAG_STATES if state in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES]
+    if unmeasured:
+        names = ', '.join(f'${state:03X}' for state in unmeasured)
+        raise ValueError(f'unmeasured locomotion physics for state {names}: keep guarded until Basic Combat')
+    handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
     actions = {compiler.ACT_PUSHBOX_SET: compiler.build_action_3ff_pushbox_set(fighter)}
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]

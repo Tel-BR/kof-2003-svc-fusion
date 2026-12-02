@@ -20,6 +20,7 @@ import match_install as match  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
 import round_intro as intro  # noqa: E402
 import selection_install as selection  # noqa: E402
+import stage_guard  # noqa: E402
 import svc_solo_slice as steps  # noqa: E402
 
 SLOT = 0x30
@@ -356,14 +357,14 @@ def trio_declaration(work, slot):
 @pytest.fixture
 def trio(work):
     program = selection_program()
-    program[intro.ENTRY:intro.ENABLED_IDS + intro.ID_COUNT] = b'\xff' * (intro.ENABLED_IDS + intro.ID_COUNT - intro.ENTRY)
+    program[intro.ENTRY:stage_guard.AREA_END] = b'\xff' * (stage_guard.AREA_END - intro.ENTRY)
     for original, table, readers in match.wire_slot_lookups.INTRO_TABLES:
         program[table:table + 256] = b'\xff' * 256
         for reader in readers:
             put_long(program, reader, original)
-    # Use accepted round hook bytes with invented inputs. The round tests cover
-    # validation against the hashes of unpatched hook sites separately.
-    for address, _, patch in intro.PATCHES:
+    # Use accepted round/guard hook bytes with invented inputs. The round and guard tests
+    # cover validation against the hashes of unpatched hook sites separately.
+    for address, _, patch in (*intro.PATCHES, *stage_guard.PATCHES):
         program[address:address + len(patch)] = patch
     return program, [trio_declaration(work, slot) for slot in TRIO]
 
@@ -388,7 +389,8 @@ def test_one_command_composes_three_registered_match_slots(work, trio):
     out = (output / 'program.bin').read_bytes()
     assert out[intro.ENABLED_IDS:intro.ENABLED_IDS + 64] == bytes(slot in TRIO for slot in range(64))
     assert out[match.REGISTRY:match.REGISTRY + 64] == bytes(slot in TRIO for slot in range(64))
-    allowed = [(intro.ENTRY, intro.ENABLED_IDS + intro.ID_COUNT)]
+    allowed = [(intro.ENTRY, intro.ENABLED_IDS + intro.ID_COUNT),
+               (stage_guard.AREA, stage_guard.AREA_END)]
     for original, table, readers in match.wire_slot_lookups.INTRO_TABLES:
         assert all(long(out, reader) == table for reader in readers)
         assert out[table:table + 4 * 37] == program[original:original + 4 * 37]

@@ -155,8 +155,9 @@ def test_stationary_actions_zero_velocity_and_choreography_is_untouched():
     _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
     assert_stationary_scripts(steps_blob)
 
+    compiled = compiler.compile_fighter_universal_states(fighter)
     for walk_action in (compiler.ACT_WALK_FWD, compiler.ACT_WALK_BACK):
-        decoded = decode_action(steps_blob, walk_action)
+        decoded = svc.decode_script(compiled.actions[walk_action], 0)
         assert decoded[0]['command'] != compiler.CMD_VELOCITY_ZERO
 
 

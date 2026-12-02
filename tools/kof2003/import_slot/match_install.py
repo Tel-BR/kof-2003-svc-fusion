@@ -59,6 +59,7 @@ import relocate_action_tables as tables  # noqa: E402
 import relocate_frames as frames  # noqa: E402
 import round_intro  # noqa: E402
 import selection_install as selection  # noqa: E402
+import stage_guard  # noqa: E402
 import wire_slot_lookups  # noqa: E402
 from selection_install import long, put_long, put_word, word  # noqa: E402
 
@@ -704,6 +705,8 @@ def register_slot(program: bytes, slot, fighter, resources, blobs):
     _check_empty_storage(program, plan)
     result = bytearray(program)
     _write_slot(result, plan)
+    if stage_guard.state_table_uses_guard(blobs['state']):
+        stage_guard.install(result)
     return bytes(result), plan.metadata
 
 
@@ -786,6 +789,7 @@ def prepare_round_intros(program: bytes, declarations: list[Path]):
     round_intro.install_many(result, sorted(fighters), frame_bank_table=FRAME_BANKS,
                              standby_registry=standby_registry,
                              step_ends={plan.slot: plan.step_end for plan in plans})
+    stage_guard.install(result)
     slot_ids = [f'${plan.slot:02X}' for plan in plans]
     slots = []
     for plan in plans:
