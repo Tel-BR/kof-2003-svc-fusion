@@ -1,6 +1,6 @@
 ---
 title: "Special Operations trio Standing Idle"
-status: open
+status: closed
 triage: ready-for-agent
 ---
 

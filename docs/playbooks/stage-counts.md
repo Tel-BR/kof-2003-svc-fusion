@@ -36,7 +36,7 @@ comprova o histórico red/green de cada caso. Commits não medem edições._
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **01. Selection** (grid, names, portraits, icons & order) | T / E / R / I | 5 / ? / ≥1 / 1 | 5 / ? / ≥2 / 1 | 4 / ? / ≥1 / 1 | **32 / ≥4 / ≥2 / 3** | — / — / — / — | — / — / — / — | — / — / — / — | **— / — / — / —** |
 | **02. Pre-fight & Intro** (order, leader, HUD, intro & voice) | T / E / R / I | ≥21 / ≥1 / ≥1 / ≥0 | 14 / 3 / 2 / 0 | 3 / 0 / 0 / 0 | **≥73 / ≥18 / ≥3 / ≥1** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **03. Idle Stance** (frame-by-frame) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **03. Idle Stance** (frame-by-frame) | T / E / R / I | 11 / ? / 0 / 0 | 8 / ? / 0 / 0 | 8 / ? / 0 / 0 | **85 / ? / 0 / 2** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **04. Movement & Boxes** (speed & hurtboxes) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **05. Normals** (ground & aerial attacks) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **06. Reactions** (hit, guard, knockdown, dizzy) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
@@ -45,7 +45,7 @@ comprova o histórico red/green de cada caso. Commits não medem edições._
 | **09. Supers & Leader Super** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **10. KOF Systems** (rolls, GC, shift, MAX) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **11. Victory** (pose & win screen) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **≥26 / ≥1 / ≥2 / ≥1** | **19 / ≥3 / ≥4 / 1** | **7 / ≥0 / ≥1 / 1** | **≥105 / ≥22 / ≥5 / ≥4** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
+| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **≥37 / ≥1 / ≥2 / ≥1** | **27 / ≥3 / ≥4 / 1** | **15 / ≥0 / ≥1 / 1** | **≥190 / ≥22 / ≥5 / ≥6** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
 
 Unfilled later-stage cells (`-`) also mean not started. Order **art** is already
 part of selection; later pre-fight work concerns behavior, leader and intro.
@@ -273,3 +273,40 @@ _PT-BR: Os oito casos do ticket 01 são sete da CLI de preparo e um replay nativ
 completo. O ticket 02 acrescenta doze replays nativos. O ticket 03 acrescenta
 um caso da CLI do trio e três replays pelo menu normal. O dono aprovou as três vozes no
 ticket 04 em 01/12/2026._
+
+## Standing Idle closing ledger (2026-12-02) / Registro de fechamento da Postura Parada
+
+This table consolidates Stage 3 (`special-ops-idle-stance`) across tickets 01–04. [Ticket 04](../specs/special-ops-idle-stance/issues/04-declarations-playbook-skill-and-counts.md) · [Stage playbook](idle-stance.md) · [Stage skill](../../.agents/skills/import-stage-idle-stance/SKILL.md)
+
+_PT-BR: Esta tabela consolida a etapa 3 (`special-ops-idle-stance`) pelos tickets 01–04._
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Guile `$30`: switch landing brake & turn hold / frenagem no pouso e virada | 1 | ? | 0 | 0 | [Ticket 01](../specs/special-ops-idle-stance/issues/01-return-to-standing-idle-after-switches.md); `test_round_fighter.py` (`[guile]`) |
+| Dhalsim `$31`: switch landing brake & turn hold / frenagem no pouso e virada | 1 | ? | 0 | 0 | Ticket 01; `test_round_fighter.py` (`[dhalsim]`) |
+| Chun-Li `$32`: switch landing brake & turn hold / frenagem no pouso e virada | 1 | ? | 0 | 0 | Ticket 01; `test_round_fighter.py` (`[chunli]`) |
+| Shared: stationary velocity brake & switch-return proof / frenagem compartilhada e prova de trocas | 16 | ? | 0 | 1 | Ticket 01; `test_round_fighter.py` (3), `test_idle_proof.py` (13). `I=1`: standing turn `$036` is not triggered in live switch replay once `CMD_VELOCITY_ZERO` brings `turn_ticks` to 0 |
+| Guile `$30`: 8×5 donor cycle & 4-step-restart guard / ciclo 8×5 e proteção contra reinício em 4 passos | 10 | ? | 0 | 0 | [Ticket 02](../specs/special-ops-idle-stance/issues/02-restore-guile-idle-and-trio-parity.md); `test_idle_cycles.py` (6), `test_idle_native.py` (4) |
+| Dhalsim `$31`: 14-step/35-tick donor cycle / ciclo de 14 passos (35 ticks) | 7 | ? | 0 | 0 | Ticket 02; `test_idle_cycles.py` (5), `test_idle_native.py` (2) |
+| Chun-Li `$32`: 8×4 donor cycle / ciclo 8×4 (32 ticks) | 7 | ? | 0 | 0 | Ticket 02; `test_idle_cycles.py` (5), `test_idle_native.py` (2) |
+| Shared: synthetic & native idle parity verifiers and 6-leader battery / verificadores e bateria nativa 6/6 | 30 | ? | 0 | 1 | Ticket 02; `test_idle_replay.py` (9), `test_idle_native.py` (18), `test_idle_native_replay.py` (3). `I=1`: runtime sound-queue silence during idle is inferred from compiled scripts (0 sound words) |
+| Shared: side-by-side SVC comparison clips & deterministic candidate hashing / clipes lado a lado e hashes | 12 | ? | 0 | 0 | [Ticket 03](../specs/special-ops-idle-stance/issues/03-comparison-clips-candidate-and-rehearsal.md); `test_idle_clips.py` (10), `test_prepare_trio_route_f.py` (2 new cases in `8d42404`) |
+| Shared: declarations, playbook, skill, counts & map closure / fechamento documental | 0 | 0 | 0 | 0 | [Ticket 04](../specs/special-ops-idle-stance/issues/04-declarations-playbook-skill-and-counts.md) (documentation only) |
+
+**T:** Guile 1 + 10 = 11, Dhalsim 1 + 7 = 8, Chun-Li 1 + 7 = 8, shared 16 + 30 + 12 = 58, for a Stage 3 total of **85** pytest cases. A snapshot of pytest cases does not prove each case's historical red/green sequence where tickets 01–03 omitted an explicit count log. Cross-reference (not double-counted here): [trio diagnosis ticket 02](../specs/trio-runtime-bug-diagnosis/issues/02-fix-crouch-mapping-and-audit-svc-indices.md#resolution) added 10 posture-index tests (`test_svc_posture_indices.py`), correcting standing turn `$036` from SVC `$1A` (standing guard start) to SVC `$18` (`$028CB6`) and barring unverified states in `round_tables`; those 10 cases belong to `trio-runtime-bug-diagnosis`.
+
+**E:** Tickets 01–03 did not record post-first-green edit counts, and commits are never used to infer edits; ticket 04 is documentation-only (`E=0`). Stage 3 records `?`, leaving the Round 1 cumulative minimum unchanged at `≥22`.
+
+**R:** Verified **0** rejections during Stage 3 implementation (tickets 01–04). On 2026-12-02 the owner inspected all three 3× Foot-Origin Light Table clips and approved both the clips and `cand-idle-integrated` on the first review, and confirmed the trio's neutral crouch in `cand-crouch-fix` (which also carries the statically verified `$18` standing turn) on 2026-12-02. (The earlier pre-countdown SVC anchor refresh occurred during wayfinding [ticket 14](../wayfinder/special-ops-trio/tickets/14-idle-stance-stage.md#reproduction--reprodução) prior to implementation.)
+
+**I:** Two shared runtime inferences are explicitly recorded (**2** for Stage 3, `0` fighter-specific, bringing the Round 1 cumulative lower bound to `≥6`): (1) idle silence is proven on the compiled step scripts (`0` sound words), not on a live YM2610 / Route F sound-queue trace during the idle loop; (2) standing turn `$036` (`$1A→$18`) is verified statically against SVC `$028CB6`, but `CMD_VELOCITY_ZERO` prevents post-switch drift (`turn_ticks == 0`) so no current live replay executes `$036`. No separate exhaustive inference inventory was logged per slice in tickets 01–03. Engine-side automation limits (palette word `0070`/`0072` and `feet_from_floor == 0` checked against engine values rather than SVC pixels) were visually confirmed by the owner in the 3× Light Table clips and remain noted for Basic Combat.
+
+_PT-BR:_
+
+_**T:** Guile 1 + 10 = 11, Dhalsim 1 + 7 = 8, Chun-Li 1 + 7 = 8 e compartilhados 16 + 30 + 12 = 58, somando **85** casos pytest na Etapa 3. Uma fotografia dos casos pytest não comprova o histórico red/green de cada caso nos tickets 01–03 sem registro explícito. Referência cruzada sem dupla contagem: o [ticket 02 do diagnóstico](../specs/trio-runtime-bug-diagnosis/issues/02-fix-crouch-mapping-and-audit-svc-indices.md#resolução-em-português) acrescentou 10 testes em `test_svc_posture_indices.py`, corrigindo a virada em pé `$036` de `$1A` (defesa em pé) para `$18` (`$028CB6`) e bloqueando estados não verificados em `round_tables`; esses 10 casos pertencem à spec de diagnóstico._
+
+_**E:** Os tickets 01–03 não registraram contagem de edições após o primeiro verde e commits não medem edições; o ticket 04 é apenas documentação (`E=0`). A Etapa 3 fica com `?`, mantendo o mínimo acumulado da rodada em `≥22`._
+
+_**R:** **0** reprovações verificadas durante a implementação (tickets 01–04). Em 02/12/2026 o dono inspecionou a Mesa de Luz 3× dos três clipes e aprovou os clipes e o `cand-idle-integrated` de primeira, e confirmou o agachar neutro do trio no `cand-crouch-fix` (que também traz a virada `$18` verificada estaticamente) em 02/12/2026. (O ajuste anterior de âncora pré-contagem do SVC ocorreu durante o wayfinding no ticket 14, antes da implementação.)_
+
+_**I:** Duas inferências compartilhadas em execução ficam registradas (**2** na Etapa 3, `0` específicas por lutador, levando o mínimo acumulado da rodada a `≥6`): (1) o silêncio da Postura Parada é provado nos scripts compilados (`0` comandos de som), não na fila de som em execução; (2) a virada em pé `$036` (`$1A→$18`) está verificada estaticamente em `$028CB6`, mas como `CMD_VELOCITY_ZERO` zera o deslizamento pós-troca (`turn_ticks == 0`), nenhum replay atual dispara `$036` em jogo. Não houve inventário exaustivo à parte nos tickets 01–03. Os limites de automação de paleta e pés em relação ao motor foram conferidos visualmente na Mesa de Luz 3× e seguem anotados para o Combate Básico._
