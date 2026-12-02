@@ -1,7 +1,7 @@
 ---
 title: "Clean composition of the Special Operations Trio"
 triage: ready-for-agent
-status: open
+status: closed
 ---
 
 # Clean composition of the Special Operations Trio

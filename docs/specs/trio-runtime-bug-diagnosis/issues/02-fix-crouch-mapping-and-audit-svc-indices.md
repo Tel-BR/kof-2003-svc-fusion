@@ -62,6 +62,7 @@ _PT-BR:_
 - `match.idle_native_replay` 6/6, `match.idle_proof` 16/16 (21-tick return, 0 turn ticks), `match.intro_proof --order-frame 4280` 3/3, `test_route_f_trio_runtime.py` 3/3 (against a fresh `--unvoiced` control).
 - Full suite: `python -m pytest tools` green.
 - `Jogar-Ensaio.cmd` now opens `cand-crouch-fix` (smoke exit 0). To test, pick the trio and hold down: each fighter should crouch neutrally, not guard, and return to Standing Idle on release.
+- **Owner approval:** on 2026-12-02 the owner played `cand-crouch-fix` through `Jogar-Ensaio.cmd` and confirmed the trio's neutral crouch.
 
 ### Resolução em português
 
@@ -72,3 +73,5 @@ _PT-BR:_
 **Auditoria.** Cada linha da matriz tem um `MappingStatus`. Ficam `VERIFIED` a Postura Parada e sua virada, a caminhada (só a animação, sem velocidade medida) e os três estados de agachar com sua virada. A coreografia de troca aprovada pelo dono (`$038`, `$039`, `$0C1`, `$0C2`) fica `OWNER_APPROVED`, porque não é equivalente do SVC. Todo o resto fica `UNVERIFIED`. Os endereços no programa do SVC estão em `SVC_ENGINE_ANIMATION_SITES` e `SVC_ENGINE_GUARD_SITES`. A família de guarda fica registrada para o Combate Básico, e as linhas `$029–$02E` continuam não verificadas. O `round_tables` recusa estados não verificados, então um novo lutador não chega a um candidato com índice provisório. A virada em pé mudou de `$1A` para `$18` pela mesma causa. Isso altera a etapa aprovada da Postura Parada só na ação de virada, que nenhum replay atual aciona.
 
 **Testes e prova nativa.** Os 10 testes de `test_svc_posture_indices.py` falhavam nos índices antigos e passam agora. No candidato `cand-crouch-fix`, o harness de agachar ficou verde nos três e só esse cenário mudou. Postura Parada 6/6, trocas 16/16, intro 3/3, Rota F 3/3 e suíte completa ficaram verdes. O `Jogar-Ensaio.cmd` abre o `cand-crouch-fix`. Escolha o trio e segure baixo: cada lutador deve agachar neutro, sem defesa, e voltar à Postura Parada ao soltar.
+
+**Aprovação do dono:** em 02/12/2026 o dono jogou o `cand-crouch-fix` pelo `Jogar-Ensaio.cmd` e confirmou o agachar neutro do trio.

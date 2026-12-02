@@ -1,7 +1,7 @@
 ---
 title: "Special Operations Trio: Pre-fight & Intro Import Stage"
 triage: ready-for-agent
-status: open
+status: closed
 ---
 
 # Special Operations Trio: Pre-fight & Intro Import Stage / Trio Operações Especiais: Etapa de Pré-luta e Intro
