@@ -135,3 +135,5 @@ _A declaração de pré-luta usa a tabela 18 da Chun-Li no SVC. A ação $0370 d
 The donor SHA-256 is `12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac`. The trio's Route B installation is retired. For rebuild and proof, use the [Pre-fight & Intro playbook](../playbooks/pre-fight-intro.md#2-stage-tools--ferramentas-da-etapa) and the [Route F migration ticket](../specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md).
 
 _A voz +9 usa 31 páginas do SVC (SHA-256 acima). A palavra `$E003` da Rota F dispara uma vez no sexto passo de exibição (índice 5, após 20 ticks), no momento já usado na intro. A instalação pela Rota B foi aposentada no trio. Para reconstrução e provas, siga o roteiro e o ticket indicados acima._
+
+The owner approved this Route F intro in `cand-route-f` on 2026-12-01. / _O dono aprovou esta intro pela Rota F no `cand-route-f` em 01/12/2026._ [Ear test / Teste de ouvido](../specs/native-audio-route-f/issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução)

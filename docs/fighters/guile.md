@@ -122,3 +122,5 @@ _PT-BR: Sequência autêntica de entrada de round do slot `$30`:_
 - _**Tabelas de Varredura de Rivais:** `$052C00` (P1) e `$052D00` (P2) configuradas com terminadores no índice `$30`, garantindo despacho universal para `action $0370` contra qualquer oponente._
 - _**Voz de intro (+10):** SVC V1 no offset `$52C900`, 7.424 bytes (29 páginas), som `$09CA`, descritor M1 `$5BCE`, SHA-256 `0f4ac786ea212f9d737aebb91c49e34ab798192634ab8249bd15dcb9f09c8b8f`. A palavra `$E001` da Rota F dispara uma vez após o passo de exibição 0, no início do passo 1. O `route-f.bin` do candidato leva a amostra verificada. A instalação pela Rota B foi aposentada no trio._
 - _**Reconstrução e prova:** siga o roteiro de Pré-luta e Intro e o ticket de migração para a Rota F indicados acima._
+
+The owner approved this Route F intro in `cand-route-f` on 2026-12-01. / _O dono aprovou esta intro pela Rota F no `cand-route-f` em 01/12/2026._ [Ear test / Teste de ouvido](../specs/native-audio-route-f/issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução)

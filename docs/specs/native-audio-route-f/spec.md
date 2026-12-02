@@ -1,12 +1,22 @@
 ---
 title: "Native Audio Route (Route F) and Trio Round-Intro Migration"
 triage: ready-for-agent
-status: open
+status: closed
 ---
 
 # Native Audio Route (Route F) and Trio Round-Intro Migration / Rota de Áudio Nativa (Rota F) e Migração das Intros do Trio
 
 _Specification for the Native Audio Route (Route F) in the native PC player and the migration of the Special Operations trio's round-intro voices off Route B, restoring the Base Game's sound memory and sound driver to 100% stock before the Standing Idle Import Stage. English first, Brazilian Portuguese second._
+
+---
+
+## Resolution / Resolução
+
+The owner approved all three Route F intros in `cand-route-f` on 2026-12-01.
+It is the approved audio baseline for Standing Idle. [Ear test](issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução)
+
+_PT-BR: O dono aprovou as três intros pela Rota F no `cand-route-f` em
+01/12/2026. O candidato é a base de áudio aprovada para Postura Parada._
 
 ---
 
@@ -36,7 +46,7 @@ Build the **Native Audio Route (Route F)** directly in the native PC player (per
 1. As a player, I want Guile's authentic Donor Game round-intro voice line to play clearly during his entrance pose, so that his opening presentation feels faithful to SVC Chaos.
 2. As a player, I want Dhalsim's entire 71-page round-intro voice line to play from a single uninterrupted trigger as he levitates down, so that his chant never relies on a multi-part split across separate animation steps.
 3. As a player, I want Chun-Li's authentic Donor Game round-intro voice line to play during her martial salute, so that her classic entrance retains its full personality.
-4. As a player, I want all three Imported Characters' voices to sound natural in timbre and volume alongside the Base Game's stage music and "ROUND 1... READY... GO!" announcer, so that imported and stock audio blend seamlessly.
+4. As a player, I want all three Imported Characters' voices to sound natural in timbre and volume alongside the Base Game's stage music and announcer calls such as `READY` and `GO`, so that imported and stock audio blend seamlessly.
 5. As a player, I want every original Base Game fighter, stage track, menu cue, announcer call, and shared combat sound effect to remain 100% intact, so that adding Imported Characters never degrades the Base Game's audio.
 6. As a player in a match, I want a new voice line or a hit/KO reaction on my Imported Character to immediately cut off any earlier voice line still playing from that same fighter, so that a character never speaks over themselves.
 7. As a player, I want an Imported Character's own special sound effects (such as projectile or aura cues in upcoming Import Stages) to play simultaneously with that fighter's voice line without cutting the voice off, so that attacks sound complete.
@@ -119,7 +129,7 @@ Build the **Native Audio Route (Route F)** directly in the native PC player (per
    - Synthetic manifest and fake ADPCM-A inputs produce a deterministic, byte-identical pack across repeated runs; corrupting a sample byte, mismatching an M1 descriptor page range, or passing a path outside `private/` fails cleanly with a diagnostic and writes nothing.
    - Building the migrated trio candidate produces `route-f.bin` inside the candidate's private `roms/` directory while keeping the Base Game's V1, V2, and M1 files 100% identical to the unpatched stock SHA-256 hashes and leaving the 68000 sound table (`$016CC2`) untouched.
 2. **Trio Round-Intro Migration & Stock Audio Invariance (Seam 2):**
-   - Replaying normal-menu matches for Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) through the native player confirms via the YM2610 key-on trace that **every single stock Base Game sound key-on** (stage music, UI cues, `ROUND 1`, `READY`, `GO`) matches the unvoiced stock baseline frame-for-frame, with zero Route B key-ons and zero cut stock sounds.
+   - Replaying normal-menu matches for Guile (`$30`), Dhalsim (`$31`), and Chun-Li (`$32`) through the native player confirms via the YM2610 key-on trace that **every single stock Base Game sound key-on** (including stage music, UI cues, `READY` and `GO`) matches the unvoiced stock baseline frame-for-frame, with zero Route B key-ons and zero cut stock sounds.
    - Simultaneously, the Route F trace confirms `$E001` (Guile), `$E002` (Dhalsim — **exactly one unsplit 71-page trigger** during the intro, with no step-6 continuation), and `$E003` (Chun-Li) fire once on the active side within the `$0C0`/`$0370` intro window and finish cleanly.
    - Rendered mixed `.wav` output from the native player replay confirms non-silent Route F audio energy during the intro window above the stock-only baseline, proper stereo centering, and zero `int16_t` wrap-around anomalies.
 3. **Channel Cut-Off, Concurrent SFX, and P1/P2 Independence (Seam 2):**
@@ -180,7 +190,7 @@ Construir a **Rota de áudio nativa (Rota F)** diretamente no player nativo de P
 1. Como jogador, quero ouvir com clareza a voz autêntica de entrada de round do Guile do Jogo doador durante sua pose inicial, para que sua apresentação seja fiel ao SVC Chaos.
 2. Como jogador, quero ouvir a voz completa de 71 páginas do Dhalsim a partir de um único disparo contínuo enquanto ele levita até o chão, para que seu cântico não dependa de divisão em duas partes entre passos da animação.
 3. Como jogador, quero ouvir a voz autêntica de entrada de round da Chun-Li durante sua saudação marcial, para que sua abertura clássica mantenha toda a personalidade.
-4. Como jogador, quero que as vozes dos três Personagens Importados soem naturais em timbre e volume junto à música do cenário e ao narrador "ROUND 1... READY... GO!" do Jogo base, para que o som importado e o original formem um conjunto integrado.
+4. Como jogador, quero que as vozes dos três Personagens Importados soem naturais em timbre e volume junto à música do cenário e às chamadas do locutor como `READY` e `GO` do Jogo base, para que o som importado e o original formem um conjunto integrado.
 5. Como jogador, quero que todos os lutadores originais, músicas de cenário, sons de menu, falas do narrador e efeitos compartilhados de combate do Jogo base continuem 100% intactos, para que incluir Personagens Importados jamais degrade o áudio original.
 6. Como jogador em partida, quero que uma nova fala ou reação de dor/nocaute do meu Personagem Importado corte imediatamente qualquer fala anterior ainda tocando daquele mesmo lutador, para que ele nunca fale por cima de si mesmo.
 7. Como jogador, quero que os efeitos sonoros exclusivos de um Personagem Importado (como sons de projéteis ou aura nas próximas Etapas de importação) toquem ao mesmo tempo que a voz dele sem cortá-la, para que os golpes soem completos.
@@ -222,7 +232,7 @@ Construir a **Rota de áudio nativa (Rota F)** diretamente no player nativo de P
 
 - Conforme escolha do dono, **os testes concentram-se exclusivamente nas duas costuras externas mais altas** (sem arnês separado de testes unitários para a biblioteca C):
   1. **Costura de Preparação e Imagem do Candidato (CLI Python):** Testes rápidos e determinísticos com amostras ADPCM-A sintéticas (sem dados dos jogos) e com os dumps privados do dono, validando reprodutibilidade byte a byte do pacote, recusa de hashes inválidos ou caminhos fora de `private/`, tabela `$016CC2` intocada e hashes SHA-256 100% originais nas ROMs V1, V2 e M1 do Jogo base no candidato montado.
-  2. **Costura de Replay Completo no Player Nativo (Execução Ponta a Ponta):** Todo o comportamento em C (gancho em `$016A70`, passagem intacta de sons originais, decodificação ADPCM-A, razão `1:3` a `55.555 Hz`, atenuação/ganho, proteção contra estouro `int16_t`, corte de voz do próprio lutador, convivência com `sfx`, independência P1/P2 e reset) é provado rodando replays roteirizados no próprio player nativo compilado e conferindo o rastro do YM2610 (100% idêntico à base sem vozes, com `ROUND 1`, `READY` e `GO` nos mesmos quadros), o rastro da Rota F (incluindo o disparo único de 71 páginas do Dhalsim) e métricas do `.wav` mixado (energia não-muda na janela da intro, centro estéreo e zero estouro), seguidos pelas regressões visuais/ciclo de vida da Pré-luta e pelo aceite de ouvido do dono via `Jogar-Ensaio.cmd`.
+  2. **Costura de Replay Completo no Player Nativo (Execução Ponta a Ponta):** Todo o comportamento em C (gancho em `$016A70`, passagem intacta de sons originais, decodificação ADPCM-A, razão `1:3` a `55.555 Hz`, atenuação/ganho, proteção contra estouro `int16_t`, corte de voz do próprio lutador, convivência com `sfx`, independência P1/P2 e reset) é provado rodando replays roteirizados no próprio player nativo compilado e conferindo o rastro do YM2610 (100% idêntico à base sem vozes, com as chamadas `READY` e `GO` nos mesmos quadros), o rastro da Rota F (incluindo o disparo único de 71 páginas do Dhalsim) e métricas do `.wav` mixado (energia não-muda na janela da intro, centro estéreo e zero estouro), seguidos pelas regressões visuais/ciclo de vida da Pré-luta e pelo aceite de ouvido do dono via `Jogar-Ensaio.cmd`.
 
 ---
 

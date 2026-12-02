@@ -263,12 +263,13 @@ _**Prova do dono no fechamento:**_
 | Shared Route F preparation and single-voice playback / Preparo compartilhado e reprodução de uma voz pela Rota F | 8 | ≥5 | 0 | 0 | [Route F ticket 01](../specs/native-audio-route-f/issues/01-play-one-route-f-sample.md#resolution) |
 | Independent voices and effects through Route F / Vozes e efeitos independentes pela Rota F | 12 | ≥3 | 0 | 1 | [Route F ticket 02](../specs/native-audio-route-f/issues/02-keep-route-f-voices-and-effects-independent.md#resolution) |
 | Trio intros migrated to Route F and stock audio verified / Intros do trio migradas para a Rota F e som original verificado | 4 | ≥4 | 0 | 0 | [Route F ticket 03](../specs/native-audio-route-f/issues/03-migrate-trio-intros-and-restore-stock-audio.md#resolution--resolução) |
+| Owner ear approval for all three Route F intros / Aceite de ouvido do dono para as três intros pela Rota F | 0 | 0 | 0 | 0 | [Route F ticket 04](../specs/native-audio-route-f/issues/04-approve-trio-route-f-intros-by-ear.md#resolution--resolução) |
 
 Ticket 01's eight cases comprise seven preparation CLI cases and one full native
 replay. Ticket 02 adds twelve full native replay cases. Ticket 03 adds one trio
-CLI case and three normal-menu replay cases. The owner's ear test is ticket 04.
+CLI case and three normal-menu replay cases. The owner approved all three voices in ticket 04 on 2026-12-01.
 
 _PT-BR: Os oito casos do ticket 01 são sete da CLI de preparo e um replay nativo
 completo. O ticket 02 acrescenta doze replays nativos. O ticket 03 acrescenta
-um caso da CLI do trio e três replays pelo menu normal. O teste de ouvido do
-dono fica no ticket 04._
+um caso da CLI do trio e três replays pelo menu normal. O dono aprovou as três vozes no
+ticket 04 em 01/12/2026._
