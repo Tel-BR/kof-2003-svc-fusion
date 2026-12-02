@@ -38,3 +38,9 @@ _PT-BR:_
 - _[ ] A bateria automatizada de paridade em replay nativo passa em dois ciclos completos para os três lutadores nos dois lados, conferindo ordem das poses, durações em ticks, reinício, paleta exibida, orientação, pés em relação ao chão e ausência de comandos de som próprios na Postura Parada._
 - _[ ] Os testes falham diante de poses puladas ou repetidas, desvio de ritmo, ciclo congelado ou divergência entre sonda e quadro na âncora de comparação._
 - _[ ] Nenhum dado dos jogos ou ativo derivado é versionado fora de `private/`._
+
+## Resolution / Resolução
+
+Partial work. From `tools/kof2003`, run `python -m match.idle_replay REFERENCE.json CAPTURE.json --anchor TICK` to check a frame-by-frame capture against a separately supplied cycle. The command checks the first pose, ordered holds, two complete cycles plus restart, agreement between displayed pose and telemetry, palette, facing, feet relative to the floor, and silence. The included tests use synthetic captures. The caller supplies the capture and anchor. The trio's native replays and Guile's restoration remain pending. The audio approval for `cand-route-f` is recorded in `d363594` on `impl/special-ops-trio-15`.
+
+_Entrega parcial. A partir de `tools/kof2003`, rode `python -m match.idle_replay REFERENCE.json CAPTURE.json --anchor TICK` para conferir uma captura quadro a quadro com um ciclo fornecido separadamente. O comando verifica a primeira pose, a ordem e a duração das poses, dois ciclos completos mais o reinício, a concordância da pose exibida com a telemetria, a paleta, a orientação, os pés em relação ao chão e a ausência de comandos de som próprios. Os testes usam capturas sintéticas. Quem chama fornece a captura e a âncora. Os replays nativos do trio e a restauração do Guile seguem pendentes. A aprovação de áudio do `cand-route-f` está registrada em `d363594`, na branch `impl/special-ops-trio-15`._
