@@ -1,7 +1,7 @@
 ---
 title: "Restore Guile full Standing Idle cycle and verify trio parity"
 triage: ready-for-agent
-status: open
+status: closed
 touches: [import-tools]
 ---
 
@@ -27,7 +27,7 @@ None (can start immediately).
 
 - [x] Guile plays all 8 donor poses at 5 ticks each (40 ticks per cycle) and loops cleanly back to step 0 on both P1 and P2 sides.
 - [x] Dhalsim (4, then 5 × 3, then 8 × 2 = 35 ticks) and Chun-Li (8 × 4 = 32 ticks) keep their verified Standing Idle cycles on both sides.
-- [ ] Automated native-replay parity checks pass across two full cycles for all three fighters on both sides, verifying ordered poses, tick durations, loop restart, displayed palette, facing, feet relative to the floor, and zero fighter-specific idle sound commands.
+- [x] Automated native-replay parity checks pass across two full cycles for all three fighters on both sides, verifying ordered poses, tick durations, loop restart, displayed palette, facing, feet relative to the floor, and zero fighter-specific idle sound commands.
 - [x] Automated checks fail on skipped or repeated poses, timing drift, frozen loops, or telemetry/frame mismatch at the comparison anchor.
 - [x] No game data or derived assets are committed outside `private/`.
 
@@ -35,7 +35,7 @@ _PT-BR:_
 
 - _[x] Guile exibe todas as 8 poses do doador com 5 ticks cada (40 ticks por ciclo) e reinicia no passo 0 de forma limpa no J1 e no J2._
 - _[x] Dhalsim (4, depois 5 × 3 e 8 × 2 = 35 ticks) e Chun-Li (8 × 4 = 32 ticks) mantêm seus ciclos verificados de Postura Parada nos dois lados._
-- _[ ] A bateria automatizada de paridade em replay nativo passa em dois ciclos completos para os três lutadores nos dois lados, conferindo ordem das poses, durações em ticks, reinício, paleta exibida, orientação, pés em relação ao chão e ausência de comandos de som próprios na Postura Parada._
+- _[x] A bateria automatizada de paridade em replay nativo passa em dois ciclos completos para os três lutadores nos dois lados, conferindo ordem das poses, durações em ticks, reinício, paleta exibida, orientação, pés em relação ao chão e ausência de comandos de som próprios na Postura Parada._
 - _[x] Os testes falham diante de poses puladas ou repetidas, desvio de ritmo, ciclo congelado ou divergência entre sonda e quadro na âncora de comparação._
 - _[x] Nenhum dado dos jogos ou ativo derivado é versionado fora de `private/`._
 
@@ -67,3 +67,9 @@ Delivered: `tools/kof2003/import_slot/idle_cycle.py` reads the declared cycle fr
 Entregue: `idle_cycle.py`, `idle_native.py` e `idle_native_replay.py`, com testes que falham para ciclo que reinicia após quatro passos, passo pulado ou repetido, desvio de ritmo, ciclo congelado, pose desenhada divergente na âncora e paleta, orientação, altura ou som errados. Comando, a partir de `tools/kof2003`: `py -3 -m match.idle_native_replay CANDIDATE_DIR OUTPUT_DIR` (saída em `private/`). No `cand-intro` aprovado os seis líderes passaram dois ciclos mais o reinício: Guile 40 ticks (âncora 4666, J1 no replay 30 e J2 no replay 32), Dhalsim 35 (âncora 4705, J1 e J2 no replay 31) e Chun-Li 32 (âncora 4666, J2 no replay 30 e J1 no replay 32). Os logs estão em `private/work/special-ops-idle-stance/native-battery-1/`.
 
 **O que não está provado, por isso o critério 3 segue aberto:** não há comparação ancorada no SVC dentro da bateria (só a medição de durações do MAME, que se pula sem o arquivo privado); a paleta compara a palavra do motor e não as cores do SVC; os pés comparam com altura 0, não com o SVC; o som por tick vem do roteiro declarado, não da fila de som; a "pose desenhada" é a variável do motor, não a imagem (os clipes da issue 03 cobrem a imagem); as Declarações dos Lutadores ficam para a issue 04.
+
+### Closure 2026-12-02 / Fechamento
+
+**English.** The owner closed this issue on 2026-12-02. Issue 03 supplied the missing SVC-anchored comparison: side-by-side clips anchored after the SVC countdown, with each anchor confirmed against telemetry. The owner approved them on 2026-12-02. On 2026-12-02 the native battery passed again, 6/6, on `cand-crouch-fix` (trio runtime diagnosis 02). The remaining limits listed above become notes for the Basic Combat stage. The palette and the feet are compared with the engine's own values, not with SVC, and the sound check reads the declared script, not the sound queue.
+
+**Português (Brasil).** O dono fechou esta issue em 02/12/2026. A issue 03 trouxe a comparação ancorada no SVC que faltava: clipes lado a lado com âncora após a contagem do SVC, cada âncora conferida na telemetria. O dono os aprovou em 02/12/2026. Em 02/12/2026 a bateria nativa passou de novo, 6/6, no `cand-crouch-fix` (diagnóstico do trio 02). Os limites listados acima viram observações para a etapa de Combate Básico. A paleta e os pés são comparados com os valores do próprio motor, não com o SVC, e o som é conferido pelo roteiro declarado, não pela fila de som.
