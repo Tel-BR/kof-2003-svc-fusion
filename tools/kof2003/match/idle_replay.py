@@ -8,6 +8,7 @@ of ordered `{pose, ticks, feet_from_floor}` entries. Each capture row
 contains `tick`, `pose`, `displayed_pose`, `palette`, `facing`,
 `feet_from_floor` and `fighter_sound_commands` (a per-tick count).
 Use the same pose and palette labels and floor-distance units in both files.
+Adjacent reference steps need distinct pose labels, including across restart.
 `pose` comes from telemetry; `displayed_pose` identifies the pose independently
 observed in the frame. The anchor is the first tick of the expected opening pose.
 """
@@ -15,7 +16,7 @@ observed in the frame. The anchor is the first tick of the expected opening pose
 import argparse
 import json
 import sys
-from itertools import chain, repeat
+from itertools import chain, pairwise, repeat
 from pathlib import Path
 
 
@@ -31,6 +32,8 @@ def verify_replay(reference, capture, anchor):
             raise ValueError("reference holds must be positive integer ticks")
         if type(step["feet_from_floor"]) is not int:
             raise ValueError("reference feet_from_floor must be in integer units")
+    if any(previous["pose"] == following["pose"] for previous, following in pairwise(cycle + cycle[:1])):
+        raise ValueError("adjacent reference steps must have distinct poses, including at restart")
     palette = reference["palette"]
     facing = reference["facing"]
     if not isinstance(palette, str) or not palette:
