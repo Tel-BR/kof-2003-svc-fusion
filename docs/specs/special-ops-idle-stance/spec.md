@@ -45,6 +45,8 @@ Movement, jump trajectories, hitboxes and hurtboxes, normals, reactions, special
 
 The baseline, remaining discrepancies and private reproduction commands are in the [Standing Idle decision](../../wayfinder/special-ops-trio/tickets/14-idle-stance-stage.md#resolution--resolução).
 
+Update 2026-12-02: issue 02 found that Guile's compiled idle already plays 8 steps of 5 ticks. The "repeats after half the poses" reading came from pose-only telemetry, because the donor's second four poses repeat the first four images. Only the step counter tells the loops apart. See [issue 02](issues/02-restore-guile-idle-and-trio-parity.md#resolution--resolução).
+
 ## Português (Brasil)
 
 ### Problema e solução
@@ -75,3 +77,5 @@ Movimentação, arcos de pulo, hitboxes e hurtboxes, normais, reações, especia
 ### Evidência
 
 A medição inicial, as discrepâncias e os comandos privados para reprodução estão na [decisão da Postura Parada](../../wayfinder/special-ops-trio/tickets/14-idle-stance-stage.md#resolution--resolução).
+
+Atualização de 02/12/2026: a issue 02 achou que a Postura Parada compilada do Guile já toca 8 passos de 5 ticks. A leitura "repete após metade das poses" vinha da telemetria de pose, porque as quatro últimas poses do doador repetem as quatro primeiras imagens. Só o contador de passo distingue os ciclos. Veja a [issue 02](issues/02-restore-guile-idle-and-trio-parity.md#resolution--resolução).
