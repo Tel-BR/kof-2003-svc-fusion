@@ -44,11 +44,11 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x05: (False, [3, 3]),
         0x06: (False, [3]),
         0x0C: (False, [3, 3]),
-        0x1A: (False, [5, 5]),
-        0x20: (False, [4]),
-        0x21: (True, [7]),
-        0x22: (False, [4]),
-        0x23: (False, [3, 4]),
+        0x15: (False, [4]),
+        0x16: (False, [4]),
+        0x17: (True, [7]),
+        0x18: (False, [5, 5]),
+        0x19: (False, [3, 4]),
         348: (False, [6, 6]),
     }
     animations = {}

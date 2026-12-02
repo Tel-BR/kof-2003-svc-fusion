@@ -1,0 +1,121 @@
+"""Universal SVC animation indices for the installed postures (trio runtime diagnosis, ticket 02).
+
+Holding down showed the crouching guard: states $004-$006 compiled SVC animations $20-$22,
+the start, hold and end of SVC's light crouching guard. These tests pin the neutral indices
+that SVC's shared fighter code requests, and keep unverified indices out of candidates.
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
+
+import kof_compiler as compiler  # noqa: E402
+import round_fighter  # noqa: E402
+import svc_extract  # noqa: E402
+import svc_solo_slice as svc  # noqa: E402
+
+SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
+TRIO = {'guile': (19, 348), 'dhalsim': (20, 348), 'chunli': (18, 352)}
+
+# 68000 encoding of `move.w #imm,$72(a4)`: opcode, immediate, displacement (ISA, not game data).
+MOVE_W_IMM_TO_A4_72 = (0x397C, 0x0072)
+# KOF action -> neutral SVC animation, as SVC's engine requests it.
+NEUTRAL_POSTURE = {
+    compiler.ACT_STAND_TO_CROUCH: 0x15,
+    compiler.ACT_CROUCH_IDLE: 0x17,
+    compiler.ACT_CROUCH_TO_STAND: 0x16,
+    compiler.ACT_CROUCH_TURN: 0x19,
+    compiler.ACT_STAND_TURN: 0x18,
+}
+
+
+def test_posture_states_use_the_neutral_svc_animations():
+    matrix = compiler.build_universal_state_matrix()
+    assert matrix[0x000].svc_anim_ids == [0x00, 0x18]
+    assert matrix[0x004].svc_anim_ids == [0x15]
+    assert matrix[0x005].svc_anim_ids == [0x17, 0x19]
+    assert matrix[0x006].svc_anim_ids == [0x16]
+
+
+def test_installed_postures_never_borrow_guard_animations():
+    matrix = compiler.build_universal_state_matrix()
+    for state in round_fighter.POSTURE_AND_TAG_STATES:
+        borrowed = set(matrix[state].svc_anim_ids) & compiler.SVC_GUARD_ANIMATIONS
+        assert not borrowed, f'state ${state:03X} uses SVC guard animations {sorted(borrowed)}'
+
+
+def test_every_installed_state_cites_its_evidence():
+    matrix = compiler.build_universal_state_matrix()
+    for state in round_fighter.POSTURE_AND_TAG_STATES:
+        assert matrix[state].installable, f'state ${state:03X} is installed unverified'
+        assert matrix[state].evidence, f'state ${state:03X} is installed without evidence'
+
+
+def test_tag_choreography_is_approved_not_passed_off_as_svc_verified():
+    matrix = compiler.build_universal_state_matrix()
+    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006):
+        assert matrix[state].status is compiler.MappingStatus.VERIFIED
+    for state in (0x038, 0x039, 0x0C1, 0x0C2):
+        assert matrix[state].status is compiler.MappingStatus.OWNER_APPROVED
+
+
+def test_round_tables_refuse_an_unverified_state(monkeypatch):
+    # A future posture or tag state must not reach a candidate on a placeholder index.
+    monkeypatch.setattr(round_fighter, 'POSTURE_AND_TAG_STATES',
+                        round_fighter.POSTURE_AND_TAG_STATES + (0x029,))
+    with pytest.raises(ValueError, match=r'\$029'):
+        round_fighter.round_tables(None, intro_animation=348)
+
+
+def test_unverified_states_are_listed_apart_from_verified_ones():
+    unverified = compiler.unverified_states()
+    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006):
+        assert state not in unverified
+    # Guard rows stay placeholders until Basic Combat remaps them to SVC_ENGINE_GUARD_SITES.
+    for state in (0x008, 0x029, 0x02A, 0x02B, 0x02C, 0x02D, 0x02E, 0x030, 0x061):
+        assert state in unverified
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+def test_verified_indices_are_the_ones_svc_engine_requests():
+    """Each verified index is the immediate of `move.w #anim,$72(a4)` at its engine site."""
+    rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    opcode, displacement = MOVE_W_IMM_TO_A4_72
+    for anim, address in {**compiler.SVC_ENGINE_ANIMATION_SITES,
+                          **compiler.SVC_ENGINE_GUARD_SITES}.items():
+        words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
+        assert words == [opcode, anim, displacement], (
+            f'SVC engine site ${address:06X} does not request animation ${anim:02X}')
+    # Standing Idle $00 itself was measured live in the Standing Idle stage.
+    engine = set(compiler.SVC_ENGINE_ANIMATION_SITES) | {0x00}
+    for state, spec in compiler.build_universal_state_matrix().items():
+        if spec.status is compiler.MappingStatus.VERIFIED:
+            assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'
+    assert set(compiler.SVC_ENGINE_ANIMATION_SITES).isdisjoint(compiler.SVC_GUARD_ANIMATIONS)
+
+
+def compiled_poses(steps_blob, action):
+    offset = 2 * svc.word(steps_blob, 2 * action)
+    return [step['layers'][0][0] & 0x3FF for step in svc.decode_script(steps_blob, offset)]
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize('name', TRIO)
+def test_trio_holds_down_into_neutral_crouch(name):
+    table, intro = TRIO[name]
+    rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(rom, table)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro)
+
+    def donor(anim):
+        steps = fighter.animations[anim].steps
+        return [fighter.records[step.record_index].pose_num for step in steps if step.is_frame]
+
+    for action, anim in NEUTRAL_POSTURE.items():
+        assert compiled_poses(steps_blob, action) == donor(anim), f'{name} ${action:03X} vs SVC ${anim:02X}'
+    crouch = [compiled_poses(steps_blob, action) for action in (
+        compiler.ACT_STAND_TO_CROUCH, compiler.ACT_CROUCH_IDLE, compiler.ACT_CROUCH_TO_STAND)]
+    assert crouch != [donor(0x20), donor(0x21), donor(0x22)], f'{name} crouches into the guard'

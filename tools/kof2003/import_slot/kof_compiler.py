@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -287,6 +288,13 @@ ACT_PUSHBOX_SET        = 0x3FF
 # -----------------------------------------------------------------------------
 # Data Models
 # -----------------------------------------------------------------------------
+class MappingStatus(Enum):
+    """How far a row's SVC animation ids can be trusted."""
+    VERIFIED = 'verified'              # measured or read in SVC itself
+    OWNER_APPROVED = 'owner-approved'  # approved KOF choreography, not an SVC equivalent
+    UNVERIFIED = 'unverified'          # placeholder until its own Import Stage measures it
+
+
 @dataclass
 class UniversalStateSpec:
     state_id: int
@@ -297,6 +305,14 @@ class UniversalStateSpec:
     fallback_anim_ids: List[int] = field(default_factory=lambda: [0x00])
     loop: bool = False
     notes: str = ''
+    # Unverified rows may not reach a candidate (round_fighter checks); `evidence` says
+    # where a verified or approved row comes from.
+    status: MappingStatus = MappingStatus.UNVERIFIED
+    evidence: str = ''
+
+    @property
+    def installable(self) -> bool:
+        return self.status is not MappingStatus.UNVERIFIED
 
 
 @dataclass
@@ -325,14 +341,59 @@ class CompiledFighter:
 
 
 # -----------------------------------------------------------------------------
+# Verified SVC Chaos animation numbers
+# -----------------------------------------------------------------------------
+# SVC's shared fighter code (not per-fighter code) requests an animation by writing its
+# number to +$72(a4) with `move.w #anim,$72(a4)` before calling $007146. The same number
+# therefore means the same thing for every SVC fighter: no Fighter Declaration field is
+# needed. Address of each request in the decrypted program, by animation number:
+SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
+    0x01: 0x02934E,  # walk forward: each tick adds the speed at +$50 to the position at +$18
+    0x02: 0x0293E8,  # walk backward: branches to the standing guard when $0299EE sees an attack
+    0x15: 0x02948A,  # stand to crouch: entry of the crouching state
+    0x17: 0x028E1C,  # crouch idle: requested by the crouching loop $029526
+    0x16: 0x02962A,  # crouch to stand: exit of the crouching state
+    0x18: 0x028CB6,  # standing turn: when the facing check $017FC4 fires in Standing Idle
+    0x19: 0x02955E,  # crouching turn: the same facing check inside the crouching loop
+}
+# The guard family. Each start, hold and end picks its first number, or the number three
+# higher when the opponent's byte at +$EE exceeds 1. Defense belongs to the Basic Combat
+# stage; these numbers are listed so that no other state silently borrows them.
+SVC_ENGINE_GUARD_SITES: Dict[int, int] = {
+    0x1A: 0x029A4E, 0x1D: 0x029A62,  # standing guard start
+    0x1B: 0x029B22, 0x1E: 0x029B36,  # standing guard hold
+    0x1C: 0x029BD4, 0x1F: 0x029BE8,  # standing guard end
+    0x20: 0x029C90, 0x23: 0x029CA4,  # crouching guard start
+    0x21: 0x029D4C, 0x24: 0x029D60,  # crouching guard hold
+    0x22: 0x029E04, 0x25: 0x029E18,  # crouching guard end
+}
+SVC_GUARD_ANIMATIONS = frozenset(SVC_ENGINE_GUARD_SITES)
+
+# Evidence for the installed rows. Every other row's svc_anim_ids is an unverified
+# placeholder until its own Import Stage measures it against SVC.
+_EVIDENCE_ENGINE = 'SVC engine requests (SVC_ENGINE_ANIMATION_SITES)'
+_EVIDENCE_CROUCH = ('neutral down in live SVC MAME plays $15/$17/$16 on all three donors '
+                    '(trio-runtime-bug-diagnosis 01); ' + _EVIDENCE_ENGINE)
+_EVIDENCE_IDLE = ('Standing Idle $00 measured live in SVC (special-ops-idle-stance); '
+                  'standing turn $18: ' + _EVIDENCE_ENGINE)
+_EVIDENCE_WALK = _EVIDENCE_ENGINE + '; animation only, walk speed unmeasured (Basic Combat)'
+_EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
+
+
+# -----------------------------------------------------------------------------
 # Universal State & Action Mapping Matrix (~120 States)
 # -----------------------------------------------------------------------------
 def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
-    """Builds the authoritative mapping matrix for KOF 2003's universal states."""
+    """Builds the authoritative mapping matrix for KOF 2003's universal states.
+
+    Only VERIFIED and OWNER_APPROVED rows may be installed; UNVERIFIED rows are
+    placeholders kept only so the universal compile covers every state.
+    """
     m: Dict[int, UniversalStateSpec] = {}
 
     def add(s_id: int, name: str, handler: int, acts: List[int], svc_anims: List[int],
-            fallbacks: Optional[List[int]] = None, loop: bool = False, notes: str = ''):
+            fallbacks: Optional[List[int]] = None, loop: bool = False, notes: str = '',
+            status: MappingStatus = MappingStatus.UNVERIFIED, evidence: str = ''):
         m[s_id] = UniversalStateSpec(
             state_id=s_id,
             name=name,
@@ -342,16 +403,27 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
             fallback_anim_ids=fallbacks or [0x00],
             loop=loop,
             notes=notes,
+            status=status,
+            evidence=evidence,
         )
 
+    verified = dict(status=MappingStatus.VERIFIED)
+    approved = dict(status=MappingStatus.OWNER_APPROVED, evidence=_EVIDENCE_TAG)
+
     # 1. Locomotion & Posture ($000..$007)
-    add(0x000, 'Standing Idle', H_IDLE, [ACT_IDLE, ACT_STAND_TURN], [0x00, 0x1A], loop=True)
-    add(0x001, 'Walk Forward', H_WALK_FWD, [ACT_WALK_FWD], [0x01], loop=True)
-    add(0x002, 'Walk Backward', H_WALK_BACK, [ACT_WALK_BACK], [0x02], loop=True)
+    add(0x000, 'Standing Idle', H_IDLE, [ACT_IDLE, ACT_STAND_TURN], [0x00, 0x18], loop=True,
+        evidence=_EVIDENCE_IDLE, **verified)
+    add(0x001, 'Walk Forward', H_WALK_FWD, [ACT_WALK_FWD], [0x01], loop=True,
+        evidence=_EVIDENCE_WALK, **verified)
+    add(0x002, 'Walk Backward', H_WALK_BACK, [ACT_WALK_BACK], [0x02], loop=True,
+        evidence=_EVIDENCE_WALK, **verified)
     add(0x003, 'Taunt', H_TAUNT, [ACT_TAUNT], [0x36, 0x00])
-    add(0x004, 'Stand to Crouch', H_CROUCH_DOWN, [ACT_STAND_TO_CROUCH], [0x20])
-    add(0x005, 'Crouch Idle', H_CROUCH_IDLE, [ACT_CROUCH_IDLE, ACT_CROUCH_TURN], [0x21, 0x23], loop=True)
-    add(0x006, 'Crouch to Stand', H_CROUCH_UP, [ACT_CROUCH_TO_STAND], [0x22])
+    add(0x004, 'Stand to Crouch', H_CROUCH_DOWN, [ACT_STAND_TO_CROUCH], [0x15],
+        evidence=_EVIDENCE_CROUCH, **verified)
+    add(0x005, 'Crouch Idle', H_CROUCH_IDLE, [ACT_CROUCH_IDLE, ACT_CROUCH_TURN], [0x17, 0x19], loop=True,
+        evidence=_EVIDENCE_CROUCH + '; crouching turn $19: ' + _EVIDENCE_ENGINE, **verified)
+    add(0x006, 'Crouch to Stand', H_CROUCH_UP, [ACT_CROUCH_TO_STAND], [0x16],
+        evidence=_EVIDENCE_CROUCH, **verified)
     add(0x007, 'Unused Idle Fallback', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 2. Four Jumps - Prejumps ($008..$00A)
@@ -363,6 +435,7 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
     add(0x00B, 'Normal Jump Air Neutral', H_JUMP_AIR, [ACT_JUMP_RISE_NEUTRAL, ACT_JUMP_FALL_NEUTRAL], [0x04, 0x05], loop=True)
     add(0x00C, 'Normal Jump Air Forward', H_JUMP_AIR, [ACT_JUMP_RISE_FWD, ACT_JUMP_FALL_FWD], [0x08, 0x09], loop=True)
     add(0x00D, 'Normal Jump Air Backward', H_JUMP_AIR, [ACT_JUMP_RISE_BACK, ACT_JUMP_FALL_BACK], [0x0C, 0x0D], loop=True)
+    # Unverified: the second ids ($15/$16) are SVC's crouch entry/exit, kept only as fallbacks.
     add(0x017, 'Normal Jump Land Neutral', H_JUMP_LAND, [ACT_LANDING_NEUTRAL], [0x06, 0x15])
     add(0x018, 'Normal Jump Land Forward', H_JUMP_LAND, [ACT_LANDING_FWD], [0x0A, 0x15])
     add(0x019, 'Normal Jump Land Backward', H_JUMP_LAND, [ACT_LANDING_BACK], [0x0E, 0x15])
@@ -400,6 +473,8 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         add(s, f'Unused / Wall Jump Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 9. Guard System: Standing & Crouching ($029..$02E)
+    # Unverified: SVC_ENGINE_GUARD_SITES gives SVC's real guard numbers. Remap these rows in
+    # the Basic Combat stage, which owns defense.
     add(0x029, 'Standing Guard Start', H_GUARD_START, [ACT_STAND_GUARD_START], [0x1D])
     add(0x02A, 'Standing Guard Active', H_GUARD_ACTIVE, [ACT_STAND_GUARD_HOLD], [0x1E])
     add(0x02B, 'Standing Guard Release', H_GUARD_RELEASE, [ACT_STAND_GUARD_END], [0x1F])
@@ -419,8 +494,10 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
     # 11. Multi-Shift Tag & Teammate Lifecycle ($038, $039, $03F, $060, $061, $062)
     add(0x036, 'Unused Slot 036', H_IDLE, [ACT_IDLE], [0x00], loop=True)
     add(0x037, 'Unused Slot 037', H_IDLE, [ACT_IDLE], [0x00], loop=True)
-    add(0x038, 'Tag-In Entry', H_TAG_IN, [ACT_TAG_IN_LEAP, ACT_TAG_IN_LAND], [0x05, 0x06])
-    add(0x039, 'Tag-Out Exit', H_TAG_OUT, [ACT_TAG_OUT_LEAP, ACT_TAG_OUT_AIR, ACT_TAG_OUT_OFFSCREEN], [0x04])
+    add(0x038, 'Tag-In Entry', H_TAG_IN, [ACT_TAG_IN_LEAP, ACT_TAG_IN_LAND], [0x05, 0x06],
+        **approved)
+    add(0x039, 'Tag-Out Exit', H_TAG_OUT, [ACT_TAG_OUT_LEAP, ACT_TAG_OUT_AIR, ACT_TAG_OUT_OFFSCREEN], [0x04],
+        **approved)
     for s in range(0x03A, 0x03F):
         add(s, f'Unused Tag Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
     add(0x03F, 'Teammate KO Next Entry', H_TAG_KO_ENTRY, [ACT_TAG_KO_NEXT_ENTRY, ACT_TAG_KO_NEXT_LAND], [0x05, 0x06])
@@ -457,8 +534,10 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
 
     # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0C2, $0D4, $0D5, $0D8, $0D9, $0E0, $0E2, $0E4)
     add(0x0C0, 'Round Intro / Entry', H_ROUND_ENTRY, [0x370, 0x371], [348, 352, 0x47, 0x00])
-    add(0x0C1, 'Standby Team Partner Standby', H_STANDBY_PARTNER, [ACT_TEAMMATE_STANDBY], [0x00], loop=True)
-    add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45])
+    add(0x0C1, 'Standby Team Partner Standby', H_STANDBY_PARTNER, [ACT_TEAMMATE_STANDBY], [0x00], loop=True,
+        **approved)
+    add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45],
+        **approved)
     add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT, ACT_GUARD_BREAK_STUN], [0x2C, 0x35])
     add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45])
     add(0x0D8, 'Stun Launch', H_STUN_LAUNCH, [ACT_HITSTUN_HEAVY], [0x2C, 0x31])
@@ -471,6 +550,11 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
 
 
 UNIVERSAL_STATE_MATRIX = build_universal_state_matrix()
+
+
+def unverified_states() -> List[int]:
+    """States whose SVC animation ids are placeholders awaiting their own Import Stage."""
+    return sorted(s for s, spec in build_universal_state_matrix().items() if not spec.installable)
 
 # Fighter-specific authentic intro animation indices in SVC Chaos
 FIGHTER_INTRO_ANIM: Dict[int, int] = {

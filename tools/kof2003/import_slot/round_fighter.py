@@ -17,6 +17,10 @@ POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
 def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
     """Compile the entrance and its one optional voice at the declared display step."""
     matrix = compiler.build_universal_state_matrix()
+    unverified = [state for state in POSTURE_AND_TAG_STATES if not matrix[state].installable]
+    if unverified:
+        names = ', '.join(f'${state:03X}' for state in unverified)
+        raise ValueError(f'unverified SVC animation ids for state {names}: measure them first')
     handlers = [round_intro.IDLE] * match.STATE_ENTRIES
     actions = {compiler.ACT_PUSHBOX_SET: compiler.build_action_3ff_pushbox_set(fighter)}
     for state in POSTURE_AND_TAG_STATES:
