@@ -6,10 +6,15 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
+
+import prepare_trio_route_f  # noqa: E402
+
 PRIVATE = ROOT / 'private'
 DONOR = PRIVATE / 'work/decryption-mame/results'
 SELECTION = PRIVATE / 'work/special-ops-trio/cand-selection/roms'
@@ -57,3 +62,35 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert length == 71 * 256
         donor_voice = (DONOR / 'svc-port/269-v1.v1').read_bytes()[0x110700:0x114E00]
         assert pack[offset:offset + length] == donor_voice
+
+        first_hashes = prepare_trio_route_f.rom_hashes(outputs[0])
+        second_hashes = prepare_trio_route_f.rom_hashes(outputs[1])
+        assert first_hashes == second_hashes
+        assert {'271-pd.bin', '271-s1.s1', 'selection-c9.bin', 'selection-c10.bin', 'route-f.bin'} <= set(first_hashes)
+
+
+def test_prepare_rejects_output_outside_private(tmp_path):
+    if not all(path.is_dir() for path in (DONOR / 'svc-port', SELECTION, STOCK)):
+        pytest.skip('requires approved Selection and private stock and donor dumps')
+    args = SimpleNamespace(
+        selection=SELECTION,
+        stock=STOCK,
+        svc_dir=DONOR / 'svc-port',
+        svc_program=DONOR / 'svc-program-mame/maincpu.bin',
+        output=tmp_path / 'outside-private',
+        unvoiced=False,
+    )
+    with pytest.raises(ValueError, match='private/'):
+        prepare_trio_route_f.prepare(args)
+
+
+def test_rom_hashes_returns_sorted_sha256_map_and_rejects_subdirectories(tmp_path):
+    (tmp_path / 'b.bin').write_bytes(b'bravo')
+    (tmp_path / 'a.bin').write_bytes(b'alpha')
+    assert prepare_trio_route_f.rom_hashes(tmp_path) == {
+        'a.bin': hashlib.sha256(b'alpha').hexdigest(),
+        'b.bin': hashlib.sha256(b'bravo').hexdigest(),
+    }
+    (tmp_path / 'nested').mkdir()
+    with pytest.raises(ValueError, match='only files'):
+        prepare_trio_route_f.rom_hashes(tmp_path)

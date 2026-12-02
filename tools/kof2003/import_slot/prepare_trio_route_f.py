@@ -33,6 +33,17 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def rom_hashes(rom_dir):
+    """Return a deterministic sorted mapping of filename -> SHA-256 for a ROM directory."""
+    rom_dir = Path(rom_dir)
+    if not rom_dir.is_dir():
+        raise ValueError(f'ROM directory does not exist: {rom_dir}')
+    entries = sorted(rom_dir.iterdir(), key=lambda entry: entry.name)
+    if not all(entry.is_file() for entry in entries):
+        raise ValueError('ROM directory must contain only files')
+    return {entry.name: digest(entry.read_bytes()) for entry in entries}
+
+
 def verify_stock_sound(files):
     for name, expected in STOCK_SOUND.items():
         if digest(files[name].read_bytes()) != expected:
