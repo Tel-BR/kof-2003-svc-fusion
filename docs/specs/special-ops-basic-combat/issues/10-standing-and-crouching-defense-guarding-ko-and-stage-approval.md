@@ -1,0 +1,48 @@
+---
+title: "Standing and crouching defense, guarding KO and stage approval"
+triage: ready-for-agent
+status: open
+assignee:
+touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
+---
+
+# 10 Standing and crouching defense, guarding KO and stage approval
+
+[Parent specification](../spec.md) · Delivery 5 of 5 and final stage approval
+
+## What to build
+
+Guile, Dhalsim and Chun-Li block standing and crouching. They enter guard, hold it through blocked attacks with the measured blockstun and pushback, and release it correctly. When life runs out while guarding, the KO follows the contract measured in ticket 09. The guard rows `$029`–`$02E` are still `UNVERIFIED`. Their SVC family is recorded in `SVC_ENGINE_GUARD_SITES`, with start, hold and end, and a second set when the opponent's `+$EE` is above 1 (handoff pattern P1). The stimuli are the verified normals.
+
+As the last implementation ticket, it re-verifies the whole stage on one integrated candidate and collects the owner's final stage approval.
+
+_PT-BR: Guile, Dhalsim e Chun-Li defendem em pé e agachados: entram na guarda, mantêm durante os golpes bloqueados com o atordoamento e o empurrão medidos e saem dela corretamente. Quando a vida acaba durante a defesa, o KO segue o contrato medido no ticket 09. As linhas de defesa `$029`–`$02E` seguem `UNVERIFIED`; a família do SVC está em `SVC_ENGINE_GUARD_SITES` (início, manutenção e fim, com um segundo conjunto quando o `+$EE` do adversário passa de 1; padrão P1). Os estímulos são os normais verificados. Como último ticket de implementação, ele reverifica a etapa inteira num candidato integrado e colhe o aceite final do dono._
+
+## Blocked by
+
+- [08 Knockdown, wake-up and dizzy](08-knockdown-wake-up-and-dizzy.md)
+- [09 Measure KO while guarding in KOF 2003 and SVC](09-measure-ko-while-guarding-in-kof-2003-and-svc.md)
+
+## Acceptance criteria
+
+- [ ] Red first: new native replay scenarios cover standing and crouching guard against verified high and low normals, a blocked lethal hit with a teammate available, and one on the last fighter, for each fighter on both sides.
+- [ ] Guard rows `$029`–`$02E` are promoted to `VERIFIED` with the SVC address that requests them. Guard entry, hold, blockstun, pushback and release are measured, and eligibility follows KOF 2003 rules.
+- [ ] The guarding KO matches ticket 09's contract and then reaches the same team flow as tickets 01 and 02.
+- [ ] The block sound plays through Route F if the fighter has its own. Otherwise the stock sound plays, and the ticket records which.
+- [ ] Integrated re-verification: on the final candidate, every scenario of tickets 01–10 and the handoff's regression battery pass. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
+- [ ] Owner proof: in Rehearsal, guard entry, hold and release against verified attacks, and a KO while guarding.
+- [ ] Owner's final approval of the Basic Combat stage on the integrated candidate is recorded.
+- [ ] Stage counts (T/E/R/I) are recorded in the Resolution.
+- [ ] No game data or derived assets are committed outside `private/`.
+
+_PT-BR:_
+
+- _[ ] Teste vermelho primeiro: novos cenários para guarda em pé e agachada contra normais altos e baixos verificados, golpe fatal bloqueado com parceiro e no último lutador, para cada lutador nos dois lados._
+- _[ ] Linhas `$029`–`$02E` promovidas a `VERIFIED` com o endereço do SVC. Entrada, manutenção, atordoamento, empurrão e saída medidos; o que pode ser bloqueado segue as regras do KOF 2003._
+- _[ ] O KO na defesa segue o contrato do ticket 09 e chega à mesma progressão de equipe dos tickets 01 e 02._
+- _[ ] O som de bloqueio toca pela Rota F se o lutador tiver um próprio; senão toca o original, e o ticket registra qual._
+- _[ ] Reverificação integrada: no candidato final passam todos os cenários dos tickets 01–10 e a bateria do handoff, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
+- _[ ] Prova do dono: no Ensaio, entrada, manutenção e saída da guarda com golpes verificados e um KO durante a defesa._
+- _[ ] Aceite final do dono da etapa de Combate Básico no candidato integrado registrado._
+- _[ ] Contagens T/E/R/I na resolução._
+- _[ ] Nada dos jogos versionado fora de `private/`._

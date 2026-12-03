@@ -40,6 +40,7 @@ Deliver one Import Stage for all three fighters, with five ordered internal deli
 - In matched hit scenarios, compare `HP lost / maximum HP` on each side and show the underlying HP values and percentages with the normal clips. Follow KOF 2003 rules for the applied modifiers. Record the test conditions and explain rounding and engine effects when reporting differences. The [Versus rules decision](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolution) is the precedent for proportional damage.
 - Include each part's verified fighter-specific audio through Route F. Keep the original KOF 2003 sound files and stock sound table as specified in the handoff.
 - KO while guarding is deferred to delivery 5. The owner observed that a KO differs slightly when life runs out while the fighter is blocking. Research 16 measured only KOs from a hit reaction (`$0F0`/`$0FE` → `$0DA`). Delivery 1 covers that path only. Delivery 5 measures the guarding KO in stock KOF 2003 and SVC and implements it.
+- Owner decisions for delivery 1 (2026-12-03). The incoming teammate enters through the stock KOF 2003 `$03F`, with its handler, arc and timing unchanged. Its actions `$384`/`$385` play the fighter's SVC poses that match what stock fighters show there. An imported winner plays its SVC win pose in `$0C3`, so the win pose is in scope; victory screens are not.
 
 ## Testing decisions
 
@@ -50,11 +51,11 @@ Deliver one Import Stage for all three fighters, with five ordered internal deli
 
 ## Out of scope
 
-Throws, specials and projectiles, supers and Leader Super, full KOF system mechanics such as rolls, Guard Cancel and Quick Shift, and victory poses and screens. Existing guard and transition coverage remains part of the regression battery.
+Throws, specials and projectiles, supers and Leader Super, full KOF system mechanics such as rolls, Guard Cancel and Quick Shift, and victory screens. The imported winner's SVC win pose is in scope (delivery 1). Existing guard and transition coverage remains part of the regression battery.
 
 ## Further notes
 
-The scope and proof decisions are recorded in the [Basic Combat Wayfinder ticket](../../wayfinder/special-ops-trio/tickets/17-basic-combat-stage.md#resolution--resolução). The KO measurement ticket can run independently of this specification. Its findings are a prerequisite of the KO delivery.
+The scope and proof decisions are recorded in the [Basic Combat Wayfinder ticket](../../wayfinder/special-ops-trio/tickets/17-basic-combat-stage.md#resolution--resolução). The KO measurement ticket can run independently of this specification. Its findings are a prerequisite of the KO delivery. The implementation tickets are under [`issues/`](issues/). Each one brings its own verified Route F sounds.
 
 ## Português (Brasil)
 
@@ -90,6 +91,7 @@ Entregar uma etapa de importação para os três, em cinco entregas internas ord
 - Em cenários comparáveis, mostrar `vida perdida / vida máxima` em cada jogo, com os valores de vida que geraram os percentuais. Aplicar os modificadores segundo as regras do KOF 2003. Registrar as condições e explicar o efeito de arredondamentos e das regras do jogo quando houver diferença. A [decisão de regras do Versus](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolução) é a referência para dano proporcional.
 - Incluir os sons próprios de cada parte pela Rota F, depois de verificados. Preservar os arquivos de som e a tabela original do KOF 2003 conforme o handoff.
 - O KO durante a defesa fica para a entrega 5. O dono observou que o KO funciona um pouco diferente quando a vida acaba com o lutador defendendo. A pesquisa 16 só mediu o KO a partir da reação a um golpe (`$0F0`/`$0FE` → `$0DA`). A entrega 1 cobre só esse caminho. A entrega 5 mede o KO na defesa no KOF 2003 e no SVC originais e o implementa.
+- Decisões do dono para a entrega 1 (03/12/2026). O parceiro entra pelo `$03F` do KOF 2003 original, com handler, arco e tempo inalterados. As ações `$384`/`$385` tocam as poses do lutador no SVC que correspondem ao que os originais mostram nelas. O importado vencedor faz a pose de vitória do SVC em `$0C3`, então a pose de vitória entra no escopo; as telas de vitória não.
 
 ### Decisões de teste
 
@@ -100,4 +102,4 @@ Entregar uma etapa de importação para os três, em cinco entregas internas ord
 
 ### Fora do escopo
 
-Arremessos, especiais e projéteis, supers e Leader Super, mecânicas completas dos sistemas do KOF como esquivas, Guard Cancel e Quick Shift, e poses e telas de vitória. As verificações atuais das guardas e transições continuam na bateria de regressão.
+Arremessos, especiais e projéteis, supers e Leader Super, mecânicas completas dos sistemas do KOF como esquivas, Guard Cancel e Quick Shift, e telas de vitória. A pose de vitória do SVC do importado vencedor está no escopo (entrega 1). As verificações atuais das guardas e transições continuam na bateria de regressão.
