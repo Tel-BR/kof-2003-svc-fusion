@@ -55,3 +55,7 @@ Em 03/12/2026, o dono escolheu uma etapa de importação para Guile, Dhalsim e C
 | 5 | Defesa | Jogar no Ensaio. |
 
 O dano adaptado dos normais deve tirar aproximadamente a mesma fração da vida máxima em condições comparáveis. A entrega de KO parte da [pesquisa de KO no KOF 2003 e no SVC](16-ko-and-team-replacement-research.md), que segue aberta e vai medir os estados de KO e a transição em torno de `$03F`. A bateria automatizada do handoff vale para todas as entregas. A [especificação de Combate Básico](../../../specs/special-ops-basic-combat/spec.md) registra os critérios de aceite e as decisões de teste.
+
+## Comments
+
+- 2026-12-03 (claude): [Research 16](16-ko-and-team-replacement-research.md) is now closed. Its Resolution has the KO states and the `$03F` handoff, plus the fix contract for the KO delivery (1). The KO delivery is unblocked. / _A pesquisa 16 foi fechada. A resolução dela traz os estados de KO, a passagem a `$03F` e o contrato de correção da entrega de KO, que fica desbloqueada._
