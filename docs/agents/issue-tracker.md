@@ -16,6 +16,8 @@ Never paste game data (ROM bytes, extracted assets, disassembly of copyrighted c
 - Blocking edges are links under a `## Blocked by` heading; the resolution goes under a heading containing `Resolution`
 - Shared resources the ticket holds while it runs go in an optional `touches:` list (e.g. `touches: [rehearsal, sound-rom]`); `/to-tickets` fills it on every new ticket. Vocabulary and defaults: `parallel-work.md`. Wayfinder tickets may carry it too.
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- **Sibling reconciliation**, when you close a ticket: read the open tickets of the same spec or map. Tick every acceptance criterion your work already met there, and add a `## Comments` note naming your ticket and the evidence (candidate path, commands, results). When your work meets all of a ticket's criteria, tell the owner it is ready to close.
+- **Slicing** with `/to-tickets`: every implementation ticket here already ends with its rebuilt candidate, the full regression battery and the repointed Rehearsal shortcut (`AGENTS.md`, Rehearsal shortcut). A further ticket earns its place with a new deliverable (a handoff, a playbook, an owner decision); re-verification goes into the last implementation ticket's criteria.
 
 ## When a skill says "publish to the issue tracker"
 

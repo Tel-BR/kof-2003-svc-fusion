@@ -1,6 +1,6 @@
 ---
 title: "Special Operations trio runtime bug diagnosis and pre-stage safety guards"
-status: open
+status: closed
 triage: ready-for-agent
 ---
 

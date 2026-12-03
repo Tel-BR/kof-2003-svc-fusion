@@ -1,7 +1,7 @@
 ---
 title: "Integrated Rehearsal verification and pattern handoff to Basic Combat stage"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: claude
 touches: [rehearsal, import-tools]
 ---
@@ -37,21 +37,17 @@ _Reapontar o `Jogar-Ensaio.cmd` para o candidato blindado (respeitando `docs/age
 
 - [x] Integrated Route F candidate rebuilds deterministically (matching SHA-256 across repeated builds, stock audio ROMs and `$016CC2` sound table untouched).
 - [x] Ticket 01 fault harness and all prior stage regressions (selection, HUD, intro, Route F, Standing Idle, switches) pass on the rebuilt candidate.
-- [ ] `Jogar-Ensaio.cmd` is repointed to the hardened candidate (when no other active ticket holds `rehearsal`), confirmed to start via `-Smoke`, and tested manually by the owner confirming zero soft-locks and clean crouch animation across all three fighters.
+- [x] `Jogar-Ensaio.cmd` is repointed to the hardened candidate (when no other active ticket holds `rehearsal`), confirmed to start via `-Smoke`, and tested manually by the owner confirming zero soft-locks and clean crouch animation across all three fighters.
 - [x] Systemic error patterns and the *pre-stage guard vs. measured combat* contract are documented for the upcoming Basic Combat stage without leaving debug instrumentation behind (Phase 6 of `/diagnosing-bugs`).
 
 _PT-BR:_
 
 - _[x] O candidato integrado com Rota F é remontado de forma determinística (hashes SHA-256 idênticos em duas montagens, ROMs de som originais e tabela `$016CC2` intactas)._
 - _[x] O harness do ticket 01 e todas as regressões anteriores (seleção, HUD, intro, Rota F, Postura Parada, trocas) passam no candidato recompilado._
-- _[ ] O `Jogar-Ensaio.cmd` é reapontado para o candidato blindado (sem conflito em `rehearsal`), validado com `-Smoke` e conferido jogando pelo dono (zero travamentos e agachar neutro nos três lutadores)._
+- _[x] O `Jogar-Ensaio.cmd` é reapontado para o candidato blindado (sem conflito em `rehearsal`), validado com `-Smoke` e conferido jogando pelo dono (zero travamentos e agachar neutro nos três lutadores)._
 - _[x] Os padrões sistêmicos e o contrato entre guarda provisória e mecânica medida ficam documentados para a futura etapa de Combate Básico, sem restos de instrumentação de debug (Fase 6 do `/diagnosing-bugs`)._
 
-## Comments
-
-### Verification and handoff, awaiting the owner's playtest (2026-12-02, claude)
-
-The claim stays on this ticket on purpose: its candidate is in `Jogar-Ensaio.cmd` and holds `rehearsal` until the owner plays it. After the playtest, move this note under `## Resolution`, tick the fourth criterion and close the ticket.
+## Resolution
 
 **Candidate.** `private/work/trio-runtime-faults/cand-hardened/` was rebuilt from commit `12bb35f` (tickets 02 and 03 integrated) with `prepare_trio_route_f.py` from the approved Selection, then again as `cand-hardened-repeat`, plus the unvoiced control `cand-hardened/control`. All 20 ROM files hash identically across both builds and are byte-identical to the owner-approved `cand-safety-guards`, so the code reviewed and played in ticket 03 is exactly what ships. `271-pd.bin` SHA-256 `7c2b94922a03a4a50c1c28545d90afa013360f45acbb97a4884c9ac985ee6cf0`, `route-f.bin` `9076871beac3547a4274ead1db884e119908ec5eddd86dc765ab37f8d3f5ef6d`; `271-v1c.v1`, `271-v2c.v2`, `271-m1c.m1` match their stock hashes and the `$016CC2` table matches stock (`5c2278f9386921b640aa4e49363e5ff31b82dca5d957217d4a72bacc642913f9`). A fresh native player (probe + YM trace) was compiled for it; its generated C is identical to `cand-safety-guards`'.
 
@@ -66,9 +62,9 @@ The claim stays on this ticket on purpose: its candidate is in `Jogar-Ensaio.cmd
 
 **Phase 6 cleanup.** No debug instrumentation was left in tracked code: the native probe and YM trace are build options (`KOF2003_NATIVE_PROBE`, `KOF2003_YM_TRACE`) that stay inert without their environment variables. The only code change is a corrected address range in the `stage_guard.py` docstring (`$0BA29F`, matching `AREA_END`).
 
-**Pending:** the owner's manual playtest of `cand-hardened` through `Jogar-Ensaio.cmd` (fourth criterion). The KO/DOWN stall found in ticket 03 is still present (the ROMs are identical), and it is itself a soft-lock. Whether it blocks this criterion or stays deferred to Basic Combat is the owner's decision at the playtest.
+**Owner approval (2026-12-02).** `cand-hardened` is byte-identical to `cand-safety-guards` (all 20 ROM files and the generated C), which the owner played and approved in ticket 03: no walk in place, neutral crouch on all three fighters, buttons and Quick Shift no longer lock the fighter. On that evidence the owner approved closing this ticket without a second playtest. The KO/DOWN stall remains and is deferred to the start of Basic Combat by the owner's direction ([handoff](../basic-combat-handoff.md), section 1).
 
-#### Em português
+### Resolução em português
 
 **Candidato.** `private/work/trio-runtime-faults/cand-hardened/` foi remontado do commit `12bb35f` (tickets 02 e 03 integrados) com `prepare_trio_route_f.py` a partir da Seleção aprovada, depois de novo como `cand-hardened-repeat`, mais o controle sem voz `cand-hardened/control`. Os 20 arquivos têm hashes idênticos nas duas montagens e são idênticos byte a byte ao `cand-safety-guards` aprovado pelo dono, ou seja, é exatamente o código jogado no ticket 03. ROMs de som e tabela `$016CC2` originais. Um player nativo novo (sonda + YM trace) foi compilado, com C gerado idêntico ao do `cand-safety-guards`.
 
@@ -78,4 +74,4 @@ The claim stays on this ticket on purpose: its candidate is in `Jogar-Ensaio.cmd
 
 **Fase 6.** Nenhuma instrumentação de debug ficou no código rastreado; sonda e YM trace são opções de build inertes sem as variáveis de ambiente. A única mudança de código corrige o intervalo de endereços no docstring do `stage_guard.py`.
 
-**Pendente:** o teste manual do dono no `cand-hardened` pelo `Jogar-Ensaio.cmd` (quarto critério). O travamento no KO/DOWN achado no ticket 03 continua (as ROMs são idênticas) e também é um travamento; cabe ao dono decidir no teste se ele impede este critério ou fica para o Combate Básico. O claim fica no ticket de propósito, porque o candidato ocupa o `Jogar-Ensaio.cmd` até o teste.
+**Aprovação do dono (02/12/2026).** O `cand-hardened` é idêntico byte a byte ao `cand-safety-guards` (os 20 arquivos de ROM e o C gerado), que o dono jogou e aprovou no ticket 03: sem andar no lugar, agachar neutro nos três lutadores, botões e Quick Shift sem travar. Com essa evidência, o dono aprovou fechar este ticket sem novo teste manual. O travamento no KO/DOWN continua e fica para o começo do Combate Básico, por decisão do dono ([passagem de bastão](../basic-combat-handoff.md), seção 1).

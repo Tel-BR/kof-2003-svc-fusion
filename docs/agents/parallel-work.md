@@ -16,6 +16,8 @@ It reads the tracker in the main checkout and in every git worktree on this disk
 - which tickets can run together right now and which wait for a shared resource;
 - a verdict for your ticket: `LIVRE` or `CONFLITO`.
 
+Then compare each acceptance criterion of your ticket with its `## Comments` and with the Resolution of every ticket it was blocked by. When criteria are already met, tell the owner which ones and their evidence, and ask whether to close the ticket on that evidence or do only what remains; wait for the answer.
+
 `LIVRE`: go on to step 2. `CONFLITO`: do not start. Tell the owner what the report says (which ticket holds the resource, who, where) and ask whether to wait or proceed. A claim marked as old may be abandoned, but only the owner can release it.
 
 ## 2. Claim
@@ -61,4 +63,4 @@ Repoint `Jogar-Ensaio.cmd` (see "Rehearsal shortcut" in `AGENTS.md`) only when `
 
 ## 6. Finish
 
-Commit on your own branch. Do not merge into the owner's branch, push, or rebase another agent's branch: report your branch and worktree, and the owner decides the merge order. The pre-commit hook regenerates the dashboard (ADR 0006).
+Reconcile sibling tickets (`issue-tracker.md`, Sibling reconciliation). Commit on your own branch. Do not merge into the owner's branch, push, or rebase another agent's branch: report your branch and worktree, and the owner decides the merge order. The pre-commit hook regenerates the dashboard (ADR 0006).
