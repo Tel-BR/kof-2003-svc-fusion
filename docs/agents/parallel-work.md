@@ -15,6 +15,7 @@ It reads the tracker in the main checkout and in every git worktree on this disk
 - every open ticket that has an `assignee:` (a claim), where it is, and how long since its file changed;
 - which tickets can run together right now and which wait for a shared resource;
 - a verdict for your ticket: `LIVRE` or `CONFLITO`.
+- for an open ticket, how many of its acceptance criteria are already ticked, with a warning when any are (usually ticked by Sibling reconciliation, `issue-tracker.md`).
 
 Then compare each acceptance criterion of your ticket with its `## Comments` and with the Resolution of every ticket it was blocked by. When criteria are already met, tell the owner which ones and their evidence, and ask whether to close the ticket on that evidence or do only what remains; wait for the answer.
 

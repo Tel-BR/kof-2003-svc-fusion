@@ -162,3 +162,41 @@ def test_main_generates_root_html(tree, monkeypatch):
     assert rc == 0
     assert (tree / "private" / "roadmap" / "roadmap.html").exists()
     assert (tree / "ROADMAP.html").exists()
+
+
+def test_live_report_warns_when_criteria_are_already_ticked(tree):
+    data = rb.build(tree)
+    text, verdict = rb.report_now(data, "s/feat/01")  # 1 of 2 criteria ticked
+    assert verdict == "LIVRE"  # the warning never changes the resource verdict
+    assert "critérios de aceite: 1 de 2 já marcados" in text
+    assert "Aviso:" in text
+    assert "## Comments" in text
+
+
+def test_live_report_says_ready_to_close_when_every_criterion_is_ticked(tree):
+    s = tree / "docs" / "specs" / "feat" / "issues"
+    write(s / "05-e.md", "---\ntitle: \"E\"\ntriage: ready-for-agent\nstatus: open\ntouches: [docs]\n---\n\n## Acceptance criteria\n\n- [x] one\n- [x] two\n- [x] three\n")
+    data = rb.build(tree)
+    text, verdict = rb.report_now(data, "s/feat/05")
+    assert verdict == "LIVRE"
+    assert "critérios de aceite: 3 de 3 já marcados" in text
+    assert "pronto para fechar" in text
+
+
+def test_live_report_has_no_warning_when_nothing_is_ticked(tree):
+    s = tree / "docs" / "specs" / "feat" / "issues"
+    write(s / "06-f.md", "---\ntitle: \"F\"\ntriage: ready-for-agent\nstatus: open\ntouches: [docs]\n---\n\n## Acceptance criteria\n\n- [ ] one\n- [ ] two\n")
+    data = rb.build(tree)
+    text, _ = rb.report_now(data, "s/feat/06")
+    assert "critérios de aceite: 0 de 2 já marcados" in text
+    assert "Aviso:" not in text
+
+
+def test_live_report_does_not_warn_on_a_closed_ticket(tree):
+    s = tree / "docs" / "specs" / "feat" / "issues"
+    write(s / "07-g.md", "---\ntitle: \"G\"\ntriage: ready-for-agent\nstatus: closed\ntouches: [docs]\n---\n\n## Acceptance criteria\n\n- [x] one\n- [x] two\n")
+    data = rb.build(tree)
+    text, verdict = rb.report_now(data, "s/feat/07")
+    assert verdict == "CONFLITO"  # already closed
+    assert "Aviso:" not in text
+    assert "pronto para fechar" not in text

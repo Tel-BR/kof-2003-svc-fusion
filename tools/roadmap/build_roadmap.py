@@ -758,6 +758,25 @@ def describe_claim(c: dict) -> str:
     return f"{c['assignee']} em {where}{age}{stale}"
 
 
+def ticked_criteria_notice(t: dict) -> list[str]:
+    """Lines about acceptance criteria already ticked, usually by Sibling reconciliation
+    (docs/agents/issue-tracker.md). See step 1 of docs/agents/parallel-work.md."""
+    done, total = t["accept"]
+    if not total or t["status"] in DONE:
+        return []
+    out = [f"  critérios de aceite: {done} de {total} já marcados"]
+    if done:
+        out += [
+            "  Aviso: há critérios já marcados (Sibling reconciliation). Leia os ## Comments do ticket",
+            "  e a Resolution dos tickets que o bloqueavam, diga ao dono quais critérios já estão cumpridos",
+            "  e com que evidência, e pergunte se fecha o ticket com essa evidência ou faz só o que falta.",
+            "  Espere a resposta antes de começar.",
+        ]
+    if done == total:
+        out.append("  Todos os critérios estão marcados: o ticket parece pronto para fechar. Confirme com o dono.")
+    return out
+
+
 def report_now(data: dict, ref: str | None = None) -> tuple[str, str | None]:
     """Live text report for agents: who is active, what can run together, and a verdict
     for the caller's ticket (LIVRE or CONFLITO). See docs/agents/parallel-work.md."""
@@ -810,6 +829,7 @@ def report_now(data: dict, ref: str | None = None) -> tuple[str, str | None]:
             out.append("  Faça o claim (assignee no ticket) agora, antes de qualquer outra coisa.")
         else:
             out.append("  Não comece: diga ao dono o que está acima e pergunte se deve esperar ou seguir.")
+        out += ticked_criteria_notice(t)
     return "\n".join(out), verdict
 
 
