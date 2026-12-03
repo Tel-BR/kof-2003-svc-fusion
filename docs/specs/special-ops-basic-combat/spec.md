@@ -39,6 +39,7 @@ Deliver one Import Stage for all three fighters, with five ordered internal deli
 - Start from the [Basic Combat handoff](../trio-runtime-bug-diagnosis/basic-combat-handoff.md). Install a measured state with its required data and prove it through the normal match path. Use the template-free pipeline. Keep provisional guards for the states they still cover and implement the KO lifecycle through its measured behavior.
 - In matched hit scenarios, compare `HP lost / maximum HP` on each side and show the underlying HP values and percentages with the normal clips. Follow KOF 2003 rules for the applied modifiers. Record the test conditions and explain rounding and engine effects when reporting differences. The [Versus rules decision](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolution) is the precedent for proportional damage.
 - Include each part's verified fighter-specific audio through Route F. Keep the original KOF 2003 sound files and stock sound table as specified in the handoff.
+- KO while guarding is deferred to delivery 5. The owner observed that a KO differs slightly when life runs out while the fighter is blocking. Research 16 measured only KOs from a hit reaction (`$0F0`/`$0FE` → `$0DA`). Delivery 1 covers that path only. Delivery 5 measures the guarding KO in stock KOF 2003 and SVC and implements it.
 
 ## Testing decisions
 
@@ -88,6 +89,7 @@ Entregar uma etapa de importação para os três, em cinco entregas internas ord
 - Partir do [handoff de Combate Básico](../trio-runtime-bug-diagnosis/basic-combat-handoff.md). Instalar cada estado medido junto com os dados que ele precisa e comprová-lo pelo fluxo normal da luta. Usar o pipeline sem molde. Preservar as guardas provisórias onde ainda se aplicam e implementar o ciclo de KO pelo comportamento medido.
 - Em cenários comparáveis, mostrar `vida perdida / vida máxima` em cada jogo, com os valores de vida que geraram os percentuais. Aplicar os modificadores segundo as regras do KOF 2003. Registrar as condições e explicar o efeito de arredondamentos e das regras do jogo quando houver diferença. A [decisão de regras do Versus](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolução) é a referência para dano proporcional.
 - Incluir os sons próprios de cada parte pela Rota F, depois de verificados. Preservar os arquivos de som e a tabela original do KOF 2003 conforme o handoff.
+- O KO durante a defesa fica para a entrega 5. O dono observou que o KO funciona um pouco diferente quando a vida acaba com o lutador defendendo. A pesquisa 16 só mediu o KO a partir da reação a um golpe (`$0F0`/`$0FE` → `$0DA`). A entrega 1 cobre só esse caminho. A entrega 5 mede o KO na defesa no KOF 2003 e no SVC originais e o implementa.
 
 ### Decisões de teste
 
