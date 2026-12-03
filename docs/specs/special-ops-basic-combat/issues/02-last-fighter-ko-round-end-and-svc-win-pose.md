@@ -48,3 +48,15 @@ _PT-BR:_
 - _[ ] Prova do dono: no Ensaio, KO no último lutador com o importado perdendo e vencendo; o round termina._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-03 — Verified pointers from ticket 01 (MAME 0.289 reconfirmation)
+
+- **Stock KOF 2003 last-fighter KO thresholds already reconfirmed in MAME 0.289** (recorded in [ticket 01](01-ko-fall-lie-down-and-next-teammate-entry.md#mame-0289-ko-reconfirmation--reconfirmação-no-mame-0289)):
+  - P1 last fighter (KO 3): lethal hit `6415` → `$0DA` (`98` frames) → `live=0` at `6417` (`H+2`) → `$0DC` parked immediately at `$040040` (`6514`) → winner `$0C3` at `6544` (`$360` at `6622`, `$361` at `6724`), cleared at `6735`.
+  - P2 last fighter (KO 3, VS mode): lethal hit `5793` → `$0DA` (`96` frames) → `live=0` at `5795` (`H+2`) → P1 winner `$0C3` at `5862` (`$360` at `6069`, `$361` at `6141`) → P2 `$0DC` parked at `$040040` (`5890`), cleared at `6152`.
+- **SVC win-pose hint observed in MAME 0.289:** in `svc-chunli-ko` (`timer=562D`), P2 selected the shorter win animation pair `$152`/`$153` instead of `$150`/`$151`; check SVC's win-pose selector routine when measuring `$150`/`$151` vs `$152`/`$153` for the trio.
+- **KO plumbing already installed:** `$0DA–$0DD` (all 36 KO scripts + Route F KO voices `$E004`–`$E006`) are already live in `cand-ko`, so ticket 02 only needs to verify last-fighter parking + `$0C3` win pose + Route F win voices and round progression.
+
+_PT-BR: Os limiares de KO do último lutador (P1 e P2) já foram reconfirmados no MAME 0.289 no [ticket 01](01-ko-fall-lie-down-and-next-teammate-entry.md#mame-0289-ko-reconfirmation--reconfirmação-no-mame-0289), e o ciclo `$0DA–$0DD` com vozes de KO já está instalado no `cand-ko`. Na captura da Chun-Li no SVC (`timer=562D`), o P2 escolheu o par de vitória mais curto `$152`/`$153` em vez de `$150`/`$151` — vale conferir a rotina de escolha de pose de vitória do SVC ao mapear `$0C3`._

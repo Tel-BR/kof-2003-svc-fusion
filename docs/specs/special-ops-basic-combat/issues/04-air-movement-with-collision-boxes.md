@@ -41,3 +41,28 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado, um por lutador, com trajetória e caixas de cada pulo, fases confirmadas por telemetria, em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-03 — Verified SVC jump animation map mapped during ticket 01
+
+While verifying `$03F` (`$384`/`$385`) in ticket 01, all three SVC jump animation blocks were located in `maincpu.bin` (`move.w #imm,$72(a4)`) and confirmed against the direction dispatcher (`$028D38`/`$028D4E`, paired with walk forward/back at `$028D60`/`$028D76` from the direction table at `$02AD28`):
+
+- **Neutral jump (`$03`–`$06`, handler `$028E70`):**
+  - `$03` pre-jump / takeoff: `$028E7A`, `$028EA8`
+  - `$04` rising: `$028EEA`
+  - `$05` falling (upright): `$028F48` — **already in `kof_compiler.SVC_ENGINE_ANIMATION_SITES` (ticket 01)**
+  - `$06` landing (3 frames across all three fighters): `$028FAC` — **already in `kof_compiler.SVC_ENGINE_ANIMATION_SITES` (ticket 01)**
+- **Forward jump (`$07`–`$0A`, handler `$0290B0`, sets `+$1B1(a4) = 1`):**
+  - `$07` pre-jump / takeoff: `$0290B6`, `$0290E6` (same poses as `$03`)
+  - `$08` rising: `$029128`
+  - `$09` falling / somersault: `$029176`
+  - `$0A` landing: `$0291CA` (same 3-frame landing poses as `$06`)
+- **Backward jump (`$0B`–`$0E`, handler `$0291DE`, sets `+$1B1(a4) = 2`):**
+  - `$0B` pre-jump / takeoff: `$0291E4`, `$029214` (same poses as `$03`)
+  - `$0C` rising: `$029256`
+  - `$0D` falling / somersault: `$0292BC` (reverse spin relative to `$08`/`$09`, visible in Dhalsim's pose order)
+  - `$0E` landing: `$029328` (same 3-frame landing poses as `$06` and `$0A`)
+- **Physics pointer hint:** both directional jump setups load fighter jump parameters from `a3` (`+$4(a3)` and `+$8(a3)` at `$0290DA`/`$0290E0` and `$029208`/`$02920E`). Keep all jump states out of `state.bin` until ticket 04 measures per-fighter arcs, KOF hop/hyper variants, collision boxes, and jump/landing audio (handoff rules P1 and P4).
+
+_PT-BR: Durante a verificação do `$03F` (`$384`/`$385`) no ticket 01, os três blocos de animação de pulo do SVC foram mapeados no `maincpu.bin` (`move.w #imm,$72(a4)`) e confirmados pelo despachante de direção (`$028D38`/`$028D4E`, com o mesmo teste de frente/trás do andar em `$028D60`/`$028D76`): **pulo neutro** `$03–$06` (`$028E7A`, `$028EEA`, `$028F48`, `$028FAC`, com `$05`/`$06` já em `SVC_ENGINE_ANIMATION_SITES`), **pulo para frente** `$07–$0A` (`$0290B6`, `$029128`, `$029176`, `$0291CA`, marcando `+$1B1=1`) e **pulo para trás** `$0B–$0E` (`$0291E4`, `$029256`, `$0292BC`, `$029328`, marcando `+$1B1=2`). As poses de saída (`$03`/`$07`/`$0B`) e pouso de 3 quadros (`$06`/`$0A`/`$0E`) se repetem nos três lutadores, como observado pelo dono em `svc_jump_ko_poses.png`. Nenhum estado de pulo foi ativado agora (regras P1/P4 do handoff): o ticket 04 já parte desse mapa verificado para medir arcos, variantes do KOF, caixas e áudio._

@@ -43,3 +43,15 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado, um por lutador, com deslocamento e caixas sobre cada movimento. As fases comparáveis são confirmadas por telemetria e os clipes ficam em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-03 — Verified SVC walk animation sites mapped during ticket 01
+
+- **SVC engine request sites (`move.w #imm,$72(a4)`):**
+  - Walk forward `$01`: `$02934E` (entry `$02933E`, paired with facing check at `$028D60`/`$028D76`, 8-way direction table at `$02AD28`).
+  - Walk backward `$02`: `$0293E8` (entry `$0293D8`, paired with `$028D60`/`$028D76`).
+- **Trio animation counts confirmed in `maincpu.bin`:** Guile `$01` = 6 frames (`30`f) / `$02` = 6 frames (`36`f); Dhalsim `$01` = 12 frames (`36`f) / `$02` = 14 frames (`42`f); Chun-Li `$01` = 12 frames (`36`f) / `$02` = 12 frames (`48`f).
+- **Still needed in ticket 03 (rule P4):** measure per-fighter walk velocities, run/backstep behavior, pushboxes/hurtboxes, and any movement audio before removing `$001`/`$002` from `UNIMPLEMENTED_LOCOMOTION_STATES`.
+
+_PT-BR: Endereços do motor do SVC já localizados para andar: frente `$01` em `$02934E` (entrada `$02933E`) e trás `$02` em `$0293E8` (entrada `$0293D8`), pareados pela checagem de direção em `$028D60`/`$028D76` (tabela de 8 direções em `$02AD28`). Ainda falta neste ticket (regra P4) medir velocidades por lutador, corrida/recuo, caixas e eventuais sons antes de retirar `$001`/`$002` de `UNIMPLEMENTED_LOCOMOTION_STATES`._
