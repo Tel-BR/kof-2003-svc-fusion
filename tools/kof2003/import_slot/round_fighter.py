@@ -147,13 +147,19 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     callbacks = match.handlers.RTS_TARGET.to_bytes(4, 'big') * match.handlers.STUB_ROUTINES
     declared_sounds = [sound_word] + ([ko_sound_word] if ko_sound_word is not None else [])
     sound_blob = b''.join(word.to_bytes(2, 'big') for word in declared_sounds) + b'\xff\xff'
+    sound_meta = {'at': fixed + 0x2C04}
+    if voice and ko_sound_word is not None:
+        sound_meta['universal_voices'] = {
+            str(match.VOICE_SLOT_KO): ko_sound_word,
+            str(match.VOICE_SLOT_KO_ALT): ko_sound_word,
+        }
     files = {
         'state': (state, {'at': fixed}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
         # Sound routing declares the available requests even in the unvoiced control.
-        'sound': (sound_blob, {'at': fixed + 0x2C04}),
+        'sound': (sound_blob, sound_meta),
         'rows': (bytes(match.ROWS_SIZE), {}),
         'frames': (frames, {'bank': bank}),
         'steps': (steps, {'at': steps_at}),

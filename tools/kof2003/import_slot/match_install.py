@@ -96,6 +96,16 @@ UNUSED_REFERENCE_ID = 0x3F                   # native default for state, step an
 GUARDS = wire_slot_lookups.GUARDS
 ADDED_SPACE = (0x80000, 0x100000)
 SELECTION_TILES = (0x80000, 0x80000 + len(SLOTS) * 256)
+# Universal per-fighter voice dispatcher ($018E6E, sound words $3100..$310F).
+# Stock ROM caps fighter IDs at $24; relocating the 16 word tables to 64 entries lets
+# imported fighters supply Route F words (e.g. $3106/$310F final K.O. scream, $3103/$3104 hit voices)
+# without touching 271-v1c.v1, 271-v2c.v2, 271-m1c.m1, or the stock $016CC2 sound table.
+VOICE_DISPATCH_CAP = 0x018E96                # immediate of cmpi.w #$0024, d0
+VOICE_POINTER_TABLE = 0x018EAA               # 16 long pointers ($3100..$310F)
+VOICE_SLOTS = 16
+VOICE_TABLE_DEST = 0x0BA300                  # 16 x 64 words (0x800 bytes), after stage_guard.AREA_END
+VOICE_SLOT_KO = 6                            # $3106: round-ending final K.O. scream ($0194E8/$019528)
+VOICE_SLOT_KO_ALT = 15                       # $310F: round-ending final K.O. scream on state $0DD
 
 # Relocated tables, in the layout relocate_action_tables.py established.
 def relocated_table(index):
@@ -745,6 +755,59 @@ def _install_rival_tables(program, slots):
             put_long(program, reader, table)
 
 
+def _install_universal_voice_tables(program, fighters):
+    """Relocate the 16 per-fighter $3100..$310F voice tables to 64 slots when any fighter declares entries."""
+    declared = {}
+    for slot, (_, fighter) in fighters.items():
+        voices = fighter.resources['sound'].get('universal_voices')
+        if not voices:
+            continue
+        if not isinstance(voices, dict):
+            raise ValueError(f'slot ${slot:02X}: sound.universal_voices must be an object')
+        sound_blob = fighter.blobs['sound']
+        allowed = {word(sound_blob, i) for i in range(0, len(sound_blob) - 2, 2)}
+        slot_map = {}
+        for key, value in voices.items():
+            row = _number(key, f'slot ${slot:02X} universal voice row')
+            sound_word = _number(value, f'slot ${slot:02X} universal voice word')
+            if not 0 <= row < VOICE_SLOTS:
+                raise ValueError(f'slot ${slot:02X}: universal voice row {row} out of 0..{VOICE_SLOTS - 1}')
+            if sound_word not in allowed or not 0xE000 <= sound_word <= 0xEFFE:
+                raise ValueError(f'slot ${slot:02X}: universal voice ${sound_word:04X} must be a declared Route F word')
+            slot_map[row] = sound_word
+        declared[slot] = slot_map
+    row_bytes = 2 * ID_COUNT
+    stock_bytes = 2 * len(ORIGINAL_IDS)
+    total_bytes = VOICE_SLOTS * row_bytes
+    has_stock_cap = (
+        program[VOICE_DISPATCH_CAP - 2:VOICE_DISPATCH_CAP] == bytes.fromhex('0c40')
+        and word(program, VOICE_DISPATCH_CAP) == len(ORIGINAL_IDS) - 1
+    )
+    if not has_stock_cap:
+        if not declared:
+            return
+        raise ValueError(f'unexpected universal voice cap at 0x{VOICE_DISPATCH_CAP - 2:X}')
+    if program[VOICE_TABLE_DEST:VOICE_TABLE_DEST + total_bytes] != b'\xff' * total_bytes:
+        if not declared:
+            return
+        raise ValueError(f'universal voice destination at 0x{VOICE_TABLE_DEST:X} is occupied')
+
+    for row in range(VOICE_SLOTS):
+        source = long(program, VOICE_POINTER_TABLE + 4 * row)
+        if not 0 < source < FIXED_LIMIT - stock_bytes:
+            raise ValueError(f'unexpected universal voice table pointer for $31{row:02X}: 0x{source:X}')
+        destination = VOICE_TABLE_DEST + row * row_bytes
+        # Preserve all 37 stock fighter entries verbatim; zero-fill slots $25..$3F ($016A70 treats 0 as no-op).
+        program[destination:destination + stock_bytes] = program[source:source + stock_bytes]
+        program[destination + stock_bytes:destination + row_bytes] = b'\x00' * (row_bytes - stock_bytes)
+        put_long(program, VOICE_POINTER_TABLE + 4 * row, destination)
+    put_word(program, VOICE_DISPATCH_CAP, ID_COUNT - 1)
+
+    for slot, slot_map in declared.items():
+        for row, sound_word in slot_map.items():
+            put_word(program, VOICE_TABLE_DEST + row * row_bytes + 2 * slot, sound_word)
+
+
 def prepare_round_intros(program: bytes, declarations: list[Path]):
     """Compose the declared slots and enable their intros from one Selection image."""
     fighters: dict[int, tuple[int, FighterDeclaration]] = {}
@@ -779,6 +842,7 @@ def prepare_round_intros(program: bytes, declarations: list[Path]):
     for plan in plans:
         _write_slot(result, plan)
     _install_rival_tables(result, fighters)
+    _install_universal_voice_tables(result, fighters)
     standby_registry = round_intro.ENABLED_IDS
     if len(plans) < len(SLOTS):
         standby_registry = STANDBY_IDS

@@ -72,6 +72,22 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert first_hashes == second_hashes
         assert {'271-pd.bin', '271-s1.s1', 'selection-c9.bin', 'selection-c10.bin', 'route-f.bin'} <= set(first_hashes)
 
+        # Relocated universal voice dispatcher ($018E6E, $3100..$310F): stock 37 entries preserved,
+        # cap raised to $3F, and trio KO screams wired only in $3106 and $310F (silent on DOWN).
+        import match_install as match
+        stock_pd = (STOCK / '271-pd.bin').read_bytes()
+        out_pd = (outputs[0] / '271-pd.bin').read_bytes()
+        assert int.from_bytes(out_pd[match.VOICE_DISPATCH_CAP:match.VOICE_DISPATCH_CAP + 2], 'big') == 0x003F
+        ko_words = {0x30: 0xE004, 0x31: 0xE005, 0x32: 0xE006}
+        for row in range(match.VOICE_SLOTS):
+            expected_dst = match.VOICE_TABLE_DEST + row * 2 * match.ID_COUNT
+            assert int.from_bytes(out_pd[match.VOICE_POINTER_TABLE + 4 * row:match.VOICE_POINTER_TABLE + 4 * row + 4], 'big') == expected_dst
+            stock_src = int.from_bytes(stock_pd[match.VOICE_POINTER_TABLE + 4 * row:match.VOICE_POINTER_TABLE + 4 * row + 4], 'big')
+            assert out_pd[expected_dst:expected_dst + 74] == stock_pd[stock_src:stock_src + 74]
+            for slot, word in ko_words.items():
+                got = int.from_bytes(out_pd[expected_dst + 2 * slot:expected_dst + 2 * slot + 2], 'big')
+                assert got == (word if row in (match.VOICE_SLOT_KO, match.VOICE_SLOT_KO_ALT) else 0)
+
 
 def test_prepare_rejects_output_outside_private(tmp_path):
     if not all(path.is_dir() for path in (DONOR / 'svc-port', SELECTION, STOCK)):
