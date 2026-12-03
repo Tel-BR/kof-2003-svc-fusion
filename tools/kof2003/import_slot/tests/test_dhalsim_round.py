@@ -48,11 +48,10 @@ def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     state, silent = dhalsim_round.round_tables(dhalsim)
     voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=True)
     assert voiced_state == state
-    assert len(voiced) == len(silent) + 4  # intro voice word + shared KO-fall voice word
+    assert len(voiced) == len(silent) + 2
     scripts = sounds_by_action(voiced)
     assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
-    triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
-    assert triggers == [(0x19E, 0xE005), (INTRO, 0xE002)]
+    assert all(sound is None for action, sounds in scripts.items() if action != INTRO for sound in sounds)
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():

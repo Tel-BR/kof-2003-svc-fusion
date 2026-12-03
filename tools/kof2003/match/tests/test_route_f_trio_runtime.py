@@ -165,7 +165,8 @@ def test_normal_menu_intro_plays_one_voice_per_active_side_and_preserves_stock_a
 
 
 @pytest.mark.parametrize('slot', [0x30, 0x31, 0x32], ids=['guile', 'dhalsim', 'chun-li'])
-def test_ko_plays_one_route_f_voice_per_fighter_and_preserves_stock_audio(slot):
+def test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio(slot):
+    """On DOWN (teammate alive), match stock KOF 2003: no KO scream plays and stock audio stays intact."""
     if not (configured := os.getenv('KOF_ROUTE_F_TRIO_CANDIDATE')):
         pytest.skip('set KOF_ROUTE_F_TRIO_CANDIDATE and KOF_ROUTE_F_TRIO_CONTROL to private builds')
     candidate = Path(configured).resolve(strict=True)
@@ -211,51 +212,31 @@ def test_ko_plays_one_route_f_voice_per_fighter_and_preserves_stock_audio(slot):
 
         ko_row = next(row for row in trace if row.member_flags & 0x80)
         assert ko_row.def_state == 0x0DA
-        sample, pages = KO_VOICES[slot]
-        ko_events = [event for event in events if event[1] == str(sample)]
-        assert [event[1:] for event in ko_events] == [
-            (str(sample), 'p1', 'voice', 'play'), (str(sample), 'p1', 'voice', 'end'),
-        ]
-        start, end = (int(event[0]) for event in ko_events)
-        assert start == ko_row.tick
-        duration = int(pages * 256 * 6 / SAMPLES_PER_FRAME)
-        assert duration <= end - start <= duration + 1
-
-        # Against the --unvoiced ROM control: every stock ADPCM key-on and YM2610 register
-        # write matches in port/register/value and frame (except a write flushed mid-frame on
-        # `start` by kof_route_f_sync() before the video frame counter ticks to `start + 1`),
-        # with no Route B ranges. The intro voice step's extra 68k cycles can nudge KOF 2003's
-        # VBLANK busy-wait RNG before combat hit sparks, shifting sub-sample Z80 clocks
-        # slightly without changing any stock sound or frame.
-        stock_keys = ym_trace.keyons(before)
-        after_keys = ym_trace.keyons(after)
-        assert len(after_keys) == len(stock_keys)
-        for got, expected in zip(after_keys, stock_keys, strict=True):
-            assert (got.engine, got.channel, got.start, got.end) == (
-                expected.engine, expected.channel, expected.start, expected.end,
-            )
-            assert got.frame == expected.frame or (got.frame == start and expected.frame == start + 1)
-        assert len(after) == len(before)
-        for got, expected in zip(after, before, strict=True):
-            assert (got.port, got.register, got.value) == (expected.port, expected.register, expected.value)
-            assert got.frame == expected.frame or (got.frame == start and expected.frame == start + 1)
-        assert not ROUTE_B_RANGES.intersection((key.start, key.end) for key in stock_keys if key.engine == 'A')
-
-        # Against the same ROMs without route-f.bin (identical 68k cycle phase): every YM
-        # write also matches on exact Z80 clock, and the mixed WAV is byte-identical outside
-        # the intro and KO voice windows while adding centered Route F PCM inside each.
-        assert [(w.clock, w.port, w.register, w.value) for w in after] == [
-            (w.clock, w.port, w.register, w.value) for w in silent_writes
-        ]
+        ko_sample, _ = KO_VOICES[slot]
+        assert not [event for event in events if event[1] == str(ko_sample)], (
+            'DOWN with a living teammate must not trigger the final K.O. scream'
+        )
         intro_sample = VOICES[slot][0]
         intro_events = [event for event in events if event[1] == str(intro_sample)]
         assert [event[1:] for event in intro_events] == [
             (str(intro_sample), 'p1', 'voice', 'play'), (str(intro_sample), 'p1', 'voice', 'end'),
         ]
-        assert len(events) == 4
+        assert len(events) == 2
+
+        # Against the --unvoiced ROM control: every stock ADPCM key-on and YM2610 register
+        # write matches on the exact same frame with identical port/register/value.
+        stock_keys = ym_trace.keyons(before)
+        assert ym_trace.keyons(after) == stock_keys
+        assert [(w.frame, w.port, w.register, w.value) for w in after] == [
+            (w.frame, w.port, w.register, w.value) for w in before
+        ]
+        assert not ROUTE_B_RANGES.intersection((key.start, key.end) for key in stock_keys if key.engine == 'A')
+
+        # Against the same ROMs without route-f.bin: exact Z80 clocks match and the WAV is
+        # byte-identical outside the intro voice window (including across the entire DOWN fall).
+        assert after == silent_writes
         intro_window = (int(intro_events[0][0]), int(intro_events[1][0]))
-        ko_window = (start, end)
         assert_centered_voice_windows(
-            silent / 'mix.wav', mixed / 'mix.wav', [intro_window, ko_window],
-            total_frames=end_frame, allow_clamp=True,
+            silent / 'mix.wav', mixed / 'mix.wav', [intro_window],
+            total_frames=end_frame,
         )

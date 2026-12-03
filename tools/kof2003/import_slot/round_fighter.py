@@ -20,7 +20,12 @@ POSTURE_AND_TAG_STATES = (0, 4, 5, 6, 0x38, 0x39, 0x3F, 0x0C1, 0x0C2, 0x0DA, 0x0
 
 
 def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, ko_sound_word=None):
-    """Compile installed states, entrance and optional Route F intro/KO voices."""
+    """Compile installed states, entrance and optional Route F intro voice.
+
+    ko_sound_word is accepted for declaration parity (sound.bin) and reserved for the
+    round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
+    """
+    del ko_sound_word
     matrix = compiler.build_universal_state_matrix()
     unverified = [state for state in POSTURE_AND_TAG_STATES if not matrix[state].installable]
     if unverified:
@@ -36,7 +41,7 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, 
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
         if state == 0x0DA:
-            actions.update(compiler.compile_ko_action_scripts(fighter, ko_sound_word=ko_sound_word))
+            actions.update(compiler.compile_ko_action_scripts(fighter))
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]

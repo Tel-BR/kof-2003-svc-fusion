@@ -960,18 +960,19 @@ def _concat_svc_animations(fighter: E.FighterData, anim_ids: Tuple[int, ...]) ->
     )
 
 
-def compile_ko_action_scripts(
-    fighter: E.FighterData,
-    *,
-    ko_sound_word: Optional[int] = None,
-) -> Dict[int, bytes]:
-    """Compile all $0DA KO fall, bounce and settle action scripts from verified SVC KO animations."""
+def compile_ko_action_scripts(fighter: E.FighterData) -> Dict[int, bytes]:
+    """Compile all $0DA KO fall, bounce and settle action scripts from verified SVC KO animations.
+
+    Stock KOF 2003 fighters emit no sound commands inside $19E..$1A0 step scripts: on DOWN
+    (teammate alive) the engine plays only the heavy-hit grunt ($3103/$3104, ticket 07), and
+    only on a round-ending final K.O. does $0194E8/$019528 dispatch the KO scream ($3106, ticket 02).
+    """
     air_anim = _concat_svc_animations(fighter, (0x11B, 0x11F))
     air_cmds: Dict[int, Tuple[int, bytes]] = {0: KO_LAUNCH_CMD}
     if sum(1 for st in air_anim.steps if st.is_frame) > 1:
         air_cmds[1] = KO_FALL_GRAVITY_CMD
     air_script = compile_animation_to_step_script(
-        air_anim, fighter, 0x19E, loop=False, sound_override=ko_sound_word, sound_map={},
+        air_anim, fighter, 0x19E, loop=False, sound_map={},
         step_commands=air_cmds)
 
     bounce_anim = _concat_svc_animations(fighter, (0x135, 0x139))

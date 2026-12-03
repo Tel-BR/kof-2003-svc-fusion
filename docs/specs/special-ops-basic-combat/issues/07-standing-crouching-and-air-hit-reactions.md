@@ -43,3 +43,12 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado das reações em pé, agachado e no ar com a recuperação, e jogar no Ensaio. Clipes em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-03 — Owner decision & KOF 2003 DOWN/hit-voice routing (from ticket 01)
+
+- **Owner decision (2026-12-03):** During Rehearsal proof of ticket 01, the owner observed that stock KOF 2003 fighters do **not** emit a KO scream on `DOWN` (teammate still alive). MAME 0.289 + `$018B32`/`$018B7A`/`$019402`/`$0194E8` confirmed that on both normal hits and `DOWN`, `$0416AE` dispatches `$3005`/`$3006` → `$3103`/`$3104` (short hit/damage voice via `$018E6E`, whose stock table stops at ID `$24`), while the KO scream (`$3106`) only fires on a round-ending final K.O.
+- **Responsibility assigned to ticket 07:** By owner direction, ticket 01 removed the KO scream from `$19E`, and **ticket 07 owns extracting and wiring the trio's short SVC hit-reaction voices through Route F into the engine's hit-voice path (`$3005`/`$3006` → `$3103`/`$3104`)**, which will cover both regular hit reactions and the short damage grunt heard on `DOWN`.
+
+_PT-BR: **Decisão do dono (03/12/2026):** na prova do Ensaio do ticket 01, o dono notou que os lutadores originais do KOF 2003 não dão o grito de KO ao sofrer `DOWN` (com parceiro vivo). A medição no MAME 0.289 e em `$018B32`/`$018B7A`/`$019402`/`$0194E8` confirmou que tanto nos golpes comuns quanto no `DOWN` o motor (`$0416AE`) chama `$3005`/`$3006` → `$3103`/`$3104` (grunhido curto de dano via `$018E6E`, cuja tabela original vai só até o ID `$24`), reservando `$3106` apenas para o K.O. final. Por decisão do dono, o grito de KO foi removido do `$19E` no ticket 01, e **o ticket 07 assume a responsabilidade de extrair e ligar as vozes/grunhidos curtos de apanhar do SVC na Rota F nesse caminho (`$3103`/`$3104`)**, cobrindo tanto as reações de golpe quanto o som de `DOWN`._

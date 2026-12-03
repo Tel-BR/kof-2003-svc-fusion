@@ -223,7 +223,8 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     assert script_poses(0x19E) == poses_of(0x11B) + poses_of(0x11F)
     assert (air[0]['command'], air[0]['operands']) == compiler.KO_LAUNCH_CMD
     assert (air[1]['command'], air[1]['operands']) == compiler.KO_FALL_GRAVITY_CMD
-    assert air[0]['sound'] == ko_word
+    # Stock KOF 2003 $19E emits no KO scream on DOWN; final K.O. voice ($3106) is dispatched in ticket 02.
+    assert air[0]['sound'] is None
     assert air[-1]['control_a'] & svc.END_HOLD
 
     bounce = decode_action(steps_blob, 0x19F)
