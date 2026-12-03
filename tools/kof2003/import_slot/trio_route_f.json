@@ -31,5 +31,38 @@
     "length": 7936,
     "sha256": "12d0222de765753ca9bf893c7b30b075483ee4c5e95eb724b9ea63c5499311ac",
     "descriptor_address": 23322
+  },
+  {
+    "sample_id": 4,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "ko",
+    "category": "voice",
+    "offset": 3359744,
+    "length": 14080,
+    "sha256": "2e577c39fb86cdf02fcec150723344f2b888e6df66f20f7c2edb9cad26a5e7c3",
+    "descriptor_address": 23496
+  },
+  {
+    "sample_id": 5,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "ko",
+    "category": "voice",
+    "offset": 2145280,
+    "length": 16128,
+    "sha256": "9bb4dcd23f2b9ed9ae9fb0d45d4a9d9296254683056ef81c64e78c3f379efede",
+    "descriptor_address": 23646
+  },
+  {
+    "sample_id": 6,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "ko",
+    "category": "voice",
+    "offset": 4269312,
+    "length": 10752,
+    "sha256": "2511b429390e9e0b8969debe56b459edaebb9e39d2b5689e844e1c39d74f6df6",
+    "descriptor_address": 23304
   }
 ]

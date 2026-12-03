@@ -1,6 +1,9 @@
 import pytest
 
-from match.trio_fault_replay import assess, crouch_references, read_frames
+from match.trio_fault_replay import (
+    KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME,
+    assess, assess_ko, crouch_references, read_frames, read_ko_frames,
+)
 
 
 def capture(*events):
@@ -112,3 +115,82 @@ def test_empty_donor_is_a_replay_precondition_error(tmp_path):
     program.touch()
     with pytest.raises(ValueError, match="invalid SVC program"):
         crouch_references(program)
+
+
+def ko_capture(side_name="P1", *, fighter=0x30, next_fighter=0x31, def_x=200, overrides=None):
+    """Synthetic KO probe TSV matching the reconfirmed MAME 0.289 contract."""
+    def_obj = 0x101080 if side_name == "P1" else 0x101B00
+    inc_obj = 0x101380 if side_name == "P1" else 0x101E00
+    start_x = def_x - 320 if side_name == "P1" else def_x + 320
+    overrides = overrides or {}
+    rows = []
+    # KO at tick 10, $0DA for 50 frames (10..59), $0DC at 60, $03F at 61..80, $000 at 81, $004 at 82..90, $000 at 95..110.
+    for tick in range(111):
+        live = 255
+        active = def_obj if tick < 61 else inc_obj
+        active_idx = 0 if tick < 61 else 1
+        mflags = 0 if tick < 10 else 0x80
+        hp = 10 if tick < 10 else 0
+        def_st = 0 if tick < 10 else (0x0DA if tick < 60 else 0x0DC)
+        def_ac = 0 if tick < 10 else (0x19E if tick < 60 else 0x197)
+        dx = (def_x & 0xFFFF) << 16
+        dy = (1 << 16) if tick >= 60 else 0
+        def_obj_flags = 0x01000000 if tick >= 60 else 0
+        def_d8 = 0x40000000 if tick >= 10 else 0
+        def_dc = 0x00000800 if tick >= 60 else 0
+        inc_st = 0x0C2
+        inc_ac = 0x383
+        ix = (start_x & 0xFFFF) << 16
+        iy = 0
+        if 61 <= tick < 61 + KO_ENTRY_AIR_FRAMES:
+            inc_st, inc_ac = 0x03F, 0x384
+        elif 61 + KO_ENTRY_AIR_FRAMES <= tick < 61 + KO_ENTRY_TOTAL_FRAMES:
+            inc_st, inc_ac = 0x03F, 0x385
+            ix = dx
+        elif tick == 61 + KO_ENTRY_TOTAL_FRAMES:
+            inc_st, inc_ac, ix = 0x000, 0x385, dx
+        elif 61 + KO_CONTROL_RETURN_FRAME <= tick < 95:
+            inc_st, inc_ac, ix = 0x004, 0x033, dx
+        elif tick >= 95:
+            inc_st, inc_ac, ix = 0x000, 0x000, dx
+        state = dict(
+            live=live, active=active, active_idx=active_idx, mflags=mflags, hp=hp,
+            def_st=def_st, def_ac=def_ac, dx=dx, dy=dy, def_obj_flags=def_obj_flags,
+            def_d8=def_d8, def_dc=def_dc, inc_st=inc_st, inc_ac=inc_ac, ix=ix, iy=iy,
+        )
+        for key, fn in overrides.items():
+            state[key] = fn(tick, state[key])
+        values = (
+            state["live"], state["active"], state["active_idx"], state["mflags"], state["hp"],
+            fighter, (state["def_st"] << 16) | state["def_ac"], state["dx"], state["dy"],
+            state["def_obj_flags"], state["def_d8"], state["def_dc"],
+            next_fighter, (state["inc_st"] << 16) | state["inc_ac"], state["ix"], state["iy"],
+        )
+        rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_ko_frames("\n".join(rows), 0, 110)
+
+
+@pytest.mark.parametrize("side_name", ["P1", "P2"])
+def test_assess_ko_accepts_reconfirmed_ko_and_replacement_flow(side_name):
+    result = assess_ko(side_name, 0x30, 0x31, ko_capture(side_name))
+    assert result.status == "PASS", result.detail
+
+
+def test_assess_ko_rejects_fallback_to_idle_and_missing_control():
+    stalled = ko_capture("P1", overrides={"def_st": lambda t, v: 0, "def_ac": lambda t, v: 0})
+    assert assess_ko("P1", 0x30, 0x31, stalled).status == "FAIL"
+
+    dc_returned = ko_capture("P1", overrides={"def_st": lambda t, v: 0 if t == 75 else v})
+    assert assess_ko("P1", 0x30, 0x31, dc_returned).status == "FAIL"
+
+    no_ctrl = ko_capture("P1", overrides={"inc_st": lambda t, v: 0 if t >= 81 else v})
+    assert assess_ko("P1", 0x30, 0x31, no_ctrl).status == "FAIL"
+
+    too_short = ko_capture("P1", overrides={"def_st": lambda t, v: 0x0DC if t >= 15 else v})
+    assert assess_ko("P1", 0x30, 0x31, too_short).status == "FAIL"
+
+    unhidden_later = ko_capture("P1", overrides={"def_obj_flags": lambda t, v: 0 if t == 80 else v})
+    assert assess_ko("P1", 0x30, 0x31, unhidden_later).status == "FAIL"
+
+    no_pre_ko_hp = ko_capture("P1", overrides={"hp": lambda t, v: 0})
+    assert assess_ko("P1", 0x30, 0x31, no_pre_ko_hp).status == "FAIL"

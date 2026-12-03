@@ -81,7 +81,7 @@ def test_unverified_states_are_listed_apart_from_verified_ones():
 
 @pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
 def test_verified_indices_are_the_ones_svc_engine_requests():
-    """Each verified index is the immediate of `move.w #anim,$72(a4)` at its engine site."""
+    """Each verified index matches the SVC engine instruction or KO sequence table that requests it."""
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
     opcode, displacement = MOVE_W_IMM_TO_A4_72
     for anim, address in {**compiler.SVC_ENGINE_ANIMATION_SITES,
@@ -89,8 +89,21 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
         words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
         assert words == [opcode, anim, displacement], (
             f'SVC engine site ${address:06X} does not request animation ${anim:02X}')
+    # Verify the shared 5-word SVC KO animation table and the five +$C2(a4) -> +$72(a4) sites.
+    for anim, (address, offset) in compiler.SVC_ENGINE_KO_SITES.items():
+        table_word = int.from_bytes(rom[compiler.SVC_KO_ANIMATION_TABLE + offset:
+                                        compiler.SVC_KO_ANIMATION_TABLE + offset + 2], 'big')
+        assert table_word == anim, f'SVC KO table +${offset:X} is ${table_word:03X}, expected ${anim:03X}'
+        if offset == 0:
+            # move.w (a0),$72(a4) = 0x3950 0x0072
+            words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2)]
+            assert words == [0x3950, displacement], f'SVC KO site ${address:06X} unexpected encoding'
+        else:
+            # move.w d16(a0),$72(a4) = 0x3968 <offset> 0x0072
+            words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
+            assert words == [0x3968, offset, displacement], f'SVC KO site ${address:06X} unexpected encoding'
     # Standing Idle $00 itself was measured live in the Standing Idle stage.
-    engine = set(compiler.SVC_ENGINE_ANIMATION_SITES) | {0x00}
+    engine = set(compiler.SVC_ENGINE_ANIMATION_SITES) | set(compiler.SVC_ENGINE_KO_SITES) | {0x00}
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

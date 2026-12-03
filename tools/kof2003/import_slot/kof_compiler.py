@@ -29,6 +29,7 @@ Zero copyrighted game data: holds only addresses, offsets, algorithms, and data 
 from __future__ import annotations
 
 import argparse
+import struct
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
@@ -53,6 +54,30 @@ CMD_NONE         = 0x00
 CMD_VELOCITY_SET = 0x06   # 4 bytes operands: signed dx (s16), signed dy (s16)
 CMD_VELOCITY_ADD = 0x04   # 4 bytes operands: dx, dy
 CMD_VELOCITY_ZERO = 0x02  # no operands: zero velocity and acceleration
+CMD_ACCEL_SET    = 0x12   # 4 bytes operands: signed ax (s16), signed ay (s16)
+CMD_BOUNCE_DUST  = 0x17   # 8 bytes operands: vy (s16), ay (s16), dust xy (u16), effect id (u16)
+CMD_LAUNCH_ARC   = 0x1A   # 8 bytes operands: vx (s16), x_scale (u16), vy (s16), ay (s16)
+
+def struct_pack_launch_arc(vx_fixed: int, x_scale: int, vy_fixed: int, ay_fixed: int) -> bytes:
+    """Pack CMD_LAUNCH_ARC operands: signed vx, unsigned x_scale, signed vy, signed ay."""
+    return struct.pack(">hHhh", vx_fixed, x_scale, vy_fixed, ay_fixed)
+
+
+def struct_pack_accel(ax_fixed: int, ay_fixed: int) -> bytes:
+    """Pack CMD_ACCEL_SET operands: signed ax, signed ay."""
+    return struct.pack(">hh", ax_fixed, ay_fixed)
+
+
+def struct_pack_bounce_dust(vy_fixed: int, ay_fixed: int, dust_xy: int, effect_id: int) -> bytes:
+    """Pack CMD_BOUNCE_DUST operands: signed vy, signed ay, dust xy, effect id."""
+    return struct.pack(">hhHH", vy_fixed, ay_fixed, dust_xy, effect_id)
+
+
+# Measured KO launch & bounce physics (SVC Chaos MAME 0.289: vy=+7.0, ay=-0.5, peak 52 px;
+# ground bounce vy=+2.0, ay=-0.5, peak 7 px).
+KO_LAUNCH_CMD = (CMD_LAUNCH_ARC, struct_pack_launch_arc(-0x0E00, 0x6800, 0x0700, -0x0800))
+KO_FALL_GRAVITY_CMD = (CMD_ACCEL_SET, struct_pack_accel(0x0000, -0x0800))
+KO_BOUNCE_CMD = (CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0x0000, 0x0018))
 
 # Collision Box Kinds (KOF 2003 standard)
 BOX_KIND_HURT_HIGH = 0x01   # Body hurtbox high / head
@@ -104,6 +129,10 @@ H_GUARD_BREAK     = 0x03DAEA  # State $0D4
 H_SAFE_FALL_ROLL  = 0x03D720  # State $0D5 (Tech roll / Ukemi)
 H_STUN_LAUNCH     = 0x03DBAE  # State $0D8 (Dizzy entry)
 H_STUN_LOOP       = 0x03DBC6  # State $0D9 (Standing dizzy)
+H_KO_FALL         = 0x03DBF4  # State $0DA (KO fall reaction-script runner -> $03F572)
+H_KO_LIE_FACEDOWN = 0x03DC06  # State $0DB (KO lie-down face-down -> $03FFBC)
+H_KO_LIE_FACEUP   = 0x03DC1E  # State $0DC (KO lie-down face-up -> $03FFBC)
+H_KO_LIE_ALT      = 0x03DC36  # State $0DD (KO lie-down alternate -> $03FFBC)
 H_KNOCKDOWN_BOUNCE= 0x03E012  # State $0E0
 H_KNOCKDOWN_LIE   = 0x03E0A0  # State $0E2
 H_WAKEUP          = 0x03E150  # State $0E4
@@ -273,7 +302,30 @@ ACT_JUMP_CD_NEUTRAL_F  = 0x171  # State $50 falling (D1=2)
 
 # Reaction and Special States
 ACT_GUARD_BREAK_HIT    = 0x22F
-ACT_GUARD_BREAK_STUN   = 0x197
+ACT_KO_LIE_FACEUP      = 0x197  # State $0DC (script $0C; Research 16 refuted $197 as guard-break)
+ACT_KO_LIE_FACEDOWN    = 0x199  # State $0DB (script $0B)
+ACT_KO_LIE_ALT         = 0x234  # State $0DD (script $0D)
+
+# Every action ID referenced by the 36 KO reaction scripts reachable from $03D700 ($0A1C8A/$0A408A):
+# air launch/fall (cond 2: wait for landing), bounce (cond 2: wait for landing), settle (cond 0: step end).
+KO_FALL_AIR_ACTIONS = frozenset({
+    0x19E, 0x1A1, 0x1A4, 0x1A7, 0x1AA, 0x1AD, 0x1B0, 0x1B3, 0x1B6, 0x1B9,
+    0x1BC, 0x1BF, 0x1C8, 0x1CB, 0x1CE, 0x1D1, 0x1D4, 0x1D7, 0x1DA, 0x1DD,
+    0x1E0, 0x1E3, 0x1EC, 0x1EF, 0x1F2, 0x1F5, 0x1F6, 0x1F9, 0x1FC, 0x1FF,
+    0x202, 0x205, 0x208, 0x209, 0x20C, 0x20E, 0x235, 0x236,
+})
+KO_FALL_BOUNCE_ACTIONS = frozenset({
+    0x19F, 0x1A2, 0x1A5, 0x1A8, 0x1AB, 0x1AE, 0x1B1, 0x1B4, 0x1B7, 0x1BA,
+    0x1BD, 0x1C0, 0x1C9, 0x1CC, 0x1CF, 0x1D2, 0x1D5, 0x1D8, 0x1DB, 0x1DE,
+    0x1E1, 0x1E4, 0x1ED, 0x1F0, 0x1F3, 0x1F7, 0x1FA, 0x1FD, 0x200, 0x203,
+    0x206, 0x20A, 0x237,
+})
+KO_FALL_SETTLE_ACTIONS = frozenset({
+    0x180, 0x1A0, 0x1A3, 0x1A6, 0x1A9, 0x1AC, 0x1AF, 0x1B2, 0x1B5, 0x1B8,
+    0x1BB, 0x1BE, 0x1C1, 0x1CA, 0x1CD, 0x1D0, 0x1D3, 0x1D6, 0x1D9, 0x1DC,
+    0x1DF, 0x1E2, 0x1E5, 0x1EE, 0x1F1, 0x1F4, 0x1F8, 0x1FB, 0x1FE, 0x201,
+    0x204, 0x207, 0x20B, 0x20D, 0x20F, 0x238,
+})
 ACT_TAUNT              = 0x37E
 ACT_WIN_POSE_1         = 0x380
 ACT_WIN_POSE_2         = 0x381
@@ -350,11 +402,23 @@ class CompiledFighter:
 SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     0x01: 0x02934E,  # walk forward: each tick adds the speed at +$50 to the position at +$18
     0x02: 0x0293E8,  # walk backward: branches to the standing guard when $0299EE sees an attack
+    0x05: 0x028F48,  # neutral jump fall: upright airborne descent matching KOF 2003 $384
+    0x06: 0x028FAC,  # neutral jump landing: 3-frame crouching land matching KOF 2003 $385
     0x15: 0x02948A,  # stand to crouch: entry of the crouching state
     0x17: 0x028E1C,  # crouch idle: requested by the crouching loop $029526
     0x16: 0x02962A,  # crouch to stand: exit of the crouching state
     0x18: 0x028CB6,  # standing turn: when the facing check $017FC4 fires in Standing Idle
     0x19: 0x02955E,  # crouching turn: the same facing check inside the crouching loop
+}
+# Shared SVC KO blow-away sequence table ($0AF5C4, 5 words) and the five engine instructions
+# that load each word from +$C2(a4) into +$72(a4) before calling $007146 (research 16 + MAME 0.289).
+SVC_KO_ANIMATION_TABLE = 0x0AF5C4
+SVC_ENGINE_KO_SITES: Dict[int, Tuple[int, int]] = {
+    0x11B: (0x02D3D0, 0),  # KO launch / rise: move.w (a0),$72(a4)
+    0x11F: (0x02D466, 2),  # KO falling: move.w $2(a0),$72(a4)
+    0x135: (0x02D4C8, 4),  # KO ground impact: move.w $4(a0),$72(a4)
+    0x139: (0x02D4E6, 6),  # KO bounce: move.w $6(a0),$72(a4)
+    0x148: (0x02D526, 8),  # KO lie-down: move.w $8(a0),$72(a4)
 }
 # The guard family. Each start, hold and end picks its first number, or the number three
 # higher when the opponent's byte at +$EE exceeds 1. Defense belongs to the Basic Combat
@@ -378,6 +442,11 @@ _EVIDENCE_IDLE = ('Standing Idle $00 measured live in SVC (special-ops-idle-stan
                   'standing turn $18: ' + _EVIDENCE_ENGINE)
 _EVIDENCE_WALK = _EVIDENCE_ENGINE + '; animation only, walk speed unmeasured (Basic Combat)'
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
+_EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
+                      '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
+_EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C4 '
+                '(SVC_ENGINE_KO_SITES $02D3D0/$02D466/$02D4C8/$02D4E6/$02D526), '
+                'reconfirmed live in MAME 0.289 (Basic Combat ticket 01)')
 
 
 # -----------------------------------------------------------------------------
@@ -500,7 +569,8 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         **approved)
     for s in range(0x03A, 0x03F):
         add(s, f'Unused Tag Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
-    add(0x03F, 'Teammate KO Next Entry', H_TAG_KO_ENTRY, [ACT_TAG_KO_NEXT_ENTRY, ACT_TAG_KO_NEXT_LAND], [0x05, 0x06])
+    add(0x03F, 'Teammate KO Next Entry', H_TAG_KO_ENTRY, [ACT_TAG_KO_NEXT_ENTRY, ACT_TAG_KO_NEXT_LAND], [0x05, 0x06],
+        evidence=_EVIDENCE_KO_ENTRY, **verified)
 
     # 12. Ground Normals ($040..$04B - Handled by $025B54 indexing table $025BBC)
     add(0x040, 'Far A (Light Punch)', H_STAND_NORMALS, [ACT_STAND_A_FAR], [0x51, 0x4F])
@@ -538,10 +608,20 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         **approved)
     add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45],
         **approved)
-    add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT, ACT_GUARD_BREAK_STUN], [0x2C, 0x35])
+    add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT], [0x2C, 0x35])
     add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45])
     add(0x0D8, 'Stun Launch', H_STUN_LAUNCH, [ACT_HITSTUN_HEAVY], [0x2C, 0x31])
     add(0x0D9, 'Standing Dizzy Loop', H_STUN_LOOP, [ACT_DIZZY_LOOP], [0x35], loop=True)
+    add(0x0DA, 'KO Fall', H_KO_FALL,
+        [*sorted(KO_FALL_AIR_ACTIONS), *sorted(KO_FALL_BOUNCE_ACTIONS), *sorted(KO_FALL_SETTLE_ACTIONS)],
+        [0x11B, 0x11F, 0x135, 0x139, 0x148],
+        evidence=_EVIDENCE_KO, **verified)
+    add(0x0DB, 'KO Lie-Down Face-Down', H_KO_LIE_FACEDOWN, [ACT_KO_LIE_FACEDOWN], [0x148],
+        evidence=_EVIDENCE_KO, **verified)
+    add(0x0DC, 'KO Lie-Down Face-Up', H_KO_LIE_FACEUP, [ACT_KO_LIE_FACEUP], [0x148],
+        evidence=_EVIDENCE_KO, **verified)
+    add(0x0DD, 'KO Lie-Down Alt', H_KO_LIE_ALT, [ACT_KO_LIE_ALT], [0x148],
+        evidence=_EVIDENCE_KO, **verified)
     add(0x0E0, 'Knockdown Ground Bounce', H_KNOCKDOWN_BOUNCE, [ACT_WAKEUP_1], [0x32, 0x30])
     add(0x0E2, 'Knockdown Lying Face-Down', H_KNOCKDOWN_LIE, [ACT_WAKEUP_2], [0x33, 0x30])
     add(0x0E4, 'Wakeup Recovery', H_WAKEUP, [ACT_WAKEUP_1, ACT_WAKEUP_2], [0x34, 0x22])
@@ -713,7 +793,8 @@ def build_action_3ff_pushbox_set(fighter: E.FighterData) -> bytes:
 # handler keeps turning it around. The tag choreography itself is left untouched.
 STATIONARY_ACTIONS = frozenset({
     ACT_IDLE, ACT_STAND_TO_CROUCH, ACT_CROUCH_TO_STAND, ACT_CROUCH_IDLE,
-    ACT_STAND_TURN, ACT_CROUCH_TURN, ACT_TAG_IN_LAND,
+    ACT_STAND_TURN, ACT_CROUCH_TURN, ACT_TAG_IN_LAND, ACT_TAG_KO_NEXT_LAND,
+    ACT_KO_LIE_FACEUP, ACT_KO_LIE_FACEDOWN, ACT_KO_LIE_ALT,
 })
 
 
@@ -726,6 +807,7 @@ def compile_animation_to_step_script(
     sound_map: Optional[Dict[int, int]] = None,
     velocity_override: Optional[Tuple[int, int]] = None,
     stop_motion: bool = False,
+    step_commands: Optional[Dict[int, Tuple[int, bytes]]] = None,
 ) -> bytes:
     """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format."""
     encoded_steps: List[bytes] = []
@@ -824,7 +906,9 @@ def compile_animation_to_step_script(
         # Command & velocity handling
         command = CMD_NONE
         operands = b''
-        if idx == 0 and velocity_override:
+        if step_commands and idx in step_commands:
+            command, operands = step_commands[idx]
+        elif idx == 0 and velocity_override:
             vx, vy = velocity_override
             command = CMD_VELOCITY_SET
             operands = struct_pack_velocity(vx, vy)
@@ -855,6 +939,57 @@ def compile_animation_to_step_script(
 def struct_pack_velocity(dx: int, dy: int) -> bytes:
     """Packs 16-bit signed dx and dy velocity words into 4-byte command operands."""
     return int(dx & 0xFFFF).to_bytes(2, 'big') + int(dy & 0xFFFF).to_bytes(2, 'big')
+
+
+def _concat_svc_animations(fighter: E.FighterData, anim_ids: Tuple[int, ...]) -> E.Animation:
+    """Join a sequence of SVC animations (preserving display frames and boxes) into one non-looping script."""
+    steps: List[E.ScriptStep] = []
+    for aid in anim_ids:
+        anim = fighter.animations[aid]
+        for st in anim.steps:
+            if st.is_frame or st.opcode == E.OP_BOX:
+                steps.append(st)
+    first = fighter.animations[anim_ids[0]]
+    return E.Animation(
+        anim_id=first.anim_id,
+        script_index=first.script_index,
+        cpu_addr=first.cpu_addr,
+        file_offset=first.file_offset,
+        steps=steps,
+        is_loop=False,
+    )
+
+
+def compile_ko_action_scripts(
+    fighter: E.FighterData,
+    *,
+    ko_sound_word: Optional[int] = None,
+) -> Dict[int, bytes]:
+    """Compile all $0DA KO fall, bounce and settle action scripts from verified SVC KO animations."""
+    air_anim = _concat_svc_animations(fighter, (0x11B, 0x11F))
+    air_cmds: Dict[int, Tuple[int, bytes]] = {0: KO_LAUNCH_CMD}
+    if sum(1 for st in air_anim.steps if st.is_frame) > 1:
+        air_cmds[1] = KO_FALL_GRAVITY_CMD
+    air_script = compile_animation_to_step_script(
+        air_anim, fighter, 0x19E, loop=False, sound_override=ko_sound_word, sound_map={},
+        step_commands=air_cmds)
+
+    bounce_anim = _concat_svc_animations(fighter, (0x135, 0x139))
+    bounce_script = compile_animation_to_step_script(
+        bounce_anim, fighter, 0x19F, loop=False, sound_map={},
+        step_commands={0: KO_BOUNCE_CMD})
+
+    settle_script = compile_animation_to_step_script(
+        fighter.animations[0x148], fighter, 0x1A0, loop=False, sound_map={}, stop_motion=True)
+
+    scripts: Dict[int, bytes] = {}
+    for act in KO_FALL_AIR_ACTIONS:
+        scripts[act] = air_script
+    for act in KO_FALL_BOUNCE_ACTIONS:
+        scripts[act] = bounce_script
+    for act in KO_FALL_SETTLE_ACTIONS:
+        scripts[act] = settle_script
+    return scripts
 
 
 # -----------------------------------------------------------------------------
@@ -889,6 +1024,10 @@ def compile_fighter_universal_states(
 
     # Compile each required universal action
     for state_id, spec in state_matrix.items():
+        if state_id == 0x0DA and all(aid in fighter.animations for aid in (0x11B, 0x11F, 0x135, 0x139, 0x148)):
+            compiled_actions.update(compile_ko_action_scripts(fighter))
+            state_coverage[state_id] = True
+            continue
         state_covered = True
 
         for act_index, act_id in enumerate(spec.actions):

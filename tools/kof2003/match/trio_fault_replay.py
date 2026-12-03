@@ -22,6 +22,48 @@ P1_OBJECTS = SIDES["P1"].objects
 P1 = P1_OBJECTS[0]
 START = 4720
 RECOVERY = 120
+KO_STATES = frozenset({0x0DA, 0x0DB, 0x0DC, 0x0DD})
+KO_LIE_STATES = frozenset({0x0DB, 0x0DC, 0x0DD})
+NEXT_TEAMMATE = {0x30: 0x31, 0x31: 0x32, 0x32: 0x30}
+P2_SETUP_SLOT = {0x30: 0x32, 0x31: 0x31, 0x32: 0x30}
+# Reconfirmed in MAME 0.289 (ticket 01, stock KOF 2003 P1 and P2 KOs):
+# $03F plays $384 for 17 frames starting 320 px behind defeated X, $385 for 3 frames,
+# commits $000 on frame 20, and obeys player input on frame 21.
+KO_ENTRY_OFFSET_PX = 320
+KO_ENTRY_AIR_FRAMES = 17
+KO_ENTRY_LAND_FRAMES = 3
+KO_ENTRY_TOTAL_FRAMES = KO_ENTRY_AIR_FRAMES + KO_ENTRY_LAND_FRAMES
+KO_CONTROL_RETURN_FRAME = KO_ENTRY_TOTAL_FRAMES + 1
+KO_FALL_MIN_FRAMES = 30
+KO_FALL_MAX_FRAMES = 110
+
+
+@dataclass(frozen=True)
+class KOSideConfig:
+    index_addr: int
+    member0_addr: int
+    entry_offset_sign: int
+    strip_buttons: frozenset[str]
+    opponent_walk_btn: str
+    opponent_attack_btn: str
+    control_btn: str
+    approach_extra: int
+
+
+KO_SIDES = {
+    "P1": KOSideConfig(
+        index_addr=0x107D1A, member0_addr=0x2FE900, entry_offset_sign=-1,
+        strip_buttons=frozenset({"p2up", "p2down", "p2left", "p2right"}),
+        opponent_walk_btn="p2left", opponent_attack_btn="p2c", control_btn="down",
+        approach_extra=0,
+    ),
+    "P2": KOSideConfig(
+        index_addr=0x107D1B, member0_addr=0x2FED00, entry_offset_sign=1,
+        strip_buttons=frozenset({"up", "down", "left", "right"}),
+        opponent_walk_btn="right", opponent_attack_btn="c", control_btn="p2down",
+        approach_extra=14,
+    ),
+}
 # Engine state -> (KOF action, neutral SVC animation). The SVC ids were measured with
 # an isolated down input on all three donors, independently of the installed KOF table.
 CROUCH = {4: (0x33, 0x15), 5: (0x35, 0x17), 6: (0x34, 0x16)}
@@ -34,6 +76,21 @@ PROBE = format_spec((
     Probe(P1 + 0xD4, 4), Probe(P1 + 0xD8, 4), Probe(P1 + 0xDC, 4),
     Probe(0x2FE804, 1), Probe(0x2FE91C, 2),
 ))
+
+
+def ko_probe_spec(side_name):
+    side = SIDES[side_name]
+    ko_side = KO_SIDES[side_name]
+    defeated, incoming = side.objects[0], side.objects[1]
+    return format_spec((
+        Probe(LIVE_FLAG, 1), Probe(side.pointer, 4), Probe(ko_side.index_addr, 1),
+        Probe(ko_side.member0_addr, 1), Probe(ko_side.member0_addr + 0x1C, 2),
+        Probe(defeated + 0x1E, 2), Probe(defeated + 0x20, 4),
+        Probe(defeated + 0x24, 4), Probe(defeated + 0x28, 4),
+        Probe(defeated + 0x0C, 4), Probe(defeated + 0xD8, 4), Probe(defeated + 0xDC, 4),
+        Probe(incoming + 0x1E, 2), Probe(incoming + 0x20, 4),
+        Probe(incoming + 0x24, 4), Probe(incoming + 0x28, 4),
+    ))
 
 
 @dataclass(frozen=True)
@@ -83,6 +140,52 @@ class Frame(NamedTuple):
         return self.pose_word & 0x3FF
 
 
+class KOFrame(NamedTuple):
+    tick: int
+    live: int
+    active: int
+    active_index: int
+    member_flags: int
+    hp: int
+    def_fighter: int
+    def_state_action: int
+    def_x: int
+    def_y: int
+    def_object_flags: int
+    def_flags_d8: int
+    def_flags_dc: int
+    inc_fighter: int
+    inc_state_action: int
+    inc_x: int
+    inc_y: int
+
+    @property
+    def def_state(self):
+        return self.def_state_action >> 16
+
+    @property
+    def def_action(self):
+        return self.def_state_action & 0xFFFF
+
+    @property
+    def inc_state(self):
+        return self.inc_state_action >> 16
+
+    @property
+    def inc_action(self):
+        return self.inc_state_action & 0xFFFF
+
+    @property
+    def def_x_px(self):
+        value = self.def_x >> 16
+        return value - 0x10000 if value >= 0x8000 else value
+
+    @property
+    def inc_x_px(self):
+        value = self.inc_x >> 16
+        return value - 0x10000 if value >= 0x8000 else value
+
+
 @dataclass(frozen=True)
 class Result:
     status: str
@@ -94,6 +197,85 @@ def read_frames(text, first, last):
     if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
         raise ValueError("incomplete or out-of-order native probe")
     return tuple(Frame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
+
+
+def read_ko_frames(text, first, last):
+    rows = read_log(text, len(KOFrame._fields) - 1)
+    if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
+        raise ValueError("incomplete or out-of-order native KO probe")
+    return tuple(KOFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
+
+
+def assess_ko(side_name, fighter, next_fighter, trace):
+    """Verify KO fall ($0DA), lie-down ($0DC/$0DB/$0DD), team-change request, $03F entry and control."""
+    side = SIDES[side_name]
+    ko_side = KO_SIDES[side_name]
+    defeated_obj, incoming_obj = side.objects[0], side.objects[1]
+    if any(not row.live for row in trace):
+        return Result("FAIL", "round live flag dropped with a teammate still alive")
+    ko_idx = next((i for i, row in enumerate(trace) if row.member_flags & 0x80), None)
+    if ko_idx is None:
+        raise ValueError("opponent attacks never reduced HP to KO")
+    if ko_idx == 0 or trace[ko_idx - 1].hp <= 0:
+        return Result("FAIL", "KO did not transition directly from positive HP to $0DA")
+    ko_row = trace[ko_idx]
+    if ko_row.hp != 0 or not (ko_row.def_flags_d8 & 0x40000000):
+        return Result("FAIL", "KO bit set without zero HP and +$D8 bit 6")
+    if ko_row.def_state != 0x0DA:
+        return Result("FAIL", f"lethal hit entered ${ko_row.def_state:03X} instead of $0DA")
+
+    lie_idx = next((i for i in range(ko_idx + 1, len(trace)) if trace[i].def_state in KO_LIE_STATES), None)
+    if lie_idx is None:
+        return Result("FAIL", "$0DA never reached lie-down ($0DC/$0DB/$0DD)")
+    fall_frames = lie_idx - ko_idx
+    if not (KO_FALL_MIN_FRAMES <= fall_frames <= KO_FALL_MAX_FRAMES):
+        return Result("FAIL", f"$0DA fall lasted {fall_frames} frames (expected {KO_FALL_MIN_FRAMES}..{KO_FALL_MAX_FRAMES})")
+    if any(trace[i].def_state != 0x0DA for i in range(ko_idx, lie_idx)):
+        return Result("FAIL", "defeated fighter left $0DA before reaching lie-down")
+
+    lie_row = trace[lie_idx]
+    lie_state = lie_row.def_state
+    if not (lie_row.def_flags_dc & 0x00000800):
+        return Result("FAIL", f"${lie_state:03X} did not raise the team-change request (+$DE bit 3)")
+    if any(not (row.def_object_flags & 0x01000000) or (row.def_y >> 16) != 1 for row in trace[lie_idx:]):
+        return Result("FAIL", f"${lie_state:03X} did not keep the defeated body hidden as in stock KOF 2003")
+    if any(row.def_state != lie_state for row in trace[lie_idx:]):
+        return Result("FAIL", f"defeated fighter left ${lie_state:03X} (returned to neutral or another state)")
+
+    entry_idx = lie_idx + 1
+    if entry_idx + KO_CONTROL_RETURN_FRAME >= len(trace):
+        return Result("FAIL", "trace ended before $03F entry and control return")
+    entry_row = trace[entry_idx]
+    if entry_row.active != incoming_obj or entry_row.active_index != 1 or entry_row.inc_fighter != next_fighter:
+        return Result("FAIL", f"wrong incoming teammate after ${lie_state:03X}")
+    if entry_row.inc_state != 0x03F:
+        return Result("FAIL", f"incoming teammate entered ${entry_row.inc_state:03X} instead of $03F")
+
+    expected_start_x = lie_row.def_x_px + ko_side.entry_offset_sign * KO_ENTRY_OFFSET_PX
+    if entry_row.inc_x_px != expected_start_x:
+        return Result("FAIL", f"$03F started at X={entry_row.inc_x_px}, expected {expected_start_x}")
+
+    for offset in range(KO_ENTRY_AIR_FRAMES):
+        row = trace[entry_idx + offset]
+        if row.inc_state != 0x03F or row.inc_action != 0x384:
+            return Result("FAIL", f"$03F air frame {offset} was ${row.inc_state:03X}/${row.inc_action:03X}, expected $03F/$384")
+    for offset in range(KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES):
+        row = trace[entry_idx + offset]
+        if row.inc_state != 0x03F or row.inc_action != 0x385:
+            return Result("FAIL", f"$03F land frame {offset} was ${row.inc_state:03X}/${row.inc_action:03X}, expected $03F/$385")
+
+    idle_row = trace[entry_idx + KO_ENTRY_TOTAL_FRAMES]
+    if idle_row.inc_state != 0x000:
+        return Result("FAIL", f"$03F did not commit $000 on frame {KO_ENTRY_TOTAL_FRAMES} (got ${idle_row.inc_state:03X})")
+    if idle_row.inc_x_px != lie_row.def_x_px:
+        return Result("FAIL", f"$03F landed at X={idle_row.inc_x_px}, expected defeated X={lie_row.def_x_px}")
+
+    control_row = trace[entry_idx + KO_CONTROL_RETURN_FRAME]
+    if control_row.inc_state != 0x004:
+        return Result("FAIL", f"incoming teammate did not obey down on frame {KO_CONTROL_RETURN_FRAME} (got ${control_row.inc_state:03X})")
+    if trace[-1].inc_state != 0x000 or trace[-1].active != incoming_obj:
+        return Result("FAIL", "incoming teammate did not recover to Standing Idle after releasing down")
+    return Result("PASS", f"KO $0DA ({fall_frames}f) -> ${lie_state:03X} -> $03F (20f) -> $000 -> control (f21)")
 
 
 def assess(name, trace, crouch_reference=None):
@@ -161,6 +343,8 @@ def scenarios(fighter):
         Scenario("roll", ((1, "a+b"),)),
         *(Scenario(f"normal-{button}", ((1, button),)) for button in "abcd"),
         Scenario("hit", ((fighter.opponent_approach_frames, "p2left"), (1, "p2c"))),
+        Scenario("ko-p1", ()),
+        Scenario("ko-p2", ()),
     )
 
 
@@ -186,26 +370,82 @@ def crouch_references(program):
     return references
 
 
-def match_setup(script):
-    # Keep P1's imported leader and let P2 select the stock roster by leaving its cursor alone.
-    # A human-controlled stock opponent supplies one real hit without AI or a memory write.
+def match_setup(script, *, side="P1"):
+    # Keep the imported leader on `side` and let the other player select the stock roster.
+    # A human-controlled stock opponent supplies real hits without AI or a memory write.
     events = parse(script.read_text(encoding="utf-8")).events
     if not events or max(event.end for event in events) >= START - 1:
         raise ValueError(f"{script.name} must contain only match setup inputs")
+    strip = KO_SIDES[side].strip_buttons
     lines = []
     for event in events:
-        buttons = event.buttons - {"p2up", "p2down", "p2left", "p2right"}
+        buttons = event.buttons - strip
         if buttons:
             lines.append(f"{event.start}-{event.end} {'+'.join(sorted(buttons))}\n")
     return "".join(lines)
 
 
+def build_ko_input_script(setup, fighter, side_name, *, include_control_probe=True):
+    """Build a 9-hit standing-C KO input script for `fighter` on `side_name` and return (text, end_frame)."""
+    config = FIGHTERS[fighter]
+    ko_side = KO_SIDES[side_name]
+    lines = [setup]
+    tick = START
+    approach = config.opponent_approach_frames + ko_side.approach_extra
+    lines.append(f"{tick}-{tick + approach - 1} {ko_side.opponent_walk_btn}\n")
+    tick += approach
+    # 9 standing C hits from stock Ash reduce 112 HP to 0 cleanly without hitting the incoming partner.
+    for hit_num in range(9):
+        lines.append(f"{tick}-{tick} {ko_side.opponent_attack_btn}\n")
+        if hit_num < 8:
+            tick += 50
+            lines.append(f"{tick}-{tick + 5} {ko_side.opponent_walk_btn}\n")
+            tick += 6
+    if include_control_probe:
+        # Hold down across the KO-replacement landing so the incoming teammate obeys on frame 21, then release.
+        ctrl_start = tick + 65
+        ctrl_end = ctrl_start + 80
+        lines.append(f"{ctrl_start}-{ctrl_end} {ko_side.control_btn}\n")
+        end_frame = ctrl_end + 45
+    else:
+        end_frame = tick + 180
+    return "".join(lines), end_frame
+
+
+def replay_ko(fighter, side_name, setup, candidate, output):
+    out = output / f"{fighter:02x}-ko-{side_name.lower()}"
+    out.mkdir()
+    script = out / "input.txt"
+    script_text, end_frame = build_ko_input_script(setup, fighter, side_name, include_control_probe=True)
+    script.write_text(script_text, encoding="ascii")
+
+    log = out / "probe.tsv"
+    run_native(script, end_frame, [], out / "native",
+               player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
+               runner=clean_native_run, verify=False,
+               environment={"KOF_NATIVE_PROBE": ko_probe_spec(side_name),
+                            "KOF_NATIVE_PROBE_LOG": str(log),
+                            "KOF_NATIVE_PROBE_FIRST": str(START - 1),
+                            "KOF_ROUTE_F_REPLAY": ""})
+    trace = read_ko_frames(log.read_text(encoding="ascii"), START - 1, end_frame - 1)
+    before = trace[0]
+    side = SIDES[side_name]
+    if before.def_state_action or before.active != side.objects[0] or before.def_fighter != fighter:
+        raise ValueError(f"match did not start from imported {side_name} ${fighter:02X} Standing Idle")
+    if before.inc_fighter != NEXT_TEAMMATE[fighter]:
+        raise ValueError(f"unexpected {side_name} teammate ${before.inc_fighter:02X}")
+    return assess_ko(side_name, fighter, NEXT_TEAMMATE[fighter], trace)
+
+
 def replay(fighter, scenario, setup, candidate, output, crouch_reference):
+    if scenario.name in ("ko-p1", "ko-p2"):
+        side_name = "P1" if scenario.name == "ko-p1" else "P2"
+        return replay_ko(fighter, side_name, setup[side_name], candidate, output)
     out = output / f"{fighter:02x}-{scenario.name}"
     out.mkdir()
     script = out / "input.txt"
     tick = START
-    lines = [setup]
+    lines = [setup["P1"]]
     # P1 starts facing right. The game records directional inputs relative to facing.
     masks = dict(up=1, down=2, left=4, right=8, a=16, b=32, c=64, d=128)
     expected = []
@@ -252,7 +492,13 @@ def main(argv=None):
     if args.workers < 1:
         parser.error("--workers must be positive")
     try:
-        setup = {fighter: match_setup(candidate / f"round-intro-{fighter:02x}.txt") for fighter in FIGHTERS}
+        setup = {
+            fighter: {
+                "P1": match_setup(candidate / f"round-intro-{fighter:02x}.txt", side="P1"),
+                "P2": match_setup(candidate / f"round-intro-{P2_SETUP_SLOT[fighter]:02x}.txt", side="P2"),
+            }
+            for fighter in FIGHTERS
+        }
         references = crouch_references(program)
         output.mkdir(parents=True, exist_ok=True)
         run_dir = Path(mkdtemp(prefix="replay-", dir=output))

@@ -5,7 +5,7 @@ With --voice the intro requests the sample from the candidate's Route F pack.
 import argparse
 from pathlib import Path
 
-from prepare_route_f import trio_intro_word
+from prepare_route_f import trio_intro_word, trio_ko_word
 import round_fighter
 import svc_solo_slice as svc
 
@@ -20,7 +20,8 @@ POSTURE_AND_TAG_STATES = round_fighter.POSTURE_AND_TAG_STATES
 
 def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False):
     return round_fighter.round_tables(fighter, intro_animation, voice_step=VOICE_STEP,
-                                      sound_word=trio_intro_word(SLOT) if voice else None)
+                                      sound_word=trio_intro_word(SLOT) if voice else None,
+                                      ko_sound_word=trio_ko_word(SLOT) if voice else None)
 
 
 def round_palettes(program):
@@ -32,7 +33,8 @@ def prepare(svc_program, odd, even, existing_roms, output, voice=False):
         svc_program, {2: (odd, even)}, existing_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x59000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7240, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
-        voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice)
+        voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
+        ko_sound_word=trio_ko_word(SLOT))
 
 
 if __name__ == '__main__':

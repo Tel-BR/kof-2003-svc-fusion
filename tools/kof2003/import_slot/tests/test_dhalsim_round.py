@@ -48,11 +48,11 @@ def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     state, silent = dhalsim_round.round_tables(dhalsim)
     voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=True)
     assert voiced_state == state
-    assert len(voiced) == len(silent) + 2
+    assert len(voiced) == len(silent) + 4  # intro voice word + shared KO-fall voice word
     scripts = sounds_by_action(voiced)
     assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
     triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
-    assert triggers == [(INTRO, 0xE002)]
+    assert triggers == [(0x19E, 0xE005), (INTRO, 0xE002)]
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():
@@ -68,7 +68,7 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
         dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=True)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
-        assert fighter.blobs['sound'] == bytes.fromhex('E002 FFFF')
+        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 FFFF')
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * INTRO))
         assert len(intro) == 28 and sum(s['duration'] for s in intro) == 130

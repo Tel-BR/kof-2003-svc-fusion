@@ -53,15 +53,19 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 3, 72)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 6, 132)
         descriptor = struct.Struct('<HBBB3xIII')
-        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(3)] == [
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(6)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
+            (4, 0x30, 0), (5, 0x31, 0), (6, 0x32, 0),
         ]
         _, _, _, _, _, offset, length = descriptor.unpack_from(pack, 32)
         assert length == 71 * 256
         donor_voice = (DONOR / 'svc-port/269-v1.v1').read_bytes()[0x110700:0x114E00]
         assert pack[offset:offset + length] == donor_voice
+        _, _, _, _, _, ko_offset, ko_length = descriptor.unpack_from(pack, 12 + 20 * 3)
+        assert ko_length == 14080
+        assert pack[ko_offset:ko_offset + ko_length] == (DONOR / 'svc-port/269-v1.v1').read_bytes()[0x334400:0x334400 + 14080]
 
         first_hashes = prepare_trio_route_f.rom_hashes(outputs[0])
         second_hashes = prepare_trio_route_f.rom_hashes(outputs[1])

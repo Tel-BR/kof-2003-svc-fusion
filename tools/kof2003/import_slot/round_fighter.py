@@ -12,15 +12,15 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-# States installed in the current Import Stage (Standing Idle, Neutral Crouch,
-# and approved Multi-Shift tag choreography). Walk states ($001/$002) stay
-# intentionally excluded in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES until
-# Basic Combat installs measured SVC walk velocities.
-POSTURE_AND_TAG_STATES = (0, 4, 5, 6, 0x38, 0x39, 0x0C1, 0x0C2)
+# States installed through the current Import Stage (Standing Idle, Neutral Crouch,
+# approved Multi-Shift tag choreography, and KO fall / lie-down / next-teammate entry).
+# Walk states ($001/$002) stay excluded in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES
+# until Basic Combat movement installs measured SVC walk velocities.
+POSTURE_AND_TAG_STATES = (0, 4, 5, 6, 0x38, 0x39, 0x3F, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
 
 
-def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
-    """Compile the entrance and its one optional voice at the declared display step."""
+def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, ko_sound_word=None):
+    """Compile installed states, entrance and optional Route F intro/KO voices."""
     matrix = compiler.build_universal_state_matrix()
     unverified = [state for state in POSTURE_AND_TAG_STATES if not matrix[state].installable]
     if unverified:
@@ -35,6 +35,9 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
+        if state == 0x0DA:
+            actions.update(compiler.compile_ko_action_scripts(fighter, ko_sound_word=ko_sound_word))
+            continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
             loop = spec.loop and action not in compiler.ONE_SHOT_POSTURE_ACTIONS
@@ -57,9 +60,16 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None):
     actions[round_intro.INTRO_ACTION] = intro_script
     steps = bytearray(2 * match.DIRECTORY_ENTRIES)
     offsets = {}
+    blob_offsets = {}
     for action, script in sorted(actions.items()):
-        offsets[action] = len(steps) // 2
-        steps.extend(script)
+        if action != round_intro.INTRO_ACTION and script in blob_offsets:
+            offsets[action] = blob_offsets[script]
+        else:
+            offset = len(steps) // 2
+            offsets[action] = offset
+            if action != round_intro.INTRO_ACTION:
+                blob_offsets[script] = offset
+            steps.extend(script)
     for action in range(match.DIRECTORY_ENTRIES):
         match.put_word(steps, 2 * action, offsets.get(action, offsets[0]))
     return b''.join(pc.to_bytes(4, 'big') for pc in handlers), steps
@@ -97,7 +107,8 @@ def publish_prepared_directory(staged, output):
 
 
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
-                  fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice):
+                  fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
+                  ko_sound_word=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
@@ -121,21 +132,23 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     if set(source_pairs) != set(pairs):
         raise ValueError(f'{fighter.name}: the supplied graphics pairs do not cover its tiles')
     state, steps = round_tables(fighter, intro_animation, voice_step=voice_step,
-                                sound_word=sound_word if voice else None)
+                                sound_word=sound_word if voice else None,
+                                ko_sound_word=ko_sound_word if voice else None)
     destination = first + tile_shift
     if not match.ADDED_SPACE[0] <= destination <= last + tile_shift < match.ADDED_SPACE[1]:
         raise ValueError('destination tiles are outside Added Space')
     count = last - first + 1
     # No fighter-specific command handlers are installed for the pre-fight stage.
     callbacks = match.handlers.RTS_TARGET.to_bytes(4, 'big') * match.handlers.STUB_ROUTINES
+    declared_sounds = [sound_word] + ([ko_sound_word] if ko_sound_word is not None else [])
+    sound_blob = b''.join(word.to_bytes(2, 'big') for word in declared_sounds) + b'\xff\xff'
     files = {
         'state': (state, {'at': fixed}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
-        # Sound routing declares the available request even in the unvoiced control.
-        'sound': (sound_word.to_bytes(2, 'big') + b'\xff\xff',
-                  {'at': fixed + 0x2C04}),
+        # Sound routing declares the available requests even in the unvoiced control.
+        'sound': (sound_blob, {'at': fixed + 0x2C04}),
         'rows': (bytes(match.ROWS_SIZE), {}),
         'frames': (frames, {'bank': bank}),
         'steps': (steps, {'at': steps_at}),

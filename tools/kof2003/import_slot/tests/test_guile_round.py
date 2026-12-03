@@ -44,11 +44,11 @@ def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
     # SVC animation 348 places its sound command between display frames 0 and 1.
     assert scripts[INTRO][:3] == [None, 0xE001, None]
     triggers = [(action, sound) for action, sounds in scripts.items() for sound in sounds if sound is not None]
-    assert triggers == [(INTRO, 0xE001)]
+    assert triggers == [(0x19E, 0xE004), (INTRO, 0xE001)]
 
 
 def test_the_voice_changes_nothing_but_the_sound_trigger(guile):
     state, silent = guile_round.round_tables(guile)
     voiced_state, voiced = guile_round.round_tables(guile, voice=True)
     assert voiced_state == state
-    assert len(voiced) == len(silent) + 2  # the one sound word
+    assert len(voiced) == len(silent) + 4  # intro voice word + shared KO-fall voice word

@@ -49,6 +49,11 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x17: (True, [7]),
         0x18: (False, [5, 5]),
         0x19: (False, [3, 4]),
+        0x11B: (False, [9, 2]),
+        0x11F: (False, [4, 2]),
+        0x135: (False, [4]),
+        0x139: (False, [2]),
+        0x148: (False, [9]),
         348: (False, [6, 6]),
     }
     animations = {}
@@ -127,6 +132,10 @@ STATIONARY_ACTIONS = (
     compiler.ACT_STAND_TURN,
     compiler.ACT_CROUCH_TURN,
     compiler.ACT_TAG_IN_LAND,
+    compiler.ACT_TAG_KO_NEXT_LAND,
+    compiler.ACT_KO_LIE_FACEUP,
+    compiler.ACT_KO_LIE_FACEDOWN,
+    compiler.ACT_KO_LIE_ALT,
 )
 # The approved tag choreography takes its speed from the native handler: leave it alone.
 CHOREOGRAPHED_ACTIONS = (
@@ -134,6 +143,7 @@ CHOREOGRAPHED_ACTIONS = (
     compiler.ACT_TAG_OUT_AIR,
     compiler.ACT_TAG_OUT_OFFSCREEN,
     compiler.ACT_TAG_IN_LEAP,
+    compiler.ACT_TAG_KO_NEXT_ENTRY,
     compiler.ACT_TEAMMATE_STANDBY,
     compiler.ACT_TEAMMATE_JUMP_OUT,
 )
@@ -181,3 +191,58 @@ def test_trio_round_tables_brake_landing_and_hold_turns(table_id, intro_anim):
         decoded = decode_action(steps_blob, turn_action)
         assert decoded[-1]['control_a'] & svc.END_HOLD
         assert not (decoded[-1]['control_a'] & svc.END_RESTART)
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim', 'ko_word'), [
+    (19, 348, 0xE004), (20, 348, 0xE005), (18, 352, 0xE006),
+], ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, intro_anim, ko_word):
+    rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(rom, table_id)
+    state_blob, steps_blob = round_fighter.round_tables(
+        fighter, intro_animation=intro_anim, ko_sound_word=ko_word)
+
+    def poses_of(anim_id):
+        return [fighter.records[st.record_index].pose_num
+                for st in fighter.animations[anim_id].steps if st.is_frame]
+
+    def script_poses(action_id):
+        return [st['layers'][0][0] & 0x3FF for st in decode_action(steps_blob, action_id)]
+
+    for state_id, handler in (
+        (0x03F, compiler.H_TAG_KO_ENTRY),
+        (0x0DA, compiler.H_KO_FALL),
+        (0x0DB, compiler.H_KO_LIE_FACEDOWN),
+        (0x0DC, compiler.H_KO_LIE_FACEUP),
+        (0x0DD, compiler.H_KO_LIE_ALT),
+    ):
+        assert int.from_bytes(state_blob[4 * state_id:4 * state_id + 4], 'big') == handler
+
+    air = decode_action(steps_blob, 0x19E)
+    assert script_poses(0x19E) == poses_of(0x11B) + poses_of(0x11F)
+    assert (air[0]['command'], air[0]['operands']) == compiler.KO_LAUNCH_CMD
+    assert (air[1]['command'], air[1]['operands']) == compiler.KO_FALL_GRAVITY_CMD
+    assert air[0]['sound'] == ko_word
+    assert air[-1]['control_a'] & svc.END_HOLD
+
+    bounce = decode_action(steps_blob, 0x19F)
+    assert script_poses(0x19F) == poses_of(0x135) + poses_of(0x139)
+    assert (bounce[0]['command'], bounce[0]['operands']) == compiler.KO_BOUNCE_CMD
+    assert bounce[-1]['control_a'] & svc.END_HOLD
+
+    settle = decode_action(steps_blob, 0x1A0)
+    assert script_poses(0x1A0) == poses_of(0x148)
+    assert settle[0]['command'] == compiler.CMD_VELOCITY_ZERO
+    assert sum(st['duration'] for st in settle) == 9
+    assert settle[-1]['control_a'] & svc.END_HOLD
+
+    for lie_act in (compiler.ACT_KO_LIE_FACEUP, compiler.ACT_KO_LIE_FACEDOWN, compiler.ACT_KO_LIE_ALT):
+        assert script_poses(lie_act) == poses_of(0x148)
+
+    assert script_poses(compiler.ACT_TAG_KO_NEXT_ENTRY) == poses_of(0x05)
+    land = decode_action(steps_blob, compiler.ACT_TAG_KO_NEXT_LAND)
+    assert script_poses(compiler.ACT_TAG_KO_NEXT_LAND) == poses_of(0x06)
+    assert sum(st['duration'] for st in land) == 3
+    assert land[0]['command'] == compiler.CMD_VELOCITY_ZERO
+    assert land[-1]['control_a'] & svc.END_HOLD
