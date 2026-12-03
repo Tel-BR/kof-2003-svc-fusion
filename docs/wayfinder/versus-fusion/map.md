@@ -37,15 +37,23 @@ _PT-BR:_
 
 - [Compare fighter import effort in both directions](tickets/04-compare-import-effort.md): MAME verified a single KOF 2003 damage conversion in a live SVC 1v1. The comparison records reusable work and the remaining gaps for independent fighter slots and native SVC. / _O MAME verificou a conversão de um valor de dano do KOF 2003 numa luta 1x1 do SVC. A comparação registra o trabalho reaproveitável e as lacunas para slots próprios e SVC nativo._
 
+- [Smallest proof of cross-game Versus](tickets/03-first-cross-game-match.md): KOF 2003 3v3 rules only, in two milestones: Special Operations vs Kyo / Iori / Terry (KOF 2003) once the trio completes all 11 Import Stages, then Shoto Warriors vs the same native team and Shoto Warriors vs Special Operations; full movesets with every Leader Super where possible; the agent generates special inputs and the owner records only as a fallback; mostly agent-run proof plus the ticket 01 native regression; one fixed native stage. Shared Character versions, SVC stages, SVC as the Base Game and CPU control stay out. / _Só regras do KOF 2003 3x3, em dois marcos: Special Operations x Kyo / Iori / Terry (KOF 2003) quando o trio completar as 11 Etapas de Importação, depois Shoto Warriors x o mesmo time nativo e Shoto Warriors x Special Operations; repertório completo com cada Leader Super sempre que possível; o agente gera os comandos e o dono só grava quando ele não conseguir; prova feita em sua maior parte pelo agente, mais a regressão nativa do ticket 01; um cenário nativo fixo. Versões de Personagens Compartilhados, cenários do SVC, SVC como Jogo Base e CPU ficam de fora._
+
 ## Not yet specified
 
 - Which adaptations can be shared across Imported Characters and which need to be defined per version or ruleset. The first cross-game fight will inform this.
-- Which stage behaviors require adaptation in the other game. A test with a stage in each direction will inform this.
+- Which stage behaviors require adaptation in the other game. An SVC stage running in KOF 2003 is its own proof after Milestone 1 of [Smallest proof of cross-game Versus](tickets/03-first-cross-game-match.md); a KOF 2003 stage in SVC waits for a native SVC runtime.
+- The Shoto Warriors import (Ryu, Ken, Dan) needs its own map, opened after Special Operations completes; Milestone 2 depends on it.
+- Both Character Versions of a Shared Character in one match (Start-hold selection and the same-team block) need a later proof.
+- SVC Chaos as the Base Game needs a verified native SVC runtime before any proof.
 
 _PT-BR:_
 
 - _Quais adaptações podem ser reaproveitadas entre personagens importados e quais precisam ser definidas por versão ou conjunto de regras. A primeira luta com conteúdo dos dois jogos vai ajudar a responder._
-- _Quais comportamentos dos cenários exigem adaptação no outro jogo. Um teste com um cenário em cada sentido vai ajudar a responder._
+- _Quais comportamentos dos cenários exigem adaptação no outro jogo. Um cenário do SVC rodando no KOF 2003 vira uma prova própria depois do Marco 1 da [menor prova do Versus entre os jogos](tickets/03-first-cross-game-match.md); um cenário do KOF 2003 no SVC espera um runtime nativo do SVC._
+- _A importação dos Shoto Warriors (Ryu, Ken, Dan) precisa de mapa próprio, aberto depois que o Special Operations terminar; o Marco 2 depende dele._
+- _As duas Versões de um Personagem Compartilhado na mesma luta (seleção com Start e bloqueio no mesmo time) precisam de uma prova posterior._
+- _O SVC Chaos como Jogo Base precisa de um runtime nativo do SVC verificado antes de qualquer prova._
 
 ## Out of scope
 
