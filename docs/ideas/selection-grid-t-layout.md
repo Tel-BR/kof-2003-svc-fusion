@@ -1,11 +1,42 @@
 # Selection Grid T-Layout and Team Order / Layout em T da Grade de Seleção e Ordem dos Times
 
-**Status:** Owner's approved design for future adjustment.  
+**Status:** Owner's approved design for future adjustment. **Revision 2 (2026-12-03) below supersedes sections 1–4; they stay as history.** Decision record: [wayfinder ticket 11](../wayfinder/special-ops-trio/tickets/11-selection-grid-redesign.md#resolution--resolução).  
 _PT-BR: Design aprovado pelo dono para ajuste futuro._
 
 ---
 
-## 1. Concept and Silhouette / Conceito e Silhueta
+## Revision 2 (2026-12-03): the owner's edited layout / Revisão 2 (03/12/2026): o layout editado pelo dono
+
+The owner redrew the screen in a spreadsheet (`Layout em T`, 1 cell = 4×4 px, positions faithful, looks not). Positions below are that drawing in pixels, rounded to 4 px; the spec pins exact values by measuring the active Rehearsal. Screen `320×224`, grid cell `24×16`.
+
+| Element | X | Y | Size | Content |
+|---|---|---|---|---|
+| Top line / mini texts | 8–311 / 12–47 and 268–303 | 4–7 / 12–15 | 304×4 / 36×4 | unchanged |
+| Left wing row 0 | 20, 44, 68 | 16 | 24×16 each | Ryu, Ken, Dan (Shoto) |
+| Left solo, row 0 / row 1 | 96 | 16 / 32 | 24×16 | Akuma / reserved empty |
+| Left wing row 1 | 20, 44, 68 | 32 | 24×16 each | Guile, Dhalsim, Chun-Li (Special Operations) |
+| Center rows 0–10 | 124, 148, 172 | 16 + 16·row | 24×16 each | base roster, unchanged |
+| Center row 11 (secret) | 124, 148, 172 | 192 | 24×16 each | Adelheid, Chizuru (Start arms Maki), Kusanagi |
+| Mukai | 148 | 224 | 24×16 | off-screen, Down from Chizuru |
+| Right solo, row 0 / row 1 | 200 | 16 / 32 | 24×16 | M. Bison / reserved empty |
+| Right wing row 0 | 228, 252, 276 | 16 | 24×16 each | Sagat, Vega, Balrog (Shadaloo) |
+| Right wing row 1 | 228, 252, 276 | 32 | 24×16 each | trio to define |
+| Large portraits | 12–119 (left), 202–307 (right, mirrored) | 48–159 | 106×112 visible | moved down 16 px |
+| `P1` / `P2` labels | 92–119 / 200–227 | 48–63 | 28×16 | replace the `PLAYER` frame, over the portrait corner |
+| Names | 12–119 / 200–307 | 160–175 | 108×16 | |
+| Team boxes | 12/48/84 and 200/236/272 | 176–207 | 36×32 each | right side in order 3-2-1 |
+| `SELECT TEAM …` | 12–119 / 200–307 | 208–215 | 108×8 | |
+| `TIME COUNT` / `CREDIT` | 132–191 / 232–287 | 208–223 / 216–223 | 60×16 / 56×8 | |
+
+The thin bottom line is removed. No two elements overlap except the labels over the portraits.
+
+Behaviour: 11-column cursor ring on rows 0–1 (rows 2–11 keep the original 3-column wrap); empty and not-yet-imported cells are invisible and skipped; Akuma and M. Bison are solo cells with the boss rule; fighter IDs follow import order, not position; Start on Chizuru arming Maki is an experiment. Rollout starts after the Special Operations milestone and before the Shotos are imported. **The 2026-11-24 team assignment is superseded:** Shoto is on row 0 and Special Operations on row 1, Sagat joins Shadaloo, Zero leaves, and the Extreme Fighters trio is dissolved. Section 5 (full roster expansion) needs an owner review against this layout.
+
+_PT-BR:_ O dono redesenhou a tela numa planilha (`Layout em T`, 1 célula = 4×4 px, posições fiéis, aparência não). As posições acima são esse desenho em pixels, arredondadas a 4 px; a spec fixa os valores exatos medindo o Ensaio atual. Tela `320×224`, célula da grade `24×16`. A tabela acima vale nas duas línguas: asa esquerda linha 0 Ryu, Ken, Dan (Shoto) mais Akuma solo, linha 1 Guile, Dhalsim, Chun-Li (Operações Especiais) mais célula solo reservada vazia; centro linhas 0–10 intactas e linha 11 secreta (Adelheid, Chizuru com Start armando a Maki, Kusanagi) com Mukai fora da tela abaixo da Chizuru; asa direita linha 0 Sagat, Vega, Balrog (Shadaloo) mais M. Bison solo, linha 1 trio a definir mais célula solo reservada vazia; retratos, nomes, caixas de time e textos descem 16 px; a moldura `PLAYER` vira rótulo `P1`/`P2` sobre o retrato; a linha fina inferior foi removida. Comportamento: anel de cursor de 11 colunas nas linhas 0–1 (linhas 2–11 mantêm a volta de 3 colunas); células vazias ou ainda não importadas são invisíveis e puladas; Akuma e M. Bison são células solo com a regra de chefe; IDs seguem a ordem de importação, não a posição; Start na Chizuru armando a Maki é experimento. A implantação começa depois do marco de Operações Especiais e antes de importar os Shotos. **A distribuição de times de 24/11/2026 foi substituída:** Shoto na linha 0 e Operações Especiais na linha 1, Sagat entra na Shadaloo, Zero sai e o trio Lutadores Extremos se desfaz. A seção 5 (expansão do elenco completo) precisa de revisão do dono contra este layout.
+
+---
+
+## 1. Concept and Silhouette / Conceito e Silhueta (superseded by Revision 2 / substituída pela Revisão 2)
 
 The Character Select Screen evolves into a balanced **"T" shape**:
 - **Center Column (KOF 2003 Base):** The original 3-column-wide KOF 2003 selection grid remains intact in the middle, running vertically down the screen from the top teams down to `[ Kyo ][ RANDOM ][ Iori ]` and the hidden boss rows at the base.

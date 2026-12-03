@@ -64,6 +64,32 @@ _Avoid_: dry run, clone test
 
 _PT-BR — **Ensaio**: a prova que antecede o Guile: um lutador regular e complexo é clonado num ID novo com os tiles no espaço acrescentado, para provar a ampliação do conjunto gráfico, as tabelas de ID movidas e um ID novo antes de qualquer personagem importado depender deles. Evitar: teste a seco, teste de clone._
 
+### Selection screen / Tela de seleção
+
+**Wing**:
+A block of trio cells and one solo column on the left or right of the center column of the selection grid, holding Imported Characters in two rows (decided in wayfinder ticket 11).
+_Avoid_: side panel, extension
+
+_PT-BR — **Asa**: bloco de células de trio mais uma coluna solo, à esquerda ou à direita da coluna central da grade de seleção, com personagens importados em duas linhas (decidido no ticket 11). Evitar: painel lateral, extensão._
+
+**Solo Cell**:
+A selection cell for one fighter who ends team selection and fights alone under the boss rule, placed beside a Wing's trio cells.
+_Avoid_: single slot, boss slot
+
+_PT-BR — **Célula solo**: célula de seleção de um só lutador que encerra a seleção de time e luta sozinho pela regra de chefe, ao lado das células de trio de uma asa. Evitar: vaga única, vaga de chefe._
+
+**Secret Row**:
+Row 11 of the center column, holding the hidden fighters Adelheid, Chizuru and Kusanagi, selectable by default; Mukai sits off-screen below Chizuru.
+_Avoid_: boss row, hidden row
+
+_PT-BR — **Linha secreta**: linha 11 da coluna central, com os lutadores ocultos Adelheid, Chizuru e Kusanagi, selecionáveis por padrão; o Mukai fica fora da tela abaixo da Chizuru. Evitar: linha de chefes, linha oculta._
+
+**Cursor Ring**:
+The 11-column path the selection cursor follows on rows 0 and 1, through both Wings, both solo columns and the center, skipping empty cells.
+_Avoid_: wrap, loop
+
+_PT-BR — **Anel de cursor**: caminho de 11 colunas que o cursor de seleção percorre nas linhas 0 e 1, pelas duas asas, pelas duas colunas solo e pelo centro, pulando células vazias. Evitar: volta, laço._
+
 ### Sound / Som
 
 **Native Audio Route** *(Route F)*:
