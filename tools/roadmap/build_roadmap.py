@@ -3,13 +3,14 @@
 
 Reads every wayfinder map (docs/wayfinder/<map>/map.md + tickets/*.md) and every
 spec (docs/specs/<feature>/spec.md + issues/*.md), resolves blocking edges and
-cross-references, and writes one self-contained HTML file (no network needed).
+cross-references, and generates a self-contained HTML dashboard.
 
-The Markdown files stay the only source of truth: the HTML is generated output
-and lives under private/ (git-ignored). Run it through Abrir-Roadmap.cmd.
+The Markdown files are the source of truth. Run from the repository root with
+``python tools/roadmap/build_roadmap.py`` and open the generated ``ROADMAP.html``.
+Git ignores this file and the copy under ``private/roadmap/``.
 
-_PT-BR: gera o painel do roadmap a partir dos tickets em Markdown. Os .md continuam
-sendo a única fonte; o HTML é saída gerada e fica em private/, ignorado pelo git._
+_PT-BR: gera o painel a partir dos tickets em Markdown. Abra o ``ROADMAP.html``
+na raiz do repositório. Os dois arquivos gerados são ignorados pelo Git._
 """
 from __future__ import annotations
 

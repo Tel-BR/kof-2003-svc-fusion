@@ -854,7 +854,7 @@ code { font-family: var(--f-code); font-size: .88em; background: rgba(255,255,25
   </details>
   <details>
     <summary>Como este painel se mantém atualizado</summary>
-    <p>O arquivo <code>ROADMAP.html</code> e <code>private/roadmap/roadmap.html</code> são regenerados automaticamente antes de cada commit pelo hook de git (<a href="docs/adr/0006-roadmap-dashboard-regenerated-before-every-commit.md">ADR 0006</a>) ou manualmente rodando <code>python tools/roadmap/build_roadmap.py</code>.</p>
+    <p>O hook do Git regenera o <code>ROADMAP.html</code> antes de cada commit (<a href="docs/adr/0006-roadmap-dashboard-regenerated-before-every-commit.md">ADR 0006</a>). Para atualizar o painel sob demanda, rode <code>python tools/roadmap/build_roadmap.py</code> na raiz do repositório e recarregue a página.</p>
   </details>
 </footer>
 
@@ -872,7 +872,7 @@ code { font-family: var(--f-code); font-size: .88em; background: rgba(255,255,25
 let DATA = null;
 try { DATA = JSON.parse(document.getElementById('roadmap-data').textContent); } catch (e) { DATA = null; }
 if (!DATA) {
-  document.body.innerHTML = '<p class="empty">Este arquivo é só o molde. Gere o painel com <code>python tools/roadmap/build_roadmap.py</code> ou pelo atalho <code>Abrir-Roadmap.cmd</code>.</p>';
+  document.body.innerHTML = '<p class="empty">Gere o painel com <code>python tools/roadmap/build_roadmap.py</code> na raiz do repositório e abra o <code>ROADMAP.html</code>.</p>';
   return;
 }
 
