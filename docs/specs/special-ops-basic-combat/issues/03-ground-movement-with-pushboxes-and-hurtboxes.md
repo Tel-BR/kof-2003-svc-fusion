@@ -20,7 +20,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li se movem no chão com as velocidades e caixas d
 
 ## Blocked by
 
-- [02 Last-fighter KO, round end and SVC win pose](02-last-fighter-ko-round-end-and-svc-win-pose.md)
+- [01 KO fall, lie-down and next-teammate entry](01-ko-fall-lie-down-and-next-teammate-entry.md) (ticket 02 moved to the end of the stage by owner decision, 2026-12-03)
 
 ## Acceptance criteria
 

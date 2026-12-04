@@ -19,6 +19,7 @@ _PT-BR: Fechar o Combate Básico para a próxima Rodada de Importação reaprove
 ## Blocked by
 
 - [10 Standing and crouching defense, guarding KO and stage approval](10-standing-and-crouching-defense-guarding-ko-and-stage-approval.md)
+- [02 Last-fighter KO, round end and SVC win pose](02-last-fighter-ko-round-end-and-svc-win-pose.md)
 
 ## Acceptance criteria
 

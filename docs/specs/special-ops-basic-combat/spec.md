@@ -41,6 +41,7 @@ Deliver one Import Stage for all three fighters, with five ordered internal deli
 - Include each part's verified fighter-specific audio through Route F. Keep the original KOF 2003 sound files and stock sound table as specified in the handoff.
 - KO while guarding is deferred to delivery 5. The owner observed that a KO differs slightly when life runs out while the fighter is blocking. Research 16 measured only KOs from a hit reaction (`$0F0`/`$0FE` → `$0DA`). Delivery 1 covers that path only. Delivery 5 measures the guarding KO in stock KOF 2003 and SVC and implements it.
 - Owner decisions for delivery 1 (2026-12-03). The incoming teammate enters through the stock KOF 2003 `$03F`, with its handler, arc and timing unchanged. Its actions `$384`/`$385` play the fighter's SVC poses that match what stock fighters show there. An imported winner plays its SVC win pose in `$0C3`, so the win pose is in scope; victory screens are not.
+- Owner decision (2026-12-03): the last-fighter part of delivery 1 ([ticket 02](issues/02-last-fighter-ko-round-end-and-svc-win-pose.md)) moves to the end of the stage, after ticket 10 and before ticket 11. Until normals exist the imported fighters cannot KO anyone, so an imported win cannot be produced or proven earlier.
 
 ## Testing decisions
 
@@ -92,6 +93,7 @@ Entregar uma etapa de importação para os três, em cinco entregas internas ord
 - Incluir os sons próprios de cada parte pela Rota F, depois de verificados. Preservar os arquivos de som e a tabela original do KOF 2003 conforme o handoff.
 - O KO durante a defesa fica para a entrega 5. O dono observou que o KO funciona um pouco diferente quando a vida acaba com o lutador defendendo. A pesquisa 16 só mediu o KO a partir da reação a um golpe (`$0F0`/`$0FE` → `$0DA`). A entrega 1 cobre só esse caminho. A entrega 5 mede o KO na defesa no KOF 2003 e no SVC originais e o implementa.
 - Decisões do dono para a entrega 1 (03/12/2026). O parceiro entra pelo `$03F` do KOF 2003 original, com handler, arco e tempo inalterados. As ações `$384`/`$385` tocam as poses do lutador no SVC que correspondem ao que os originais mostram nelas. O importado vencedor faz a pose de vitória do SVC em `$0C3`, então a pose de vitória entra no escopo; as telas de vitória não.
+- Decisão do dono (03/12/2026): a parte de último lutador da entrega 1 ([ticket 02](issues/02-last-fighter-ko-round-end-and-svc-win-pose.md)) vai para o fim da etapa, depois do ticket 10 e antes do ticket 11. Sem normais os importados não nocauteiam ninguém, então a vitória do importado não pode ser produzida nem provada antes.
 
 ### Decisões de teste
 

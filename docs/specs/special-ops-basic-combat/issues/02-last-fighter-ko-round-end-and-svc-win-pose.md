@@ -8,7 +8,7 @@ touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 
 # 02 Last-fighter KO, round end and SVC win pose
 
-[Parent specification](../spec.md) · Delivery 1 of 5
+[Parent specification](../spec.md) · Delivery 1 of 5, moved to the end of the stage: runs after ticket 10, before ticket 11 (owner decision 2026-12-03)
 
 ## What to build
 
@@ -26,6 +26,7 @@ _PT-BR: O round termina direito quando cai o último lutador de uma equipe, seja
 ## Blocked by
 
 - [01 KO fall, lie-down and next-teammate entry](01-ko-fall-lie-down-and-next-teammate-entry.md)
+- [10 Standing and crouching defense, guarding KO and stage approval](10-standing-and-crouching-defense-guarding-ko-and-stage-approval.md)
 
 ## Acceptance criteria
 
@@ -60,3 +61,9 @@ _PT-BR:_
 - **KO plumbing & final-KO scream (`$3106`/`$310F`) already installed and verified:** `$0DA–$0DD` (all 36 KO scripts) and the relocated 16-row `$3100..$310F` universal voice table (`$0BA300`, cap `$018E96` raised to `$3F` in `match_install.py`) are live in `cand-ko`, with `$E004`–`$E006` wired into `$3106`/`$310F` and proven in `test_route_f_trio_runtime.py` (silent on `DOWN`, 1 Route F scream on final `K.O.`). Ticket 02 focuses on last-fighter parking/round-end assertions, `$0C3` SVC win poses, and Route F win voices.
 
 _PT-BR: Os limiares de KO do último lutador (P1 e P2) já foram reconfirmados no MAME 0.289 no [ticket 01](01-ko-fall-lie-down-and-next-teammate-entry.md#mame-0289-ko-reconfirmation--reconfirmação-no-mame-0289). O ciclo `$0DA–$0DD` e o grito de K.O. final (`$E004`–`$E006` via tabela universal `$3100..$310F` realocada em `$0BA300` no `match_install.py`, slots `$3106`/`$310F`, mudo no `DOWN` e ativo no `K.O.` final) já estão instalados e provados no `cand-ko`. Na captura da Chun-Li no SVC (`timer=562D`), o P2 escolheu o par de vitória mais curto `$152`/`$153` em vez de `$150`/`$151` — conferir a rotina de escolha de pose de vitória do SVC ao implementar `$0C3` e as vozes de vitória._
+
+### 2026-12-03 — Moved to the end of the stage (owner decision)
+
+The imported-winner half of this ticket needs Guile, Dhalsim or Chun-Li to KO the opponent's last fighter. Until normals exist (ticket 05 onward) the imported fighters cannot deal damage, so neither the native fault replay nor the owner in Rehearsal can produce a real imported win. The owner judged the ticket infeasible now and moved it to the end of the stage: it is blocked by ticket 10, ticket 11 is blocked by it, and ticket 03 now depends on ticket 01 only. No code was changed for this ticket. By then the imported fighters can win by a real KO, so no test-only memory poke or time-over shortcut is needed.
+
+_PT-BR: A metade "importado vence" deste ticket exige que Guile, Dhalsim ou Chun-Li nocauteiem o último adversário. Enquanto não houver normais (ticket 05 em diante), os importados não causam dano, então nem o replay de falhas nem o dono no Ensaio conseguem produzir uma vitória real do importado. O dono considerou o ticket inviável agora e o levou para o fim da etapa: ele passa a depender do ticket 10, o ticket 11 passa a depender dele e o ticket 03 passa a depender só do ticket 01. Nenhum código foi alterado para este ticket. Até lá os importados poderão vencer por KO real, sem poke de memória nem atalho de time over._
