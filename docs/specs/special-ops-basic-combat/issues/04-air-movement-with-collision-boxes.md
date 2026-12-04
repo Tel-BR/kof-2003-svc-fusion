@@ -44,6 +44,12 @@ _PT-BR:_
 
 ## Comments
 
+### 2026-12-04 — Ground movement baseline
+
+Start from `private/work/basic-combat-move/cand-ground-final`. [Ticket 03](03-ground-movement-with-pushboxes-and-hurtboxes.md#resolution--resolução) verified the stock `$3FF` pushboxes and the SVC hurtbox kind and coordinate translation in native RAM, including the airborne and landing phases of `$024`. It also verified the stock movement effects with the original sound path. The `up` cases are still `OBS`. The capture approach in `private/work/basic-combat-move/ground_clips.py` uses the active KOF step mask to omit stale box records and aligns phases against SVC telemetry.
+
+_PT-BR: Parta de `private/work/basic-combat-move/cand-ground-final`. O ticket 03 verificou o `$3FF` original e a tradução de tipo e coordenadas das caixas do SVC na RAM do player nativo, incluindo a parte aérea e a aterrissagem do `$024`. Também verificou os efeitos comuns pelo som original. Os cenários `up` continuam como `OBS`. A captura em `private/work/basic-combat-move/ground_clips.py` usa a máscara do passo do KOF para omitir registros antigos de caixas e alinha as fases pela telemetria do SVC._
+
 ### 2026-12-03 — Verified SVC jump animation map mapped during ticket 01
 
 While verifying `$03F` (`$384`/`$385`) in ticket 01, all three SVC jump animation blocks were located in `maincpu.bin` (`move.w #imm,$72(a4)`) and confirmed against the direction dispatcher (`$028D38`/`$028D4E`, paired with walk forward/back at `$028D60`/`$028D76` from the direction table at `$02AD28`):

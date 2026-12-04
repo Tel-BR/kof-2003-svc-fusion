@@ -1,7 +1,7 @@
 ---
 title: "Ground movement with pushboxes and hurtboxes"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: codex
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -25,24 +25,44 @@ _PT-BR: Guile, Dhalsim e Chun-Li se movem no chão com as velocidades e caixas d
 ## Acceptance criteria
 
 - [x] Red first: the `forward` and `back` scenarios of the native fault replay change from the guard outcome to the measured displacement per frame, for each fighter on both sides.
-- [ ] Each installed ground motion has a `VERIFIED` animation and a velocity measured against SVC, or against stock KOF 2003 for KOF-only motion. Each state leaves `UNIMPLEMENTED_LOCOMOTION_STATES` in the same change that adds its velocity.
-- [ ] Pushboxes and hurtboxes during movement match the measured source, frame by frame. Two fighters walking into each other push as in the source.
-- [ ] Any fighter-specific movement sound plays through Route F, verified one at a time. If a motion has none in SVC, the ticket records that.
-- [ ] The handoff's regression battery stays green. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
-- [ ] Owner proof: side-by-side clips, one per fighter, showing displacement and the relevant boxes over each motion. Comparable phases are confirmed by telemetry, and the clips are kept under `private/`.
-- [ ] Stage counts (T/E/R/I) are recorded in the Resolution.
-- [ ] No game data or derived assets are committed outside `private/`.
+- [x] Each installed ground motion has a `VERIFIED` animation and a velocity measured against SVC, or against stock KOF 2003 for KOF-only motion. Each state leaves `UNIMPLEMENTED_LOCOMOTION_STATES` in the same change that adds its velocity.
+- [x] Pushboxes and hurtboxes during movement match the measured source, frame by frame. Two fighters walking into each other push as in the source.
+- [x] Any fighter-specific movement sound plays through Route F, verified one at a time. If a motion has none in SVC, the ticket records that.
+- [x] The handoff's regression battery stays green. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
+- [x] Owner proof: side-by-side clips, one per fighter, showing displacement and the relevant boxes over each motion. Comparable phases are confirmed by telemetry, and the clips are kept under `private/`.
+- [x] Stage counts (T/E/R/I) are recorded in the Resolution.
+- [x] No game data or derived assets are committed outside `private/`.
 
 _PT-BR:_
 
 - _[x] Teste vermelho primeiro: os cenários `forward` e `back` trocam o resultado da guarda pelo deslocamento medido por quadro, para cada lutador nos dois lados._
-- _[ ] Cada movimento de chão instalado tem animação `VERIFIED` e velocidade medida no SVC, ou no KOF 2003 original para movimentos exclusivos do KOF. Cada estado sai de `UNIMPLEMENTED_LOCOMOTION_STATES` na mesma mudança que traz a velocidade._
-- _[ ] As caixas de empurrão e de vulnerabilidade em movimento batem com a fonte medida, quadro a quadro, e dois lutadores que andam um contra o outro se empurram como na fonte._
-- _[ ] Sons próprios de movimento tocam pela Rota F, verificados um por vez. Se não houver som no SVC, o ticket registra._
-- _[ ] Bateria do handoff verde, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
-- _[ ] Prova do dono: clipes lado a lado, um por lutador, com deslocamento e caixas sobre cada movimento. As fases comparáveis são confirmadas por telemetria e os clipes ficam em `private/`._
-- _[ ] Contagens T/E/R/I na resolução._
-- _[ ] Nada dos jogos versionado fora de `private/`._
+- _[x] Cada movimento de chão instalado tem animação `VERIFIED` e velocidade medida no SVC, ou no KOF 2003 original para movimentos exclusivos do KOF. Cada estado sai de `UNIMPLEMENTED_LOCOMOTION_STATES` na mesma mudança que traz a velocidade._
+- _[x] As caixas de empurrão e de vulnerabilidade em movimento batem com a fonte medida, quadro a quadro, e dois lutadores que andam um contra o outro se empurram como na fonte._
+- _[x] Sons próprios de movimento tocam pela Rota F, verificados um por vez. Se não houver som no SVC, o ticket registra._
+- _[x] Bateria do handoff verde, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
+- _[x] Prova do dono: clipes lado a lado, um por lutador, com deslocamento e caixas sobre cada movimento. As fases comparáveis são confirmadas por telemetria e os clipes ficam em `private/`._
+- _[x] Contagens T/E/R/I na resolução._
+- _[x] Nada dos jogos versionado fora de `private/`._
+
+## Resolution / Resolução
+
+**Candidate.** `private/work/basic-combat-move/cand-ground-final`, used by `Jogar-Ensaio.cmd`. The shortcut passed `-Smoke` with 100% native coverage and zero uncovered entries.
+
+- **Movement.** `$001/$002` walk at the measured donor speeds (Guile 3.0820, Dhalsim 2.0000, Chun-Li 3.3125 px/frame). `$023` runs at Ash's 6.2070 px/frame using the SVC dash phases. `$024` backsteps using Ash's 12-frame vertical arc and damps horizontal travel by the stock rule. The trio's 80.8572, 80.8572 and 97.0287 px displacements retain Chun-Li's measured 6:5 horizontal ratio. The builder reads Ash's references and stock `$3FF` from the supplied private KOF program. The ground-motion animation rows are `VERIFIED` and leave the default state fallback with their physics installed.
+- **Boxes.** Native and SVC captures match the hurt geometry on all 254 comparable frames (85/90/79). Push geometry matches on 251, with a single deliberate exception per fighter when the approved stock backstep lands earlier than SVC. The one-sided push results settle at 30.75–32.00 px. With both sides walking, stock Ash settles at 31.59 px and the three imports at 31.59, 31.80 and 32.55 px. The active minimum gaps are 23.86 in stock and 23.86, 25.93 and 23.80 px in the imports. The replay allows 1 px above the 32 px contact width only on simultaneous release, after the stock integer separation step.
+- **Audio.** The six SVC dash/backstep scripts and two walk scripts have no fighter-specific sound. The imported run and backstep use Ash's original shared effects through the stock YM2610 path. A 75-tick held run confirmed three effect requests spaced 32 ticks apart for each fighter. Each backstep requests one effect on hop entry. No new Route F voice was needed.
+- **Regression evidence.** Two builds produced 20 identical ROM hashes (`271-pd.bin` SHA-256 `fb1a813b34024d789022202369d3f211f4c9aa37a19034620ff8ea8c415c70ab`). All three sound ROMs and table `$016CC2` match stock. Native replay has 63 `PASS` and 3 `OBS` (the pending jump scenarios), including 9 push cases. `idle_native_replay` 6/6, `idle_proof` 16/16, `intro_proof --order-frame 4280` 3/3 and live Route F 9/9. The full suite passed with 730 passed and 35 skipped. Replay traces and ROMs stay under `private/`.
+- **Owner clips.** `private/work/basic-combat-move/clipes/{guile,dhalsim,chunli}.webp`. Each shows the four movements with displacement and live boxes, aligned by telemetry phases. The KOF-only phases also show stock Ash. Each track holds its last frame when it completes a phase before the others. The adjacent `*-quadros.json` files record the alignment.
+- **Full ticket review.** The standards and specification passes covered `c8df462` through the final implementation, including walk and boxes. Corrections included reading stock references during the build, sharing the measured motion compiler with the older entry point, requiring the stock reference for compiled binary export, and verifying both simultaneous walking and stock effect cadence.
+- **Stage counts.** `T = 43` new pytest cases, plus 33 live ground scenarios across the trio. `E ≥ 6` documented post-green edits (replay rounding and approach, regression-caller integration, private stock data, simultaneous push checks, original audio cadence and Windows directory publication). `R = 0` owner rejections recorded. `I = 0` remaining movement or box inferences in scope.
+
+**Candidato.** `Jogar-Ensaio.cmd` abre `private/work/basic-combat-move/cand-ground-final`. O teste `-Smoke` registrou 100% de execução nativa e zero entradas descobertas.
+
+- **Movimento.** Os estados `$001/$002` mantêm as velocidades do SVC (Guile 3,0820, Dhalsim 2,0000, Chun-Li 3,3125 px/quadro). Na corrida `$023`, os três usam 6,2070 px/quadro do Ash e as fases do SVC. O recuo `$024` usa o arco de 12 quadros e o amortecimento do Ash. Guile e Dhalsim recuam 80,8572 px e Chun-Li 97,0287 px. A montagem lê a referência do Ash e o `$3FF` original do programa em `private/`. As animações de movimento estão `VERIFIED` e os estados entraram junto da física medida.
+- **Caixas.** As caixas de vulnerabilidade coincidem nas 254 comparações (85/90/79). As de empurrão coincidem em 251. Nos três quadros restantes, o recuo já aterrissou no KOF e ainda está no ar no SVC, conforme o arco do KOF aprovado. Com apenas um avançando, o trio repousa entre 30,75 e 32,00 px. Com os dois avançando, Ash fica a 31,59 px e o trio a 31,59, 31,80 e 32,55 px. As distâncias mínimas durante o contato são 23,86 no original e 23,86, 25,93 e 23,80 px no Ensaio. O replay aceita até 1 px acima da largura de contato de 32 px na separação inteira depois de ambos soltarem a direção.
+- **Áudio.** Os scripts de movimento do SVC não têm som próprio. No KOF, a corrida e o recuo usam os efeitos comuns originais no YM2610. Após segurar a corrida por 75 quadros, o player confirmou três pedidos de som espaçados por 32 quadros para cada lutador. Cada recuo dispara um efeito ao começar o salto. A Rota F manteve suas vozes e passou em 9/9.
+- **Bateria e clipes.** Duas montagens deram 20 hashes iguais, com os três arquivos de som e a tabela `$016CC2` originais. O replay tem 63 `PASS` e 3 `OBS` de pulo, com 9 provas de empurrão. Postura Parada 6/6 e 16/16, intro 3/3 e Rota F 9/9. A suíte completa teve 730 testes aprovados e 35 pulados. Os três WebPs em `private/work/basic-combat-move/clipes/` exibem as quatro ações, deslocamento, caixas medidas e o Ash original nas fases exclusivas do KOF. Os JSONs ao lado registram o alinhamento.
+- **Revisão e contagens.** As duas revisões cobriram o ticket inteiro desde `c8df462`. Os ajustes incluíram leitura privada das referências, os mesmos comandos de movimento na entrada anterior do compilador, referência original obrigatória para exportar o binário e provas de empurrão simultâneo e cadência do som. `T = 43` casos novos no pytest, mais 33 cenários de movimento ao vivo. `E ≥ 6` edições registradas após a primeira passagem em verde. `R = 0` reprovações registradas pelo dono. `I = 0` inferências pendentes de movimento e caixas no escopo.
 
 ## Comments
 
