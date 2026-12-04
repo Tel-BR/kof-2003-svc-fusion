@@ -12,11 +12,12 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-# States installed through the current Import Stage (Standing Idle, Neutral Crouch,
-# approved Multi-Shift tag choreography, and KO fall / lie-down / next-teammate entry).
-# Walk states ($001/$002) stay excluded in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES
-# until Basic Combat movement installs measured SVC walk velocities.
-POSTURE_AND_TAG_STATES = (0, 4, 5, 6, 0x38, 0x39, 0x3F, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+# States installed through the current Import Stage (Standing Idle, walk with its measured
+# SVC speed, Neutral Crouch, approved Multi-Shift tag choreography, and KO fall / lie-down /
+# next-teammate entry).
+POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x3F, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+# Walk actions start with CMD_VELOCITY_SET at the SVC speed: forward positive, back negative.
+WALK_DIRECTIONS = {compiler.ACT_WALK_FWD: 1, compiler.ACT_WALK_BACK: -1}
 
 
 def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, ko_sound_word=None):
@@ -46,8 +47,12 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, 
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
             loop = spec.loop and action not in compiler.ONE_SHOT_POSTURE_ACTIONS
+            velocity = None
+            if action in WALK_DIRECTIONS:
+                velocity = (WALK_DIRECTIONS[action] * compiler.walk_velocity(fighter), 0)
             actions[action] = compiler.compile_animation_to_step_script(
                 animation, fighter, action, loop=loop, sound_map={},
+                velocity_override=velocity,
                 stop_motion=action in compiler.STATIONARY_ACTIONS)
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY

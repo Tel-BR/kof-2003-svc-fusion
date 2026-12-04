@@ -41,6 +41,11 @@ SVC_TABLE_LIST = 0x0A172C             # 37 pointers to pose tables (Bank n=1)
 SVC_ANIM_INDEX_TABLES = 0x0A17E4      # 37 pointers to animation index tables (words)
 SVC_ANIM_SCRIPT_TABLES = 0x0A24D2     # 37 pointers to script pointer tables (Bank n=2)
 SVC_RECORDS_TABLE_LIST = 0x500002     # 37 pointers to 6-byte record arrays (Bank n=3 file)
+# Walk speed by fighter table id: one 16.16 px/frame longword each. $017CC0 copies the entry for
+# the object's id (+$70) into the fighter's movement parameters; walk forward ($02933E) and back
+# ($0293D8) both add it to the position every frame, negated for screen direction. Measured live
+# in MAME 0.289 for the trio (Basic Combat ticket 03).
+SVC_WALK_SPEED_TABLE = 0x0A695E
 
 # Script Opcodes
 OP_LOOP = 0xFF       # Reset step offset to 0, increment loop counter
@@ -217,6 +222,7 @@ class FighterData:
     pose_pointers: List[int] = field(default_factory=list)
     anim_index_map: Dict[int, int] = field(default_factory=dict)
     animations: Dict[int, Animation] = field(default_factory=dict)
+    walk_speed: int = 0     # 16.16 px/frame from SVC_WALK_SPEED_TABLE, same forward and back
 
 
 # -----------------------------------------------------------------------------
@@ -478,6 +484,7 @@ def extract_fighter(rom: bytes, table_id: int, max_anim_id: int = 512) -> Fighte
         pose_table_cpu=pose_cpu,
         pose_table_file=pose_file,
         pose_pointers=poses,
+        walk_speed=read_u32(rom, SVC_WALK_SPEED_TABLE + table_id * 4),
     )
 
     anim_idx_tbl = read_u32(rom, SVC_ANIM_INDEX_TABLES + table_id * 4)

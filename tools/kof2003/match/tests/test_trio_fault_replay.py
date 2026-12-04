@@ -1,8 +1,8 @@
 import pytest
 
 from match.trio_fault_replay import (
-    KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME,
-    assess, assess_ko, crouch_references, read_frames, read_ko_frames,
+    KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME, WALK_HOLD_FRAMES,
+    assess, assess_ko, crouch_references, held_mask, read_frames, read_ko_frames,
 )
 
 
@@ -33,20 +33,49 @@ def capture(*events):
     return read_frames("\n".join(rows), 0, 125)
 
 
-@pytest.mark.parametrize("name,state,held", [("forward", 1, 8), ("back", 2, 4)])
-def test_walk_animates_with_zero_displacement(name, state, held):
-    walk = (1, dict(held=held, state=state, action=state, pose=2))
-    stop = (3, dict(held=0, state=0, action=0))
-    still = capture(walk, (2, dict(step=1, pose=3)), stop)
-    moved = capture(walk, (2, dict(step=1, pose=3, x=(100 << 16) + 1)), stop)
+def walk_capture(state, *, first=1, frames=WALK_HOLD_FRAMES, step_x=0x31500, first_step_x=None, tail_x=0):
+    """Synthetic probe: Standing Idle, `frames` frames of walk `state`, then Standing Idle again."""
+    rows, x = [], 100 << 16
+    for tick in range(126):
+        walking = first <= tick < first + frames
+        if walking:
+            x += first_step_x if tick == first and first_step_x is not None else step_x
+        elif tick >= first + frames:
+            # The first idle frame may still carry the last walk step; later ones may not.
+            x += tail_x if tick == first + frames + 1 else 0
+        state_action = (state << 16) | state if walking else 0
+        held = (8 if state == 1 else 4) if walking else 0
+        pose = 2 + (tick - first) // 5 % 6 if walking else 0
+        values = (255, 0x101080, held, 0x30, state_action, x & 0xFFFFFFFF, 0,
+                  0, pose, 2, 0, 0, 0, 3, 100)
+        rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_frames("\n".join(rows), 0, 125)
 
-    assert assess(name, still).status == "FAIL"
-    assert assess(name, moved).status == "PASS"
-    assert assess(name, capture((1, dict(held=held)), stop)).status == "PASS"
 
-    moved_after_release = capture(walk, (2, dict(step=1, pose=3)), stop,
-                                  (4, dict(x=(100 << 16) + 1)))
-    assert assess(name, moved_after_release).status == "FAIL"
+@pytest.mark.parametrize("name,state,sign", [
+    ("forward", 1, 1), ("back", 2, -1), ("forward-p2", 1, -1), ("back-p2", 2, 1),
+])
+def test_walk_moves_by_the_measured_svc_speed_every_frame(name, state, sign):
+    speed = 0x31500
+    good = walk_capture(state, step_x=sign * speed)
+    result = assess(name, good, walk_speed=speed)
+    assert result.status == "PASS", result.detail
+
+    in_place = walk_capture(state, step_x=0)
+    assert assess(name, in_place, walk_speed=speed).status == "FAIL"
+    too_slow = walk_capture(state, step_x=sign * (speed - 0x100))
+    assert assess(name, too_slow, walk_speed=speed).status == "FAIL"
+    wrong_way = walk_capture(state, step_x=-sign * speed)
+    assert assess(name, wrong_way, walk_speed=speed).status == "FAIL"
+    drifts_after_release = walk_capture(state, step_x=sign * speed, tail_x=sign * speed)
+    assert assess(name, drifts_after_release, walk_speed=speed).status == "FAIL"
+    too_short = walk_capture(state, step_x=sign * speed, frames=5)
+    assert assess(name, too_short, walk_speed=speed).status == "FAIL"
+
+
+def test_walk_refused_by_the_guard_fails():
+    refused = capture((1, dict(held=8)), (31, dict(held=0)))
+    assert assess("forward", refused, walk_speed=0x31500).status == "FAIL"
 
 
 @pytest.mark.parametrize("action,pose,status", [(0x35, 11, "PASS"), (0x35, 99, "FAIL"), (0x3F, 11, "FAIL")])
@@ -194,3 +223,13 @@ def test_assess_ko_rejects_fallback_to_idle_and_missing_control():
 
     no_pre_ko_hp = ko_capture("P1", overrides={"hp": lambda t, v: 0})
     assert assess_ko("P1", 0x30, 0x31, no_pre_ko_hp).status == "FAIL"
+
+
+@pytest.mark.parametrize(("buttons", "side", "mask"), [
+    ("right", "P1", 8), ("left", "P1", 4), ("right+b+c", "P1", 8 + 32 + 64),
+    ("p2left", "P2", 8), ("p2right", "P2", 4),
+    # The opponent's inputs in the hit scenario never reach the probed P1 held word.
+    ("p2left", "P1", 0), ("p2c", "P1", 0),
+])
+def test_held_mask_counts_only_the_probed_side(buttons, side, mask):
+    assert held_mask(buttons, side) == mask

@@ -36,6 +36,13 @@ KO_ENTRY_TOTAL_FRAMES = KO_ENTRY_AIR_FRAMES + KO_ENTRY_LAND_FRAMES
 KO_CONTROL_RETURN_FRAME = KO_ENTRY_TOTAL_FRAMES + 1
 KO_FALL_MIN_FRAMES = 30
 KO_FALL_MAX_FRAMES = 110
+# Walk (ticket 03). Each scenario holds the direction this long; the walk must cover all but
+# the entry frame at the measured speed. The engine keeps the fighters at most 256 px apart
+# (160 px at round start), so the fastest back walk (Chun-Li, 3.3125 px/frame) meets that
+# limit on frame 29: hold for less so every frame measures the walk itself.
+WALK_HOLD_FRAMES = 24
+WALK_MIN_FRAMES = WALK_HOLD_FRAMES - 2
+WALK_STATES = {"forward": 1, "back": 2}
 
 
 @dataclass(frozen=True)
@@ -69,13 +76,23 @@ KO_SIDES = {
 CROUCH = {4: (0x33, 0x15), 5: (0x35, 0x17), 6: (0x34, 0x16)}
 # Object and team addresses from src/kof2003_ram.h. At +$4A the live step is the low byte
 # of the word, as in idle_clips.py. Pose ids occupy the low ten bits of the layer word.
-PROBE = format_spec((
-    Probe(LIVE_FLAG, 1), Probe(SIDES["P1"].pointer, 4), Probe(0x107D7B, 1),
-    Probe(P1 + 0x1E, 2), Probe(P1 + 0x20, 4), Probe(P1 + 0x24, 4), Probe(P1 + 0x28, 4),
-    Probe(P1 + 0x4B, 1), Probe(P1 + 0x64, 2), Probe(P1 + 0x0C, 4),
-    Probe(P1 + 0xD4, 4), Probe(P1 + 0xD8, 4), Probe(P1 + 0xDC, 4),
-    Probe(0x2FE804, 1), Probe(0x2FE91C, 2),
-))
+# Held input is the facing-normalised byte of each side's input descriptor (src/kof2003_ram.h).
+HELD_INPUT = {"P1": 0x107D7B, "P2": 0x107D83}
+TEAM_STOCKS = {"P1": 0x2FE804, "P2": 0x2FEC04}
+
+
+def probe_spec(side_name):
+    side, obj = SIDES[side_name], SIDES[side_name].objects[0]
+    return format_spec((
+        Probe(LIVE_FLAG, 1), Probe(side.pointer, 4), Probe(HELD_INPUT[side_name], 1),
+        Probe(obj + 0x1E, 2), Probe(obj + 0x20, 4), Probe(obj + 0x24, 4), Probe(obj + 0x28, 4),
+        Probe(obj + 0x4B, 1), Probe(obj + 0x64, 2), Probe(obj + 0x0C, 4),
+        Probe(obj + 0xD4, 4), Probe(obj + 0xD8, 4), Probe(obj + 0xDC, 4),
+        Probe(TEAM_STOCKS[side_name], 1), Probe(KO_SIDES[side_name].member0_addr + 0x1C, 2),
+    ))
+
+
+PROBE = probe_spec("P1")
 
 
 def ko_probe_spec(side_name):
@@ -97,15 +114,16 @@ def ko_probe_spec(side_name):
 class Fighter:
     name: str
     svc_table: int
-    forward_frames: int
-    back_frames: int
     opponent_approach_frames: int
+    # SVC walk speed (16.16 px/frame), measured live in MAME 0.289 (ticket 03): the same
+    # magnitude forward and back, added to the position every walk frame.
+    walk_speed: int
 
 
 FIGHTERS = {
-    0x30: Fighter("Guile", svc_table=19, forward_frames=6, back_frames=7, opponent_approach_frames=19),
-    0x31: Fighter("Dhalsim", svc_table=20, forward_frames=4, back_frames=4, opponent_approach_frames=20),
-    0x32: Fighter("Chun-Li", svc_table=18, forward_frames=4, back_frames=5, opponent_approach_frames=18),
+    0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19, walk_speed=0x31500),
+    0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20, walk_speed=0x20000),
+    0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=18, walk_speed=0x35000),
 }
 
 
@@ -278,17 +296,43 @@ def assess_ko(side_name, fighter, next_fighter, trace):
     return Result("PASS", f"KO $0DA ({fall_frames}f) -> ${lie_state:03X} -> $03F (20f) -> $000 -> control (f21)")
 
 
-def assess(name, trace, crouch_reference=None):
+def signed32(value):
+    value &= 0xFFFFFFFF
+    return value - (1 << 32) if value & 0x80000000 else value
+
+
+def assess_walk(name, trace, walk_speed):
+    """Walk moves by the measured SVC speed on every walk frame and stops on release."""
+    direction, _, side = name.partition("-")
+    state = WALK_STATES[direction]
+    # P1 faces right and P2 faces left at the start; back walks away from the opponent.
+    sign = (1 if direction == "forward" else -1) * (-1 if side == "p2" else 1)
+    walking = [i for i, row in enumerate(trace) if row.state == state and row.action == state]
+    if len(walking) < WALK_MIN_FRAMES:
+        return Result("FAIL", f"walk state ${state:03X} held for {len(walking)} frames, expected {WALK_MIN_FRAMES}+")
+    if walking != list(range(walking[0], walking[-1] + 1)):
+        return Result("FAIL", f"walk state ${state:03X} was interrupted")
+    if len({trace[i].pose for i in walking}) < 2:
+        return Result("FAIL", "walk poses do not advance")
+    expected = sign * walk_speed
+    for i in walking[1:]:
+        step = signed32(trace[i].pos_x - trace[i - 1].pos_x)
+        if step != expected:
+            return Result("FAIL", f"walk moved {step / 65536:+.4f} px on frame {i - walking[0]}, "
+                                  f"expected {expected / 65536:+.4f}")
+    tail = trace[walking[-1] + 1:]
+    if any(row.pos_x != tail[0].pos_x for row in tail):
+        return Result("FAIL", "fighter kept moving after the walk ended")
+    if trace[-1].state_action:
+        return Result("FAIL", "walk did not recover to Standing Idle")
+    return Result("PASS", f"walk {expected / 65536:+.4f} px/frame for {len(walking)} frames, then Standing Idle")
+
+
+def assess(name, trace, crouch_reference=None, *, walk_speed=None):
     """Classify one incident from its idle baseline through the released-input window."""
+    if name.partition("-")[0] in WALK_STATES:
+        return assess_walk(name, trace, walk_speed)
     before, *frames = trace
-    if name in ("forward", "back"):
-        state = 1 if name == "forward" else 2
-        walking = [row for row in frames if row.held and row.state == state and row.action == state]
-        if len({row.pose for row in walking}) > 1 and all(row.pos_x == before.pos_x for row in walking):
-            return Result("FAIL", "walk poses advance with zero horizontal displacement")
-        if frames[-1].state_action:
-            return Result("FAIL", "walk did not recover to Standing Idle")
-        return Result("PASS", "no walk in place")
     if name == "crouch":
         crouching = [row for row in frames if row.state_action]
         for row in crouching:
@@ -335,8 +379,10 @@ class Scenario:
 
 def scenarios(fighter):
     return (
-        Scenario("forward", ((fighter.forward_frames, "right"),)),
-        Scenario("back", ((fighter.back_frames, "left"),)),
+        Scenario("forward", ((WALK_HOLD_FRAMES, "right"),)),
+        Scenario("back", ((WALK_HOLD_FRAMES, "left"),)),
+        Scenario("forward-p2", ((WALK_HOLD_FRAMES, "p2left"),)),
+        Scenario("back-p2", ((WALK_HOLD_FRAMES, "p2right"),)),
         Scenario("crouch", ((11, "down"),)),
         Scenario("up", ((1, "up"),)),
         Scenario("quick-shift", ((1, "down"), (1, "down+right"), (1, "right+b+c"))),
@@ -437,36 +483,50 @@ def replay_ko(fighter, side_name, setup, candidate, output):
     return assess_ko(side_name, fighter, NEXT_TEAMMATE[fighter], trace)
 
 
+HELD_MASKS = {
+    "P1": dict(up=1, down=2, left=4, right=8, a=16, b=32, c=64, d=128),
+    # P2 starts facing left and the game records directions relative to facing, so P2's left
+    # (toward P1) reads as forward, like P1's right.
+    "P2": dict(p2left=8, p2right=4),
+}
+
+
+def held_mask(buttons, side_name):
+    # The probe reads only the probed side's held input; the other side's buttons never show.
+    masks = HELD_MASKS[side_name]
+    return sum(masks.get(button, 0) for button in buttons.split("+"))
+
+
 def replay(fighter, scenario, setup, candidate, output, crouch_reference):
     if scenario.name in ("ko-p1", "ko-p2"):
         side_name = "P1" if scenario.name == "ko-p1" else "P2"
         return replay_ko(fighter, side_name, setup[side_name], candidate, output)
+    side_name = "P2" if scenario.name.endswith("-p2") else "P1"
+    side = SIDES[side_name]
     out = output / f"{fighter:02x}-{scenario.name}"
     out.mkdir()
     script = out / "input.txt"
     tick = START
-    lines = [setup["P1"]]
-    # P1 starts facing right. The game records directional inputs relative to facing.
-    masks = dict(up=1, down=2, left=4, right=8, a=16, b=32, c=64, d=128)
+    lines = [setup[side_name]]
     expected = []
     for count, buttons in scenario.inputs:
         lines.append(f"{tick}-{tick + count - 1} {buttons}\n")
-        expected.extend([sum(masks.get(button, 0) for button in buttons.split("+"))] * count)
+        expected.extend([held_mask(buttons, side_name)] * count)
         tick += count
     script.write_text("".join(lines), encoding="ascii")
     log = out / "probe.tsv"
     run_native(script, tick + RECOVERY, [], out / "native",
                player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
                runner=clean_native_run, verify=False,
-               environment={"KOF_NATIVE_PROBE": PROBE, "KOF_NATIVE_PROBE_LOG": str(log),
+               environment={"KOF_NATIVE_PROBE": probe_spec(side_name), "KOF_NATIVE_PROBE_LOG": str(log),
                             "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
     trace = read_frames(log.read_text(encoding="ascii"), START - 1, tick + RECOVERY - 1)
     before = trace[0]
-    if before.state_action or before.held or before.pos_y or before.active != P1:
-        raise ValueError("match did not start from the imported P1's Standing Idle")
+    if before.state_action or before.held or before.pos_y or before.active != side.objects[0]:
+        raise ValueError(f"match did not start from the imported {side_name}'s Standing Idle")
     if any(not row.live or row.fighter != fighter for row in trace):
         raise ValueError("expected fighter or live round missing")
-    if scenario.name != "quick-shift" and any(row.active != P1 for row in trace):
+    if scenario.name != "quick-shift" and any(row.active != side.objects[0] for row in trace):
         raise ValueError("active fighter changed during the incident")
     if scenario.name == "quick-shift" and not before.stocks:
         raise ValueError("Quick Shift requires at least one initial stock")
@@ -474,7 +534,7 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference):
         raise ValueError("native input did not match the scripted frames")
     if trace[-1].held:
         raise ValueError("native input remained held after release")
-    return assess(scenario.name, trace, crouch_reference)
+    return assess(scenario.name, trace, crouch_reference, walk_speed=FIGHTERS[fighter].walk_speed)
 
 
 def main(argv=None):

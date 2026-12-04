@@ -47,10 +47,11 @@ def test_default_state_handlers_route_every_slot_to_fallback_not_idle():
     assert round_intro.IDLE not in handlers
 
 
-def test_unimplemented_locomotion_is_explicitly_isolated_from_installed_states():
-    assert stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES == frozenset({0x001, 0x002})
+def test_walk_graduated_from_the_guard_with_its_measured_speed():
+    # Basic Combat ticket 03 measured the SVC walk speed, so walk left the guarded set.
+    assert stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES == frozenset()
     assert set(round_fighter.POSTURE_AND_TAG_STATES).isdisjoint(stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES)
-    for installed in (0x000, 0x004, 0x005, 0x006, 0x038, 0x039, 0x0C1, 0x0C2):
+    for installed in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006, 0x038, 0x039, 0x0C1, 0x0C2):
         assert installed in round_fighter.POSTURE_AND_TAG_STATES
 
 
@@ -139,40 +140,25 @@ def test_round_tables_routes_installed_states_and_guards_unimplemented_states():
     for state_id, expected_pc in expected_installed.items():
         assert _handler_at(state_blob, state_id) == expected_pc, f'state ${state_id:03X}'
 
-    # Every other state (including unmeasured walk $001/$002, prejump $008, guard $029/$02C,
-    # roll $030, normals $040-$050, Quick Shift $061, and hits $0E8/$122) uses FALLBACK_HANDLER.
+    # Every other state (prejump $008, guard $029/$02C, roll $030, normals $040-$050,
+    # Quick Shift $061, and hits $0E8/$122) uses FALLBACK_HANDLER.
     for state_id in range(match.STATE_ENTRIES):
         if state_id not in expected_installed:
             assert _handler_at(state_blob, state_id) == stage_guard.FALLBACK_HANDLER, (
                 f'unimplemented state ${state_id:03X} must route to FALLBACK_HANDLER')
 
-    # Unmeasured walk states must never install walk handlers or fabricated velocities.
-    for walk_state in stage_guard.UNIMPLEMENTED_LOCOMOTION_STATES:
-        assert _handler_at(state_blob, walk_state) == stage_guard.FALLBACK_HANDLER
-        assert _handler_at(state_blob, walk_state) not in (compiler.H_WALK_FWD, compiler.H_WALK_BACK, round_intro.IDLE)
-    # Action directory entries for unmeasured walk alias idle (zero fabricated walk speed).
+    # Walk runs the native KOF walk handlers on its own scripts, not idle's.
+    assert _handler_at(state_blob, 0x001) == compiler.H_WALK_FWD
+    assert _handler_at(state_blob, 0x002) == compiler.H_WALK_BACK
     idle_offset = int.from_bytes(steps_blob[0:2], 'big')
     for walk_action in (compiler.ACT_WALK_FWD, compiler.ACT_WALK_BACK):
-        assert int.from_bytes(steps_blob[2 * walk_action:2 * walk_action + 2], 'big') == idle_offset
+        assert int.from_bytes(steps_blob[2 * walk_action:2 * walk_action + 2], 'big') != idle_offset
 
 
-def test_round_tables_refuses_unmeasured_locomotion_states(monkeypatch):
-    monkeypatch.setattr(round_fighter, 'POSTURE_AND_TAG_STATES',
-                        round_fighter.POSTURE_AND_TAG_STATES + (0x001,))
-    with pytest.raises(ValueError, match=r'unmeasured locomotion physics.*\$001'):
-        round_fighter.round_tables(None, intro_animation=348)
-
-
-def test_installing_a_future_stage_state_replaces_its_guard_entry_in_one_place(monkeypatch):
-    from test_round_fighter import _synthetic_fighter
-
-    # Simulates Basic Combat graduating Walk Forward ($001) once its speed is measured.
+def test_round_tables_refuses_a_locomotion_state_that_is_still_guarded(monkeypatch):
     monkeypatch.setattr(stage_guard, 'UNIMPLEMENTED_LOCOMOTION_STATES', frozenset({0x002}))
-    monkeypatch.setattr(round_fighter, 'POSTURE_AND_TAG_STATES',
-                        round_fighter.POSTURE_AND_TAG_STATES + (0x001,))
-    state_blob, _ = round_fighter.round_tables(_synthetic_fighter(), intro_animation=348)
-    assert _handler_at(state_blob, 0x001) == compiler.H_WALK_FWD
-    assert _handler_at(state_blob, 0x002) == stage_guard.FALLBACK_HANDLER
+    with pytest.raises(ValueError, match=r'unmeasured locomotion physics.*\$002'):
+        round_fighter.round_tables(None, intro_animation=348)
 
 
 def test_prepare_round_intros_and_single_slot_register_install_stage_guard():

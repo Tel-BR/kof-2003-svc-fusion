@@ -93,6 +93,7 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         record_table_file=0,
         records=records,
         animations=animations,
+        walk_speed=0x31500,
     )
 
 
@@ -165,10 +166,34 @@ def test_stationary_actions_zero_velocity_and_choreography_is_untouched():
     _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
     assert_stationary_scripts(steps_blob)
 
+
+def test_walk_actions_set_the_donor_walk_speed_in_kof_units():
+    fighter = _synthetic_fighter()
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
     compiled = compiler.compile_fighter_universal_states(fighter)
-    for walk_action in (compiler.ACT_WALK_FWD, compiler.ACT_WALK_BACK):
-        decoded = svc.decode_script(compiled.actions[walk_action], 0)
-        assert decoded[0]['command'] != compiler.CMD_VELOCITY_ZERO
+    for walk_action, sign in ((compiler.ACT_WALK_FWD, 1), (compiler.ACT_WALK_BACK, -1)):
+        expected = (sign * 0x0315 & 0xFFFF).to_bytes(2, 'big') + b'\x00\x00'
+        for decoded in (decode_action(steps_blob, walk_action),
+                        svc.decode_script(compiled.actions[walk_action], 0)):
+            assert decoded[0]['command'] == compiler.CMD_VELOCITY_SET
+            assert decoded[0]['operands'] == expected
+            assert all(step['command'] == 0x00 for step in decoded[1:])
+
+
+@pytest.mark.parametrize('speed', [0, 0x31501, 0x800000])
+def test_walk_velocity_refuses_a_missing_or_unrepresentable_donor_speed(speed):
+    fighter = _synthetic_fighter()
+    fighter.walk_speed = speed
+    with pytest.raises(ValueError):
+        compiler.walk_velocity(fighter)
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+def test_trio_walk_speed_comes_from_the_svc_walk_table():
+    rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    speeds = {table_id: svc_extract.extract_fighter(rom, table_id).walk_speed for table_id in (19, 20, 18)}
+    # Measured in MAME 0.289 (16.16): Guile 3.082 px/frame, Dhalsim 2.0, Chun-Li 3.3125.
+    assert speeds == {19: 0x31500, 20: 0x20000, 18: 0x35000}
 
 
 def test_universal_compile_zeroes_velocity_for_stationary_actions():

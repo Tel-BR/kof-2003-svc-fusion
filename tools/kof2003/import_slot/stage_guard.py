@@ -60,10 +60,11 @@ COMMAND_CHECK_RETURN = 0x0294B0     # native command-check epilogue
 INPUT_COMMIT_SITE = 0x024340        # input-scanner state commit call site (10B)
 REACTION_STATE_FLOOR = 0x00D0       # states >= $0D0 are hit/knockdown/guard-break reactions
 
-# Locomotion states whose SVC animations ($01/$02) are verified, but whose
-# step-script walk velocities (CMD_VELOCITY_SET) are unmeasured until Basic Combat.
-# Enforced by round_fighter.round_tables so no fighter walks in place with delta-x = 0.
-UNIMPLEMENTED_LOCOMOTION_STATES = frozenset({0x001, 0x002})
+# Locomotion states whose SVC animations are verified but whose step-script velocities
+# (CMD_VELOCITY_SET) are not yet measured. Enforced by round_fighter.round_tables so no
+# fighter moves in place with delta-x = 0. Walk ($001/$002) left in Basic Combat ticket 03
+# together with its measured SVC speed.
+UNIMPLEMENTED_LOCOMOTION_STATES = frozenset()
 
 # 68000 short conditional/unconditional branch opcodes (ISA constants, not game data).
 BRA = 0x60

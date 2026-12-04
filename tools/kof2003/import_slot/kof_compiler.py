@@ -440,7 +440,8 @@ _EVIDENCE_CROUCH = ('neutral down in live SVC MAME plays $15/$17/$16 on all thre
                     '(trio-runtime-bug-diagnosis 01); ' + _EVIDENCE_ENGINE)
 _EVIDENCE_IDLE = ('Standing Idle $00 measured live in SVC (special-ops-idle-stance); '
                   'standing turn $18: ' + _EVIDENCE_ENGINE)
-_EVIDENCE_WALK = _EVIDENCE_ENGINE + '; animation only, walk speed unmeasured (Basic Combat)'
+_EVIDENCE_WALK = (_EVIDENCE_ENGINE + '; walk speed from svc_extract.SVC_WALK_SPEED_TABLE ($0A695E, '
+                  'read by $017CC0), measured live in MAME 0.289 (Basic Combat ticket 03)')
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
 _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
                       '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
@@ -936,6 +937,19 @@ def compile_animation_to_step_script(
     return b''.join(encoded_steps)
 
 
+def walk_velocity(fighter: E.FighterData) -> int:
+    """The fighter's SVC walk speed as a KOF 8.8 step-script velocity.
+
+    SVC keeps the speed as 16.16 px/frame; KOF 2003's CMD_VELOCITY_SET takes 8.8 px/frame
+    (stock Ash walks at $0315, the same 3.082 px/frame as SVC Guile's $31500). A speed with
+    bits below 1/256 px, or none at all, cannot be represented and is refused.
+    """
+    speed = fighter.walk_speed
+    if not 0 < speed < 0x800000 or speed & 0xFF:
+        raise ValueError(f'{fighter.name}: SVC walk speed 0x{speed:X} is not a positive 8.8 value')
+    return speed >> 8
+
+
 def struct_pack_velocity(dx: int, dy: int) -> bytes:
     """Packs 16-bit signed dx and dy velocity words into 4-byte command operands."""
     return int(dx & 0xFFFF).to_bytes(2, 'big') + int(dy & 0xFFFF).to_bytes(2, 'big')
@@ -1082,9 +1096,9 @@ def compile_fighter_universal_states(
             snd_override = None
             snd_map = None
             if act_id == ACT_WALK_FWD:
-                vel_override = (0x0200, 0x0000)
+                vel_override = (walk_velocity(fighter), 0x0000)
             elif act_id == ACT_WALK_BACK:
-                vel_override = (-0x0180, 0x0000)
+                vel_override = (-walk_velocity(fighter), 0x0000)
 
             # Guile voice sample triggers (Tickets 11, 12, 04)
             if fighter.table_id == 19:

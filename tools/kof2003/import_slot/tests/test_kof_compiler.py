@@ -162,6 +162,7 @@ def test_short_hop_and_crouch_normal_separation():
         record_table_file=0,
         records=records,
         animations=animations,
+        walk_speed=0x31500,
     )
 
     compiled = C.compile_fighter_universal_states(fighter)
