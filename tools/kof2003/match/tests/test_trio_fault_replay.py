@@ -2,7 +2,8 @@ import pytest
 
 from match.trio_fault_replay import (
     KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME, WALK_HOLD_FRAMES,
-    assess, assess_ko, crouch_references, held_mask, read_frames, read_ko_frames,
+    assess, assess_ko, assess_push, svc_references, held_mask, read_frames, read_ko_frames,
+    read_push_frames,
 )
 
 
@@ -33,7 +34,7 @@ def capture(*events):
     return read_frames("\n".join(rows), 0, 125)
 
 
-def walk_capture(state, *, first=1, frames=WALK_HOLD_FRAMES, step_x=0x31500, first_step_x=None, tail_x=0):
+def walk_capture(state, *, first=1, frames=WALK_HOLD_FRAMES, step_x=0x29900, first_step_x=None, tail_x=0):
     """Synthetic probe: Standing Idle, `frames` frames of walk `state`, then Standing Idle again."""
     rows, x = [], 100 << 16
     for tick in range(126):
@@ -56,7 +57,7 @@ def walk_capture(state, *, first=1, frames=WALK_HOLD_FRAMES, step_x=0x31500, fir
     ("forward", 1, 1), ("back", 2, -1), ("forward-p2", 1, -1), ("back-p2", 2, 1),
 ])
 def test_walk_moves_by_the_measured_svc_speed_every_frame(name, state, sign):
-    speed = 0x31500
+    speed = 0x29900
     good = walk_capture(state, step_x=sign * speed)
     result = assess(name, good, walk_speed=speed)
     assert result.status == "PASS", result.detail
@@ -75,7 +76,7 @@ def test_walk_moves_by_the_measured_svc_speed_every_frame(name, state, sign):
 
 def test_walk_refused_by_the_guard_fails():
     refused = capture((1, dict(held=8)), (31, dict(held=0)))
-    assert assess("forward", refused, walk_speed=0x31500).status == "FAIL"
+    assert assess("forward", refused, walk_speed=0x29900).status == "FAIL"
 
 
 @pytest.mark.parametrize("action,pose,status", [(0x35, 11, "PASS"), (0x35, 99, "FAIL"), (0x3F, 11, "FAIL")])
@@ -143,7 +144,7 @@ def test_empty_donor_is_a_replay_precondition_error(tmp_path):
     program = tmp_path / "empty.bin"
     program.touch()
     with pytest.raises(ValueError, match="invalid SVC program"):
-        crouch_references(program)
+        svc_references(program)
 
 
 def ko_capture(side_name="P1", *, fighter=0x30, next_fighter=0x31, def_x=200, overrides=None):
@@ -233,3 +234,54 @@ def test_assess_ko_rejects_fallback_to_idle_and_missing_control():
 ])
 def test_held_mask_counts_only_the_probed_side(buttons, side, mask):
     assert held_mask(buttons, side) == mask
+
+
+def push_capture(walker, *, speed=3.0, contact=32.0, rest=31.8, pushee_moves=True, settle_state=0, hold=20):
+    """Synthetic two-sided probe: `walker` closes a 60 px gap, pushes, then both rest at `rest` px."""
+    rows, p1, p2 = [], 100.0, 160.0
+    for tick in range(hold + 1 + 30):
+        walking = 1 <= tick <= hold
+        if walking:
+            if walker == "P1":
+                p1 += speed
+                if p2 - p1 < contact and pushee_moves:
+                    p2 = p1 + contact - 4
+            else:
+                p2 -= speed
+                if p2 - p1 < contact and pushee_moves:
+                    p1 = p2 - contact + 4
+        elif tick > hold:
+            p2 = p1 + rest
+        p1_state = (1 << 16 | 1) if walking and walker == "P1" else settle_state if tick > hold else 0
+        p2_state = (1 << 16 | 1) if walking and walker == "P2" else 0
+        values = (255, 4 if walking and walker == "P1" else 0, 8 if walking and walker == "P2" else 0,
+                  0x30, p1_state, int(p1 * 65536), 0x1E, p2_state, int(p2 * 65536))
+        rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_push_frames("\n".join(rows), 0, hold + 30)
+
+
+@pytest.mark.parametrize("name,walker", [("push", "P1"), ("pushed", "P2")])
+def test_push_drives_the_opponent_and_rests_at_stock_contact(name, walker):
+    result = assess_push(name, push_capture(walker), hold_frames=20)
+    assert result.status == "PASS", result.detail
+
+
+@pytest.mark.parametrize("rest", [35.8, 29.5])
+def test_push_rest_gap_outside_stock_contact_fails(rest):
+    result = assess_push("push", push_capture("P1", rest=rest), hold_frames=20)
+    assert result.status == "FAIL" and "rest gap" in result.detail
+
+
+def test_push_without_moving_the_opponent_fails():
+    result = assess_push("push", push_capture("P1", pushee_moves=False, rest=31.8), hold_frames=20)
+    assert result.status == "FAIL" and "moved" in result.detail
+
+
+def test_push_that_never_reaches_contact_fails():
+    result = assess_push("push", push_capture("P1", speed=0.5), hold_frames=20)
+    assert result.status == "FAIL" and "never came within" in result.detail
+
+
+def test_push_that_does_not_recover_fails():
+    result = assess_push("pushed", push_capture("P2", settle_state=1 << 16 | 1), hold_frames=20)
+    assert result.status == "FAIL" and "Standing Idle" in result.detail

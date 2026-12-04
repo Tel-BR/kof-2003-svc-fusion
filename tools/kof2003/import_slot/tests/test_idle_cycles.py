@@ -18,6 +18,7 @@ import guile_round  # noqa: E402
 import idle_cycle  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 CHUNLI_TABLE, CHUNLI_INTRO = 18, 352  # chunli_round keeps these inline in prepare()
@@ -45,7 +46,7 @@ def cycles(program):
     result = {}
     for name, table in TABLES.items():
         fighter = svc_extract.extract_fighter(program, table)
-        _, steps = round_fighter.round_tables(fighter, INTROS[name])
+        _, steps = round_fighter.round_tables(fighter, INTROS[name], ground=GROUND_REFERENCE)
         result[name] = idle_cycle.compiled_idle_cycle(steps)
     return result
 

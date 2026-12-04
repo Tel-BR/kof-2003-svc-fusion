@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import sleep
 
 import kof_compiler as compiler
 import match_install as match
@@ -12,16 +11,16 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-# States installed through the current Import Stage (Standing Idle, walk with its measured
-# SVC speed, Neutral Crouch, approved Multi-Shift tag choreography, and KO fall / lie-down /
-# next-teammate entry).
-POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x38, 0x39, 0x3F, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
-# Walk actions start with CMD_VELOCITY_SET at the SVC speed: forward positive, back negative.
-WALK_DIRECTIONS = {compiler.ACT_WALK_FWD: 1, compiler.ACT_WALK_BACK: -1}
+# Standing Idle, ground movement, Neutral Crouch, tag choreography and KO/team entry.
+POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x023, 0x024, 0x038, 0x039, 0x03F,
+                          0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
 
 
-def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, ko_sound_word=None):
+def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_step=None,
+                 ko_sound_word=None):
     """Compile installed states, entrance and optional Route F intro voice.
+
+    ground holds the original KOF 2003 pushboxes, run and backstep reference.
 
     ko_sound_word is accepted for declaration parity (sound.bin) and reserved for the
     round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
@@ -37,7 +36,7 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, 
         names = ', '.join(f'${state:03X}' for state in unmeasured)
         raise ValueError(f'unmeasured locomotion physics for state {names}: keep guarded until Basic Combat')
     handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
-    actions = {compiler.ACT_PUSHBOX_SET: compiler.build_action_3ff_pushbox_set(fighter)}
+    actions = {compiler.ACT_PUSHBOX_SET: ground.pushboxes}
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
@@ -46,14 +45,17 @@ def round_tables(fighter, intro_animation, *, sound_word=None, voice_step=None, 
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
-            loop = spec.loop and action not in compiler.ONE_SHOT_POSTURE_ACTIONS
-            velocity = None
-            if action in WALK_DIRECTIONS:
-                velocity = (WALK_DIRECTIONS[action] * compiler.walk_velocity(fighter), 0)
-            actions[action] = compiler.compile_animation_to_step_script(
+            loop = spec.loop and action not in compiler.ONE_SHOT_ACTIONS
+            command = compiler.ground_motion_command(fighter, action, ground.motion)
+            script = compiler.compile_animation_to_step_script(
                 animation, fighter, action, loop=loop, sound_map={},
-                velocity_override=velocity,
-                stop_motion=action in compiler.STATIONARY_ACTIONS)
+                sound_override=compiler.stock_movement_sound(action, ground.motion),
+                stop_motion=action in compiler.STATIONARY_ACTIONS,
+                step_commands={0: command} if command else None,
+                box_kinds=compiler.box_kinds_for(action))
+            if action == compiler.ACT_RUN_LOOP:
+                script = compiler.preserve_stock_run_cadence(script, ground.motion)
+            actions[action] = script
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
     intro_script = compiler.compile_animation_to_step_script(
@@ -103,22 +105,9 @@ def round_palettes(program, table):
     return palettes
 
 
-def publish_prepared_directory(staged, output):
-    # Windows scanners can briefly hold a newly written ROM open.
-    for delay in (0.1, 0.3, 0.7):
-        try:
-            staged.rename(output)
-            return
-        except PermissionError as error:
-            if getattr(error, 'winerror', None) not in (5, 32) or output.exists():
-                raise
-            sleep(delay)
-    staged.rename(output)
-
-
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
-                  ko_sound_word=None):
+                  ground, ko_sound_word=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
@@ -141,7 +130,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     source_pairs = range(first // pair_tiles, last // pair_tiles + 1)
     if set(source_pairs) != set(pairs):
         raise ValueError(f'{fighter.name}: the supplied graphics pairs do not cover its tiles')
-    state, steps = round_tables(fighter, intro_animation, voice_step=voice_step,
+    state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
                                 ko_sound_word=ko_sound_word if voice else None)
     destination = first + tile_shift
@@ -197,4 +186,4 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                     low = max(first - index * pair_tiles, 0)
                     high = min(last + 1 - index * pair_tiles, pair_tiles)
                     output_chip.write(chip[low * 64:high * 64])
-        publish_prepared_directory(staged, output)
+        match.publish_prepared_directory(staged, output)

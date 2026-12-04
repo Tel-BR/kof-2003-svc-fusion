@@ -14,6 +14,7 @@ import guile_round  # noqa: E402
 import match_install as match  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 INTRO = 0x0370
@@ -34,12 +35,12 @@ def sounds_by_action(steps):
 
 
 def test_without_the_voice_every_script_is_silent(guile):
-    _, steps = guile_round.round_tables(guile)
+    _, steps = guile_round.round_tables(guile, ground=GROUND_REFERENCE)
     assert all(sound is None for sounds in sounds_by_action(steps).values() for sound in sounds)
 
 
 def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
-    _, steps = guile_round.round_tables(guile, voice=True)
+    _, steps = guile_round.round_tables(guile, voice=True, ground=GROUND_REFERENCE)
     scripts = sounds_by_action(steps)
     # SVC animation 348 places its sound command between display frames 0 and 1.
     assert scripts[INTRO][:3] == [None, 0xE001, None]
@@ -47,7 +48,7 @@ def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
 
 
 def test_the_voice_changes_nothing_but_the_sound_trigger(guile):
-    state, silent = guile_round.round_tables(guile)
-    voiced_state, voiced = guile_round.round_tables(guile, voice=True)
+    state, silent = guile_round.round_tables(guile, ground=GROUND_REFERENCE)
+    voiced_state, voiced = guile_round.round_tables(guile, voice=True, ground=GROUND_REFERENCE)
     assert voiced_state == state
     assert len(voiced) == len(silent) + 2

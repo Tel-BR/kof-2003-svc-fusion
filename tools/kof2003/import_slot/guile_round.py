@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from prepare_route_f import trio_intro_word, trio_ko_word
+import kof_compiler
 import round_fighter
 import svc_solo_slice as svc
 
@@ -18,8 +19,9 @@ STEP_ADDRESS = 0x806000
 POSTURE_AND_TAG_STATES = round_fighter.POSTURE_AND_TAG_STATES
 
 
-def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False):
-    return round_fighter.round_tables(fighter, intro_animation, voice_step=VOICE_STEP,
+def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False, *, ground):
+    return round_fighter.round_tables(fighter, intro_animation, ground=ground,
+                                      voice_step=VOICE_STEP,
                                       sound_word=trio_intro_word(SLOT) if voice else None,
                                       ko_sound_word=trio_ko_word(SLOT) if voice else None)
 
@@ -28,24 +30,27 @@ def round_palettes(program):
     return round_fighter.round_palettes(program, SVC_TABLE)
 
 
-def prepare(svc_program, odd, even, selection_roms, output, voice=False):
+def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground):
     round_fighter.prepare_round(
         svc_program, {2: (odd, even)}, selection_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x56000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7200, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
-        ko_sound_word=trio_ko_word(SLOT))
+        ko_sound_word=trio_ko_word(SLOT), ground=ground)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('svc_program', 'odd', 'even', 'selection_roms', 'output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--kof-program', type=Path, required=True,
+                        help='stock KOF 2003 program (271-pd.bin) holding the ground movement reference')
     parser.add_argument('--voice', action='store_true',
                         help="play the round-start voice from route-f.bin")
     args = parser.parse_args()
     try:
         prepare(args.svc_program, args.odd, args.even, args.selection_roms, args.output,
-                voice=args.voice)
+                voice=args.voice,
+                ground=kof_compiler.stock_ground_reference(args.kof_program.read_bytes()))
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f'Cannot prepare Guile: {error}\n')

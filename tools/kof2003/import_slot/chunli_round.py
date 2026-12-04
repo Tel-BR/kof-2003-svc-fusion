@@ -3,29 +3,33 @@ import argparse
 from pathlib import Path
 
 from prepare_route_f import trio_intro_word, trio_ko_word
+import kof_compiler
 import round_fighter
 
 
 SLOT = 0x32
 
 
-def prepare(program, svc_dir, existing_roms, output, voice=True):
+def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground):
     pairs = {index: tuple(svc_dir / f'269-c{number}r.c{number}' for number in numbers)
              for index, numbers in ((1, (3, 4)), (2, (5, 6)))}
     round_fighter.prepare_round(
         program, pairs, existing_roms, output, slot=SLOT, table=18, intro_animation=352,
         fixed=0x5C000, bank=0x700000, steps_at=0x709000, palette_index=0x7280,
         tile_shift=0x50000, voice_step=5, sound_word=trio_intro_word(SLOT), voice=voice,
-        ko_sound_word=trio_ko_word(SLOT))
+        ko_sound_word=trio_ko_word(SLOT), ground=ground)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('svc_program', 'svc_dir', 'existing_roms', 'output'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--kof-program', type=Path, required=True,
+                        help='stock KOF 2003 program (271-pd.bin) holding the ground movement reference')
     parser.add_argument('--no-voice', action='store_true', help="build an unvoiced control declaration")
     args = parser.parse_args()
     try:
-        prepare(args.svc_program, args.svc_dir, args.existing_roms, args.output, voice=not args.no_voice)
+        prepare(args.svc_program, args.svc_dir, args.existing_roms, args.output, voice=not args.no_voice,
+                ground=kof_compiler.stock_ground_reference(args.kof_program.read_bytes()))
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f'Cannot prepare Chun-Li: {error}\n')

@@ -5,7 +5,7 @@ tables (Table 0..36), extracting:
 - Animation script trees (opcodes, frame durations, loop/hold end conditions)
 - 6-byte pose record arrays (X/Y offsets, pose numbers, multi-layer chain bit 13, flip flags)
 - Hardware sprite pose descriptors from pose tables (Bank n=1)
-- Collision box definitions (Slot 0 pushbox, Slots 1-2 hurtboxes, Slot 3 attack hitbox)
+- Collision box definitions (slot 0 holds attack kinds, slots 1-3 hurt kinds; front at -x)
 - Sound trigger codes (Opcode 0xFC)
 - Velocity and position displacement steps (Opcode 0xFB)
 - Child object / projectile / spark spawn parameters (Opcode 0xFA)
@@ -137,12 +137,12 @@ def read_s8(data: bytes, offset: int) -> int:
 # -----------------------------------------------------------------------------
 @dataclass
 class CollisionBox:
-    slot: int               # 0: push, 1: hurt high, 2: hurt low, 3: hit
+    slot: int               # 0: attack kinds only; 1-3: hurt kinds (1 head, 2 body, ...)
     kind: int               # Raw category/kind byte
-    x: int                  # Signed X offset in pixels
-    y: int                  # Signed Y offset in pixels
-    w: int                  # Box width in pixels
-    h: int                  # Box height in pixels
+    x: int                  # Signed center offset in two-pixel units (front is -x)
+    y: int                  # Signed center offset in two-pixel units (up is -y)
+    w: int                  # Half-width in pixels
+    h: int                  # Half-height in pixels
     raw_hex: str            # 6-byte raw hex string
 
     @classmethod

@@ -875,6 +875,21 @@ def prepare_round_intros(program: bytes, declarations: list[Path]):
     }
 
 
+def publish_prepared_directory(staged: Path, output: Path) -> None:
+    # Windows scanners can briefly hold a newly written ROM open.
+    from time import sleep
+
+    for delay in (0.1, 0.3, 0.7):
+        try:
+            staged.rename(output)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32) or output.exists():
+                raise
+            sleep(delay)
+    staged.rename(output)
+
+
 def _publish(output: Path, program: bytes, metadata: dict) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='.match-', dir=output.parent) as temporary:
@@ -884,7 +899,7 @@ def _publish(output: Path, program: bytes, metadata: dict) -> None:
         (staged / 'metadata.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n', encoding='utf-8')
         if output.exists():
             raise FileExistsError(f'output {output} already exists; choose a new directory')
-        staged.rename(output)
+        publish_prepared_directory(staged, output)
 
 
 def main(argv=None):

@@ -28,6 +28,7 @@ REPLAYS = {GUILE: (GUILE, CHUNLI), DHALSIM: (DHALSIM, DHALSIM), CHUNLI: (CHUNLI,
 # Palette word the engine reports for each fighter at the tested (default) colour selection.
 PALETTES = {GUILE: "0070", DHALSIM: "0072", CHUNLI: "0070"}
 SVC_PROGRAM = ROOT / "private/work/decryption-mame/results/svc-program-mame/maincpu.bin"
+STOCK_PROGRAM = ROOT / "private/work/decryption-mame/results/kof2003-port/271-pd.bin"
 SVC_TABLES = {GUILE: 19, DHALSIM: 20, CHUNLI: 18}
 INTRO_ANIMATIONS = {GUILE: 348, DHALSIM: 348, CHUNLI: 352}
 
@@ -35,13 +36,15 @@ INTRO_ANIMATIONS = {GUILE: 348, DHALSIM: 348, CHUNLI: 352}
 def declared_cycles(svc_program):
     """Fighter id -> the Standing Idle steps the round tables declare."""
     import idle_cycle
+    import kof_compiler
     import round_fighter
     import svc_extract
     program = svc_extract.load_svc_rom(Path(svc_program))
+    ground = kof_compiler.stock_ground_reference(STOCK_PROGRAM.read_bytes())
     cycles = {}
     for fighter, table in SVC_TABLES.items():
         _, steps = round_fighter.round_tables(svc_extract.extract_fighter(program, table),
-                                              INTRO_ANIMATIONS[fighter])
+                                              INTRO_ANIMATIONS[fighter], ground=ground)
         cycles[fighter] = idle_cycle.compiled_idle_cycle(steps)
     return cycles
 

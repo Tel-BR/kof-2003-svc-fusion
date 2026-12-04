@@ -3,7 +3,7 @@
 Validates:
 1. Ground reference & displacement normalization (signed 8-bit, 2-pixel units).
 2. Collision box translation (SVC 4-box format -> KOF 2003 6-byte records).
-3. Action $3FF pushbox set generation.
+3. Stock universal Action $3FF pushbox set reading.
 4. Short-hop vs. crouch normal separation (preventing $025BDC animation mixup).
 5. Universal State Machine coverage (121 states, zero unhandled fallbacks).
 6. Full compilation and round-trip decoding on Guile (Table 19) and Hugo (Table 26).
@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import kof_compiler as C
 import svc_extract as E
 import svc_solo_slice as S
+from pushbox_fixture import PUSHBOX_SET
 
 SVC_ROM_PATH = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 
@@ -47,52 +48,86 @@ def test_normalize_displacement_ground_reference():
     assert C.normalize_displacement(400, 500) == (127, -128)
 
 
-def test_translate_collision_box():
-    """Verify translation of SVC CollisionBox into KOF 2003 6-byte record."""
-    # Slot 1: Hurtbox High
-    svc_box1 = E.CollisionBox(slot=1, kind=1, x=-4, y=-50, w=20, h=30, raw_hex='fd05...')
-    slot, b_data = C.translate_collision_box(svc_box1)
+def _box(slot, kind, x, y, w, h):
+    return E.CollisionBox(slot=slot, kind=kind, x=x, y=y, w=w, h=h, raw_hex='')
+
+
+def _signed(byte):
+    return byte - 256 if byte > 127 else byte
+
+
+def test_translate_collision_box_mirrors_x_and_maps_hurt_kinds_by_svc_kind():
+    """SVC puts the front at -x and up at -y; stock KOF 2003 puts both at +. Kinds follow SVC's kind."""
+    slot, record = C.translate_collision_box(_box(1, 1, -7, -49, 15, 13))
     assert slot == 1
-    assert len(b_data) == 6
-    assert b_data[0] == C.BOX_KIND_HURT_HIGH  # 0x01
-    assert b_data[1] == 0xFF                 # Defensive
-    assert int.from_bytes(b_data[2:3], 'big', signed=True) == -4
-    assert b_data[3] == 50                   # abs(y)
-    assert b_data[4] == 20                   # half_w
-    assert b_data[5] == 30                   # half_h
+    assert record[0] == C.BOX_KIND_HURT_HIGH and record[1] == C.ATTACK_INDEX_DEFENSIVE
+    assert (_signed(record[2]), record[3], record[4], record[5]) == (7, 49, 15, 13)
 
-    # Slot 3: Attack Hitbox
-    svc_box3 = E.CollisionBox(slot=3, kind=2, x=15, y=-45, w=25, h=15, raw_hex='fd07...')
-    slot, b_data = C.translate_collision_box(svc_box3, attack_index=0)
+    # A body box in slot 3 stays a body box (it was compiled as an attack-flavoured kind $05).
+    slot, record = C.translate_collision_box(_box(3, 2, 11, -23, 19, 43))
     assert slot == 3
-    assert b_data[0] == C.BOX_KIND_ATTACK     # 0x05
-    assert b_data[1] == 0x00                 # Attack property index
-    assert int.from_bytes(b_data[2:3], 'big', signed=True) == 15
-    assert b_data[3] == 45
-    assert b_data[4] == 25
-    assert b_data[5] == 15
+    assert record[0] == C.BOX_KIND_HURT_LOW and record[1] == C.ATTACK_INDEX_DEFENSIVE
+    assert (_signed(record[2]), record[3], record[4], record[5]) == (-11, 23, 19, 43)
 
 
-def test_action_3ff_pushbox_set_generation():
-    """Verify that build_action_3ff_pushbox_set generates a valid 4-pushbox step."""
-    synthetic_fighter = E.FighterData(
-        table_id=99,
-        name='Synthetic Fighter',
-        record_table_cpu=0,
-        record_table_file=0,
-    )
-    script = C.build_action_3ff_pushbox_set(synthetic_fighter)
-    assert len(script) > 0
+@pytest.mark.parametrize('box', [
+    _box(0, 12, -27, -31, 19, 17),   # SVC slot 0 holds attack kinds: they arrive with normals
+    _box(1, 8, 3, -9, 33, 17),       # a KO kind outside a KO context
+    _box(2, 3, 3, -21, 13, 15),      # a hurt kind with no measured stock counterpart yet
+])
+def test_translate_collision_box_refuses_kinds_without_a_measured_counterpart(box):
+    with pytest.raises(ValueError, match='kind'):
+        C.translate_collision_box(box)
 
-    decoded = S.decode_script(script, 0)
-    assert len(decoded) == 1
-    step = decoded[0]
-    assert step['control_a'] & C.END_HOLD
-    # All 4 boxes present
-    assert len(step['boxes']) == 4
-    for slot in range(4):
-        assert slot in step['boxes']
-        assert len(step['boxes'][slot]) == 6
+
+def test_translate_collision_box_uses_the_kind_map_of_its_context():
+    slot, record = C.translate_collision_box(_box(2, 23, 3, -9, 49, 17), C.SVC_KO_SETTLE_KINDS)
+    assert slot == 2 and record[0] == C.SVC_KO_SETTLE_KINDS[23]
+    with pytest.raises(ValueError, match='kind'):
+        C.translate_collision_box(_box(1, 1, 3, -47, 13, 15), C.SVC_KO_SETTLE_KINDS)
+
+
+@pytest.mark.parametrize('box', [_box(1, 1, -128, -46, 12, 12), _box(1, 1, 0, 0x7F + 2, 12, 12)])
+def test_translate_collision_box_refuses_geometry_kof_cannot_hold(box):
+    with pytest.raises(ValueError):
+        C.translate_collision_box(box)
+
+
+def _program_with_pushbox_sets(sets_by_fighter):
+    """Invented program: a step directory per fighter whose Action $3FF is the given script."""
+    table = S.STEP_DIRECTORIES
+    data = bytearray(b'\xff' * (table + 0x100 + 0x1000 * len(sets_by_fighter)))
+    for fighter, script in enumerate(sets_by_fighter):
+        base = table + 0x100 + 0x1000 * fighter
+        data[table + 4 * fighter:table + 4 * fighter + 4] = (base - table).to_bytes(4, 'big')
+        data[base + 2 * C.ACT_PUSHBOX_SET:base + 2 * C.ACT_PUSHBOX_SET + 2] = (0x400).to_bytes(2, 'big')
+        data[base + 0x800:base + 0x800 + len(script)] = script
+    return bytes(data)
+
+
+def test_stock_universal_pushbox_set_is_the_set_most_stock_fighters_share():
+    from pushbox_fixture import pushbox_step
+    variant = S.encode_step(pushbox_step(widths=(20, 12, 13, 14)))
+    # Each stock fighter's step shows its own pose: only the boxes and flags are shared.
+    own_poses = [S.encode_step(pushbox_step(pose=(0xC000 | fighter, -fighter, 50), duration=1 + fighter % 6,
+                                            flags=bytes([0, fighter % 4, 0, 0]), command=2 * (fighter % 2)))
+                 for fighter in range(30)]
+    result = C.stock_universal_pushbox_set(_program_with_pushbox_sets(own_poses + [variant] * 6))
+    assert result == PUSHBOX_SET
+
+
+def test_stock_universal_pushbox_set_refuses_without_a_majority():
+    from pushbox_fixture import pushbox_step
+    variant = S.encode_step(pushbox_step(widths=(20, 12, 13, 14)))
+    with pytest.raises(ValueError, match='majority'):
+        C.stock_universal_pushbox_set(_program_with_pushbox_sets([PUSHBOX_SET, variant] * 18))
+
+
+def test_stock_universal_pushbox_set_refuses_a_set_that_is_not_four_pushboxes():
+    from pushbox_fixture import pushbox_step
+    not_push = S.encode_step(pushbox_step(kind=0x01))
+    with pytest.raises(ValueError, match='pushbox'):
+        C.stock_universal_pushbox_set(_program_with_pushbox_sets([not_push] * 36))
 
 
 def test_compile_synthetic_animation_roundtrip():
@@ -229,7 +264,7 @@ def test_compile_guile_table_19():
     rom = E.load_svc_rom(SVC_ROM_PATH)
     guile = E.extract_fighter(rom, 19)
 
-    compiled = C.compile_fighter_universal_states(guile)
+    compiled = C.compile_fighter_universal_states(guile, pushbox_set=PUSHBOX_SET)
     assert compiled.table_id == 19
     assert compiled.name == 'Guile'
     assert compiled.total_actions >= 120
@@ -253,10 +288,8 @@ def test_compile_guile_table_19():
     assert len(walk_steps) == 6
     assert walk_steps[-1]['control_a'] & C.END_RESTART
 
-    # Verify Action $3FF pushbox
-    pbox_steps = S.decode_script(compiled.pushbox_set, 0)
-    assert len(pbox_steps) == 1
-    assert len(pbox_steps[0]['boxes']) == 4
+    # Action $3FF is the stock universal set it was given
+    assert compiled.actions[C.ACT_PUSHBOX_SET] == PUSHBOX_SET
 
 
 @pytest.mark.skipif(not SVC_ROM_PATH.exists(), reason="SVC Chaos maincpu.bin not present in private/")
@@ -315,7 +348,7 @@ def test_compile_fighter_complete_with_specials():
     """Verify that compile_fighter compiles universal states and special actions for Guile and Hugo."""
     rom = E.load_svc_rom(SVC_ROM_PATH)
     guile = E.extract_fighter(rom, 19)
-    compiled_g = C.compile_fighter(guile)
+    compiled_g = C.compile_fighter(guile, pushbox_set=PUSHBOX_SET)
     assert compiled_g.total_actions == 269
     assert 0x00A0 in compiled_g.actions  # Sonic Boom A
     assert 0x00A1 in compiled_g.actions  # Sonic Boom C
@@ -323,7 +356,7 @@ def test_compile_fighter_complete_with_specials():
     assert 0x0390 in compiled_g.actions  # Sonic Boom Projectile
 
     hugo = E.extract_fighter(rom, 26)
-    compiled_h = C.compile_fighter(hugo)
+    compiled_h = C.compile_fighter(hugo, pushbox_set=PUSHBOX_SET)
     assert compiled_h.total_actions == 263
     assert 0x00A0 in compiled_h.actions  # Giant Palm Bomber Light
     assert 0x00A2 in compiled_h.actions  # Monster Lariat Light

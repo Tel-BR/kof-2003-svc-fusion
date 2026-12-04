@@ -12,6 +12,7 @@ import chunli_round
 import intro_voice
 import match_install as match
 import svc_solo_slice as svc
+from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 PRIVATE = ROOT / 'private'
 DONOR = PRIVATE / 'work/decryption-mame/results'
@@ -24,7 +25,7 @@ def test_chunli_round_declaration_preserves_both_chips_and_plays_salute_then_sta
         pytest.skip('requires private SVC donor and approved Guile candidate')
     with TemporaryDirectory(dir=PRIVATE) as tmp:
         output = Path(tmp) / 'chunli'
-        chunli_round.prepare(program, DONOR / 'svc-port', BASE, output)
+        chunli_round.prepare(program, DONOR / 'svc-port', BASE, output, ground=GROUND_REFERENCE)
         fighter = match.load_declaration(output / 'declaration.json')
         assert fighter.slot == 0x32
         steps = fighter.blobs['steps']

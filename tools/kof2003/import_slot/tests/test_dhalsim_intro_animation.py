@@ -27,6 +27,7 @@ import kof_compiler as C  # noqa: E402
 import map_intro_opponent as M  # noqa: E402
 import svc_extract as E  # noqa: E402
 import svc_solo_slice as S  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE, PUSHBOX_SET  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 
@@ -144,7 +145,8 @@ def test_dhalsim_install_slice_free_space_and_idempotence():
     prom = _mock_program()
     prom[0x710000:0x711000] = b'\x00' * 0x1000  # occupied run the installer must skip
     before = bytes(prom)  # install_fighter_slice mutates in place; keep the pre-state
-    result, log, compiled = C.install_fighter_slice(prom, svc_raw, table_id=20, fighter_id=0x31)
+    result, log, compiled = C.install_fighter_slice(prom, svc_raw, table_id=20, fighter_id=0x31,
+                                                   pushbox_set=PUSHBOX_SET, ground_motion=GROUND_REFERENCE.motion)
 
     # Frames occupy the fighter's own bank window, not the shared frame bank.
     assert result[0x700000:0x700100] != b'\xff' * 0x100
@@ -170,7 +172,7 @@ def test_dhalsim_install_slice_free_space_and_idempotence():
     # A fresh identical input produces a byte-identical image (deterministic install).
     prom2 = _mock_program()
     prom2[0x710000:0x711000] = b'\x00' * 0x1000
-    result2, _, _ = C.install_fighter_slice(prom2, svc_raw, table_id=20, fighter_id=0x31)
+    result2, _, _ = C.install_fighter_slice(prom2, svc_raw, table_id=20, fighter_id=0x31, pushbox_set=PUSHBOX_SET, ground_motion=GROUND_REFERENCE.motion)
     assert bytes(result2) == bytes(result)
 
 

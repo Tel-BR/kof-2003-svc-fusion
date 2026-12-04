@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from shutil import copyfile
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -105,7 +106,11 @@ def link_roms_without_route_f(source_roms, destination):
     for item in source_roms.iterdir():
         if item.name == 'route-f.bin':
             continue
-        os.link(item, destination / item.name)
+        target = destination / item.name
+        try:
+            os.link(item, target)
+        except PermissionError:
+            copyfile(item, target)
     return destination
 
 

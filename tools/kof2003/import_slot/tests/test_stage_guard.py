@@ -17,6 +17,7 @@ import match_install as match  # noqa: E402
 import round_fighter  # noqa: E402
 import round_intro  # noqa: E402
 import stage_guard  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 
 @pytest.fixture
@@ -128,7 +129,7 @@ def _handler_at(state_blob: bytes, state_id: int) -> int:
 def test_round_tables_routes_installed_states_and_guards_unimplemented_states():
     from test_round_fighter import _synthetic_fighter
 
-    state_blob, steps_blob = round_fighter.round_tables(_synthetic_fighter(), intro_animation=348)
+    state_blob, steps_blob = round_fighter.round_tables(_synthetic_fighter(), intro_animation=348, ground=GROUND_REFERENCE)
     matrix = compiler.build_universal_state_matrix()
 
     # Installed posture, tag and round-intro states keep their authentic handlers.
@@ -158,7 +159,7 @@ def test_round_tables_routes_installed_states_and_guards_unimplemented_states():
 def test_round_tables_refuses_a_locomotion_state_that_is_still_guarded(monkeypatch):
     monkeypatch.setattr(stage_guard, 'UNIMPLEMENTED_LOCOMOTION_STATES', frozenset({0x002}))
     with pytest.raises(ValueError, match=r'unmeasured locomotion physics.*\$002'):
-        round_fighter.round_tables(None, intro_animation=348)
+        round_fighter.round_tables(None, intro_animation=348, ground=GROUND_REFERENCE)
 
 
 def test_prepare_round_intros_and_single_slot_register_install_stage_guard():

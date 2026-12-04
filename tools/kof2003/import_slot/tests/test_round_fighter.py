@@ -1,5 +1,6 @@
 """Tests for round_fighter.round_tables and kof_compiler posture/switch step scripts."""
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import kof_compiler as compiler  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE, PUSHBOX_SET  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 
@@ -49,6 +51,12 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x17: (True, [7]),
         0x18: (False, [5, 5]),
         0x19: (False, [3, 4]),
+        0x2D: (False, [2]),
+        0x2E: (False, [4, 4]),
+        0x2F: (False, [2]),
+        0x30: (False, [2]),
+        0x31: (False, [6, 6]),
+        0x32: (False, [2]),
         0x11B: (False, [9, 2]),
         0x11F: (False, [4, 2]),
         0x135: (False, [4]),
@@ -87,19 +95,19 @@ def _synthetic_fighter() -> svc_extract.FighterData:
             is_loop=is_loop,
         )
     return svc_extract.FighterData(
-        table_id=99,
+        table_id=19,
         name='Synthetic',
         record_table_cpu=0,
         record_table_file=0,
         records=records,
         animations=animations,
-        walk_speed=0x31500,
+        walk_speed=0x29900,
     )
 
 
 def test_turn_actions_hold_on_completion_while_idle_postures_loop():
     fighter = _synthetic_fighter()
-    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
 
     stand_idle = decode_action(steps_blob, compiler.ACT_IDLE)
     crouch_idle = decode_action(steps_blob, compiler.ACT_CROUCH_IDLE)
@@ -120,6 +128,26 @@ def test_turn_actions_hold_on_completion_while_idle_postures_loop():
     assert compiled_stand_turn[-1]['control_a'] & svc.END_HOLD
     assert compiled_crouch_turn[-1]['control_a'] & svc.END_HOLD
     assert [step['duration'] for step in compiled_crouch_turn] == [3, 4]
+
+
+def test_running_preserves_donor_poses_and_stock_sound_cadence():
+    fighter = _synthetic_fighter()
+    # A deliberately different period from the eight-tick synthetic donor cycle.
+    stock = replace(GROUND_REFERENCE.motion, run_sound=1234, run_sound_period=7, backstep_sound=1235)
+    _, scripts = round_fighter.round_tables(fighter, 348, ground=replace(GROUND_REFERENCE, motion=stock))
+    run = decode_action(scripts, compiler.ACT_RUN_LOOP)
+    played = []
+    poses = []
+    for step in run:
+        if step['sound'] is not None:
+            played.append((len(poses), step['sound']))
+        poses.extend([step['layers'][0][0] & 0x3FF] * step['duration'])
+    donor = [fighter.records[step.record_index].pose_num for step in fighter.animations[0x2E].steps if step.is_frame]
+    assert poses == ([donor[0]] * 4 + [donor[1]] * 4) * 7
+    assert played == [(tick, 1234) for tick in range(0, 56, 7)]
+    assert run[-1]['control_a'] & svc.END_RESTART
+    hop = decode_action(scripts, compiler.ACT_BACKSTEP_HOP)
+    assert [(step['command'], step['sound']) for step in hop] == [(compiler.CMD_LAUNCH_ARC, 1235), (0, None)]
 
 
 # Fighters keep the horizontal speed of the tag-in leap when it lands, so every stationary
@@ -163,16 +191,16 @@ def assert_stationary_scripts(steps_blob):
 
 def test_stationary_actions_zero_velocity_and_choreography_is_untouched():
     fighter = _synthetic_fighter()
-    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
     assert_stationary_scripts(steps_blob)
 
 
 def test_walk_actions_set_the_donor_walk_speed_in_kof_units():
     fighter = _synthetic_fighter()
-    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
     compiled = compiler.compile_fighter_universal_states(fighter)
     for walk_action, sign in ((compiler.ACT_WALK_FWD, 1), (compiler.ACT_WALK_BACK, -1)):
-        expected = (sign * 0x0315 & 0xFFFF).to_bytes(2, 'big') + b'\x00\x00'
+        expected = (sign * 0x0299 & 0xFFFF).to_bytes(2, 'big') + b'\x00\x00'
         for decoded in (decode_action(steps_blob, walk_action),
                         svc.decode_script(compiled.actions[walk_action], 0)):
             assert decoded[0]['command'] == compiler.CMD_VELOCITY_SET
@@ -180,7 +208,7 @@ def test_walk_actions_set_the_donor_walk_speed_in_kof_units():
             assert all(step['command'] == 0x00 for step in decoded[1:])
 
 
-@pytest.mark.parametrize('speed', [0, 0x31501, 0x800000])
+@pytest.mark.parametrize('speed', [0, 0x29901, 0x800000])
 def test_walk_velocity_refuses_a_missing_or_unrepresentable_donor_speed(speed):
     fighter = _synthetic_fighter()
     fighter.walk_speed = speed
@@ -191,9 +219,10 @@ def test_walk_velocity_refuses_a_missing_or_unrepresentable_donor_speed(speed):
 @pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
 def test_trio_walk_speed_comes_from_the_svc_walk_table():
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
-    speeds = {table_id: svc_extract.extract_fighter(rom, table_id).walk_speed for table_id in (19, 20, 18)}
-    # Measured in MAME 0.289 (16.16): Guile 3.082 px/frame, Dhalsim 2.0, Chun-Li 3.3125.
-    assert speeds == {19: 0x31500, 20: 0x20000, 18: 0x35000}
+    for table_id in (19, 20, 18):
+        address = 0x0A695E + table_id * 4
+        expected = int.from_bytes(rom[address:address + 4], 'big')
+        assert svc_extract.extract_fighter(rom, table_id).walk_speed == expected
 
 
 def test_universal_compile_zeroes_velocity_for_stationary_actions():
@@ -209,7 +238,7 @@ def test_universal_compile_zeroes_velocity_for_stationary_actions():
 def test_trio_round_tables_brake_landing_and_hold_turns(table_id, intro_anim):
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
     fighter = svc_extract.extract_fighter(rom, table_id)
-    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro_anim)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE)
     assert_stationary_scripts(steps_blob)
 
     for turn_action in (compiler.ACT_STAND_TURN, compiler.ACT_CROUCH_TURN):
@@ -226,7 +255,7 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
     fighter = svc_extract.extract_fighter(rom, table_id)
     state_blob, steps_blob = round_fighter.round_tables(
-        fighter, intro_animation=intro_anim, ko_sound_word=ko_word)
+        fighter, intro_animation=intro_anim, ko_sound_word=ko_word, ground=GROUND_REFERENCE)
 
     def poses_of(anim_id):
         return [fighter.records[st.record_index].pose_num
@@ -272,3 +301,57 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     assert sum(st['duration'] for st in land) == 3
     assert land[0]['command'] == compiler.CMD_VELOCITY_ZERO
     assert land[-1]['control_a'] & svc.END_HOLD
+
+
+def _with_idle_boxes(fighter, *boxes):
+    """Put SVC box commands before the first display frame of Standing Idle $00."""
+    animation = fighter.animations[0x00]
+    commands = [svc_extract.ScriptStep(step_index=0, cpu_addr=0, file_offset=0, is_frame=False,
+                                       opcode=svc_extract.OP_BOX, box=box) for box in boxes]
+    animation.steps[:0] = commands
+    return fighter
+
+
+def test_round_tables_declares_the_stock_pushbox_set_unchanged():
+    _, steps_blob = round_fighter.round_tables(_synthetic_fighter(), intro_animation=348,
+                                               ground=GROUND_REFERENCE)
+    offset = 2 * svc.word(steps_blob, 2 * compiler.ACT_PUSHBOX_SET)
+    assert steps_blob[offset:offset + len(PUSHBOX_SET)] == PUSHBOX_SET
+
+
+def test_round_tables_mirror_svc_hurt_boxes_into_kof_space():
+    fighter = _with_idle_boxes(
+        _synthetic_fighter(),
+        svc_extract.CollisionBox(slot=1, kind=1, x=-7, y=-49, w=15, h=13, raw_hex=''),
+        svc_extract.CollisionBox(slot=3, kind=2, x=11, y=-23, w=19, h=43, raw_hex=''),
+    )
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
+    boxes = decode_action(steps_blob, compiler.ACT_IDLE)[0]['boxes']
+    assert boxes[1] == bytes([compiler.BOX_KIND_HURT_HIGH, 0xFF, 7, 49, 15, 13])
+    assert boxes[3] == bytes([compiler.BOX_KIND_HURT_LOW, 0xFF, (-11) & 0xFF, 23, 19, 43])
+
+
+def test_round_tables_refuse_an_svc_attack_box_in_an_installed_state():
+    fighter = _with_idle_boxes(
+        _synthetic_fighter(),
+        svc_extract.CollisionBox(slot=0, kind=12, x=-27, y=-31, w=19, h=17, raw_hex=''),
+    )
+    with pytest.raises(ValueError, match='kind 12'):
+        round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim'), [(19, 348), (20, 348), (18, 352)],
+                         ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_ko_boxes_take_the_stock_ko_kinds(table_id, intro_anim):
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), table_id)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro_anim,
+                                               ground=GROUND_REFERENCE)
+    settle = set(compiler.SVC_KO_SETTLE_KINDS.values())
+    expected = {0x19E: set(compiler.SVC_KO_AIR_KINDS.values()),
+                0x19F: set(compiler.SVC_KO_AIR_KINDS.values()),
+                0x1A0: settle, compiler.ACT_KO_LIE_FACEUP: settle,
+                compiler.ACT_KO_LIE_FACEDOWN: settle, compiler.ACT_KO_LIE_ALT: settle}
+    for action, kinds in expected.items():
+        found = {box[0] for step in decode_action(steps_blob, action) for box in step['boxes'].values()}
+        assert found and found <= kinds, f'${action:03X}: {sorted(found)}'

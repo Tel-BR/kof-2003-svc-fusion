@@ -16,6 +16,7 @@ import kof_compiler as compiler  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 TRIO = {'guile': (19, 348), 'dhalsim': (20, 348), 'chunli': (18, 352)}
@@ -67,7 +68,7 @@ def test_round_tables_refuse_an_unverified_state(monkeypatch):
     monkeypatch.setattr(round_fighter, 'POSTURE_AND_TAG_STATES',
                         round_fighter.POSTURE_AND_TAG_STATES + (0x029,))
     with pytest.raises(ValueError, match=r'\$029'):
-        round_fighter.round_tables(None, intro_animation=348)
+        round_fighter.round_tables(None, intro_animation=348, ground=GROUND_REFERENCE)
 
 
 def test_unverified_states_are_listed_apart_from_verified_ones():
@@ -102,8 +103,17 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
             # move.w d16(a0),$72(a4) = 0x3968 <offset> 0x0072
             words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
             assert words == [0x3968, offset, displacement], f'SVC KO site ${address:06X} unexpected encoding'
-    # Standing Idle $00 itself was measured live in the Standing Idle stage.
     engine = set(compiler.SVC_ENGINE_ANIMATION_SITES) | set(compiler.SVC_ENGINE_KO_SITES) | {0x00}
+    for table, entry, sites, first_anim in compiler.SVC_GROUND_MOTION_TABLES:
+        # move.l #table,$C2(a4), then one move.w request from each table word.
+        assert [svc.word(rom, entry), svc.long(rom, entry + 2), svc.word(rom, entry + 6)] == [0x297C, table, 0xC2]
+        for index, address in enumerate(sites):
+            offset = 2 * index
+            anim = svc.word(rom, table + offset)
+            assert anim == first_anim + index
+            expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
+            assert [svc.word(rom, address + 2 * i) for i in range(len(expected))] == expected
+            engine.add(anim)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'
@@ -121,7 +131,7 @@ def test_trio_holds_down_into_neutral_crouch(name):
     table, intro = TRIO[name]
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
     fighter = svc_extract.extract_fighter(rom, table)
-    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=intro, ground=GROUND_REFERENCE)
 
     def donor(anim):
         steps = fighter.animations[anim].steps

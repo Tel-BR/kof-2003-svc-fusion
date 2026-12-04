@@ -18,6 +18,7 @@ from match.run import ROOT, run_native
 
 PRIVATE = ROOT / "private"
 SVC_PROGRAM = PRIVATE / "work/decryption-mame/results/svc-program-mame/maincpu.bin"
+STOCK_PROGRAM = PRIVATE / "work/decryption-mame/results/kof2003-port/271-pd.bin"
 P1_OBJECTS = SIDES["P1"].objects
 P1 = P1_OBJECTS[0]
 START = 4720
@@ -43,6 +44,25 @@ KO_FALL_MAX_FRAMES = 110
 WALK_HOLD_FRAMES = 24
 WALK_MIN_FRAMES = WALK_HOLD_FRAMES - 2
 WALK_STATES = {"forward": 1, "back": 2}
+RUN_ACTIONS = (0x044, 0x045, 0x046)
+RUN_HOLD_FRAMES = 16  # Ends before either imported side reaches push contact.
+BACKSTEP_ACTIONS = (0x047, 0x048, 0x049)
+BACKSTEP_FLIGHT_FRAMES = 12
+# Push (ticket 03). One side walks into the other from the 160 px round-start gap; the slowest
+# walk (Dhalsim, 2 px/frame) reaches contact by frame 65, so the hold leaves 35+ frames of push.
+# In stock KOF 2003 (MAME 0.289, P1 $00 into P2 $1E and back) the pusher drives the opponent
+# along, and on release the engine separates them to a rest gap of 31.80 px: the 32 px contact
+# of the universal $3FF pushboxes. A rest gap past 32 px means the pushboxes are wider than stock.
+PUSH_HOLD_FRAMES = 100
+PUSH_CONTACT_PX = 32
+PUSH_REST_SLACK_PX = 2
+# Simultaneous release uses the stock integer separation step. Chun-Li ends at
+# 32.55 px after that correction with her adapted walking speed.
+PUSH_BOTH_RELEASE_SLACK_PX = 1
+PUSH_MIN_DISPLACEMENT_PX = 8
+PUSH_BOTH_MIN_GAP_PX = 20  # Stock Ash vs. stock opponent bottoms out at 23.86 px while both walk.
+PUSH_REST_FRAMES = 10
+PUSH_SCENARIOS = {"push": ("P1",), "pushed": ("P2",), "push-both": ("P1", "P2")}
 
 
 @dataclass(frozen=True)
@@ -115,15 +135,13 @@ class Fighter:
     name: str
     svc_table: int
     opponent_approach_frames: int
-    # SVC walk speed (16.16 px/frame), measured live in MAME 0.289 (ticket 03): the same
-    # magnitude forward and back, added to the position every walk frame.
-    walk_speed: int
 
 
 FIGHTERS = {
-    0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19, walk_speed=0x31500),
-    0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20, walk_speed=0x20000),
-    0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=18, walk_speed=0x35000),
+    0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19),
+    0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20),
+    # With her SVC body box restored, stock Ash's C first connects at 24 approach frames.
+    0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=24),
 }
 
 
@@ -204,6 +222,23 @@ class KOFrame(NamedTuple):
         return value - 0x10000 if value >= 0x8000 else value
 
 
+class PushFrame(NamedTuple):
+    tick: int
+    live: int
+    p1_held: int
+    p2_held: int
+    p1_fighter: int
+    p1_state_action: int
+    p1_x: int
+    p2_fighter: int
+    p2_state_action: int
+    p2_x: int
+
+    @property
+    def gap(self):
+        return (signed32(self.p2_x) - signed32(self.p1_x)) / 65536
+
+
 @dataclass(frozen=True)
 class Result:
     status: str
@@ -215,6 +250,13 @@ def read_frames(text, first, last):
     if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
         raise ValueError("incomplete or out-of-order native probe")
     return tuple(Frame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
+
+
+def read_push_frames(text, first, last):
+    rows = read_log(text, len(PushFrame._fields) - 1)
+    if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
+        raise ValueError("incomplete or out-of-order native push probe")
+    return tuple(PushFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
 
 
 def read_ko_frames(text, first, last):
@@ -328,10 +370,103 @@ def assess_walk(name, trace, walk_speed):
     return Result("PASS", f"walk {expected / 65536:+.4f} px/frame for {len(walking)} frames, then Standing Idle")
 
 
-def assess(name, trace, crouch_reference=None, *, walk_speed=None):
+def assess_run(name, trace, stock):
+    sign = -1 if name.endswith("-p2") else 1
+    run_speed = stock.run_speed << 8
+    running = [(previous, row) for previous, row in zip(trace, trace[1:]) if row.state == 0x023]
+    if tuple(dict.fromkeys(row.action for _, row in running)) != RUN_ACTIONS:
+        return Result("FAIL", "run did not complete start, held loop and stop")
+    loop_frames = 0
+    for previous, row in running:
+        in_loop = row.action == RUN_ACTIONS[1]
+        loop_frames += in_loop
+        expected = sign * run_speed if in_loop else 0
+        displacement = signed32(row.pos_x - previous.pos_x)
+        if displacement != expected or row.pos_y:
+            return Result("FAIL", f"run action ${row.action:03X} moved {displacement / 65536:+.4f} px, "
+                                  f"expected {expected / 65536:+.4f} px on the ground")
+    if loop_frames < 6:
+        return Result("FAIL", f"run loop lasted only {loop_frames} frames")
+    if trace[-1].state_action or trace[-1].pos_x != running[-1][1].pos_x:
+        return Result("FAIL", "run did not stop at Standing Idle")
+    return Result("PASS", f"run {sign * run_speed / 65536:+.4f} px/frame for {loop_frames} frames, then Standing Idle")
+
+
+def assess_backstep(name, trace, stock):
+    sign = 1 if name.endswith("-p2") else -1
+    steps = [(previous, row) for previous, row in zip(trace, trace[1:]) if row.state == 0x024]
+    if tuple(dict.fromkeys(row.action for _, row in steps)) != BACKSTEP_ACTIONS:
+        return Result("FAIL", "backstep did not complete start, hop and landing")
+    hops = [(previous, row) for previous, row in steps if row.action == BACKSTEP_ACTIONS[1]]
+    vy = stock.backstep_rise << 8
+    gravity = stock.backstep_gravity << 4
+    heights = tuple(max(0, tick * vy + gravity * tick * tick // 2)
+                    for tick in range(1, BACKSTEP_FLIGHT_FRAMES + 1))
+    if tuple(row.pos_y for _, row in hops) != heights:
+        return Result("FAIL", "backstep vertical trajectory differs from stock Ash")
+    speed = -stock.backstep_speed << 8
+    if trace[0].fighter == 0x32:
+        speed = speed * 6 // 5
+    for previous, row in steps:
+        hopping = row.action == BACKSTEP_ACTIONS[1]
+        if hopping:
+            speed = (speed * stock.backstep_damping + 0x4000) >> 15
+        expected = sign * speed if hopping else 0
+        displacement = signed32(row.pos_x - previous.pos_x)
+        if displacement != expected:
+            return Result("FAIL", f"backstep action ${row.action:03X} moved {displacement / 65536:+.4f} px, "
+                                  f"expected {expected / 65536:+.4f} px")
+    if trace[-1].state_action or trace[-1].pos_x != steps[-1][1].pos_x:
+        return Result("FAIL", "backstep did not stop at Standing Idle")
+    travel = signed32(steps[-1][1].pos_x - steps[0][0].pos_x) / 65536
+    return Result("PASS", f"backstep {travel:+.4f} px with Ash's {len(hops)}-frame arc, then Standing Idle")
+
+
+def assess_push(name, trace, hold_frames=PUSH_HOLD_FRAMES):
+    """One side walks into the other: the opponent is driven along, and both rest at stock contact."""
+    walkers = PUSH_SCENARIOS[name]
+    before, holding, after = trace[0], trace[1:1 + hold_frames], trace[1 + hold_frames:]
+    contact = next((row for row in holding if row.gap <= PUSH_CONTACT_PX), None)
+    if contact is None:
+        return Result("FAIL", f"the fighters never came within {PUSH_CONTACT_PX} px")
+    # The pushee is the side that did not walk; P1 is pushed left, P2 right.
+    if len(walkers) == 2:
+        p1_travel = signed32(contact.p1_x - before.p1_x) / 65536
+        p2_travel = signed32(before.p2_x - contact.p2_x) / 65536
+        if min(p1_travel, p2_travel) < PUSH_MIN_DISPLACEMENT_PX:
+            return Result("FAIL", "both fighters must walk into each other")
+        closest = min(row.gap for row in holding)
+        if closest < PUSH_BOTH_MIN_GAP_PX:
+            return Result("FAIL", f"the fighters approached within {closest:.2f} px during contact")
+        detail = f"both advanced to contact ({p1_travel:.2f}/{p2_travel:.2f} px), minimum gap {closest:.2f} px"
+    else:
+        displacement = (holding[-1].p2_x - before.p2_x if walkers == ("P1",)
+                        else before.p1_x - holding[-1].p1_x)
+        pushed = signed32(displacement) / 65536
+        if pushed < PUSH_MIN_DISPLACEMENT_PX:
+            return Result("FAIL", f"the opponent moved {pushed:+.2f} px, expected a push of "
+                                  f"{PUSH_MIN_DISPLACEMENT_PX}+ px")
+        detail = f"pushed {pushed:.2f} px"
+    rest = after[-PUSH_REST_FRAMES:]
+    if any(row.p1_state_action or row.p2_state_action for row in rest):
+        return Result("FAIL", "the fighters did not return to Standing Idle")
+    if any((row.p1_x, row.p2_x) != (rest[0].p1_x, rest[0].p2_x) for row in rest):
+        return Result("FAIL", "the fighters kept moving after the push")
+    gap = rest[-1].gap
+    upper = PUSH_CONTACT_PX + (PUSH_BOTH_RELEASE_SLACK_PX if len(walkers) == 2 else 0)
+    if not PUSH_CONTACT_PX - PUSH_REST_SLACK_PX < gap <= upper:
+        return Result("FAIL", f"rest gap {gap:.2f} px, outside the stock {PUSH_CONTACT_PX} px contact")
+    return Result("PASS", f"{detail}, rest gap {gap:.2f} px")
+
+
+def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None):
     """Classify one incident from its idle baseline through the released-input window."""
     if name.partition("-")[0] in WALK_STATES:
         return assess_walk(name, trace, walk_speed)
+    if name.partition("-")[0] == "run":
+        return assess_run(name, trace, stock)
+    if name.partition("-")[0] == "backstep":
+        return assess_backstep(name, trace, stock)
     before, *frames = trace
     if name == "crouch":
         crouching = [row for row in frames if row.state_action]
@@ -383,6 +518,14 @@ def scenarios(fighter):
         Scenario("back", ((WALK_HOLD_FRAMES, "left"),)),
         Scenario("forward-p2", ((WALK_HOLD_FRAMES, "p2left"),)),
         Scenario("back-p2", ((WALK_HOLD_FRAMES, "p2right"),)),
+        Scenario("run", ((1, "right"), (2, ""), (RUN_HOLD_FRAMES, "right"))),
+        Scenario("run-p2", ((1, "p2left"), (2, ""), (RUN_HOLD_FRAMES, "p2left"))),
+        # Approach first so even Chun-Li can complete the 97 px retreat before the 256 px cap.
+        Scenario("backstep", ((10, "right"), (12, ""), (1, "left"), (2, ""), (1, "left"))),
+        Scenario("backstep-p2", ((10, "p2left"), (12, ""), (1, "p2right"), (2, ""), (1, "p2right"))),
+        Scenario("push", ((PUSH_HOLD_FRAMES, "right"),)),
+        Scenario("pushed", ((PUSH_HOLD_FRAMES, "p2left"),)),
+        Scenario("push-both", ((PUSH_HOLD_FRAMES, "right+p2left"),)),
         Scenario("crouch", ((11, "down"),)),
         Scenario("up", ((1, "up"),)),
         Scenario("quick-shift", ((1, "down"), (1, "down+right"), (1, "right+b+c"))),
@@ -394,17 +537,18 @@ def scenarios(fighter):
     )
 
 
-def crouch_references(program):
-    # The donor's pose numbers carry over to the native step script unchanged.
+def svc_references(program):
+    # The donor's pose numbers and walk speeds carry over to the native player.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
     from svc_extract import extract_fighter, load_svc_rom
 
-    references = {}
+    poses, walk_speeds = {}, {}
     try:
         rom = load_svc_rom(program)
         for slot, config in FIGHTERS.items():
             fighter = extract_fighter(rom, config.svc_table, max_anim_id=0x18)
-            references[slot] = {
+            walk_speeds[slot] = fighter.walk_speed
+            poses[slot] = {
                 state: {
                     fighter.records[step.record_index].pose_num
                     for step in fighter.animations[animation].steps if step.is_frame
@@ -413,7 +557,7 @@ def crouch_references(program):
             }
     except (IndexError, KeyError, StructError, ValueError) as error:
         raise ValueError(f"invalid SVC program: {program}") from error
-    return references
+    return poses, walk_speeds
 
 
 def match_setup(script, *, side="P1"):
@@ -497,7 +641,45 @@ def held_mask(buttons, side_name):
     return sum(masks.get(button, 0) for button in buttons.split("+"))
 
 
-def replay(fighter, scenario, setup, candidate, output, crouch_reference):
+def push_probe_spec():
+    p1, p2 = SIDES["P1"].objects[0], SIDES["P2"].objects[0]
+    return format_spec((
+        Probe(LIVE_FLAG, 1), Probe(HELD_INPUT["P1"], 1), Probe(HELD_INPUT["P2"], 1),
+        Probe(p1 + 0x1E, 2), Probe(p1 + 0x20, 4), Probe(p1 + 0x24, 4),
+        Probe(p2 + 0x1E, 2), Probe(p2 + 0x20, 4), Probe(p2 + 0x24, 4),
+    ))
+
+
+def replay_push(fighter, scenario, setup, candidate, output):
+    # The imported fighter is always P1; in "pushed" the stock P2 walks into it.
+    (hold, buttons), = scenario.inputs
+    out = output / f"{fighter:02x}-{scenario.name}"
+    out.mkdir()
+    script = out / "input.txt"
+    script.write_text(f"{setup}{START}-{START + hold - 1} {buttons}\n", encoding="ascii")
+    end = START + hold + RECOVERY
+    log = out / "probe.tsv"
+    run_native(script, end, [], out / "native",
+               player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
+               runner=clean_native_run, verify=False,
+               environment={"KOF_NATIVE_PROBE": push_probe_spec(), "KOF_NATIVE_PROBE_LOG": str(log),
+                            "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
+    trace = read_push_frames(log.read_text(encoding="ascii"), START - 1, end - 1)
+    before = trace[0]
+    if before.p1_state_action or before.p2_state_action or before.p1_held or before.p2_held:
+        raise ValueError("match did not start from both sides' Standing Idle")
+    if any(not row.live or row.p1_fighter != fighter for row in trace):
+        raise ValueError("expected fighter or live round missing")
+    expected = (held_mask(buttons, "P1"), held_mask(buttons, "P2"))
+    if ([(row.p1_held, row.p2_held) for row in trace[1:1 + hold]] != [expected] * hold
+            or trace[-1].p1_held or trace[-1].p2_held):
+        raise ValueError("native input did not match the scripted frames")
+    return assess_push(scenario.name, trace, hold)
+
+
+def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock):
+    if scenario.name in PUSH_SCENARIOS:
+        return replay_push(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in ("ko-p1", "ko-p2"):
         side_name = "P1" if scenario.name == "ko-p1" else "P2"
         return replay_ko(fighter, side_name, setup[side_name], candidate, output)
@@ -510,7 +692,8 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference):
     lines = [setup[side_name]]
     expected = []
     for count, buttons in scenario.inputs:
-        lines.append(f"{tick}-{tick + count - 1} {buttons}\n")
+        if buttons:
+            lines.append(f"{tick}-{tick + count - 1} {buttons}\n")
         expected.extend([held_mask(buttons, side_name)] * count)
         tick += count
     script.write_text("".join(lines), encoding="ascii")
@@ -534,7 +717,7 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference):
         raise ValueError("native input did not match the scripted frames")
     if trace[-1].held:
         raise ValueError("native input remained held after release")
-    return assess(scenario.name, trace, crouch_reference, walk_speed=FIGHTERS[fighter].walk_speed)
+    return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock)
 
 
 def main(argv=None):
@@ -542,13 +725,15 @@ def main(argv=None):
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--svc-program", type=Path, default=SVC_PROGRAM)
+    parser.add_argument("--stock-program", type=Path, default=STOCK_PROGRAM)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--scenario", choices=[s.name for s in scenarios(FIGHTERS[0x30])],
                         help="replay just this scenario for all three fighters")
     args = parser.parse_args(argv)
-    candidate, output, program = (p.resolve() for p in (args.candidate, args.output, args.svc_program))
-    if not all(p.is_relative_to(PRIVATE.resolve()) for p in (candidate, output, program)):
-        parser.error("candidate, output and SVC program must be under private/")
+    candidate, output, program, stock_program = (p.resolve() for p in (
+        args.candidate, args.output, args.svc_program, args.stock_program))
+    if not all(p.is_relative_to(PRIVATE.resolve()) for p in (candidate, output, program, stock_program)):
+        parser.error("candidate, output and reference programs must be under private/")
     if args.workers < 1:
         parser.error("--workers must be positive")
     try:
@@ -559,7 +744,11 @@ def main(argv=None):
             }
             for fighter in FIGHTERS
         }
-        references = crouch_references(program)
+        poses, walk_speeds = svc_references(program)
+        stock = None
+        if args.scenario is None or args.scenario.partition("-")[0] in ("run", "backstep"):
+            from kof_compiler import stock_ground_motion
+            stock = stock_ground_motion(stock_program.read_bytes())
         output.mkdir(parents=True, exist_ok=True)
         run_dir = Path(mkdtemp(prefix="replay-", dir=output))
     except (OSError, ValueError) as error:
@@ -570,7 +759,7 @@ def main(argv=None):
     def run(job):
         fighter, scenario = job
         try:
-            return replay(fighter, scenario, setup[fighter], candidate, run_dir, references[fighter])
+            return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter], stock)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return Result("ERROR", str(error))
 

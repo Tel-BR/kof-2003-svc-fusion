@@ -2,7 +2,7 @@
 title: "Ground movement with pushboxes and hurtboxes"
 triage: ready-for-agent
 status: open
-assignee: claude
+assignee: codex
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -75,3 +75,11 @@ _PT-BR: **Andar instalado com a velocidade medida do doador (parte 1 de 3).** A 
 - **The box x sign is probably mirrored (to confirm).** Stock Ash's forward-run head box sits forward (+x), but SVC Chun-Li's forward-dash head sits at −27 and Guile's back-walk head at +8. The idle heads are mirror images (Ash +4, Guile −4). If this is confirmed, every translated box is flipped front-to-back. Confirm it from SVC's collision code or a live overlay before changing it.
 
 _PT-BR: **Achados sobre as caixas antes da parte 2.** (1) No SVC o empurrão usa uma largura fixa, não as caixas da animação. Os três lutadores param a 31,2–32,3 px de centro a centro do mesmo oponente original, embora as caixas de corpo tenham larguras diferentes (24 e 20 px). O `$3FF` original do KOF 2003 é igual em todos os lutadores originais conferidos (3/3) e também dá 32 px de contato. Hoje `build_action_3ff_pushbox_set` inventa um conjunto (tipo `$01` em vez de `$00` e larguras diferentes) porque o trio não tem caixa no slot 0. Correção: usar o `$3FF` original lido do programa original na montagem e provar ao vivo os 32 px e o empurrão pela regra do KOF 2003. (2) No SVC o slot 0 só tem caixas de ataque, e os slots 1–3 têm caixas de vulnerabilidade (tipo 1 = cabeça, 2 = corpo). O tradutor decide pelo slot. Por isso a caixa de corpo da Chun-Li parada, que está no slot 3, vira no `cand-walk` uma caixa com cara de ataque. Correção: nos slots 1–3, mapear pelo tipo do SVC. (3) O sinal de x das caixas provavelmente está espelhado, mas é preciso confirmar no código de colisão do SVC ou com sobreposição ao vivo antes de mudar._
+
+### 2026-12-04 — Owner decision and measured motion
+
+- **Run `$023`.** The SVC dash starts at the same 10 px/frame for all three fighters. Of 34 KOF 2003 fighters with an explicit run-loop speed, 31 range from 5.422 to 6.582 px/frame. Use Ash's measured 6.2070 px/frame for all three. Keep the KOF hold-and-release handler with SVC phases `$2D–$2F` from table `$0AF2A0`.
+- **Backstep `$024`.** Use Ash's 12-frame KOF 2003 hop with SVC phases `$30–$32` from table `$0AF2AC`. SVC gives Chun-Li a launch 20% faster than Guile and Dhalsim. The first moving frame in KOF is 9.375 px for Guile and Dhalsim and 11.250 px for Chun-Li. Total travel is 80.8572 and 97.0287 px, respectively. The KOF engine applies its own horizontal damping, arc and landing transition.
+- `private/claude/t03/stock_move.py` reran both Ash references in MAME 0.289. The 12 new live scenarios failed on `cand-boxes` before installation. The four walking scenarios, run and backstep all check both sides. SVC animations `$01`, `$02` and `$2D–$32` contain no movement sound opcodes.
+
+_PT-BR: O dono aprovou usar a mesma base de 6,2070 px/quadro do Ash na corrida `$023` para os três. O SVC inicia a arrancada de todos a 10 px/quadro, e 31 dos 34 lutadores do KOF 2003 com velocidade explícita ficam entre 5,422 e 6,582 px/quadro. A corrida usa as fases `$2D–$2F` do SVC e a lógica de segurar e soltar do KOF. No recuo `$024`, mantivemos as fases `$30–$32` do SVC, o arco de 12 quadros do Ash e a diferença de 20% da Chun-Li. No primeiro quadro em movimento, Guile e Dhalsim recuam 9,375 px e Chun-Li recua 11,250 px. As distâncias totais são 80,8572 e 97,0287 px, respectivamente. As duas referências do Ash foram refeitas com `stock_move.py` no MAME 0.289. Os 12 cenários novos ficaram vermelhos no `cand-boxes` antes da instalação. As animações de movimento do SVC usadas aqui não contêm comandos de som._

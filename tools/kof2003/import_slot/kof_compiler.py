@@ -19,9 +19,9 @@ Key Architectural Solutions:
    and lifecycle states ($0C0..$2C4) with guaranteed fallback chains, ensuring zero
    unhandled states and crash-free execution.
 4. Collision Box Translation:
-   Converts SVC 4-box format (push, hurt high, hurt low, attack hit) into KOF 2003
-   6-byte box records [kind, attack_index, x_offset, y_offset, half_w, half_h] and
-   generates the 4-box pushbox set for Action $3FF.
+   Converts SVC hurt boxes into KOF 2003 6-byte box records [kind, attack_index,
+   x_offset, y_offset, half_w, half_h] by SVC kind, mirroring x and y, and reads the
+   universal Action $3FF pushbox set from the stock program.
 
 Zero copyrighted game data: holds only addresses, offsets, algorithms, and data structures.
 """
@@ -33,8 +33,9 @@ import struct
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
+from math import lcm
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 # Import local sibling modules
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,15 +80,25 @@ KO_LAUNCH_CMD = (CMD_LAUNCH_ARC, struct_pack_launch_arc(-0x0E00, 0x6800, 0x0700,
 KO_FALL_GRAVITY_CMD = (CMD_ACCEL_SET, struct_pack_accel(0x0000, -0x0800))
 KO_BOUNCE_CMD = (CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0x0000, 0x0018))
 
-# Collision Box Kinds (KOF 2003 standard)
-BOX_KIND_HURT_HIGH = 0x01   # Body hurtbox high / head
-BOX_KIND_HURT_LOW  = 0x02   # Body hurtbox low / legs
-BOX_KIND_ATTACK    = 0x05   # Standard attack hitbox
-BOX_KIND_PUSH      = 0x01   # Pushbox (Action $3FF)
-
-# Default attack index in KOF 2003 ($FF = defensive/hurt, 0 = primary attack property)
+# Collision box kinds (stock KOF 2003). A box record is [kind, attack index, x, y, half-width,
+# half-height]; defensive boxes carry attack index $FF.
+BOX_KIND_PUSH      = 0x00   # every box of the stock universal pushbox set (Action $3FF)
+BOX_KIND_HURT_HIGH = 0x01   # head
+BOX_KIND_HURT_LOW  = 0x02   # body
 ATTACK_INDEX_DEFENSIVE = 0xFF
-ATTACK_INDEX_ATTACK    = 0x00
+
+# SVC box kind -> stock KOF 2003 kind, by context (Basic Combat 03). Kinds are mapped by the
+# SVC kind, never by the slot: SVC slot 0 holds only attack kinds and slots 1-3 hold hurt
+# kinds. A kind with no measured counterpart is refused; attack kinds arrive with normals.
+# Standing, crouching and walking: SVC 1 (head) and 2 (body) mean what stock idle and walk use.
+SVC_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_HIGH, 2: BOX_KIND_HURT_LOW}
+# SVC's shared KO sequence ($11B/$11F/$135/$139/$148): each box has the geometry of stock
+# $19E-$1A0's box in the same place, under these stock kinds.
+SVC_KO_AIR_KINDS: Dict[int, int] = {23: 0x0E}          # fall and bounce
+SVC_KO_SETTLE_KINDS: Dict[int, int] = {8: 0x0A, 23: 0x0B}  # lie-down
+
+# The stock fighters whose Action $3FF defines the universal pushbox set.
+STOCK_FIGHTER_IDS = range(0x00, 0x24)
 
 # Canonical 68000 Engine Handler Addresses in KOF 2003 Fixed ROM
 H_IDLE            = 0x02580A  # State $000
@@ -207,6 +218,13 @@ ACT_RUN_STOP           = 0x046
 ACT_BACKSTEP_START     = 0x047
 ACT_BACKSTEP_HOP       = 0x048
 ACT_BACKSTEP_LAND      = 0x049
+ONE_SHOT_ACTIONS = ONE_SHOT_POSTURE_ACTIONS | {ACT_RUN_START, ACT_RUN_STOP}
+
+# SVC starts every trio dash at the same speed and gives Chun-Li a 6:5
+# horizontal backstep advantage. The KOF reference comes from the user's ROM.
+SVC_BACKSTEP_RATIOS = {18: (6, 5), 19: (1, 1), 20: (1, 1)}
+GROUND_DASH_STATES = frozenset({0x023, 0x024})
+GROUND_DASH_BRAKES = frozenset({ACT_RUN_START, ACT_RUN_STOP, ACT_BACKSTEP_START, ACT_BACKSTEP_LAND})
 
 ACT_ROLL_FWD_START     = 0x04A
 ACT_ROLL_FWD_ACTIVE    = 0x04B
@@ -389,7 +407,7 @@ class CompiledFighter:
     total_steps: int
     total_bytes: int
     state_coverage: Dict[int, bool]
-    pushbox_set: bytes
+    pushbox_set: Optional[bytes]
 
 
 # -----------------------------------------------------------------------------
@@ -410,6 +428,11 @@ SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     0x18: 0x028CB6,  # standing turn: when the facing check $017FC4 fires in Standing Idle
     0x19: 0x02955E,  # crouching turn: the same facing check inside the crouching loop
 }
+# (Table, entry that loads it into +$C2, phase request sites, first animation).
+SVC_GROUND_MOTION_TABLES = (
+    (0x0AF2A0, 0x029F92, (0x02A00E, 0x02A038, 0x02A110), 0x2D),
+    (0x0AF2AC, 0x02A15C, (0x02A19E, 0x02A1C0, 0x02A1FA), 0x30),
+)
 # Shared SVC KO blow-away sequence table ($0AF5C4, 5 words) and the five engine instructions
 # that load each word from +$C2(a4) into +$72(a4) before calling $007146 (research 16 + MAME 0.289).
 SVC_KO_ANIMATION_TABLE = 0x0AF5C4
@@ -442,6 +465,10 @@ _EVIDENCE_IDLE = ('Standing Idle $00 measured live in SVC (special-ops-idle-stan
                   'standing turn $18: ' + _EVIDENCE_ENGINE)
 _EVIDENCE_WALK = (_EVIDENCE_ENGINE + '; walk speed from svc_extract.SVC_WALK_SPEED_TABLE ($0A695E, '
                   'read by $017CC0), measured live in MAME 0.289 (Basic Combat ticket 03)')
+_EVIDENCE_RUN = ('SVC dash table $0AF2A0 ($2D/$2E/$2F) and stock Ash $023/$044-$046 measured live '
+                 'in MAME 0.289 (Basic Combat ticket 03)')
+_EVIDENCE_BACKSTEP = ('SVC backstep table $0AF2AC ($30/$31/$32) and stock Ash $024/$047-$049 measured live '
+                      'in MAME 0.289 (Basic Combat ticket 03)')
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
 _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
                       '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
@@ -535,8 +562,10 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
     add(0x022, 'Super Jump Land Backward', H_SUPER_JUMP_LAND, [ACT_SUPER_JUMP_LAND_B], [0x0E, 0x15])
 
     # 7. Dash & Backstep ($023..$024)
-    add(0x023, 'Forward Run Dash', H_RUN, [ACT_RUN_START, ACT_RUN_LOOP, ACT_RUN_STOP], [0x26, 0x27, 0x28])
-    add(0x024, 'Backstep Hop', H_BACKSTEP, [ACT_BACKSTEP_START, ACT_BACKSTEP_HOP, ACT_BACKSTEP_LAND], [0x26, 0x27, 0x28])
+    add(0x023, 'Forward Run Dash', H_RUN, [ACT_RUN_START, ACT_RUN_LOOP, ACT_RUN_STOP],
+        [0x2D, 0x2E, 0x2F], loop=True, evidence=_EVIDENCE_RUN, **verified)
+    add(0x024, 'Backstep Hop', H_BACKSTEP, [ACT_BACKSTEP_START, ACT_BACKSTEP_HOP, ACT_BACKSTEP_LAND],
+        [0x30, 0x31, 0x32], evidence=_EVIDENCE_BACKSTEP, **verified)
 
     # 8. Unused Slots & Wall Jump Placeholders ($025..$028)
     for s in range(0x025, 0x029):
@@ -673,117 +702,98 @@ def normalize_displacement(raw_x: int, raw_y: int) -> Tuple[int, int]:
 # -----------------------------------------------------------------------------
 def translate_collision_box(
     svc_box: E.CollisionBox,
-    attack_index: int = ATTACK_INDEX_DEFENSIVE,
+    kinds: Mapping[int, int] = SVC_HURT_KINDS,
 ) -> Tuple[int, bytes]:
-    """Translates an SVC 4-box format entry into KOF 2003 6-byte collision box format.
+    """Translates an SVC box into a stock KOF 2003 defensive box record in the same slot.
 
-    Returns:
-        (slot, 6_bytes_box_record)
-        Box layout: [kind, attack_index, x_offset, y_offset, half_w, half_h]
+    Both formats store hurtbox centers in two-pixel units and half-extents in pixels.
+    SVC puts the fighter's front at -x and up at -y, while stock KOF 2003 puts both at +.
+    The kind comes from `kinds`, keyed by the SVC kind.
+
+    Returns (slot, [kind, $FF, x, y, half_w, half_h]).
     """
-    slot = svc_box.slot
-
-    # Determine KOF box kind
-    if slot == 0:
-        kind = BOX_KIND_PUSH
-        atk_idx = ATTACK_INDEX_DEFENSIVE
-    elif slot == 1:
-        kind = BOX_KIND_HURT_HIGH
-        atk_idx = ATTACK_INDEX_DEFENSIVE
-    elif slot == 2:
-        kind = BOX_KIND_HURT_LOW
-        atk_idx = ATTACK_INDEX_DEFENSIVE
-    elif slot == 3:
-        kind = BOX_KIND_ATTACK
-        atk_idx = ATTACK_INDEX_ATTACK if attack_index == ATTACK_INDEX_DEFENSIVE else attack_index
-    else:
-        kind = BOX_KIND_HURT_HIGH
-        atk_idx = ATTACK_INDEX_DEFENSIVE
-
-    # Translate geometry
-    # SVC coordinates: x, y (negative), w, h
-    # KOF coordinates: signed x in 2-px units, signed y in 2-px units (positive up), half_w, half_h
-    kof_x = max(-128, min(127, svc_box.x))
-    kof_y = max(-128, min(127, abs(svc_box.y)))
-    half_w = max(0, min(255, svc_box.w))
-    half_h = max(0, min(255, svc_box.h))
-
-    box_bytes = bytes([
-        kind & 0xFF,
-        atk_idx & 0xFF,
-        kof_x & 0xFF,
-        kof_y & 0xFF,
-        half_w & 0xFF,
-        half_h & 0xFF,
+    if svc_box.kind not in kinds:
+        raise ValueError(f'SVC box kind {svc_box.kind} in slot {svc_box.slot} has no measured '
+                         f'stock KOF 2003 kind in this context')
+    x, y = -svc_box.x, -svc_box.y
+    if not (-128 <= x <= 127 and -128 <= y <= 127 and 0 <= svc_box.w <= 255 and 0 <= svc_box.h <= 255):
+        raise ValueError(f'SVC box ({svc_box.x}, {svc_box.y}, {svc_box.w}, {svc_box.h}) '
+                         f'does not fit a KOF 2003 box record')
+    return svc_box.slot, bytes([
+        kinds[svc_box.kind], ATTACK_INDEX_DEFENSIVE, x & 0xFF, y & 0xFF, svc_box.w, svc_box.h,
     ])
 
-    return slot, box_bytes
+
+def stock_action_steps(program: bytes, fighter: int, action: int) -> list[dict]:
+    base = S.STEP_DIRECTORIES + S.long(program, S.STEP_DIRECTORIES + 4 * fighter)
+    return S.decode_script(program, base + 2 * S.word(program, base + 2 * action))
 
 
-def build_action_3ff_pushbox_set(fighter: E.FighterData) -> bytes:
-    """Builds the canonical 4-pushbox record for Action $3FF.
+@dataclass(frozen=True)
+class GroundMotion:
+    run_speed: int
+    backstep_speed: int
+    backstep_damping: int
+    backstep_rise: int
+    backstep_gravity: int
+    run_sound: Optional[int] = None
+    run_sound_period: int = 0
+    backstep_sound: Optional[int] = None
 
-    In KOF 2003, Action $3FF holds the fighter's body pushboxes chosen by posture:
-    - Box 0: Standing pushbox
-    - Box 1: Crouching pushbox
-    - Box 2: Airborne pushbox
-    - Box 3: Knockdown pushbox
+
+def stock_ground_motion(program: bytes) -> GroundMotion:
+    """Read Ash's running and backstep parameters and shared sounds from stock KOF 2003."""
+    ash = 0
+    run_steps = stock_action_steps(program, ash, ACT_RUN_LOOP)
+    run = run_steps[0]
+    hop = stock_action_steps(program, ash, ACT_BACKSTEP_HOP)[0]
+    if run['command'] != CMD_VELOCITY_SET or hop['command'] != CMD_LAUNCH_ARC:
+        raise ValueError('stock Ash has unexpected run or backstep commands')
+    run_speed, run_y = struct.unpack('>hh', run['operands'])
+    speed, damping, rise, gravity = struct.unpack('>hHhh', hop['operands'])
+    if run_speed <= 0 or run_y or speed >= 0 or not 0 < damping < 0x8000 or rise <= 0 or gravity >= 0:
+        raise ValueError('stock Ash has unexpected run or backstep motion')
+    return GroundMotion(run_speed, speed, damping, rise, gravity, run['sound'],
+                        sum(step['duration'] for step in run_steps), hop['sound'])
+
+
+@dataclass(frozen=True)
+class StockGroundReference:
+    pushboxes: bytes
+    motion: GroundMotion
+
+
+def stock_ground_reference(program: bytes) -> StockGroundReference:
+    return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program))
+
+
+def stock_universal_pushbox_set(program: bytes) -> bytes:
+    """Builds the universal Action $3FF pushbox set from a stock KOF 2003 program.
+
+    Imported fighters push with the four pushboxes most stock fighters share: SVC's push
+    extent is fixed and not taken from animation boxes (Basic Combat 03). Only the boxes are
+    shared: each stock $3FF step otherwise looks like one of that fighter's own steps (its own
+    pose, flags, end control and command differ from fighter to fighter), so the step built
+    here shows pose 0 with no flags and no command. Refuses unless a strict majority of
+    STOCK_FIGHTER_IDS shares one single-step set of four pushboxes.
     """
-    # Extract pushbox from Idle (Anim 0x00) if available
-    idle_anim = fighter.animations.get(0x00)
-    idle_box = None
-    if idle_anim:
-        for st in idle_anim.steps:
-            if st.box and st.box.slot == 0:
-                idle_box = st.box
-                break
-
-    # Extract pushbox from Crouch (Anim 0x21) if available
-    crouch_anim = fighter.animations.get(0x21)
-    crouch_box = None
-    if crouch_anim:
-        for st in crouch_anim.steps:
-            if st.box and st.box.slot == 0:
-                crouch_box = st.box
-                break
-
-    # Extract pushbox from Jump (Anim 0x04) if available
-    jump_anim = fighter.animations.get(0x04)
-    jump_box = None
-    if jump_anim:
-        for st in jump_anim.steps:
-            if st.box and st.box.slot == 0:
-                jump_box = st.box
-                break
-
-    # Default fallback pushbox geometry
-    # [kind, attack_idx, x, y, half_w, half_h]
-    stand_bytes = translate_collision_box(idle_box)[1] if idle_box else bytes([0x01, 0xFF, 0x00, 0x30, 0x14, 0x30])
-    crouch_bytes = translate_collision_box(crouch_box)[1] if crouch_box else bytes([0x01, 0xFF, 0x00, 0x1E, 0x16, 0x1E])
-    jump_bytes = translate_collision_box(jump_box)[1] if jump_box else bytes([0x01, 0xFF, 0x00, 0x40, 0x12, 0x28])
-    down_bytes = bytes([0x01, 0xFF, 0x00, 0x0A, 0x24, 0x0A])
-
-    # Construct Step 0 of Action $3FF:
-    # duration 1, mask 0x0F, flags 4 bytes, 1 layer (pose 0, x=0, y=0), control_a (END_HOLD | 0x0F), control_b 0, 4 boxes
-    step = {
-        'duration': 1,
-        'mask': 0x0F,
-        'flags': b'\x00\x00\x00\x00',
-        'layers': [(0x0000, 0, 0)],
-        'control_a': END_HOLD | 0x0F,
-        'control_b': 0x00,
-        'boxes': {
-            0: stand_bytes,
-            1: crouch_bytes,
-            2: jump_bytes,
-            3: down_bytes,
-        },
-        'sound': None,
-        'command': 0x00,
-        'operands': b'',
-    }
-
-    return S.encode_step(step)
+    groups: Dict[Tuple[Tuple[int, bytes], ...], int] = {}
+    for fighter in STOCK_FIGHTER_IDS:
+        steps = stock_action_steps(program, fighter, ACT_PUSHBOX_SET)
+        if len(steps) == 1:
+            boxes = tuple(sorted(steps[0]['boxes'].items()))
+            groups[boxes] = groups.get(boxes, 0) + 1
+    boxes, count = max(groups.items(), key=lambda item: item[1], default=((), 0))
+    if 2 * count <= len(STOCK_FIGHTER_IDS):
+        raise ValueError(f'no majority among stock Action $3FF pushbox sets (largest: {count} '
+                         f'of {len(STOCK_FIGHTER_IDS)})')
+    if [slot for slot, _ in boxes] != [0, 1, 2, 3] or any(box[0] != BOX_KIND_PUSH for _, box in boxes):
+        raise ValueError('the shared stock Action $3FF is not a set of four pushboxes')
+    return S.encode_step({
+        'duration': 1, 'mask': 0x0F, 'flags': bytes(4), 'layers': [(0x0000, 0, 0)],
+        'control_a': END_HOLD | 0x0F, 'control_b': 0x00, 'boxes': dict(boxes),
+        'sound': None, 'command': 0x00, 'operands': b'',
+    })
 
 
 # -----------------------------------------------------------------------------
@@ -799,6 +809,26 @@ STATIONARY_ACTIONS = frozenset({
 })
 
 
+# Installed actions whose SVC boxes take a KO context's kinds: the lie-down states play SVC's
+# $148, whose boxes match stock $197/$199 (and $1A0) box for box.
+ACTION_BOX_KINDS: Dict[int, Mapping[int, int]] = {
+    ACT_KO_LIE_FACEUP: SVC_KO_SETTLE_KINDS,
+    ACT_KO_LIE_FACEDOWN: SVC_KO_SETTLE_KINDS,
+    ACT_KO_LIE_ALT: SVC_KO_SETTLE_KINDS,
+}
+
+
+def box_kinds_for(action_id: int) -> Mapping[int, int]:
+    return ACTION_BOX_KINDS.get(action_id, SVC_HURT_KINDS)
+
+
+def _translated_box(box: E.CollisionBox, kinds: Mapping[int, int],
+                    drop_unmapped: bool) -> Optional[Tuple[int, bytes]]:
+    if drop_unmapped and box.kind not in kinds:
+        return None
+    return translate_collision_box(box, kinds)
+
+
 def compile_animation_to_step_script(
     anim: E.Animation,
     fighter: E.FighterData,
@@ -809,8 +839,15 @@ def compile_animation_to_step_script(
     velocity_override: Optional[Tuple[int, int]] = None,
     stop_motion: bool = False,
     step_commands: Optional[Dict[int, Tuple[int, bytes]]] = None,
+    box_kinds: Mapping[int, int] = SVC_HURT_KINDS,
+    drop_unmapped_boxes: bool = False,
 ) -> bytes:
-    """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format."""
+    """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format.
+
+    Boxes are translated with `box_kinds`; a box of another kind is refused, or skipped when
+    drop_unmapped_boxes is set (the legacy whole-moveset compile, whose attack boxes have no
+    translation until normals).
+    """
     encoded_steps: List[bytes] = []
 
     # Filter display frames
@@ -840,8 +877,9 @@ def compile_animation_to_step_script(
         if st.is_frame:
             break
         if st.opcode == E.OP_BOX and st.box:
-            slot, b_data = translate_collision_box(st.box)
-            current_boxes[slot] = b_data
+            translated = _translated_box(st.box, box_kinds, drop_unmapped_boxes)
+            if translated:
+                current_boxes[translated[0]] = translated[1]
         elif st.opcode == E.OP_SOUND and st.sound_id:
             # A provided sound_map is a whitelist: unmapped SVC ids stay silent
             # instead of leaking into the KOF sound word space (ticket 10).
@@ -860,8 +898,9 @@ def compile_animation_to_step_script(
             curr_pos = anim.steps.index(fstep)
             for intermediate in anim.steps[prev_pos + 1:curr_pos]:
                 if intermediate.opcode == E.OP_BOX and intermediate.box:
-                    slot, b_data = translate_collision_box(intermediate.box)
-                    current_boxes[slot] = b_data
+                    translated = _translated_box(intermediate.box, box_kinds, drop_unmapped_boxes)
+                    if translated:
+                        current_boxes[translated[0]] = translated[1]
                 elif intermediate.opcode == E.OP_SOUND and intermediate.sound_id:
                     if sound_map is not None:
                         pending_sound = sound_map.get(intermediate.sound_id, sound_override)
@@ -955,6 +994,61 @@ def struct_pack_velocity(dx: int, dy: int) -> bytes:
     return int(dx & 0xFFFF).to_bytes(2, 'big') + int(dy & 0xFFFF).to_bytes(2, 'big')
 
 
+def ground_motion_command(fighter: E.FighterData, action: int,
+                          stock: Optional[GroundMotion]) -> Optional[Tuple[int, bytes]]:
+    """Return the measured first-step command used by both fighter compilers."""
+    if action in (ACT_WALK_FWD, ACT_WALK_BACK):
+        direction = 1 if action == ACT_WALK_FWD else -1
+        return CMD_VELOCITY_SET, struct_pack_velocity(direction * walk_velocity(fighter), 0)
+    if stock is None:
+        return None
+    if action == ACT_RUN_LOOP:
+        return CMD_VELOCITY_SET, struct_pack_velocity(stock.run_speed, 0)
+    if action == ACT_BACKSTEP_HOP:
+        ratio = SVC_BACKSTEP_RATIOS.get(fighter.table_id)
+        if ratio is None:
+            raise ValueError(f'{fighter.name}: no measured SVC backstep speed')
+        numerator, denominator = ratio
+        speed = stock.backstep_speed * numerator // denominator
+        operands = struct_pack_launch_arc(speed, stock.backstep_damping, stock.backstep_rise, stock.backstep_gravity)
+        return CMD_LAUNCH_ARC, operands
+    if action in GROUND_DASH_BRAKES:
+        return CMD_VELOCITY_ZERO, b''
+    return None
+
+
+def stock_movement_sound(action: int, stock: Optional[GroundMotion]) -> Optional[int]:
+    return stock.backstep_sound if stock is not None and action == ACT_BACKSTEP_HOP else None
+
+
+def preserve_stock_run_cadence(script: bytes, stock: GroundMotion) -> bytes:
+    """Repeat the donor pose cycle over the stock sound period without retiming either."""
+    if stock.run_sound is None:
+        return script
+    steps = S.decode_script(script, 0)
+    period = stock.run_sound_period
+    if period <= 0:
+        raise ValueError('stock run sound needs a positive period')
+    length = lcm(sum(step['duration'] for step in steps), period)
+    extended = []
+    tick = 0
+    while tick < length:
+        for step in steps:
+            remaining = step['duration']
+            part = dict(step, control_a=step['control_a'] & ~(END_RESTART | END_HOLD))
+            while remaining:
+                until_sound = period - tick % period
+                duration = min(remaining, until_sound)
+                sound = stock.run_sound if tick % period == 0 else None
+                control_b = part['command'] | (0x80 if sound is not None else 0)
+                extended.append(dict(part, duration=duration, sound=sound, control_b=control_b))
+                part.update(command=CMD_NONE, operands=b'')
+                tick += duration
+                remaining -= duration
+    extended[-1]['control_a'] |= END_RESTART
+    return b''.join(S.encode_step(step) for step in extended)
+
+
 def _concat_svc_animations(fighter: E.FighterData, anim_ids: Tuple[int, ...]) -> E.Animation:
     """Join a sequence of SVC animations (preserving display frames and boxes) into one non-looping script."""
     steps: List[E.ScriptStep] = []
@@ -987,15 +1081,16 @@ def compile_ko_action_scripts(fighter: E.FighterData) -> Dict[int, bytes]:
         air_cmds[1] = KO_FALL_GRAVITY_CMD
     air_script = compile_animation_to_step_script(
         air_anim, fighter, 0x19E, loop=False, sound_map={},
-        step_commands=air_cmds)
+        step_commands=air_cmds, box_kinds=SVC_KO_AIR_KINDS)
 
     bounce_anim = _concat_svc_animations(fighter, (0x135, 0x139))
     bounce_script = compile_animation_to_step_script(
         bounce_anim, fighter, 0x19F, loop=False, sound_map={},
-        step_commands={0: KO_BOUNCE_CMD})
+        step_commands={0: KO_BOUNCE_CMD}, box_kinds=SVC_KO_AIR_KINDS)
 
     settle_script = compile_animation_to_step_script(
-        fighter.animations[0x148], fighter, 0x1A0, loop=False, sound_map={}, stop_motion=True)
+        fighter.animations[0x148], fighter, 0x1A0, loop=False, sound_map={}, stop_motion=True,
+        box_kinds=SVC_KO_SETTLE_KINDS)
 
     scripts: Dict[int, bytes] = {}
     for act in KO_FALL_AIR_ACTIONS:
@@ -1013,8 +1108,13 @@ def compile_ko_action_scripts(fighter: E.FighterData) -> Dict[int, bytes]:
 def compile_fighter_universal_states(
     fighter: E.FighterData,
     directory_action_count: int = 1024,
+    pushbox_set: Optional[bytes] = None,
+    ground_motion: Optional[GroundMotion] = None,
 ) -> CompiledFighter:
     """Compiles all universal states and actions for a fighter into native KOF 2003 tables.
+
+    pushbox_set is the stock universal Action $3FF (stock_universal_pushbox_set); without
+    it Action $3FF is left out. Boxes with no measured kind are skipped (legacy compile).
 
     Guarantees:
     - 100% state machine coverage across all ~120 universal states ($000..$06F, $0C0..$2C4).
@@ -1024,12 +1124,12 @@ def compile_fighter_universal_states(
     - Fully translated collision boxes and Action $3FF pushbox set.
     """
     state_matrix = build_universal_state_matrix()
+    measured_motion = ground_motion if fighter.table_id in SVC_BACKSTEP_RATIOS else None
     compiled_actions: Dict[int, bytes] = {}
     state_coverage: Dict[int, bool] = {}
 
-    # Compile pushbox set for Action $3FF
-    pushbox_script = build_action_3ff_pushbox_set(fighter)
-    compiled_actions[ACT_PUSHBOX_SET] = pushbox_script
+    if pushbox_set is not None:
+        compiled_actions[ACT_PUSHBOX_SET] = pushbox_set
 
     # Track compiled action IDs to avoid redundant recompilation
     action_to_state: Dict[int, List[int]] = {}
@@ -1054,9 +1154,11 @@ def compile_fighter_universal_states(
             used_anim_id = 0
 
             # 1. Try primary SVC anim IDs aligned with action index (respecting intro anim override)
-            if spec.svc_anim_ids:
-                start_idx = min(act_index, len(spec.svc_anim_ids) - 1)
-                search_anim_ids = list(spec.svc_anim_ids[start_idx:]) + list(spec.svc_anim_ids[:start_idx])
+            use_legacy_dash = state_id in GROUND_DASH_STATES and measured_motion is None
+            anim_ids = [0x26, 0x27, 0x28] if use_legacy_dash else spec.svc_anim_ids
+            if anim_ids:
+                start_idx = min(act_index, len(anim_ids) - 1)
+                search_anim_ids = anim_ids[start_idx:] + anim_ids[:start_idx]
             else:
                 search_anim_ids = []
             if act_id in (0x370, 0x371) and fighter.table_id in FIGHTER_INTRO_ANIM:
@@ -1089,16 +1191,12 @@ def compile_fighter_universal_states(
                 continue
 
             # Determine loop policy (turn transitions inside looping posture states are one-shot)
-            is_loop = (spec.loop or target_anim.is_loop) and act_id not in ONE_SHOT_POSTURE_ACTIONS
+            is_loop = (target_anim.is_loop or (spec.loop and not use_legacy_dash)) and act_id not in ONE_SHOT_ACTIONS
 
             # Special velocity or travel displacements
-            vel_override = None
-            snd_override = None
+            command = ground_motion_command(fighter, act_id, measured_motion)
+            snd_override = stock_movement_sound(act_id, measured_motion)
             snd_map = None
-            if act_id == ACT_WALK_FWD:
-                vel_override = (walk_velocity(fighter), 0x0000)
-            elif act_id == ACT_WALK_BACK:
-                vel_override = (-walk_velocity(fighter), 0x0000)
 
             # Guile voice sample triggers (Tickets 11, 12, 04)
             if fighter.table_id == 19:
@@ -1121,11 +1219,15 @@ def compile_fighter_universal_states(
                 fighter=fighter,
                 action_id=act_id,
                 loop=is_loop,
-                velocity_override=vel_override,
-                stop_motion=act_id in STATIONARY_ACTIONS and vel_override is None,
+                step_commands={0: command} if command else None,
+                stop_motion=act_id in STATIONARY_ACTIONS,
                 sound_override=snd_override,
                 sound_map=snd_map,
+                box_kinds=box_kinds_for(act_id),
+                drop_unmapped_boxes=True,
             )
+            if act_id == ACT_RUN_LOOP and measured_motion is not None:
+                script_bytes = preserve_stock_run_cadence(script_bytes, measured_motion)
 
             compiled_actions[act_id] = script_bytes
 
@@ -1176,7 +1278,7 @@ def compile_fighter_universal_states(
         total_steps=total_steps,
         total_bytes=len(full_blob),
         state_coverage=state_coverage,
-        pushbox_set=pushbox_script,
+        pushbox_set=pushbox_set,
     )
 
 
@@ -1241,9 +1343,12 @@ def compile_fighter(
     fighter: E.FighterData,
     directory_action_count: int = 1024,
     specials_map: Optional[Dict[int, Tuple[int, bool, str]]] = None,
+    pushbox_set: Optional[bytes] = None,
+    ground_motion: Optional[GroundMotion] = None,
 ) -> CompiledFighter:
     """Compiles complete fighter moveset including universal states and special actions."""
-    compiled_universal = compile_fighter_universal_states(fighter, directory_action_count=directory_action_count)
+    compiled_universal = compile_fighter_universal_states(
+        fighter, directory_action_count=directory_action_count, pushbox_set=pushbox_set, ground_motion=ground_motion)
     compiled_actions = dict(compiled_universal.actions)
 
     if specials_map is None:
@@ -1257,6 +1362,7 @@ def compile_fighter(
                 fighter=fighter,
                 action_id=act_id,
                 loop=loop,
+                drop_unmapped_boxes=True,
             )
             compiled_actions[act_id] = script_bytes
 
@@ -1313,12 +1419,16 @@ def install_fighter_slice(
     log: Optional[List[str]] = None,
     *,
     sync_round_intro: bool = False,
+    pushbox_set: Optional[bytes] = None,
+    ground_motion: Optional[GroundMotion] = None,
 ) -> Tuple[bytearray, List[str], CompiledFighter]:
     """Installs complete automated pipeline slice into a KOF 2003 P-ROM image:
     1. Frames: extracts pose table and installs into relocated frame bank.
     2. Palettes: extracts 4 palette blocks with C/D hue shifts and effect palettes.
     3. Step Scripts: compiles all universal states and specials from SVC binary tables.
     4. Round intro (opt-in): registers the declared intro with the native round director.
+
+    Action $3FF is pushbox_set, or the universal set read from prom_data's stock fighters.
     """
     if log is None:
         log = []
@@ -1348,7 +1458,11 @@ def install_fighter_slice(
     fighter_data = E.extract_fighter(svc, table_id)
     if sync_round_intro and FIGHTER_INTRO_ANIM.get(table_id) not in fighter_data.animations:
         raise ValueError('declare an existing donor animation before enabling round intro sync')
-    compiled = compile_fighter(fighter_data)
+    if pushbox_set is None:
+        pushbox_set = stock_universal_pushbox_set(prom_data)
+    if ground_motion is None and table_id in SVC_BACKSTEP_RATIOS:
+        ground_motion = stock_ground_motion(prom_data)
+    compiled = compile_fighter(fighter_data, pushbox_set=pushbox_set, ground_motion=ground_motion)
 
     if step_offset is None:
         align_start = frames_at + ((len(frame_dir) + 0xFFFF) & ~0xFFFF)
@@ -1434,7 +1548,12 @@ def main() -> None:
     parser.add_argument("--fighter", choices=['guile', 'hugo'], default=None, help="Imported fighter name (guile or hugo)")
     parser.add_argument("--table", type=int, default=None, help="SVC character table ID (e.g. 19 for Guile, 26 for Hugo)")
     parser.add_argument("--out", type=Path, default=None, help="Optional output path for compiled binary blob")
+    parser.add_argument("--kof-program", type=Path, help="Stock KOF 2003 program required for binary output")
     args = parser.parse_args()
+    if args.out and args.kof_program is None:
+        parser.error("--out requires --kof-program for the original pushboxes and ground movement")
+    if args.out and not args.out.resolve().is_relative_to((Path(__file__).resolve().parents[3] / 'private').resolve()):
+        parser.error("--out must be under private/")
 
     table_id = args.table
     if args.fighter == 'guile':
@@ -1457,7 +1576,11 @@ def main() -> None:
     print(f"Extracted: {len(fighter.records)} records, {len(fighter.animations)} animations")
 
     print(f"Compiling complete KOF 2003 moveset for {fighter_name}...")
-    compiled = compile_fighter(fighter)
+    if args.kof_program:
+        ground = stock_ground_reference(args.kof_program.read_bytes())
+        compiled = compile_fighter(fighter, pushbox_set=ground.pushboxes, ground_motion=ground.motion)
+    else:
+        compiled = compile_fighter(fighter)
 
     unhandled = [s for s, ok in compiled.state_coverage.items() if not ok]
     print(f"\n========================================================")
@@ -1469,7 +1592,7 @@ def main() -> None:
     print(f"  Total Script Blob Size: {compiled.total_bytes} bytes")
     print(f"  Universal State Machine Coverage: {len(compiled.state_coverage)} states")
     print(f"  Unhandled States: {len(unhandled)}")
-    print(f"  Action $3FF Pushbox Postures: Stand, Crouch, Jump, Knockdown (Compiled)")
+    print(f"  Action $3FF Pushbox Set: {'stock universal' if compiled.pushbox_set else 'omitted (no KOF program)'}")
     print(f"  Ground Displacement Normalization: Verified (pos_y = 0 base)")
     print(f"  Crouch / Short-Hop Separation: Decoupled (0x74-0x77 vs 0x72, 0x7B..)")
     print(f"  Special Moves Compiled: {len(FIGHTER_SPECIALS.get(table_id, {}))} actions")
