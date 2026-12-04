@@ -1,7 +1,7 @@
 ---
 title: "KO fall, lie-down and next-teammate entry"
 triage: ready-for-human
-status: open
+status: closed
 assignee:
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -36,7 +36,7 @@ None (can start immediately).
 - [x] The KO states leave the guard layer only through their `state.bin` entries (handoff rules 1 and 4). The non-KO `hit` scenario keeps its current expectation. If the lethal path needs the reaction slots `$0F0`/`$0FE`, the ticket records why and what changed.
 - [x] Each fighter's KO voice plays through Route F at the measured frame, verified one fighter at a time. The stock sound files and the `$016CC2` table stay unchanged.
 - [x] The handoff's regression battery (section 4) stays green. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows, and the report tells the owner how to play the KO.
-- [ ] Owner proof: in Rehearsal, the owner plays a KO with a teammate available and confirms the defeated fighter leaves and the new fighter can be controlled.
+- [x] Owner proof: in Rehearsal, the owner plays a KO with a teammate available and confirms the defeated fighter leaves and the new fighter can be controlled.
 - [x] Stage counts (T/E/R/I) for this ticket are recorded in its Resolution.
 - [x] No game data or derived assets are committed outside `private/`.
 
@@ -50,7 +50,7 @@ _PT-BR:_
 - _[x] Os estados de KO saem da guarda só pelas entradas do `state.bin` (regras 1 e 4 do handoff). O cenário `hit` fora do KO mantém a expectativa atual. Se o caminho fatal precisar dos slots de reação `$0F0`/`$0FE`, o ticket registra o motivo e o que mudou._
 - _[x] A voz de KO de cada lutador toca pela Rota F no quadro medido, verificada um lutador por vez. Arquivos de som e tabela `$016CC2` originais inalterados._
 - _[x] Bateria de regressão do handoff verde, duas montagens com 20 hashes iguais e atalho do Ensaio reapontado conforme o passo 5 do protocolo paralelo, com instruções de teste ao dono._
-- _[ ] Prova do dono: no Ensaio, um KO com parceiro disponível; o derrotado sai e o novo lutador obedece ao controle._
+- _[x] Prova do dono: no Ensaio, um KO com parceiro disponível; o derrotado sai e o novo lutador obedece ao controle._
 - _[x] Contagens da etapa (T/E/R/I) deste ticket registradas na resolução._
 - _[x] Nada dos jogos versionado fora de `private/`._
 
@@ -83,11 +83,11 @@ _PT-BR:_
 - **SVC Chaos — sequência de KO do trio (`svc-guile-ko`, `svc-dhalsim-ko`, `svc-chunli-ko`):** todas as durações das fases de KO (`$11B`, `$11F`, `$135`, `$139`, `$148`) e a física (`vy=+7.0`, `ay=-0.5`, pico `52` px; quique `vy=+2.0`, `ay=-0.5`, pico `7` px) coincidem exatamente com o MAME 0.242. **Diferença explicada:** uma leve diferença de fase no boot/VBLANK do MAME 0.289 deslocou o relógio do round no instante do golpe fatal (`561F` contra `5624` no 0.242), antecipando o reinício do próximo round em 1 quadro para Guile e Dhalsim (`3221`/`3222` contra `3222`/`3223`) e fazendo o P2 em `svc-chunli-ko` (`562D`) escolher a pose de vitória mais curta `$152`/`$153` (próximo round em `3201`); nenhuma contagem da sequência de KO mudou.
 - **Vozes de KO do SVC verificadas no MAME 0.289:** Guile (`$172F`, `55` páginas, amostra Rota F `4` / `$E004`), Dhalsim (`$1748`, `63` páginas, amostra `5` / `$E005`) e Chun-Li (`$170F`, `42` páginas, amostra `6` / `$E006`), com os hashes SHA-256 registrados acima.
 
-## Resolution (pending owner proof) / Resolução (aguardando prova do dono)
+## Resolution / Resolução
 
 ### English
 
-All engineering, verification, code-review, and Rehearsal-shortcut criteria are complete on `private/work/basic-combat-ko/cand-ko/`; the ticket remains `status: open` (`triage: ready-for-human`) solely for the owner's Rehearsal proof.
+All criteria are complete on `private/work/basic-combat-ko/cand-ko/`. **Owner proof (2026-12-03):** the owner played the Rehearsal on `cand-ko` and approved it: the defeated fighter leaves and the incoming teammate takes control. Ticket closed.
 
 - **Guard-layer contract & why `$0F0`/`$0FE` stayed unchanged:** `tools/kof2003/import_slot/stage_guard.py` was not modified. Only `$03F` (`H_TAG_KO_ENTRY = $0252D6`) and `$0DA–$0DD` (`$03DBF4`, `$03DC06`, `$03DC1E`, `$03DC36`) left the guard layer via `state.bin` (`round_fighter.POSTURE_AND_TAG_STATES`). The reaction slots `$0F0`/`$0FE` did not need to be installed for KO: on the lethal hit frame, `FALLBACK_HANDLER` calls `$04055E`, which clears hitstop/hitstun flags without clearing `+$158`/`+$159` or the member KO bit (`$2FE900`/`$2FED00` bit 7), so `$03CE68` reads `+$158`/`+$159` and commits `$0DA` cleanly on the next frame while non-KO `hit` keeps its current expectation.
 - **Verified SVC poses & physics:**
@@ -100,7 +100,7 @@ All engineering, verification, code-review, and Rehearsal-shortcut criteria are 
   - Red first on `cand-hardened`: `ko-p1` and `ko-p2` failed **6/6** (`lethal hit entered $000 instead of $0DA`).
   - Green on updated `cand-ko`: `match.trio_fault_replay` **39/39** (36 `PASS` including all 6 KO scenarios: `KO $0DA (45f) -> $0DC -> $03F (20f) -> $000 -> control (f21)`, 3 `OBS` on `up`, 0 `FAIL`, 0 `ERROR`); `match.idle_native_replay` **6/6 PASS**; `match.idle_proof` **16/16 PASS**; `match.intro_proof --order-frame 4280` **3/3 PASS** (3 PNGs visually inspected); visual KO frames inspected under `private/work/basic-combat-ko/ko-visual-proof*`; `test_route_f_trio_runtime.py` **9/9 PASS** (3 intro voices + 3 `DOWN` checks confirming zero KO scream + 3 full 3-KO matches confirming each fighter's KO scream plays once via native `$3106` only on final `K.O.`); full `pytest tools/kof2003 tools/roadmap` green.
   - Rehearsal shortcut: `Jogar-Ensaio.cmd` points to `private\work\basic-combat-ko\cand-ko\Jogar-Ensaio.ps1` (`--agora` confirmed no other active ticket held `rehearsal`); `Jogar-Ensaio.cmd -Smoke` exited `0` (`100.00% native`, `0` uncovered entry points).
-- **Stage counts (Ticket 01, preliminary until owner proof closes):**
+- **Stage counts (Ticket 01, final):**
   - `T = 12` new pytest cases: Guile `3` (`test_round_fighter` KO/entry + `test_route_f_trio_runtime` `DOWN` & final-KO `$3106`), Dhalsim `3`, Chun-Li `3`, Shared `3` (`test_trio_fault_replay` P1/P2 `assess_ko` pass + rejection suite); plus 6 live red/green replay scenarios (`ko-p1`/`ko-p2` × 3 fighters).
   - `E = 4` post-first-green rework rounds (15 file edits: Route F audio-control isolation, `/code-review` cleanup, removing the `DOWN` KO scream from `$19E`, and relocating `$018E6E` in `match_install.py` for authentic `$3106` final-KO voice dispatch).
   - `R = 2` (owner caught KO scream during `DOWN` in Rehearsal, then caught missing final-`K.O.` scream before `$3106` relocation; both resolved and verified in `cand-ko`).
@@ -108,7 +108,7 @@ All engineering, verification, code-review, and Rehearsal-shortcut criteria are 
 
 ### Português (Brasil)
 
-Todos os critérios de engenharia, verificação, revisão de código e atalho do Ensaio estão concluídos no candidato `private/work/basic-combat-ko/cand-ko/` (reconstruído com despacho nativo de grito de KO em `$3106`); o ticket permanece `status: open` (`triage: ready-for-human`) aguardando apenas a confirmação final do dono no Ensaio.
+Todos os critérios de engenharia, verificação, revisão de código e atalho do Ensaio estão concluídos no candidato `private/work/basic-combat-ko/cand-ko/` (reconstruído com despacho nativo de grito de KO em `$3106`); **prova do dono (03/12/2026):** o dono jogou o Ensaio no `cand-ko` e aprovou — o derrotado sai e o parceiro que entra obedece ao controle. Ticket fechado.
 
 - **Contrato da guarda e motivo de `$0F0`/`$0FE` não mudarem:** `tools/kof2003/import_slot/stage_guard.py` não foi alterado. Somente `$03F` (`$0252D6`) e `$0DA–$0DD` (`$03DBF4`, `$03DC06`, `$03DC1E`, `$03DC36`) saíram da guarda via `state.bin`. Os slots `$0F0`/`$0FE` não precisaram ser instalados: no quadro do golpe fatal, o `FALLBACK_HANDLER` chama `$04055E` sem limpar `+$158`/`+$159` nem o bit de KO do membro (`$2FE900`/`$2FED00` bit 7), então `$03CE68` grava `$0DA` no quadro seguinte enquanto o cenário `hit` fora do KO mantém a expectativa atual.
 - **Poses verificadas, física e áudio de `DOWN` × `K.O.` final (`R = 2`):** `$0DA–$0DD` usam as linhas `VERIFIED` da sequência de KO do SVC (`$11B`, `$11F`, `$135`, `$139`, `$148`, tabela `$0AF5C4` e endereços `$02D3D0..$02D526`) nos 36 scripts de reação de KO alcançáveis por `$03D700`, com física medida empacotada a partir de parâmetros numéricos nomeados. O `$03F` mantém handler, arco e tempo de `20` quadros originais do KOF 2003, com `$384`/`$385` mapeados nas animações `VERIFIED` `$05`/`$06` do SVC (`$028F48`/`$028FAC`). Nas provas do Ensaio, o dono apontou primeiro que o `DOWN` (parceiro vivo) não deve dar grito de KO e depois confirmou que o grito precisa continuar tocando no `K.O.` final. Confirmamos no MAME 0.289 e em `$019402`/`$0194E8`/`$019528`/`$018E6E` que `$19E` não tem som nos originais e que só o `K.O.` final dispara `$3106`/`$310F`; removemos o som de `$19E` e realocamos as 16 tabelas universais `$3100..$310F` em `match_install.py` (`$0BA300`, 64 slots, teto `$018E96` elevado de `$24` para `$3F`, preservando as 37 entradas originais), ligando `$E004`–`$E006` apenas em `$3106` e `$310F`. O [ticket 07](07-standing-crouching-and-air-hit-reactions.md#comments) preencherá `$3102`–`$3104` nessa mesma tabela para os grunhidos curtos de golpe e `DOWN`.
