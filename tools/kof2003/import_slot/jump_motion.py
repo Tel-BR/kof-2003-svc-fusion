@@ -212,7 +212,7 @@ def _rows(matrix: Mapping[int, C.UniversalStateSpec], handlers) -> List[C.Univer
 
 def compile_jump_actions(fighter: E.FighterData, stock: C.StockJump) -> Dict[int, bytes]:
     """Every prejump, air and landing action of KOF 2003's four jumps, from the donor's jump."""
-    matrix = C.build_universal_state_matrix()
+    matrix = C.build_universal_state_matrix(svc_table_id=fighter.table_id)
     gravity = fighter.jump_gravity
     jump = svc_jump_plan(fighter.jump_rise, gravity)
     hop_launch = jump.launch * C.HOP_RISE_RATIO[0] // C.HOP_RISE_RATIO[1]

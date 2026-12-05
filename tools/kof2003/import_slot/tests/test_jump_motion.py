@@ -115,6 +115,11 @@ def svc_poses(fighter, anim, count):
     return (poses + [poses[-1]] * count)[:count]
 
 
+def retimed_poses(fighter, anim, source_frames, output_frames):
+    source = svc_poses(fighter, anim, source_frames)
+    return [source[frame * source_frames // output_frames] for frame in range(output_frames)]
+
+
 AIR_ANIMS = (0x04, 0x05, 0x08, 0x09, 0x0C, 0x0D)
 GROUND_ANIMS = (0x03, 0x06, 0x07, 0x0A, 0x0B, 0x0E)
 
@@ -140,12 +145,26 @@ def test_prejump_and_landing_take_stock_timing_with_donor_poses_and_ground_boxes
         assert steps[0]['command'] == C.CMD_VELOCITY_ZERO and steps[0]['sound'] is None
         assert steps[-1]['control_a'] & S.END_HOLD
         assert set(poses) <= set(svc_poses(fighter, anim, 99))
-    for action in (C.ACT_LANDING_NEUTRAL, C.ACT_HOP_LAND_F, C.ACT_SUPER_JUMP_LAND_B, C.ACT_HYPER_HOP_LAND_N):
+    for action, anim in ((C.ACT_LANDING_NEUTRAL, 0x06), (C.ACT_SUPER_JUMP_LAND_B, 0x0E),
+                         (C.ACT_HYPER_HOP_LAND_N, 0x06)):
         steps, poses = frames_of(actions[action])
         assert len(poses) == STOCK_JUMP.landing_frames
+        assert poses[0] == svc_poses(fighter, anim, 1)[0]
         assert steps[0]['command'] == C.CMD_VELOCITY_ZERO
         assert steps[0]['sound'] == STOCK_JUMP.landing_sound
         assert {box[0] for step in steps for box in step['boxes'].values()} == {C.BOX_KIND_HURT_HIGH, C.BOX_KIND_HURT_LOW}
+
+
+@pytest.mark.parametrize('table_id,forward,backward', [(18, 0x06, 0x06), (19, 0x06, 0x06), (20, 0x0A, 0x0E)])
+def test_directional_hops_land_using_the_fighters_selected_poses(table_id, forward, backward):
+    fighter = replace(jump_fighter(), table_id=table_id)
+    actions = J.compile_jump_actions(fighter, STOCK_JUMP)
+    for action, animation in ((C.ACT_HOP_LAND_F, forward), (C.ACT_HOP_LAND_B, backward)):
+        steps, poses = frames_of(actions[action])
+        source_frames = sum(step.duration_frames for step in fighter.animations[animation].steps if step.is_frame)
+        assert poses == retimed_poses(fighter, animation, source_frames, STOCK_JUMP.landing_frames)
+        assert steps[0]['command'] == C.CMD_VELOCITY_ZERO
+        assert steps[0]['sound'] == STOCK_JUMP.landing_sound
 
 
 @pytest.mark.parametrize('anim_id', [0x03, 0x09, 0x0E])
@@ -201,27 +220,33 @@ def test_jumps_play_the_svc_arc_and_poses(rise_action, fall_action, anims, sign,
     assert boxes == {C.BOX_KIND_HURT_AIR}
 
 
-@pytest.mark.parametrize('rise_action,fall_action,anims,sign,ratio', [
-    (C.ACT_HOP_RISE_N, C.ACT_HOP_FALL_N, (0x04, 0x05), 0, (1, 1)),
-    (C.ACT_HOP_RISE_B, C.ACT_HOP_FALL_B, (0x0C, 0x0D), -1, (1, 1)),
-    (C.ACT_HYPER_HOP_RISE_F, C.ACT_HYPER_HOP_FALL_F, (0x08, 0x09), 1, (3, 2)),
+@pytest.mark.parametrize('table_id,rise_action,fall_action,anims,sign,ratio', [
+    (19, C.ACT_HOP_RISE_N, C.ACT_HOP_FALL_N, (0x04, 0x05), 0, (1, 1)),
+    (19, C.ACT_HOP_RISE_F, C.ACT_HOP_FALL_F, (0x04, 0x05), 1, (1, 1)),
+    (19, C.ACT_HOP_RISE_B, C.ACT_HOP_FALL_B, (0x04, 0x05), -1, (1, 1)),
+    (18, C.ACT_HOP_RISE_F, C.ACT_HOP_FALL_F, (0x04, 0x05), 1, (1, 1)),
+    (18, C.ACT_HOP_RISE_B, C.ACT_HOP_FALL_B, (0x04, 0x05), -1, (1, 1)),
+    (20, C.ACT_HOP_RISE_F, C.ACT_HOP_FALL_F, (0x08, 0x09), 1, (1, 1)),
+    (20, C.ACT_HOP_RISE_B, C.ACT_HOP_FALL_B, (0x0C, 0x0D), -1, (1, 1)),
+    (19, C.ACT_HYPER_HOP_RISE_F, C.ACT_HYPER_HOP_FALL_F, (0x08, 0x09), 1, (3, 2)),
 ])
-def test_hops_follow_stock_rules_with_the_jump_poses_compressed(rise_action, fall_action, anims, sign, ratio):
-    fighter = jump_fighter()
+def test_hops_follow_stock_rules_with_the_jump_poses_compressed(table_id, rise_action, fall_action, anims, sign, ratio):
+    fighter = replace(jump_fighter(), table_id=table_id)
     jump = J.svc_jump_plan(fighter.jump_rise, fighter.jump_gravity)
-    hop = J.hop_plan(jump.launch * 3 // 4, fighter.jump_gravity, STOCK_JUMP.fall_rise)
+    launch, gravity = STOCK_JUMP.king_hop if table_id == 18 else (jump.launch * 3 // 4, fighter.jump_gravity)
+    hop = J.hop_plan(launch, gravity, STOCK_JUMP.fall_rise)
     actions = J.compile_jump_actions(fighter, STOCK_JUMP)
     speed = sign * ((fighter.walk_speed >> 8) * ratio[0] // ratio[1])
     rise, rise_poses = frames_of(actions[rise_action])
     fall, fall_poses = frames_of(actions[fall_action])
-    assert command(rise[0]) == (speed, hop.launch, -(fighter.jump_gravity >> 4))
-    assert command(fall[0]) == (speed, STOCK_JUMP.fall_rise, -(fighter.jump_gravity >> 4))
+    assert command(rise[0]) == (speed, hop.launch, -(gravity >> 4))
+    assert command(fall[0]) == (speed, STOCK_JUMP.fall_rise, -(gravity >> 4))
     assert len(rise_poses) == hop.rise_frames
     assert len(fall_poses) == len(hop.arc.heights) - hop.rise_frames
     svc_rise = jump.rise_frames + jump.turn_frames
-    source = svc_poses(fighter, anims[0], svc_rise)
-    assert rise_poses[0] == source[0] and set(rise_poses) <= set(source)
-    assert fall_poses[0] == svc_poses(fighter, anims[1], 1)[0]
+    svc_fall = len(jump.arc.heights) - svc_rise
+    assert rise_poses == retimed_poses(fighter, anims[0], svc_rise, len(rise_poses))
+    assert fall_poses == retimed_poses(fighter, anims[1], svc_fall, len(fall_poses))
 
 
 def test_round_tables_install_every_jump_state_with_its_native_handler():

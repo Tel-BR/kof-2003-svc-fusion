@@ -519,7 +519,8 @@ _EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C
 # -----------------------------------------------------------------------------
 # Universal State & Action Mapping Matrix (~120 States)
 # -----------------------------------------------------------------------------
-def build_universal_state_matrix(*, legacy_jumps: bool = False) -> Dict[int, UniversalStateSpec]:
+def build_universal_state_matrix(*, legacy_jumps: bool = False,
+                                 svc_table_id: Optional[int] = None) -> Dict[int, UniversalStateSpec]:
     """Builds the authoritative mapping matrix for KOF 2003's universal states.
 
     Only VERIFIED and OWNER_APPROVED rows may be installed; UNVERIFIED rows are
@@ -568,6 +569,7 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False) -> Dict[int, Uni
     prejumps = (ACT_PREJUMP_NEUTRAL, ACT_PREJUMP_FWD, ACT_PREJUMP_BACK)
     directions = ('Neutral', 'Forward', 'Backward')
     svc_jump = ((0x03, 0x04, 0x05, 0x06), (0x07, 0x08, 0x09, 0x0A), (0x0B, 0x0C, 0x0D, 0x0E))
+    neutral_short_hop = not legacy_jumps and svc_table_id in (18, 19)  # Chun-Li and Guile
     for index, (direction, prejump, (pre, rise, fall, land)) in enumerate(zip(directions, prejumps, svc_jump)):
         animations = [pre, 0x03] if legacy_jumps and index else [pre]
         add(0x008 + index, f'Prejump {direction}', H_PREJUMP, [prejump], animations, **jump)
@@ -592,6 +594,11 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False) -> Dict[int, Uni
     for name, air_state, land_state, air_handler, land_handler, rows in groups:
         for index, (direction, (rise_act, fall_act, land_act), (_, rise, fall, land)) in enumerate(
                 zip(directions, rows, svc_jump)):
+            mapping = jump
+            if neutral_short_hop and index and air_handler == H_SHORT_HOP_AIR:
+                _, rise, fall, land = svc_jump[0]
+                mapping = dict(status=MappingStatus.OWNER_APPROVED,
+                               evidence=_EVIDENCE_JUMP + '; neutral hop poses approved in Basic Combat 04')
             air_animations, land_animations = [rise, fall], [land]
             if legacy_jumps:
                 # The old template compiler emits general-purpose actions and never installs the
@@ -601,8 +608,8 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False) -> Dict[int, Uni
                     air_animations = [0x0F + 2 * index, 0x10 + 2 * index, rise]
                 land_animations.append(0x16 if short else 0x15)
             add(air_state + index, f'{name} Air {direction}', air_handler, [rise_act, fall_act],
-                air_animations, loop=legacy_jumps, **jump)
-            add(land_state + index, f'{name} Land {direction}', land_handler, [land_act], land_animations, **jump)
+                air_animations, loop=legacy_jumps, **mapping)
+            add(land_state + index, f'{name} Land {direction}', land_handler, [land_act], land_animations, **mapping)
 
     # 7. Dash & Backstep ($023..$024)
     add(0x023, 'Forward Run Dash', H_RUN, [ACT_RUN_START, ACT_RUN_LOOP, ACT_RUN_STOP],

@@ -27,7 +27,7 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
     """
     del ko_sound_word
-    matrix = compiler.build_universal_state_matrix()
+    matrix = compiler.build_universal_state_matrix(svc_table_id=getattr(fighter, 'table_id', None))
     unverified = [state for state in POSTURE_AND_TAG_STATES if not matrix[state].installable]
     if unverified:
         names = ', '.join(f'${state:03X}' for state in unverified)
