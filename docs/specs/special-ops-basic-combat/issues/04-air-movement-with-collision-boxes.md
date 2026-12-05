@@ -70,6 +70,22 @@ _PT-BR:_
 
 ## Comments
 
+### 2026-12-05 — Visual candidates for individual evasions
+
+The owner asked to examine aerial hits and directional jumps as alternative pose sources when the donor's recovery does not read as a roll. In SVC MAME 0.289 all three directional jumps contain a full rotation. Dhalsim has a compact rotation near the apex in both directions, independent of the fade and reappearance in `$45`. The forward rotation is in `$08`–`$09` (sample frames 3006–3020) and the backward rotation is in `$0C`–`$0D` (3086–3098). Guile's directional jumps also show a compact rotation in both directions. Chun-Li has the two directional jump rotations and a distinct hands-to-floor turn in her recovery `$45`. Review the source contact sheets `private/work/basic-combat-air/clipes/svc-{dhalsim,guile,chunli}-estudo-esquiva.png` and the recovery comparison beside them.
+
+Ryu's Shoryuken during a neutral jump produced `$11D` → `$11F` → `$135` in Dhalsim and Chun-Li and `$11C` → `$123` → `$135` in Guile. The captured poses read as launch, fall and ground impact. These samples provide individual impact poses and no continuous roll with a return to stance. Other hit reactions remain available to inventory during [ticket 07](07-standing-crouching-and-air-hit-reactions.md), which still owns measuring and installing them. Capture `private/work/basic-combat-air/clipes/svc-trio-reacoes-no-ar.png`.
+
+**Proposal for owner decision.** Retain recovery as the visual source when its rotation reads clearly at floor level, and allow a measured directional-jump pose sequence when recovery has a different visual signature. Compare entry, tucked rotation and recovery to standing in both directions before choosing. Dhalsim is the first candidate for trying a jump-sourced animation, with Chun-Li's recovery as a useful comparison. Keep KOF 2003's ground displacement, duration, invulnerability and vulnerability rules. [ADR 0002](../../../adr/0002-evasive-rolls-from-recovery-animation.md) remains the operative decision pending that review.
+
+_PT-BR:_
+
+_O dono pediu comparar reações aéreas e pulos direcionais como fontes alternativas quando a recuperação do doador tiver aparência diferente de uma cambalhota. No SVC em MAME 0.289, os três lutadores têm rotação completa nos pulos direcionais. Dhalsim tem um giro compacto perto do ápice em ambos os sentidos, separado do desaparecimento e reaparecimento de `$45`. Para frente, fica em `$08`–`$09` (amostras 3006–3020) e para trás em `$0C`–`$0D` (3086–3098). Guile também recolhe o corpo nos dois giros do pulo. Chun-Li tem os dois giros do pulo e, na recuperação `$45`, vira com apoio das mãos no chão. As mesas ficam em `private/work/basic-combat-air/clipes/svc-{dhalsim,guile,chunli}-estudo-esquiva.png`, ao lado da comparação das recuperações._
+
+_O Shoryuken do Ryu durante o pulo neutro produziu `$11D` → `$11F` → `$135` no Dhalsim e na Chun-Li e `$11C` → `$123` → `$135` no Guile. As poses capturadas mostram lançamento, queda e impacto, sem uma cambalhota contínua que volte à postura. O inventário de outras reações fica para o [ticket 07](07-standing-crouching-and-air-hit-reactions.md), que continua responsável por medir e instalar esses estados. A prova está em `private/work/basic-combat-air/clipes/svc-trio-reacoes-no-ar.png`._
+
+_**Proposta para decisão do dono.** Usar a recuperação quando a rotação fica clara rente ao chão e admitir a sequência medida de pulo na direção da esquiva quando a recuperação tiver outra aparência. Conferir entrada, rotação recolhida e volta à postura nos dois sentidos antes de escolher. Começar a prova pelo giro do Dhalsim e usar a recuperação da Chun-Li como comparação. Aplicar duração, deslocamento no chão, invencibilidade e vulnerabilidade do KOF 2003. A [ADR 0002](../../../adr/0002-evasive-rolls-from-recovery-animation.md) continua sendo a decisão vigente até essa revisão._
+
 ### 2026-12-05 — Owner playtest, directional hop audit and fall-recovery comparison
 
 - **Approved height.** The owner approved Chun-Li's current hop of 50.34 px and 25 frames at or above 1 px. KOF 2003's in-match name mapping confirms `$12` is King and `$09` is Kim. Kim's hop peaks at 52.88 px. The candidate name `cand-air-kim` is the historical folder name. The approved arc reads King's `$12` and keeps the same game behavior.
