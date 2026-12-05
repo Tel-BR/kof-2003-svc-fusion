@@ -41,3 +41,11 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado com caixas sobrepostas e a tabela de dano estendida. Clipes em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-05 — Air movement baseline from ticket 04
+
+Start from `private/work/basic-combat-air/cand-air-kim`. The [jump proof](04-air-movement-with-collision-boxes.md#resolution--resolução) covers all four jump variants in three directions, on both sides. Stock Ash's `B+C` and `C+D` inputs during an ordinary jump select aerial normals. The temporary input guard now keeps the jump intact when the requested attack is pending. When those states are installed, update the `up-bc` and `up-cd` regressions on both sides to require the measured attack and the resulting landing, and keep grounded Multi-Shift coverage in `idle_proof`.
+
+_PT-BR: Parta de `private/work/basic-combat-air/cand-air-kim`. A [prova de pulo](04-air-movement-with-collision-boxes.md#resolution--resolução) cobre as quatro variantes, três direções e os dois lados. Com Ash original, `B+C` e `C+D` durante o pulo normal acionam normais aéreos. Enquanto esses estados estiverem pendentes, a guarda mantém o arco. Ao instalar os estados, atualize os replays `up-bc` e `up-cd` nos dois lados para exigir o ataque e o pouso medidos. O `idle_proof` confere a troca no chão._

@@ -46,6 +46,11 @@ SVC_RECORDS_TABLE_LIST = 0x500002     # 37 pointers to 6-byte record arrays (Ban
 # ($0293D8) both add it to the position every frame, negated for screen direction. Measured live
 # in MAME 0.289 for the trio (Basic Combat ticket 03).
 SVC_WALK_SPEED_TABLE = 0x0A695E
+# Jump by fighter table id: two 16.16 longwords each, the takeoff vertical speed and the gravity
+# taken off it every frame. $017CC0 copies the entry beside the walk speed; every jump
+# ($028E70, $0290B0, $0291DE) rises by it and moves horizontally at the walk speed (Basic Combat
+# ticket 04, measured live in MAME 0.289 for the trio).
+SVC_JUMP_TABLE = 0x0A69EE
 
 # Script Opcodes
 OP_LOOP = 0xFF       # Reset step offset to 0, increment loop counter
@@ -223,6 +228,8 @@ class FighterData:
     anim_index_map: Dict[int, int] = field(default_factory=dict)
     animations: Dict[int, Animation] = field(default_factory=dict)
     walk_speed: int = 0     # 16.16 px/frame from SVC_WALK_SPEED_TABLE, same forward and back
+    jump_rise: int = 0      # 16.16 px/frame takeoff speed from SVC_JUMP_TABLE
+    jump_gravity: int = 0   # 16.16 px/frame per frame from SVC_JUMP_TABLE
 
 
 # -----------------------------------------------------------------------------
@@ -485,6 +492,8 @@ def extract_fighter(rom: bytes, table_id: int, max_anim_id: int = 512) -> Fighte
         pose_table_file=pose_file,
         pose_pointers=poses,
         walk_speed=read_u32(rom, SVC_WALK_SPEED_TABLE + table_id * 4),
+        jump_rise=read_u32(rom, SVC_JUMP_TABLE + table_id * 8),
+        jump_gravity=read_u32(rom, SVC_JUMP_TABLE + table_id * 8 + 4),
     )
 
     anim_idx_tbl = read_u32(rom, SVC_ANIM_INDEX_TABLES + table_id * 4)

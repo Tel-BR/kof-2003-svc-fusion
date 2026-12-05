@@ -73,10 +73,10 @@ def test_round_tables_refuse_an_unverified_state(monkeypatch):
 
 def test_unverified_states_are_listed_apart_from_verified_ones():
     unverified = compiler.unverified_states()
-    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006):
+    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006, *range(0x008, 0x023)):
         assert state not in unverified
     # Guard rows stay placeholders until Basic Combat remaps them to SVC_ENGINE_GUARD_SITES.
-    for state in (0x008, 0x029, 0x02A, 0x02B, 0x02C, 0x02D, 0x02E, 0x030, 0x061):
+    for state in (0x029, 0x02A, 0x02B, 0x02C, 0x02D, 0x02E, 0x030, 0x061):
         assert state in unverified
 
 

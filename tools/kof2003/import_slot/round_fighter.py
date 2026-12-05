@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import jump_motion
 import kof_compiler as compiler
 import match_install as match
 import round_intro
@@ -11,8 +12,8 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-# Standing Idle, ground movement, Neutral Crouch, tag choreography and KO/team entry.
-POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, 0x023, 0x024, 0x038, 0x039, 0x03F,
+# Standing Idle, ground movement, Neutral Crouch, the four jumps, tag choreography and KO/team entry.
+POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
                           0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
 
 
@@ -20,7 +21,7 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                  ko_sound_word=None):
     """Compile installed states, entrance and optional Route F intro voice.
 
-    ground holds the original KOF 2003 pushboxes, run and backstep reference.
+    ground holds the original KOF 2003 pushboxes, run, backstep and jump reference.
 
     ko_sound_word is accepted for declaration parity (sound.bin) and reserved for the
     round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
@@ -37,11 +38,14 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
         raise ValueError(f'unmeasured locomotion physics for state {names}: keep guarded until Basic Combat')
     handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
     actions = {compiler.ACT_PUSHBOX_SET: ground.pushboxes}
+    actions.update(jump_motion.compile_jump_actions(fighter, ground.jump))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
         if state == 0x0DA:
             actions.update(compiler.compile_ko_action_scripts(fighter))
+            continue
+        if state in jump_motion.JUMP_STATES:
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]

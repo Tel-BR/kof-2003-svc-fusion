@@ -63,6 +63,15 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x139: (False, [2]),
         0x148: (False, [9]),
         348: (False, [6, 6]),
+        # Jumps (Basic Combat 04): prejump, rise, fall and landing for each direction.
+        0x03: (False, [2, 2]),
+        0x07: (False, [2, 2]),
+        0x08: (False, [4, 3, 3]),
+        0x09: (False, [3, 3]),
+        0x0A: (False, [2, 1]),
+        0x0B: (False, [2, 2]),
+        0x0D: (False, [3, 2]),
+        0x0E: (False, [2, 1]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -102,6 +111,8 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         records=records,
         animations=animations,
         walk_speed=0x29900,
+        jump_rise=0x50000,
+        jump_gravity=0x8000,
     )
 
 

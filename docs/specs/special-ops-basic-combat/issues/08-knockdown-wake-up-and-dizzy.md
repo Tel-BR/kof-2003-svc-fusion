@@ -41,3 +41,11 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado de cada reação e da recuperação, e jogar no Ensaio. Clipes em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-05 — SVC fall-recovery measurement from ticket 04
+
+After a sweep in SVC MAME 0.289, the three donors used `$45` at A+B on touchdown, via `$02DE18`. The animation occupied 7 frames on Guile, 16 on Chun-Li and 29 on Dhalsim. The corresponding no-input control continued through knockdown and wake-up. These captures are in `private/work/basic-combat-air/runs/svc-*-ukemi-*`. See [ticket 04](04-air-movement-with-collision-boxes.md#resolution--resolução) for the distinction between this recovery and KOF 2003 Emergency Evasion.
+
+_PT-BR: Após uma rasteira no SVC em MAME 0.289, os três doadores entraram em `$45` com A+B no pouso, via `$02DE18`. A animação durou 7 quadros no Guile, 16 na Chun-Li e 29 no Dhalsim. O controle sem A+B seguiu para queda e levantar. As capturas ficam em `private/work/basic-combat-air/runs/svc-*-ukemi-*`. O [ticket 04](04-air-movement-with-collision-boxes.md#resolution--resolução) registra a relação entre essa recuperação e a esquiva livre do KOF 2003._

@@ -31,7 +31,7 @@ from __future__ import annotations
 import argparse
 import struct
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from math import lcm
 from pathlib import Path
@@ -58,6 +58,10 @@ CMD_VELOCITY_ZERO = 0x02  # no operands: zero velocity and acceleration
 CMD_ACCEL_SET    = 0x12   # 4 bytes operands: signed ax (s16), signed ay (s16)
 CMD_BOUNCE_DUST  = 0x17   # 8 bytes operands: vy (s16), ay (s16), dust xy (u16), effect id (u16)
 CMD_LAUNCH_ARC   = 0x1A   # 8 bytes operands: vx (s16), x_scale (u16), vy (s16), ay (s16)
+# Stock jump commands (Basic Combat 04). On the frame a step sets them, the fighter rises by
+# vy - g/2 (vy 8.8 px/frame, g = -ay << 4 in 16.16); every later frame rises by g less.
+CMD_JUMP_ARC     = 0x16   # 4 bytes operands: vy (s16), ay (s16); neutral jumps
+CMD_JUMP_ARC_X   = 0x0A   # 6 bytes operands: vx (s16), vy (s16), ay (s16); directional jumps
 
 def struct_pack_launch_arc(vx_fixed: int, x_scale: int, vy_fixed: int, ay_fixed: int) -> bytes:
     """Pack CMD_LAUNCH_ARC operands: signed vx, unsigned x_scale, signed vy, signed ay."""
@@ -85,6 +89,7 @@ KO_BOUNCE_CMD = (CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0x000
 BOX_KIND_PUSH      = 0x00   # every box of the stock universal pushbox set (Action $3FF)
 BOX_KIND_HURT_HIGH = 0x01   # head
 BOX_KIND_HURT_LOW  = 0x02   # body
+BOX_KIND_HURT_AIR  = 0x05   # the single hurt kind of every stock airborne jump action
 ATTACK_INDEX_DEFENSIVE = 0xFF
 
 # SVC box kind -> stock KOF 2003 kind, by context (Basic Combat 03). Kinds are mapped by the
@@ -92,6 +97,9 @@ ATTACK_INDEX_DEFENSIVE = 0xFF
 # kinds. A kind with no measured counterpart is refused; attack kinds arrive with normals.
 # Standing, crouching and walking: SVC 1 (head) and 2 (body) mean what stock idle and walk use.
 SVC_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_HIGH, 2: BOX_KIND_HURT_LOW}
+# Jumping (Basic Combat 04): SVC's jump air animations carry only kind 1, and stock KOF 2003
+# airborne jump actions only kind 5. Prejump and landing stay on the ground kinds.
+SVC_AIR_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_AIR}
 # SVC's shared KO sequence ($11B/$11F/$135/$139/$148): each box has the geometry of stock
 # $19E-$1A0's box in the same place, under these stock kinds.
 SVC_KO_AIR_KINDS: Dict[int, int] = {23: 0x0E}          # fall and bounce
@@ -196,6 +204,21 @@ ACT_HOP_LAND_F         = 0x02E
 ACT_HOP_RISE_B         = 0x030
 ACT_HOP_FALL_B         = 0x031
 ACT_HOP_LAND_B         = 0x032
+
+JUMP_PREJUMP_ACTIONS = (ACT_PREJUMP_NEUTRAL, ACT_PREJUMP_FWD, ACT_PREJUMP_BACK)
+# Neutral, forward and back for the jump, hyper jump, hyper hop and hop.
+JUMP_RISE_ACTIONS = (
+    ACT_JUMP_RISE_NEUTRAL, ACT_JUMP_RISE_FWD, ACT_JUMP_RISE_BACK,
+    ACT_SUPER_JUMP_RISE_N, ACT_SUPER_JUMP_RISE_F, ACT_SUPER_JUMP_RISE_B,
+    ACT_HYPER_HOP_RISE_N, ACT_HYPER_HOP_RISE_F, ACT_HYPER_HOP_RISE_B,
+    ACT_HOP_RISE_N, ACT_HOP_RISE_F, ACT_HOP_RISE_B,
+)
+JUMP_LANDING_ACTIONS = (
+    ACT_LANDING_NEUTRAL, ACT_LANDING_FWD, ACT_LANDING_BACK,
+    ACT_SUPER_JUMP_LAND_N, ACT_SUPER_JUMP_LAND_F, ACT_SUPER_JUMP_LAND_B,
+    ACT_HYPER_HOP_LAND_N, ACT_HYPER_HOP_LAND_F, ACT_HYPER_HOP_LAND_B,
+    ACT_HOP_LAND_N, ACT_HOP_LAND_F, ACT_HOP_LAND_B,
+)
 
 ACT_STAND_TO_CROUCH    = 0x033
 ACT_CROUCH_TO_STAND    = 0x034
@@ -420,8 +443,18 @@ class CompiledFighter:
 SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     0x01: 0x02934E,  # walk forward: each tick adds the speed at +$50 to the position at +$18
     0x02: 0x0293E8,  # walk backward: branches to the standing guard when $0299EE sees an attack
+    0x03: 0x028E7A,  # neutral prejump (also requested at $028EA8)
+    0x04: 0x028EEA,  # neutral jump rise
     0x05: 0x028F48,  # neutral jump fall: upright airborne descent matching KOF 2003 $384
     0x06: 0x028FAC,  # neutral jump landing: 3-frame crouching land matching KOF 2003 $385
+    0x07: 0x0290B6,  # forward prejump (also requested at $0290E6)
+    0x08: 0x029128,  # forward jump rise
+    0x09: 0x029176,  # forward jump fall
+    0x0A: 0x0291CA,  # forward jump landing
+    0x0B: 0x0291E4,  # back prejump (also requested at $029214)
+    0x0C: 0x029256,  # back jump rise
+    0x0D: 0x0292BC,  # back jump fall
+    0x0E: 0x029328,  # back jump landing
     0x15: 0x02948A,  # stand to crouch: entry of the crouching state
     0x17: 0x028E1C,  # crouch idle: requested by the crouching loop $029526
     0x16: 0x02962A,  # crouch to stand: exit of the crouching state
@@ -469,6 +502,11 @@ _EVIDENCE_RUN = ('SVC dash table $0AF2A0 ($2D/$2E/$2F) and stock Ash $023/$044-$
                  'in MAME 0.289 (Basic Combat ticket 03)')
 _EVIDENCE_BACKSTEP = ('SVC backstep table $0AF2AC ($30/$31/$32) and stock Ash $024/$047-$049 measured live '
                       'in MAME 0.289 (Basic Combat ticket 03)')
+_EVIDENCE_JUMP = ('SVC jumps request $03-$06 at $028E7A/$028EA8/$028EEA/$028F48/$028FAC, $07-$0A at '
+                  '$0290B6/$0290E6/$029128/$029176/$0291CA and $0B-$0E at $0291E4/$029214/$029256/'
+                  '$0292BC/$029328, measured live in MAME 0.289 for the trio with the SVC_JUMP_TABLE arc; '
+                  'the hyper jump replays the same animations; hops and hyper hops, which SVC lacks, '
+                  'compress them (owner decision; Basic Combat ticket 04)')
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
 _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
                       '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
@@ -480,7 +518,7 @@ _EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C
 # -----------------------------------------------------------------------------
 # Universal State & Action Mapping Matrix (~120 States)
 # -----------------------------------------------------------------------------
-def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
+def build_universal_state_matrix(*, legacy_jumps: bool = False) -> Dict[int, UniversalStateSpec]:
     """Builds the authoritative mapping matrix for KOF 2003's universal states.
 
     Only VERIFIED and OWNER_APPROVED rows may be installed; UNVERIFIED rows are
@@ -523,43 +561,47 @@ def build_universal_state_matrix() -> Dict[int, UniversalStateSpec]:
         evidence=_EVIDENCE_CROUCH, **verified)
     add(0x007, 'Unused Idle Fallback', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
-    # 2. Four Jumps - Prejumps ($008..$00A)
-    add(0x008, 'Prejump Neutral', H_PREJUMP, [ACT_PREJUMP_NEUTRAL], [0x03])
-    add(0x009, 'Prejump Forward', H_PREJUMP, [ACT_PREJUMP_FWD], [0x07, 0x03])
-    add(0x00A, 'Prejump Backward', H_PREJUMP, [ACT_PREJUMP_BACK], [0x0B, 0x03])
-
-    # 3. Four Jumps - Normal Jump Airborne & Landings ($00B..$00D, $017..$019)
-    add(0x00B, 'Normal Jump Air Neutral', H_JUMP_AIR, [ACT_JUMP_RISE_NEUTRAL, ACT_JUMP_FALL_NEUTRAL], [0x04, 0x05], loop=True)
-    add(0x00C, 'Normal Jump Air Forward', H_JUMP_AIR, [ACT_JUMP_RISE_FWD, ACT_JUMP_FALL_FWD], [0x08, 0x09], loop=True)
-    add(0x00D, 'Normal Jump Air Backward', H_JUMP_AIR, [ACT_JUMP_RISE_BACK, ACT_JUMP_FALL_BACK], [0x0C, 0x0D], loop=True)
-    # Unverified: the second ids ($15/$16) are SVC's crouch entry/exit, kept only as fallbacks.
-    add(0x017, 'Normal Jump Land Neutral', H_JUMP_LAND, [ACT_LANDING_NEUTRAL], [0x06, 0x15])
-    add(0x018, 'Normal Jump Land Forward', H_JUMP_LAND, [ACT_LANDING_FWD], [0x0A, 0x15])
-    add(0x019, 'Normal Jump Land Backward', H_JUMP_LAND, [ACT_LANDING_BACK], [0x0E, 0x15])
-
-    # 4. Four Jumps - Short Hop Airborne & Landings ($00E..$010, $01A..$01C)
-    add(0x00E, 'Short Hop Air Neutral', H_SHORT_HOP_AIR, [ACT_HOP_RISE_N, ACT_HOP_FALL_N], [0x0F, 0x10, 0x04], loop=True)
-    add(0x00F, 'Short Hop Air Forward', H_SHORT_HOP_AIR, [ACT_HOP_RISE_F, ACT_HOP_FALL_F], [0x11, 0x12, 0x08], loop=True)
-    add(0x010, 'Short Hop Air Backward', H_SHORT_HOP_AIR, [ACT_HOP_RISE_B, ACT_HOP_FALL_B], [0x13, 0x14, 0x0C], loop=True)
-    add(0x01A, 'Short Hop Land Neutral', H_SHORT_HOP_LAND, [ACT_HOP_LAND_N], [0x06, 0x16])
-    add(0x01B, 'Short Hop Land Forward', H_SHORT_HOP_LAND, [ACT_HOP_LAND_F], [0x0A, 0x16])
-    add(0x01C, 'Short Hop Land Backward', H_SHORT_HOP_LAND, [ACT_HOP_LAND_B], [0x0E, 0x16])
-
-    # 5. Four Jumps - Hyper Hop Airborne & Landings ($011..$013, $01D..$01F)
-    add(0x011, 'Hyper Hop Air Neutral', H_HYPER_HOP_AIR, [ACT_HYPER_HOP_RISE_N, ACT_HYPER_HOP_FALL_N], [0x0F, 0x10, 0x04], loop=True)
-    add(0x012, 'Hyper Hop Air Forward', H_HYPER_HOP_AIR, [ACT_HYPER_HOP_RISE_F, ACT_HYPER_HOP_FALL_F], [0x11, 0x12, 0x08], loop=True)
-    add(0x013, 'Hyper Hop Air Backward', H_HYPER_HOP_AIR, [ACT_HYPER_HOP_RISE_B, ACT_HYPER_HOP_FALL_B], [0x13, 0x14, 0x0C], loop=True)
-    add(0x01D, 'Hyper Hop Land Neutral', H_HYPER_HOP_LAND, [ACT_HYPER_HOP_LAND_N], [0x06, 0x16])
-    add(0x01E, 'Hyper Hop Land Forward', H_HYPER_HOP_LAND, [ACT_HYPER_HOP_LAND_F], [0x0A, 0x16])
-    add(0x01F, 'Hyper Hop Land Backward', H_HYPER_HOP_LAND, [ACT_HYPER_HOP_LAND_B], [0x0E, 0x16])
-
-    # 6. Four Jumps - Super Jump Airborne & Landings ($014..$016, $020..$022)
-    add(0x014, 'Super Jump Air Neutral', H_SUPER_JUMP_AIR, [ACT_SUPER_JUMP_RISE_N, ACT_SUPER_JUMP_FALL_N], [0x04, 0x05], loop=True)
-    add(0x015, 'Super Jump Air Forward', H_SUPER_JUMP_AIR, [ACT_SUPER_JUMP_RISE_F, ACT_SUPER_JUMP_FALL_F], [0x08, 0x09], loop=True)
-    add(0x016, 'Super Jump Air Backward', H_SUPER_JUMP_AIR, [ACT_SUPER_JUMP_RISE_B, ACT_SUPER_JUMP_FALL_B], [0x0C, 0x0D], loop=True)
-    add(0x020, 'Super Jump Land Neutral', H_SUPER_JUMP_LAND, [ACT_SUPER_JUMP_LAND_N], [0x06, 0x15])
-    add(0x021, 'Super Jump Land Forward', H_SUPER_JUMP_LAND, [ACT_SUPER_JUMP_LAND_F], [0x0A, 0x15])
-    add(0x022, 'Super Jump Land Backward', H_SUPER_JUMP_LAND, [ACT_SUPER_JUMP_LAND_B], [0x0E, 0x15])
+    # 2-6. Four Jumps ($008..$022): SVC's jump animations by direction; jump_motion builds
+    # the actions (stock prejump and landing timing, SVC arc, KOF rules for hops).
+    jump = {} if legacy_jumps else dict(evidence=_EVIDENCE_JUMP, **verified)
+    prejumps = (ACT_PREJUMP_NEUTRAL, ACT_PREJUMP_FWD, ACT_PREJUMP_BACK)
+    directions = ('Neutral', 'Forward', 'Backward')
+    svc_jump = ((0x03, 0x04, 0x05, 0x06), (0x07, 0x08, 0x09, 0x0A), (0x0B, 0x0C, 0x0D, 0x0E))
+    for index, (direction, prejump, (pre, rise, fall, land)) in enumerate(zip(directions, prejumps, svc_jump)):
+        animations = [pre, 0x03] if legacy_jumps and index else [pre]
+        add(0x008 + index, f'Prejump {direction}', H_PREJUMP, [prejump], animations, **jump)
+    groups = (
+        ('Normal Jump', 0x00B, 0x017, H_JUMP_AIR, H_JUMP_LAND,
+         ((ACT_JUMP_RISE_NEUTRAL, ACT_JUMP_FALL_NEUTRAL, ACT_LANDING_NEUTRAL),
+          (ACT_JUMP_RISE_FWD, ACT_JUMP_FALL_FWD, ACT_LANDING_FWD),
+          (ACT_JUMP_RISE_BACK, ACT_JUMP_FALL_BACK, ACT_LANDING_BACK))),
+        ('Short Hop', 0x00E, 0x01A, H_SHORT_HOP_AIR, H_SHORT_HOP_LAND,
+         ((ACT_HOP_RISE_N, ACT_HOP_FALL_N, ACT_HOP_LAND_N),
+          (ACT_HOP_RISE_F, ACT_HOP_FALL_F, ACT_HOP_LAND_F),
+          (ACT_HOP_RISE_B, ACT_HOP_FALL_B, ACT_HOP_LAND_B))),
+        ('Hyper Hop', 0x011, 0x01D, H_HYPER_HOP_AIR, H_HYPER_HOP_LAND,
+         ((ACT_HYPER_HOP_RISE_N, ACT_HYPER_HOP_FALL_N, ACT_HYPER_HOP_LAND_N),
+          (ACT_HYPER_HOP_RISE_F, ACT_HYPER_HOP_FALL_F, ACT_HYPER_HOP_LAND_F),
+          (ACT_HYPER_HOP_RISE_B, ACT_HYPER_HOP_FALL_B, ACT_HYPER_HOP_LAND_B))),
+        ('Super Jump', 0x014, 0x020, H_SUPER_JUMP_AIR, H_SUPER_JUMP_LAND,
+         ((ACT_SUPER_JUMP_RISE_N, ACT_SUPER_JUMP_FALL_N, ACT_SUPER_JUMP_LAND_N),
+          (ACT_SUPER_JUMP_RISE_F, ACT_SUPER_JUMP_FALL_F, ACT_SUPER_JUMP_LAND_F),
+          (ACT_SUPER_JUMP_RISE_B, ACT_SUPER_JUMP_FALL_B, ACT_SUPER_JUMP_LAND_B))),
+    )
+    for name, air_state, land_state, air_handler, land_handler, rows in groups:
+        for index, (direction, (rise_act, fall_act, land_act), (_, rise, fall, land)) in enumerate(
+                zip(directions, rows, svc_jump)):
+            air_animations, land_animations = [rise, fall], [land]
+            if legacy_jumps:
+                # The old template compiler emits general-purpose actions and never installs the
+                # measured commands. Keep the pre-ticket mapping for callers of that path.
+                short = air_handler in (H_SHORT_HOP_AIR, H_HYPER_HOP_AIR)
+                if short:
+                    air_animations = [0x0F + 2 * index, 0x10 + 2 * index, rise]
+                land_animations.append(0x16 if short else 0x15)
+            add(air_state + index, f'{name} Air {direction}', air_handler, [rise_act, fall_act],
+                air_animations, loop=legacy_jumps, **jump)
+            add(land_state + index, f'{name} Land {direction}', land_handler, [land_act], land_animations, **jump)
 
     # 7. Dash & Backstep ($023..$024)
     add(0x023, 'Forward Run Dash', H_RUN, [ACT_RUN_START, ACT_RUN_LOOP, ACT_RUN_STOP],
@@ -757,14 +799,166 @@ def stock_ground_motion(program: bytes) -> GroundMotion:
                         sum(step['duration'] for step in run_steps), hop['sound'])
 
 
+# KOF 2003's own rules for the jumps SVC does not have (Basic Combat 04), each checked against
+# the stock program by stock_jump_motion: a hop rises at 3/4 of the jump's vertical speed, a
+# hyper jump moves at 3/2 of the jump's horizontal speed, and a hyper hop does both.
+HOP_RISE_RATIO = (3, 4)
+HYPER_SPEED_RATIO = (3, 2)
+
+
+@dataclass(frozen=True)
+class StockJump:
+    """What every imported jump takes from stock KOF 2003 rather than from the donor."""
+    prejump_frames: int     # frames of the prejump action before the fighter leaves the ground
+    landing_frames: int     # frames of the landing action
+    takeoff_sound: int
+    landing_sound: int
+    fall_rise: int          # vertical speed (8.8) the fall action sets when a hop turns down
+    kim_hop: Optional[Tuple[int, int]] = None  # KOF short-hop launch (8.8) and gravity (16.16)
+
+
+@dataclass(frozen=True)
+class StockFighterJump:
+    """One stock fighter's jump commands, read from its own actions."""
+    prejump_frames: int
+    landing_frames: int
+    takeoff_sound: Optional[int]
+    landing_sound: Optional[int]
+    jump: Tuple[int, int, int]        # forward jump vx, vy, ay
+    fall: Tuple[int, int]             # neutral fall vy, ay
+    hop: Tuple[int, int, int]         # forward hop vx, vy, ay
+    hyper: Tuple[int, int, int]       # forward hyper jump vx, vy, ay
+    hyper_hop: Tuple[int, int, int]   # forward hyper hop vx, vy, ay
+    # Every prejump, takeoff and landing of the twelve variants matches the neutral jump's
+    # length and effect, so the shared reference may stand for all of them.
+    variants_match: bool = True
+
+
+def _strict_majority(values: List[Any], what: str) -> Any:
+    counts: Dict[Any, int] = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    value, count = max(counts.items(), key=lambda item: item[1], default=(None, 0))
+    if 2 * count <= len(STOCK_FIGHTER_IDS):
+        raise ValueError(f'no majority among stock {what} (largest: {count} of {len(STOCK_FIGHTER_IDS)})')
+    return value
+
+
+# Sound words whose group (bits 14-12) is 3 and bank (bits 11-8) is 1 pick a per-fighter class
+# effect: $18E6E reads table $18EAA[low nibble] by the fighter id at +$1E and plays nothing past
+# id $24, so an imported fighter (ids $30-$32) must carry the resolved effect word instead.
+FIGHTER_EFFECT_TABLES = 0x018EAA
+FIGHTER_EFFECT_LAST_ID = 0x24
+
+
+def fighter_effect(program: bytes, word: Optional[int], fighter: int) -> Optional[int]:
+    """The direct effect word that `word` plays for stock `fighter` (None stays silent)."""
+    if word is None or (word >> 12) & 7 != 3 or (word >> 8) & 0xF != 1:
+        return word
+    if fighter > FIGHTER_EFFECT_LAST_ID:
+        raise ValueError(f'sound word 0x{word:04X} plays nothing for fighter id 0x{fighter:02X}')
+    table = struct.unpack_from('>L', program, FIGHTER_EFFECT_TABLES + 4 * (word & 0xF))[0]
+    return struct.unpack_from('>H', program, table + 2 * fighter)[0]
+
+
+def stock_jump_from_fighters(fighters: List[StockFighterJump]) -> StockJump:
+    """Reduce the stock fighters' jumps to the shared reference, checking KOF's own rules.
+
+    Each value and each rule must hold for a strict majority of STOCK_FIGHTER_IDS; a fighter
+    whose jumps use other commands counts against every majority.
+    """
+    def follows(fighter: StockFighterJump) -> bool:
+        vx, vy, ay = fighter.jump
+        hop_vy = vy * HOP_RISE_RATIO[0] // HOP_RISE_RATIO[1]
+        hyper_vx = vx * HYPER_SPEED_RATIO[0] // HYPER_SPEED_RATIO[1]
+        return (fighter.hop == (vx, hop_vy, ay) and fighter.hyper == (hyper_vx, vy, ay)
+                and fighter.hyper_hop == (hyper_vx, hop_vy, ay) and fighter.fall[1] == ay)
+
+    if _strict_majority([follows(fighter) for fighter in fighters], 'jump rules') is not True:
+        raise ValueError('most stock fighters break KOF 2003\'s hop and hyper jump rules')
+    if _strict_majority([fighter.variants_match for fighter in fighters], 'variant timing') is not True:
+        raise ValueError('most stock fighters time or sound a jump variant unlike their neutral jump')
+    return StockJump(
+        prejump_frames=_strict_majority([f.prejump_frames for f in fighters], 'prejump lengths'),
+        landing_frames=_strict_majority([f.landing_frames for f in fighters], 'landing lengths'),
+        takeoff_sound=_strict_majority([f.takeoff_sound for f in fighters], 'takeoff sounds'),
+        landing_sound=_strict_majority([f.landing_sound for f in fighters], 'landing sounds'),
+        fall_rise=_strict_majority([f.fall[0] for f in fighters], 'fall speeds'),
+    )
+
+
+def _stock_fighter_jump(program: bytes, fighter: int) -> Optional[StockFighterJump]:
+    def arc(action: int) -> Tuple[Optional[int], Tuple[int, ...]]:
+        first = stock_action_steps(program, fighter, action)[0]
+        if first['command'] == CMD_JUMP_ARC:
+            return first['sound'], (0, *struct.unpack('>hh', first['operands']))
+        if first['command'] == CMD_JUMP_ARC_X:
+            return first['sound'], struct.unpack('>hhh', first['operands'])
+        raise ValueError
+
+    def neutral(action: int) -> Tuple[Optional[int], Tuple[int, ...]]:
+        sound, (vx, *vertical) = arc(action)
+        if vx:
+            raise ValueError
+        return sound, tuple(vertical)
+
+    try:
+        takeoff, _ = neutral(ACT_JUMP_RISE_NEUTRAL)
+        _, fall = neutral(ACT_JUMP_FALL_NEUTRAL)
+        _, jump = arc(ACT_JUMP_RISE_FWD)
+        _, hop = arc(ACT_HOP_RISE_F)
+        _, hyper = arc(ACT_SUPER_JUMP_RISE_F)
+        _, hyper_hop = arc(ACT_HYPER_HOP_RISE_F)
+    except ValueError:
+        return None
+
+    def length(action: int) -> int:
+        return sum(step['duration'] for step in stock_action_steps(program, fighter, action))
+
+    landing = stock_action_steps(program, fighter, ACT_LANDING_NEUTRAL)
+    prejump_frames, landing_frames = length(ACT_PREJUMP_NEUTRAL), length(ACT_LANDING_NEUTRAL)
+    landing_sound = landing[0]['sound']
+    variants_match = (
+        all(length(action) == prejump_frames for action in JUMP_PREJUMP_ACTIONS)
+        and all(length(action) == landing_frames
+                and stock_action_steps(program, fighter, action)[0]['sound'] == landing_sound
+                for action in JUMP_LANDING_ACTIONS)
+        and all(stock_action_steps(program, fighter, action)[0]['sound'] == takeoff
+                for action in JUMP_RISE_ACTIONS))
+    return StockFighterJump(
+        prejump_frames=prejump_frames, landing_frames=landing_frames,
+        takeoff_sound=fighter_effect(program, takeoff, fighter),
+        landing_sound=fighter_effect(program, landing_sound, fighter),
+        jump=jump, fall=fall, hop=hop, hyper=hyper, hyper_hop=hyper_hop, variants_match=variants_match,
+    )
+
+
+def stock_jump_motion(program: bytes) -> StockJump:
+    """Read the stock fighters' jumps (Basic Combat 04); see stock_jump_from_fighters."""
+    fighters = {fighter: _stock_fighter_jump(program, fighter) for fighter in STOCK_FIGHTER_IDS}
+    stock = stock_jump_from_fighters([fighter for fighter in fighters.values() if fighter is not None])
+    kim = fighters[0x12]
+    if kim is None:
+        raise ValueError("cannot read Kim's stock hop")
+    _, launch, ay = kim.hop
+    _, jump_launch, jump_ay = kim.jump
+    hop_numerator, hop_denominator = HOP_RISE_RATIO
+    if (launch != jump_launch * hop_numerator // hop_denominator or ay != jump_ay
+            or kim.fall != (stock.fall_rise, ay) or kim.hyper_hop[1:] != (launch, ay)):
+        raise ValueError("Kim's stock hop does not follow the shared vertical timing rule")
+    return replace(stock, kim_hop=(launch, -ay << 4))
+
+
 @dataclass(frozen=True)
 class StockGroundReference:
     pushboxes: bytes
     motion: GroundMotion
+    jump: StockJump
 
 
 def stock_ground_reference(program: bytes) -> StockGroundReference:
-    return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program))
+    return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program),
+                                stock_jump_motion(program))
 
 
 def stock_universal_pushbox_set(program: bytes) -> bytes:
@@ -827,6 +1021,18 @@ def _translated_box(box: E.CollisionBox, kinds: Mapping[int, int],
     if drop_unmapped and box.kind not in kinds:
         return None
     return translate_collision_box(box, kinds)
+
+
+# KOF 2003 draws a frame mirrored from frame-word bit 12 and upside down from bit 13 ($0F8540,
+# which also flips bit 12 by facing). SVC keeps the same flips in bits 15 and 14.
+KOF_FLIP_H = 0x1000
+KOF_FLIP_V = 0x2000
+
+
+def kof_frame_word(record: E.PoseRecord) -> int:
+    """KOF frame word of an SVC pose record: pose number and flips."""
+    return ((KOF_FLIP_H if record.h_flip else 0) | (KOF_FLIP_V if record.v_flip else 0)
+            | (record.pose_num & 0x03FF))
 
 
 def compile_animation_to_step_script(
@@ -914,9 +1120,7 @@ def compile_animation_to_step_script(
         if 0 <= rec_idx < len(fighter.records):
             rec = fighter.records[rec_idx]
             kof_x, kof_y = normalize_displacement(rec.x, rec.y)
-            flips = (0x8000 if rec.h_flip else 0) | (0x4000 if rec.v_flip else 0)
-            f_word = flips | (rec.pose_num & 0x03FF)
-            layers.append((f_word, kof_x, kof_y))
+            layers.append((kof_frame_word(rec), kof_x, kof_y))
 
             # Multi-layer chained sprite support (bit 13)
             curr_rec = rec
@@ -925,9 +1129,7 @@ def compile_animation_to_step_script(
                 chain_idx += 1
                 curr_rec = fighter.records[chain_idx]
                 c_x, c_y = normalize_displacement(curr_rec.x, curr_rec.y)
-                c_flips = (0x8000 if curr_rec.h_flip else 0) | (0x4000 if curr_rec.v_flip else 0)
-                c_f_word = c_flips | (curr_rec.pose_num & 0x03FF)
-                layers.append((c_f_word, c_x, c_y))
+                layers.append((kof_frame_word(curr_rec), c_x, c_y))
         else:
             layers.append((0x0000, 0, 0))
 
@@ -939,8 +1141,13 @@ def compile_animation_to_step_script(
             else:
                 control_a |= END_HOLD
 
-        # Box active mask
-        box_mask = sum(1 << s for s in current_boxes)
+        # Box active mask. SVC keeps every box slot it has set; the frame's first flag byte names
+        # the slots that count (the same as the slots set on 1,047 of the trio's 1,202 frames, a
+        # subset on the rest). Synthetic frames without flags keep every slot.
+        active = current_boxes
+        if fstep.flags is not None:
+            active = {slot: box for slot, box in current_boxes.items() if fstep.flags[0] & (1 << slot)}
+        box_mask = sum(1 << s for s in active)
         control_a |= (box_mask & 0x0F)
 
         # Command & velocity handling
@@ -962,7 +1169,7 @@ def compile_animation_to_step_script(
             'layers': layers,
             'control_a': control_a,
             'control_b': (0x80 if pending_sound is not None else 0) | (command & 0x3F),
-            'boxes': dict(current_boxes),
+            'boxes': dict(active),
             'sound': pending_sound,
             'command': command,
             'operands': operands,
@@ -1123,7 +1330,7 @@ def compile_fighter_universal_states(
     - Normalized ground coordinates (y = -95 base aligned to pos_y = 0).
     - Fully translated collision boxes and Action $3FF pushbox set.
     """
-    state_matrix = build_universal_state_matrix()
+    state_matrix = build_universal_state_matrix(legacy_jumps=True)
     measured_motion = ground_motion if fighter.table_id in SVC_BACKSTEP_RATIOS else None
     compiled_actions: Dict[int, bytes] = {}
     state_coverage: Dict[int, bool] = {}
@@ -1577,8 +1784,9 @@ def main() -> None:
 
     print(f"Compiling complete KOF 2003 moveset for {fighter_name}...")
     if args.kof_program:
-        ground = stock_ground_reference(args.kof_program.read_bytes())
-        compiled = compile_fighter(fighter, pushbox_set=ground.pushboxes, ground_motion=ground.motion)
+        program = args.kof_program.read_bytes()
+        compiled = compile_fighter(fighter, pushbox_set=stock_universal_pushbox_set(program),
+                                   ground_motion=stock_ground_motion(program))
     else:
         compiled = compile_fighter(fighter)
 

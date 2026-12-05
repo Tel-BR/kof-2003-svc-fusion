@@ -17,7 +17,7 @@ import intro_voice  # noqa: E402
 import match_install as match  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
-from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE, STOCK_EFFECTS  # noqa: E402
 
 PRIVATE = ROOT / 'private'
 DONOR = PRIVATE / 'work/decryption-mame/results'
@@ -40,9 +40,9 @@ def sounds_by_action(steps):
             for offset in offsets}
 
 
-def test_without_the_voice_every_script_is_silent(dhalsim):
+def test_without_the_voice_only_stock_jump_effects_sound(dhalsim):
     _, steps = dhalsim_round.round_tables(dhalsim, ground=GROUND_REFERENCE)
-    assert all(sound is None for sounds in sounds_by_action(steps).values() for sound in sounds)
+    assert all(sound in STOCK_EFFECTS for sounds in sounds_by_action(steps).values() for sound in sounds)
 
 
 def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
@@ -52,7 +52,7 @@ def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     assert len(voiced) == len(silent) + 2
     scripts = sounds_by_action(voiced)
     assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
-    assert all(sound is None for action, sounds in scripts.items() if action != INTRO for sound in sounds)
+    assert all(sound in STOCK_EFFECTS for action, sounds in scripts.items() if action != INTRO for sound in sounds)
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():

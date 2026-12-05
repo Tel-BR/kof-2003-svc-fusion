@@ -27,8 +27,8 @@ after round_intro.INPUT_GUARD:
 3. PRE_COMMIT_GUARD ($0BA1E0, hooked at $024340): before INPUT_SCAN commits
    a player-initiated state (< $0D0) for a registered imported fighter,
    checks whether that state still points to FALLBACK_HANDLER. If so, it
-   refuses entry cleanly without disturbing the current valid posture
-   (Standing Idle or Neutral Crouch) and restores scanner scratch flags.
+   refuses entry cleanly without disturbing the current valid posture or jump
+   and restores scanner scratch flags.
 
 When Basic Combat installs real walk, jump, guard, roll, normals or hit
 reactions, replacing a state's handler in state.bin automatically bypasses
@@ -151,7 +151,9 @@ def _build_pre_commit_guard() -> bytes:
     )
     refuse_body = (
         bytes.fromhex('396c00200140')      # restore wanted state = current state
-        + bytes.fromhex('02ac3fffff8700d4')  # clear scanner scratch (+$D4 6..7, +$D7 3..6)
+        # +$D7 bit 3 belongs to the airborne handler. Clearing it here makes a rejected
+        # aerial normal return to Standing Idle before the fighter touches down.
+        + bytes.fromhex('02ac3fffff8f00d4')  # clear scanner scratch (+$D4 6..7, +$D7 4..6)
         + bytes.fromhex('022c00f000df')    # clear scanner jump/attack scratch (+$DF 0..3)
         + bytes.fromhex('4a6c0020')        # current state == $000?
         + _branch_short(BNE, len(idle_restore))

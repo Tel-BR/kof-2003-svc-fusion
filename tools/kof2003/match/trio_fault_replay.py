@@ -64,6 +64,41 @@ PUSH_BOTH_MIN_GAP_PX = 20  # Stock Ash vs. stock opponent bottoms out at 23.86 p
 PUSH_REST_FRAMES = 10
 PUSH_SCENARIOS = {"push": ("P1",), "pushed": ("P2",), "push-both": ("P1", "P2")}
 
+# Jumps (ticket 04). Each jump follows the donor's SVC arc (svc_jump_arc) and the hop and hyper
+# hop, which SVC lacks, KOF 2003's rules (kof_hop_arc); takeoff and landing take stock timing.
+# A jump is the optional hyper crouch, the prejump, one takeoff frame still on the ground in the
+# normal air state, the airborne frames up to touchdown (y = 0, still airborne) and the landing.
+JUMP_KINDS = ("jump", "hop", "hyper", "hyperhop")
+JUMP_DIRECTIONS = {"n": 0, "f": 1, "b": -1}
+# Neutral air state, (rise, fall) actions and landing state and actions, in n/f/b order.
+JUMP_ROWS = {
+    "jump": (0x00B, ((0x004, 0x005), (0x008, 0x009), (0x00C, 0x00D)), 0x017, (0x006, 0x00A, 0x00E)),
+    "hop": (0x00E, ((0x028, 0x029), (0x02C, 0x02D), (0x030, 0x031)), 0x01A, (0x02A, 0x02E, 0x032)),
+    "hyperhop": (0x011, ((0x01C, 0x01D), (0x020, 0x021), (0x024, 0x025)), 0x01D, (0x01E, 0x022, 0x026)),
+    "hyper": (0x014, ((0x010, 0x011), (0x014, 0x015), (0x018, 0x019)), 0x020, (0x012, 0x016, 0x01A)),
+}
+PREJUMP_STATE = 0x008       # every prejump plays action $003 and takes off in the normal air state
+PREJUMP_ACTION = 0x003
+TAKEOFF_STATE = 0x00B      # the frame the prejump hands over to the air state
+HYPER_CROUCH = (0x004, 0x033)
+JUMP_SETTLE_FRAMES = 6
+# Walk frames before a jump (negative: away from the opponent) so the jump meets neither the
+# opponent nor the 256 px limit: hyper jumps travel up to 179 px, back jumps start from 160 px.
+JUMP_ROOM = {("hyper", "f"): -30, ("hyperhop", "f"): -15, ("jump", "b"): 20, ("hop", "b"): 10,
+             ("hyper", "b"): 40, ("hyperhop", "b"): 25}
+ONE_PIXEL = 0x10000
+SVC_ARC_TOLERANCE = 0x1000  # 8.8 commands play SVC's 16.16 arc within 1/16 px (Chun-Li: 1/32)
+HOP_RISE_RATIO = (3, 4)
+HYPER_SPEED_RATIO = (3, 2)
+# Jumping over and into the opponent (ticket 04), against stock KOF 2003 in MAME 0.289. Ash walks
+# to a 36.7 px gap and a forward jump crosses the opponent; both turn and he lands 55.9 px beyond.
+# From a 98.4 px gap his forward jump, which travels 82.6 px, comes down on the opponent's front:
+# it drives the opponent 16 px along and both rest at 31.73 px. Each imported fighter starts the
+# second scenario 16 px farther away than its own jump travels.
+JUMP_PAIR_SCENARIOS = ("jump-over", "jump-into")
+JUMP_PAIR_REST_FRAMES = 10
+AIR_SWITCH_CHORDS = {"up-bc": ("b", "c"), "up-cd": ("c", "d")}
+
 
 @dataclass(frozen=True)
 class KOSideConfig:
@@ -135,13 +170,20 @@ class Fighter:
     name: str
     svc_table: int
     opponent_approach_frames: int
+    # Walk frames from the 160 px round-start gap to stock Ash's 36.7 px jump-over gap, and to
+    # 16 px beyond the fighter's own forward jump travel.
+    close_approach_frames: int = 40
+    into_approach_frames: int = 12
 
 
 FIGHTERS = {
-    0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19),
-    0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20),
+    0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19,
+                   close_approach_frames=40, into_approach_frames=12),
+    0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20,
+                   close_approach_frames=61, into_approach_frames=15),
     # With her SVC body box restored, stock Ash's C first connects at 24 approach frames.
-    0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=24),
+    0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=24,
+                   close_approach_frames=37, into_approach_frames=8),
 }
 
 
@@ -239,6 +281,25 @@ class PushFrame(NamedTuple):
         return (signed32(self.p2_x) - signed32(self.p1_x)) / 65536
 
 
+class PairFrame(NamedTuple):
+    tick: int
+    live: int
+    p1_held: int
+    p2_held: int
+    p1_fighter: int
+    p1_state_action: int
+    p1_x: int
+    p1_y: int
+    p1_facing: int
+    p2_state_action: int
+    p2_x: int
+    p2_facing: int
+
+    @property
+    def gap(self):
+        return (signed32(self.p2_x) - signed32(self.p1_x)) / 65536
+
+
 @dataclass(frozen=True)
 class Result:
     status: str
@@ -257,6 +318,13 @@ def read_push_frames(text, first, last):
     if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
         raise ValueError("incomplete or out-of-order native push probe")
     return tuple(PushFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
+
+
+def read_pair_frames(text, first, last):
+    rows = read_log(text, len(PairFrame._fields) - 1)
+    if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
+        raise ValueError("incomplete or out-of-order native jump pair probe")
+    return tuple(PairFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
 
 
 def read_ko_frames(text, first, last):
@@ -459,7 +527,174 @@ def assess_push(name, trace, hold_frames=PUSH_HOLD_FRAMES):
     return Result("PASS", f"{detail}, rest gap {gap:.2f} px")
 
 
-def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None):
+@dataclass(frozen=True)
+class JumpReference:
+    """The donor's walk speed and jump (SVC_JUMP_TABLE), all 16.16."""
+    walk: int
+    rise: int
+    gravity: int
+    use_kim_hop: bool = False
+
+
+def jump_scenario(name):
+    """(kind, direction) of a jump scenario name, or None. "up" is the neutral jump."""
+    base = name[:-3] if name.endswith("-p2") else name
+    if base == "up" or base in AIR_SWITCH_CHORDS:
+        return "jump", "n"
+    kind, _, direction = base.partition("-")
+    if kind in JUMP_KINDS and direction in JUMP_DIRECTIONS and base != "jump-n":
+        return kind, direction
+    return None
+
+
+def svc_jump_arc(rise, gravity):
+    """SVC's arc: heights and steps per frame to touchdown; the apex frame steps twice."""
+    y, speed, heights, strides, turned = 0, rise, [], [], False
+    while len(heights) < 1000:
+        y, speed, stride = y + speed, speed - gravity, 1
+        if not turned and speed < 0:
+            turned = True
+            y, speed, stride = y + speed, speed - gravity, 2
+        strides.append(stride)
+        heights.append(max(y, 0))
+        if y <= 0:
+            return heights, strides
+    raise ValueError("the donor jump never lands")
+
+
+def kof_hop_arc(launch, gravity, fall_rise):
+    """A stock KOF 2003 arc: heights to touchdown and the frames before the fall action."""
+    y, pending, heights, turn = 0, 0, [], None
+    while len(heights) < 1000:
+        if not heights:
+            speed = (launch << 8) - gravity // 2
+        elif turn is None and pending < 0x10000:
+            turn = len(heights)
+            speed = (fall_rise << 8) - gravity // 2
+        else:
+            speed = pending
+        y, pending = y + speed, speed - gravity
+        heights.append(max(y, 0))
+        # Airborne only while the pixel height is positive ($27A1C); only a negative height is
+        # cleared ($271E4), so a hop can land, and stay, inside the first pixel.
+        if y < ONE_PIXEL:
+            return heights, turn
+    raise ValueError("the hop never lands")
+
+
+def expected_jump(kind, direction, reference, stock):
+    """Per-frame (state, action, height, horizontal steps) from the first jump frame to the landing."""
+    index = list(JUMP_DIRECTIONS).index(direction)
+    air, actions, land, landings = JUMP_ROWS[kind]
+    rise_action, fall_action = actions[index]
+    gravity = reference.gravity
+    if kind in ("jump", "hyper"):
+        heights, strides = svc_jump_arc(reference.rise, gravity)
+        rise_frames = next(t for t in range(1, len(heights)) if reference.rise - gravity * t < 0x10000)
+    else:
+        if reference.use_kim_hop:
+            hop, gravity = stock.kim_hop
+        else:
+            launch = (reference.rise + gravity // 2 + 0x7F) >> 8
+            hop = launch * HOP_RISE_RATIO[0] // HOP_RISE_RATIO[1]
+        heights, rise_frames = kof_hop_arc(hop, gravity, stock.fall_rise)
+        strides = [1] * len(heights)
+    rows = [(*HYPER_CROUCH, 0, 0)] if kind in ("hyper", "hyperhop") else []
+    rows += [(PREJUMP_STATE + index, PREJUMP_ACTION, 0, 0)] * stock.prejump_frames
+    rows.append((TAKEOFF_STATE + index, PREJUMP_ACTION, 0, 0))
+    rows += [(air + index, rise_action if frame < rise_frames else fall_action, y, stride)
+             for frame, (y, stride) in enumerate(zip(heights, strides))]
+    # The landing keeps whatever height the touchdown left.
+    rows += [(land + index, landings[index], heights[-1], 0)] * stock.landing_frames
+    return rows
+
+
+def jump_speed(kind, reference):
+    """Horizontal 16.16 speed per step: the donor walk, or KOF's hyper rule on its 8.8 value."""
+    if reference.walk & 0xFF:
+        raise ValueError("the donor walk speed is not an 8.8 value")
+    walk = reference.walk >> 8
+    if kind in ("hyper", "hyperhop"):
+        walk = walk * HYPER_SPEED_RATIO[0] // HYPER_SPEED_RATIO[1]
+    return walk << 8
+
+
+def assess_jump(name, trace, reference, stock):
+    """The jump plays its expected states, heights and horizontal steps, then stands still."""
+    kind, direction = jump_scenario(name)
+    expected = expected_jump(kind, direction, reference, stock)
+    sign = JUMP_DIRECTIONS[direction] * (-1 if name.endswith("-p2") else 1)
+    speed = sign * jump_speed(kind, reference)
+    tolerance = SVC_ARC_TOLERANCE if kind in ("jump", "hyper") else 0
+    start = next((i for i, row in enumerate(trace) if i and (row.state, row.action) == expected[0][:2]), None)
+    if start is None:
+        return Result("FAIL", f"no {kind} started (expected ${expected[0][0]:03X}/${expected[0][1]:03X})")
+    window = trace[start:start + len(expected)]
+    after = trace[start + len(expected):]
+    if len(window) < len(expected) or not after:
+        return Result("FAIL", f"the {kind} did not finish inside the probe")
+    for frame, (row, (state, action, height, stride)) in enumerate(zip(window, expected)):
+        if (row.state, row.action) != (state, action):
+            return Result("FAIL", f"frame {frame}: ${row.state:03X}/${row.action:03X}, "
+                                  f"expected ${state:03X}/${action:03X}")
+        if abs(signed32(row.pos_y) - height) > tolerance:
+            return Result("FAIL", f"frame {frame}: height {signed32(row.pos_y) / 65536:.4f} px, "
+                                  f"expected {height / 65536:.4f}")
+        step = signed32(row.pos_x - trace[start + frame - 1].pos_x)
+        if step != speed * stride:
+            return Result("FAIL", f"frame {frame}: moved {step / 65536:+.4f} px, "
+                                  f"expected {speed * stride / 65536:+.4f}")
+    if after[0].state_action:
+        return Result("FAIL", f"landing went to ${after[0].state:03X}/${after[0].action:03X}, not Standing Idle")
+    if any((row.pos_x, row.pos_y) != (after[0].pos_x, window[-1].pos_y) for row in after):
+        return Result("FAIL", "fighter kept moving after the landing")
+    air_state = JUMP_ROWS[kind][0] + list(JUMP_DIRECTIONS).index(direction)
+    air = sum(1 for row in expected if row[0] == air_state)
+    peak = max(row[2] for row in expected) / 65536
+    if reference.use_kim_hop and kind in ("hop", "hyperhop"):
+        heights = [signed32(row.pos_y) for row in window if row.state == air_state]
+        visible_air = sum(height >= ONE_PIXEL for height in heights)
+        if visible_air != 25 or not 50 <= max(heights) / ONE_PIXEL < 51:
+            return Result("FAIL", "Chun-Li's hop differs from Kim's 25-frame, 50 px stock reference")
+    travel = signed32(window[-1].pos_x - trace[start - 1].pos_x) / 65536
+    return Result("PASS", f"{kind}-{direction}: {stock.prejump_frames}+1 takeoff, {air} air frames, "
+                          f"peak {peak:.2f} px, {travel:+.2f} px, {stock.landing_frames} landing")
+
+
+def assess_jump_pair(name, trace):
+    """Jumping over the opponent crosses it and both turn; landing on its front drives it to contact."""
+    before = trace[0]
+    takeoff = next((i for i, row in enumerate(trace) if row.p1_y), None)
+    if takeoff is None:
+        return Result("FAIL", "P1 never left the ground")
+    start_gap, rest = trace[takeoff - 1].gap, trace[-JUMP_PAIR_REST_FRAMES:]
+    if any(row.p1_state_action or row.p2_state_action for row in rest):
+        return Result("FAIL", "the fighters did not return to Standing Idle")
+    # A landing may keep a remainder inside the first pixel (see kof_hop_arc).
+    if rest[0].p1_y >= ONE_PIXEL or any((row.p1_x, row.p2_x, row.p1_y) != (rest[0].p1_x, rest[0].p2_x, rest[0].p1_y)
+                                        for row in rest):
+        return Result("FAIL", "the fighters kept moving after the jump")
+    gap = rest[-1].gap
+    crossed = (gap < 0) != (start_gap < 0)
+    if name == "jump-over":
+        if not crossed:
+            return Result("FAIL", f"the jump did not cross the opponent (gap {start_gap:.2f} -> {gap:.2f} px)")
+        if abs(gap) < PUSH_CONTACT_PX - PUSH_REST_SLACK_PX:
+            return Result("FAIL", f"landed {abs(gap):.2f} px beyond the opponent, inside push contact")
+        if rest[-1].p1_facing == before.p1_facing or rest[-1].p2_facing == before.p2_facing:
+            return Result("FAIL", "the fighters did not turn to face each other")
+        return Result("PASS", f"crossed from {start_gap:.2f} px to {gap:.2f} px, both turned")
+    if crossed:
+        return Result("FAIL", f"the jump crossed the opponent (gap {start_gap:.2f} -> {gap:.2f} px)")
+    pushed = abs(signed32(rest[-1].p2_x - trace[takeoff - 1].p2_x)) / 65536
+    if pushed < PUSH_MIN_DISPLACEMENT_PX:
+        return Result("FAIL", f"the opponent moved {pushed:.2f} px, expected a push of {PUSH_MIN_DISPLACEMENT_PX}+ px")
+    if not PUSH_CONTACT_PX - PUSH_REST_SLACK_PX < gap <= PUSH_CONTACT_PX:
+        return Result("FAIL", f"rest gap {gap:.2f} px, outside the stock {PUSH_CONTACT_PX} px contact")
+    return Result("PASS", f"drove the opponent {pushed:.2f} px, rest gap {gap:.2f} px")
+
+
+def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, jump=None):
     """Classify one incident from its idle baseline through the released-input window."""
     if name.partition("-")[0] in WALK_STATES:
         return assess_walk(name, trace, walk_speed)
@@ -467,6 +702,8 @@ def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None):
         return assess_run(name, trace, stock)
     if name.partition("-")[0] == "backstep":
         return assess_backstep(name, trace, stock)
+    if jump_scenario(name):
+        return assess_jump(name, trace, jump, stock)
     before, *frames = trace
     if name == "crouch":
         crouching = [row for row in frames if row.state_action]
@@ -481,15 +718,6 @@ def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None):
         return Result("PASS", "neutral crouch poses and recovery")
 
     locked = bool(frames[-1].state_action)
-    if name == "up":
-        jumped = any(row.pos_y or row.flags_d8 & 0x04000000 for row in frames)
-        if locked:
-            detail = "no jump (future stage) and no recovery to Standing Idle" if not jumped else (
-                "jump did not recover to Standing Idle")
-            return Result("FAIL", detail)
-        if not jumped:
-            return Result("OBS", "no jump (future stage), control retained")
-        return Result("PASS", "jump and recovery observed")
     if name == "quick-shift":
         if any(row.active not in P1_OBJECTS for row in frames):
             raise ValueError("active pointer left the P1 team during Quick Shift")
@@ -512,6 +740,36 @@ class Scenario:
     inputs: tuple[tuple[int, str], ...]
 
 
+def jump_inputs(kind, direction, side_name):
+    """Room walk, then the stock input for one jump: held up (jump), tapped up (hop), down first (hyper)."""
+    prefix = "p2" if side_name == "P2" else ""
+    toward, away = ("p2left", "p2right") if side_name == "P2" else ("right", "left")
+    held = {"n": "", "f": toward, "b": away}[direction]
+    up = "+".join(button for button in (prefix + "up", held) if button)
+    room = JUMP_ROOM.get((kind, direction), 0)
+    inputs = ((abs(room), toward if room > 0 else away), (JUMP_SETTLE_FRAMES, "")) if room else ()
+    return inputs + {
+        "jump": ((8, up),),
+        "hop": ((1, up),),
+        "hyper": ((1, prefix + "down"), (8, up)),
+        # A hyper hop's direction must still be held after the tap.
+        "hyperhop": ((1, prefix + "down"), (1, up)) + (((6, held),) if held else ()),
+    }[kind]
+
+
+def jump_scenarios():
+    for side_name, suffix in (("P1", ""), ("P2", "-p2")):
+        for kind in JUMP_KINDS:
+            for direction in JUMP_DIRECTIONS:
+                name = "up" if (kind, direction) == ("jump", "n") else f"{kind}-{direction}"
+                yield Scenario(name + suffix, jump_inputs(kind, direction, side_name))
+        prefix = "p2" if side_name == "P2" else ""
+        for name, chord in AIR_SWITCH_CHORDS.items():
+            buttons = "+".join(prefix + button for button in chord)
+            # Press switch 16 frames into the jump, when all three fighters are airborne.
+            yield Scenario(name + suffix, (*jump_inputs("jump", "n", side_name), (8, ""), (1, buttons)))
+
+
 def scenarios(fighter):
     return (
         Scenario("forward", ((WALK_HOLD_FRAMES, "right"),)),
@@ -527,7 +785,9 @@ def scenarios(fighter):
         Scenario("pushed", ((PUSH_HOLD_FRAMES, "p2left"),)),
         Scenario("push-both", ((PUSH_HOLD_FRAMES, "right+p2left"),)),
         Scenario("crouch", ((11, "down"),)),
-        Scenario("up", ((1, "up"),)),
+        *jump_scenarios(),
+        Scenario("jump-over", ((fighter.close_approach_frames, "right"), (JUMP_SETTLE_FRAMES, ""), (8, "up+right"))),
+        Scenario("jump-into", ((fighter.into_approach_frames, "right"), (JUMP_SETTLE_FRAMES, ""), (8, "up+right"))),
         Scenario("quick-shift", ((1, "down"), (1, "down+right"), (1, "right+b+c"))),
         Scenario("roll", ((1, "a+b"),)),
         *(Scenario(f"normal-{button}", ((1, button),)) for button in "abcd"),
@@ -538,16 +798,18 @@ def scenarios(fighter):
 
 
 def svc_references(program):
-    # The donor's pose numbers and walk speeds carry over to the native player.
+    # The donor's pose numbers, walk speeds and jumps carry over to the native player.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
     from svc_extract import extract_fighter, load_svc_rom
 
-    poses, walk_speeds = {}, {}
+    poses, walk_speeds, jumps = {}, {}, {}
     try:
         rom = load_svc_rom(program)
         for slot, config in FIGHTERS.items():
             fighter = extract_fighter(rom, config.svc_table, max_anim_id=0x18)
             walk_speeds[slot] = fighter.walk_speed
+            jumps[slot] = JumpReference(fighter.walk_speed, fighter.jump_rise, fighter.jump_gravity,
+                                        use_kim_hop=slot == 0x32)
             poses[slot] = {
                 state: {
                     fighter.records[step.record_index].pose_num
@@ -557,7 +819,7 @@ def svc_references(program):
             }
     except (IndexError, KeyError, StructError, ValueError) as error:
         raise ValueError(f"invalid SVC program: {program}") from error
-    return poses, walk_speeds
+    return poses, walk_speeds, jumps
 
 
 def match_setup(script, *, side="P1"):
@@ -631,7 +893,7 @@ HELD_MASKS = {
     "P1": dict(up=1, down=2, left=4, right=8, a=16, b=32, c=64, d=128),
     # P2 starts facing left and the game records directions relative to facing, so P2's left
     # (toward P1) reads as forward, like P1's right.
-    "P2": dict(p2left=8, p2right=4),
+    "P2": dict(p2up=1, p2down=2, p2left=8, p2right=4, p2a=16, p2b=32, p2c=64, p2d=128),
 }
 
 
@@ -648,6 +910,44 @@ def push_probe_spec():
         Probe(p1 + 0x1E, 2), Probe(p1 + 0x20, 4), Probe(p1 + 0x24, 4),
         Probe(p2 + 0x1E, 2), Probe(p2 + 0x20, 4), Probe(p2 + 0x24, 4),
     ))
+
+
+def pair_probe_spec():
+    p1, p2 = SIDES["P1"].objects[0], SIDES["P2"].objects[0]
+    return format_spec((
+        Probe(LIVE_FLAG, 1), Probe(HELD_INPUT["P1"], 1), Probe(HELD_INPUT["P2"], 1),
+        Probe(p1 + 0x1E, 2), Probe(p1 + 0x20, 4), Probe(p1 + 0x24, 4), Probe(p1 + 0x28, 4), Probe(p1 + 0x0F, 1),
+        Probe(p2 + 0x20, 4), Probe(p2 + 0x24, 4), Probe(p2 + 0x0F, 1),
+    ))
+
+
+def replay_jump_pair(fighter, scenario, setup, candidate, output):
+    out = output / f"{fighter:02x}-{scenario.name}"
+    out.mkdir()
+    script = out / "input.txt"
+    tick, lines, expected = START, [setup], []
+    for count, buttons in scenario.inputs:
+        if buttons:
+            lines.append(f"{tick}-{tick + count - 1} {buttons}\n")
+        expected.extend([held_mask(buttons, "P1")] * count)
+        tick += count
+    script.write_text("".join(lines), encoding="ascii")
+    end = tick + RECOVERY
+    log = out / "probe.tsv"
+    run_native(script, end, [], out / "native",
+               player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
+               runner=clean_native_run, verify=False,
+               environment={"KOF_NATIVE_PROBE": pair_probe_spec(), "KOF_NATIVE_PROBE_LOG": str(log),
+                            "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
+    trace = read_pair_frames(log.read_text(encoding="ascii"), START - 1, end - 1)
+    before = trace[0]
+    if before.p1_state_action or before.p2_state_action or before.p1_held or before.p2_held:
+        raise ValueError("match did not start from both sides' Standing Idle")
+    if any(not row.live or row.p1_fighter != fighter for row in trace):
+        raise ValueError("expected fighter or live round missing")
+    if [row.p1_held for row in trace[1:1 + len(expected)]] != expected or trace[-1].p1_held:
+        raise ValueError("native input did not match the scripted frames")
+    return assess_jump_pair(scenario.name, trace)
 
 
 def replay_push(fighter, scenario, setup, candidate, output):
@@ -677,9 +977,11 @@ def replay_push(fighter, scenario, setup, candidate, output):
     return assess_push(scenario.name, trace, hold)
 
 
-def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock):
+def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock, jump=None):
     if scenario.name in PUSH_SCENARIOS:
         return replay_push(fighter, scenario, setup["P1"], candidate, output)
+    if scenario.name in JUMP_PAIR_SCENARIOS:
+        return replay_jump_pair(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in ("ko-p1", "ko-p2"):
         side_name = "P1" if scenario.name == "ko-p1" else "P2"
         return replay_ko(fighter, side_name, setup[side_name], candidate, output)
@@ -717,7 +1019,7 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         raise ValueError("native input did not match the scripted frames")
     if trace[-1].held:
         raise ValueError("native input remained held after release")
-    return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock)
+    return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock, jump=jump)
 
 
 def main(argv=None):
@@ -744,11 +1046,14 @@ def main(argv=None):
             }
             for fighter in FIGHTERS
         }
-        poses, walk_speeds = svc_references(program)
-        stock = None
+        poses, walk_speeds, jumps = svc_references(program)
+        ground_stock = jump_stock = None
         if args.scenario is None or args.scenario.partition("-")[0] in ("run", "backstep"):
             from kof_compiler import stock_ground_motion
-            stock = stock_ground_motion(stock_program.read_bytes())
+            ground_stock = stock_ground_motion(stock_program.read_bytes())
+        if args.scenario is None or jump_scenario(args.scenario):
+            from kof_compiler import stock_jump_motion
+            jump_stock = stock_jump_motion(stock_program.read_bytes())
         output.mkdir(parents=True, exist_ok=True)
         run_dir = Path(mkdtemp(prefix="replay-", dir=output))
     except (OSError, ValueError) as error:
@@ -759,7 +1064,9 @@ def main(argv=None):
     def run(job):
         fighter, scenario = job
         try:
-            return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter], stock)
+            jumping = jump_scenario(scenario.name)
+            return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter],
+                          jump_stock if jumping else ground_stock, jumps[fighter] if jumping else None)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return Result("ERROR", str(error))
 

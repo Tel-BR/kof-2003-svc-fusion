@@ -168,6 +168,53 @@ def test_compile_synthetic_animation_roundtrip():
     assert 1 in decoded[0]['boxes']
 
 
+def test_svc_frame_flags_choose_which_box_slots_are_active():
+    """SVC keeps a box in each slot it ever set; the frame's first flag byte says which slots count.
+
+    Invented geometry: a head box in slot 1, then a crouched box in slot 2 while slot 1 still holds
+    the old one. Frames whose flags name only slot 2 must not carry the stale slot-1 box.
+    """
+    records = [E.PoseRecord(index=i, cpu_addr=0x200000 + 6 * i, file_offset=6 * i, x=-20, y=-100, pose_num=10 + i,
+                            chain_layer=False, v_flip=False, h_flip=False, raw_hex='') for i in range(3)]
+    head = E.CollisionBox(slot=1, kind=1, x=0, y=-40, w=15, h=25, raw_hex='')
+    low = E.CollisionBox(slot=2, kind=1, x=0, y=-20, w=15, h=12, raw_hex='')
+    anim = E.Animation(anim_id=0x08, script_index=1, cpu_addr=0x220000, file_offset=0, is_hold=True)
+    anim.steps = [
+        E.ScriptStep(step_index=0, cpu_addr=0x220000, file_offset=0, is_frame=False, opcode=E.OP_BOX, box=head),
+        E.ScriptStep(step_index=1, cpu_addr=0x220006, file_offset=6, is_frame=True, duration_frames=2,
+                     record_index=0, flags=(2, 0)),
+        E.ScriptStep(step_index=2, cpu_addr=0x22000C, file_offset=12, is_frame=False, opcode=E.OP_BOX, box=low),
+        E.ScriptStep(step_index=3, cpu_addr=0x220012, file_offset=18, is_frame=True, duration_frames=2,
+                     record_index=1, flags=(4, 0)),
+        E.ScriptStep(step_index=4, cpu_addr=0x220018, file_offset=24, is_frame=True, duration_frames=2,
+                     record_index=2, flags=(6, 0)),
+        E.ScriptStep(step_index=5, cpu_addr=0x22001E, file_offset=30, is_frame=False, opcode=E.OP_HOLD),
+    ]
+    fighter = E.FighterData(table_id=99, name='Test', record_table_cpu=0, record_table_file=0,
+                            records=records, animations={0x08: anim})
+    steps = S.decode_script(C.compile_animation_to_step_script(anim, fighter, action_id=0x008, loop=False), 0)
+    assert [sorted(step['boxes']) for step in steps] == [[1], [2], [1, 2]]
+    assert [step['control_a'] & 0x0F for step in steps] == [0x2, 0x4, 0x6]
+
+
+def test_svc_flips_land_on_the_bits_kof_draws_them_from():
+    """KOF 2003 draws a frame mirrored from frame-word bit 12 and upside down from bit 13 ($0F8540).
+
+    SVC keeps the same flips in bits 15 and 14; copied there, KOF would draw the pose unflipped.
+    """
+    flips = [(False, False), (True, False), (False, True), (True, True)]
+    records = [E.PoseRecord(index=i, cpu_addr=0x200000 + 6 * i, file_offset=6 * i, x=-20, y=-100, pose_num=10 + i,
+                            chain_layer=False, v_flip=v, h_flip=h, raw_hex='') for i, (h, v) in enumerate(flips)]
+    anim = E.Animation(anim_id=0x08, script_index=1, cpu_addr=0x220000, file_offset=0, is_hold=True)
+    anim.steps = [E.ScriptStep(step_index=i, cpu_addr=0x220000 + 6 * i, file_offset=6 * i, is_frame=True,
+                               duration_frames=2, record_index=i) for i in range(4)]
+    anim.steps.append(E.ScriptStep(step_index=4, cpu_addr=0x220018, file_offset=24, is_frame=False, opcode=E.OP_HOLD))
+    fighter = E.FighterData(table_id=99, name='Test', record_table_cpu=0, record_table_file=0,
+                            records=records, animations={0x08: anim})
+    steps = S.decode_script(C.compile_animation_to_step_script(anim, fighter, action_id=0x008, loop=False), 0)
+    assert [step['layers'][0][0] for step in steps] == [10, 0x1000 | 11, 0x2000 | 12, 0x3000 | 13]
+
+
 def test_short_hop_and_crouch_normal_separation():
     """Verify that crouching normals (0x74..0x77) and hop normals (0x72, 0x7B, 0x84, 0x8D)
 

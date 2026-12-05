@@ -125,11 +125,14 @@ def test_normal_menu_intro_plays_one_voice_per_active_side_and_preserves_stock_a
     assert all(path.is_relative_to((ROOT / 'private').resolve()) for path in (candidate, control))
 
     with TemporaryDirectory(prefix='trio-audio-', dir=candidate) as temporary:
-        clean, mixed = (Path(temporary) / label for label in ('control', 'mixed'))
+        temp = Path(temporary)
+        clean, silent, mixed = (temp / label for label in ('control', 'silent', 'mixed'))
+        silent_roms = link_roms_without_route_f(candidate / 'roms', temp / 'silent-roms')
         control_rows, before, control_events = play_replay(candidate, control / 'roms', slot, clean)
+        silent_rows, silent_writes, silent_events = play_replay(candidate, silent_roms, slot, silent)
         rows, after, events = play_replay(candidate, candidate / 'roms', slot, mixed)
-        assert not control_events
-        assert rows == control_rows
+        assert not control_events and not silent_events
+        assert rows == control_rows == silent_rows
         assert len(events) == 4  # One play and one natural end for each leader.
 
         frames = {frame: Frame(*row[:len(Frame._fields)]) for frame, row in rows.items()}
@@ -165,8 +168,13 @@ def test_normal_menu_intro_plays_one_voice_per_active_side_and_preserves_stock_a
             (ready_frame + 45, 0x58BD, 0x58EA),
         } <= stock_cues
         assert not ROUTE_B_RANGES.intersection((key.start, key.end) for key in stock_keys if key.engine == 'A')
-        assert after == before  # Includes register changes and stock channel interruptions.
-        assert_centered_voice(clean / 'mix.wav', mixed / 'mix.wav', min(starts), max(ends))
+        # The --unvoiced build omits voice requests from the 68k scripts, which can shift the
+        # Z80 command timing within a frame. The same program isolates the Route F mix at exact clocks.
+        assert [(w.frame, w.port, w.register, w.value) for w in after] == [
+            (w.frame, w.port, w.register, w.value) for w in before
+        ]
+        assert after == silent_writes
+        assert_centered_voice(silent / 'mix.wav', mixed / 'mix.wav', min(starts), max(ends))
 
 
 @pytest.mark.parametrize('slot', [0x30, 0x31, 0x32], ids=['guile', 'dhalsim', 'chun-li'])

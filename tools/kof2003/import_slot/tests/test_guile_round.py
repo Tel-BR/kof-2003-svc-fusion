@@ -14,7 +14,7 @@ import guile_round  # noqa: E402
 import match_install as match  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
-from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
+from pushbox_fixture import GROUND_REFERENCE, STOCK_EFFECTS  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
 INTRO = 0x0370
@@ -34,9 +34,9 @@ def sounds_by_action(steps):
             for offset in offsets}
 
 
-def test_without_the_voice_every_script_is_silent(guile):
+def test_without_the_voice_only_stock_jump_effects_sound(guile):
     _, steps = guile_round.round_tables(guile, ground=GROUND_REFERENCE)
-    assert all(sound is None for sounds in sounds_by_action(steps).values() for sound in sounds)
+    assert all(sound in STOCK_EFFECTS for sounds in sounds_by_action(steps).values() for sound in sounds)
 
 
 def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
@@ -44,7 +44,7 @@ def test_with_the_voice_only_the_second_intro_frame_requests_it(guile):
     scripts = sounds_by_action(steps)
     # SVC animation 348 places its sound command between display frames 0 and 1.
     assert scripts[INTRO][:3] == [None, 0xE001, None]
-    assert all(sound is None for action, sounds in scripts.items() if action != INTRO for sound in sounds)
+    assert all(sound in STOCK_EFFECTS for action, sounds in scripts.items() if action != INTRO for sound in sounds)
 
 
 def test_the_voice_changes_nothing_but_the_sound_trigger(guile):

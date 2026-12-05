@@ -1,9 +1,12 @@
 import pytest
 
+from types import SimpleNamespace
+
 from match.trio_fault_replay import (
-    KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME, WALK_HOLD_FRAMES,
-    assess, assess_ko, assess_push, svc_references, held_mask, read_frames, read_ko_frames,
-    read_push_frames,
+    JUMP_DIRECTIONS, JUMP_KINDS, KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME,
+    WALK_HOLD_FRAMES, JumpReference, assess, assess_jump_pair, assess_ko, assess_push, expected_jump,
+    held_mask, jump_inputs, jump_scenario, jump_speed, kof_hop_arc, read_frames, read_ko_frames,
+    read_pair_frames, read_push_frames, svc_jump_arc, svc_references,
 )
 
 
@@ -124,15 +127,209 @@ def test_a_missed_hit_cannot_pass():
         assess("hit", capture())
 
 
-def test_jump_absence_and_lock_are_distinct():
-    assert assess("up", capture((1, dict(held=1)), (2, dict(held=0)))).status == "OBS"
-    stuck = capture((1, dict(held=1, state=8)), (2, dict(held=0)))
-    assert assess("up", stuck).status == "FAIL"
-    jumped = capture(
-        (1, dict(held=1, state=8)), (2, dict(held=0, y=1 << 16)),
-        (40, dict(state=0, y=0)),
-    )
-    assert assess("up", jumped).status == "PASS"
+# Invented donor and stock values: a 3 px walk, a 5 px/frame rise under 0.5 px/frame gravity,
+# four prejump frames, three landing frames and a zero fall operand.
+JUMP_REFERENCE = JumpReference(walk=0x30000, rise=0x50000, gravity=0x8000)
+JUMP_STOCK = SimpleNamespace(prejump_frames=4, landing_frames=3, fall_rise=0)
+JUMP_NAMES = [("up" if (kind, direction) == ("jump", "n") else f"{kind}-{direction}") + side
+              for side in ("", "-p2") for kind in JUMP_KINDS for direction in JUMP_DIRECTIONS]
+
+
+def jump_capture(name, *, height=lambda frame, y: y, step=lambda frame, dx: dx, state=None, settle=0, tail=20):
+    """Synthetic probe: Standing Idle, the expected jump frame by frame, then `tail` frames at rest."""
+    kind, direction = jump_scenario(name)
+    expected = expected_jump(kind, direction, JUMP_REFERENCE, JUMP_STOCK)
+    sign = JUMP_DIRECTIONS[direction] * (-1 if name.endswith("-p2") else 1)
+    speed = sign * jump_speed(kind, JUMP_REFERENCE)
+    x = 100 << 16
+    rows = [(0, x, 0)]
+    for frame, (row_state, action, y, stride) in enumerate(expected):
+        x += step(frame, speed * stride)
+        row_state = state(frame, row_state) if state else row_state
+        rows.append(((row_state << 16) | action, x, height(frame, y)))
+    rows += [(settle, x, expected[-1][2])] * tail
+    lines = []
+    for tick, (state_action, pos_x, pos_y) in enumerate(rows):
+        values = (255, 0x101080, 0, 0x30, state_action, pos_x & 0xFFFFFFFF, pos_y & 0xFFFFFFFF,
+                  0, 0, 2, 0, 0, 0, 3, 100)
+        lines.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_frames("\n".join(lines), 0, len(rows) - 1)
+
+
+def assess_jump_capture(name, trace):
+    return assess(name, trace, stock=JUMP_STOCK, jump=JUMP_REFERENCE)
+
+
+def test_up_without_a_jump_fails():
+    # Before ticket 04 a missing jump was only observed; now the donor's arc is required.
+    idle = capture((1, dict(held=1)), (9, dict(held=0)))
+    result = assess_jump_capture("up", idle)
+    assert result.status == "FAIL" and "no jump started" in result.detail
+
+
+def test_a_lock_in_prejump_fails():
+    stuck = capture((1, dict(held=1, state=8, action=3)), (9, dict(held=0)))
+    assert assess_jump_capture("up", stuck).status == "FAIL"
+
+
+@pytest.mark.parametrize("name", JUMP_NAMES)
+def test_every_jump_follows_its_expected_arc(name):
+    result = assess_jump_capture(name, jump_capture(name))
+    assert result.status == "PASS", result.detail
+
+
+def test_jump_heights_allow_the_8_8_rounding_but_hops_are_exact():
+    nudge = lambda frame, y: y + 0x800 if y else y  # half the 1/16 px SVC tolerance
+    assert assess_jump_capture("jump-f", jump_capture("jump-f", height=nudge)).status == "PASS"
+    result = assess_jump_capture("hop-f", jump_capture("hop-f", height=nudge))
+    assert result.status == "FAIL" and "height" in result.detail
+
+
+def test_wrong_jump_height_fails():
+    low = lambda frame, y: y * 3 // 4
+    result = assess_jump_capture("hyper-n", jump_capture("hyper-n", height=low))
+    assert result.status == "FAIL" and "height" in result.detail
+
+
+@pytest.mark.parametrize("name", ["jump-f", "hyper-b-p2", "up"])
+def test_wrong_horizontal_step_fails(name):
+    drift = lambda frame, dx: dx + 0x100 if frame == 8 else dx
+    result = assess_jump_capture(name, jump_capture(name, step=drift))
+    assert result.status == "FAIL" and "moved" in result.detail
+
+
+def test_hyper_moves_at_one_and_a_half_walk_speeds():
+    assert jump_speed("hyper", JUMP_REFERENCE) == 0x48000
+    assert jump_speed("jump", JUMP_REFERENCE) == 0x30000
+    with pytest.raises(ValueError, match="8.8"):
+        jump_speed("jump", JumpReference(walk=0x30080, rise=0x50000, gravity=0x8000))
+
+
+def test_wrong_jump_state_fails():
+    # The air frames play the normal jump state although a hop was input.
+    as_jump = lambda frame, row_state: 0x00B if row_state == 0x00E else row_state
+    result = assess_jump_capture("hop-n", jump_capture("hop-n", state=as_jump))
+    assert result.status == "FAIL" and "expected $00E" in result.detail
+
+
+def test_jump_that_does_not_return_to_idle_fails():
+    result = assess_jump_capture("up", jump_capture("up", settle=0x017 << 16 | 0x006))
+    assert result.status == "FAIL" and "Standing Idle" in result.detail
+
+
+def test_jump_that_does_not_finish_inside_the_probe_fails():
+    result = assess_jump_capture("up", jump_capture("up", tail=0))
+    assert result.status == "FAIL" and "did not finish" in result.detail
+
+
+def test_svc_arc_steps_twice_on_the_apex_frame():
+    heights, strides = svc_jump_arc(0x30000, 0x10000)
+    assert [y >> 16 for y in heights] == [3, 5, 6, 5, 3, 0]
+    assert strides == [1, 1, 1, 2, 1, 1]
+
+
+def test_kof_hop_arc_switches_to_the_fall_operand_below_one_pixel():
+    heights, turn = kof_hop_arc(0x200, 0x10000, 0)
+    assert heights == [0x18000, 0x10000, 0] and turn == 1
+
+
+def test_kof_hop_arc_lands_below_one_pixel_and_keeps_the_remainder():
+    # Stock KOF 2003 is airborne only while the pixel height is positive ($27A1C) and clears
+    # only a negative height ($271E4).
+    heights, turn = kof_hop_arc(0x180, 0x10000, 0)
+    assert heights == [0x10000, 0x8000] and turn == 1
+
+
+def test_a_hop_landing_above_the_floor_keeps_its_remainder():
+    reference = JumpReference(walk=0x30000, rise=0x18000, gravity=0x10000)  # hop launch 0x180
+    expected = expected_jump("hop", "n", reference, JUMP_STOCK)
+    assert expected[-4][2] == 0x8000 and [row[2] for row in expected[-3:]] == [0x8000] * 3
+
+
+def test_expected_jump_frames_run_crouch_prejump_takeoff_air_landing():
+    rows = expected_jump("hyper", "f", JUMP_REFERENCE, JUMP_STOCK)
+    assert rows[0] == (0x004, 0x033, 0, 0)
+    assert rows[1:5] == [(0x009, 0x003, 0, 0)] * 4
+    assert rows[5] == (0x00C, 0x003, 0, 0)
+    assert rows[6][:2] == (0x015, 0x014) and rows[-4][:2] == (0x015, 0x015)
+    assert rows[-3:] == [(0x021, 0x016, 0, 0)] * 3
+
+
+@pytest.mark.parametrize(("name", "parsed"), [
+    ("up", ("jump", "n")), ("up-p2", ("jump", "n")), ("hop-b-p2", ("hop", "b")),
+    ("hyperhop-f", ("hyperhop", "f")), ("jump-n", None), ("forward", None), ("jump-over", None),
+])
+def test_jump_scenario_names(name, parsed):
+    assert jump_scenario(name) == parsed
+
+
+def test_jump_inputs_walk_for_room_then_press_the_stock_chord():
+    assert jump_inputs("jump", "n", "P1") == ((8, "up"),)
+    assert jump_inputs("hop", "f", "P1") == ((1, "up+right"),)
+    assert jump_inputs("hyperhop", "f", "P2") == (
+        (15, "p2right"), (6, ""), (1, "p2down"), (1, "p2up+p2left"), (6, "p2left"))
+    assert held_mask("p2up+p2left", "P2") == 9
+
+
+def pair_capture(*, p1_end, p2_end, turn=True, settle=0, frames=30, rest=12, residue=0):
+    """Synthetic pair probe: P1 jumps from a 40 px gap and lands at `p1_end` with P2 at `p2_end`."""
+    lines, p1, p2 = [], 100.0, 140.0
+    for tick in range(frames + rest):
+        airborne = 3 <= tick < 3 + frames - 6
+        if tick >= 3:
+            progress = min(1.0, (tick - 3) / (frames - 6))
+            p1 = 100 + (p1_end - 100) * progress
+            p2 = 140 + (p2_end - 140) * progress
+        turned = turn and tick >= 3 + frames - 6
+        values = (255, 9 if tick < 3 else 0, 0, 0x30,
+                  (0x00C << 16 | 0x008) if airborne else settle if tick >= frames else 0,
+                  int(p1 * 65536) & 0xFFFFFFFF, (20 << 16) if airborne else residue if tick >= 3 else 0,
+                  1 if turned else 0,
+                  0, int(p2 * 65536) & 0xFFFFFFFF, 0 if turned else 1)
+        lines.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_pair_frames("\n".join(lines), 0, frames + rest - 1)
+
+
+def test_jump_over_crosses_and_both_turn():
+    result = assess_jump_pair("jump-over", pair_capture(p1_end=196, p2_end=140))
+    assert result.status == "PASS", result.detail
+
+
+def test_jump_over_that_lands_in_front_fails():
+    result = assess_jump_pair("jump-over", pair_capture(p1_end=108, p2_end=140, turn=False))
+    assert result.status == "FAIL" and "did not cross" in result.detail
+
+
+def test_jump_over_without_turning_fails():
+    result = assess_jump_pair("jump-over", pair_capture(p1_end=196, p2_end=140, turn=False))
+    assert result.status == "FAIL" and "turn" in result.detail
+
+
+@pytest.mark.parametrize("residue", [0, 0xFD80])
+def test_jump_into_drives_the_opponent_to_contact(residue):
+    # A landing inside the first pixel keeps that remainder, as stock KOF 2003 does.
+    result = assess_jump_pair("jump-into", pair_capture(p1_end=130, p2_end=161, turn=False, residue=residue))
+    assert result.status == "PASS", result.detail
+
+
+def test_landing_a_pixel_up_is_not_a_landing():
+    result = assess_jump_pair("jump-into", pair_capture(p1_end=130, p2_end=161, turn=False, residue=0x10000))
+    assert result.status == "FAIL" and "kept moving" in result.detail
+
+
+@pytest.mark.parametrize(("p1_end", "p2_end", "message"), [
+    (130, 141, "moved"),          # landed inside the opponent without pushing it
+    (130, 168, "rest gap"),       # pushed beyond the 32 px stock contact
+    (196, 140, "crossed"),        # the jump cleared the opponent
+])
+def test_jump_into_outside_stock_behaviour_fails(p1_end, p2_end, message):
+    result = assess_jump_pair("jump-into", pair_capture(p1_end=p1_end, p2_end=p2_end, turn=False))
+    assert result.status == "FAIL" and message in result.detail
+
+
+def test_pair_that_does_not_recover_fails():
+    result = assess_jump_pair("jump-over", pair_capture(p1_end=196, p2_end=140, settle=0x017 << 16 | 0x00A))
+    assert result.status == "FAIL" and "Standing Idle" in result.detail
 
 
 def test_truncated_probe_is_an_error():
