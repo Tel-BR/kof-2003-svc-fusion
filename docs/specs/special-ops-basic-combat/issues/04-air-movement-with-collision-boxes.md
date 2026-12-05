@@ -70,6 +70,12 @@ _PT-BR:_
 
 ## Comments
 
+### 2026-12-05 — Owner approves the per-fighter visual rule
+
+The owner approved the selection rule in the [revised ADR 0002](../../../adr/0002-evasive-rolls-from-recovery-animation.md). Start with the fighter's SVC fall recovery as the visual source and evaluate a directional jump when the recovery reads differently from a grounded roll. Select each direction on its own evidence. `private/work/basic-combat-air/clipes/prototipo-esquivas-dhalsim.html` is a private visual comparison of the two directional-jump sequences at floor level. Its pacing and travel are illustrative. It gives the owner an entry, turn and recovery to review before selecting frames for a future implementation.
+
+_PT-BR: O dono aprovou a regra visual da [ADR 0002 revisada](../../../adr/0002-evasive-rolls-from-recovery-animation.md). A primeira referência é a recuperação de queda do lutador no SVC. Quando ela tiver outra aparência, avalie o giro do pulo correspondente e escolha cada direção pela própria prova. O protótipo privado `private/work/basic-combat-air/clipes/prototipo-esquivas-dhalsim.html` mostra os dois giros rente ao chão, com tempo e deslocamento ilustrativos. Ele permite avaliar entrada, rotação e volta à postura antes de escolher os quadros para uma futura implementação._
+
 ### 2026-12-05 — Visual candidates for individual evasions
 
 The owner asked to examine aerial hits and directional jumps as alternative pose sources when the donor's recovery does not read as a roll. In SVC MAME 0.289 all three directional jumps contain a full rotation. Dhalsim has a compact rotation near the apex in both directions, independent of the fade and reappearance in `$45`. The forward rotation is in `$08`–`$09` (sample frames 3006–3020) and the backward rotation is in `$0C`–`$0D` (3086–3098). Guile's directional jumps also show a compact rotation in both directions. Chun-Li has the two directional jump rotations and a distinct hands-to-floor turn in her recovery `$45`. Review the source contact sheets `private/work/basic-combat-air/clipes/svc-{dhalsim,guile,chunli}-estudo-esquiva.png` and the recovery comparison beside them.
