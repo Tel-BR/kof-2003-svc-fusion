@@ -541,7 +541,7 @@ def jump_scenario(name):
     base = name[:-3] if name.endswith("-p2") else name
     if base == "up" or base in AIR_SWITCH_CHORDS:
         return "jump", "n"
-    kind, _, direction = base.partition("-")
+    kind, _, direction = base.split("-repress-", 1)[0].partition("-")
     if kind in JUMP_KINDS and direction in JUMP_DIRECTIONS and base != "jump-n":
         return kind, direction
     return None
@@ -768,6 +768,18 @@ def jump_scenarios():
             buttons = "+".join(prefix + button for button in chord)
             # Press switch 16 frames into the jump, when all three fighters are airborne.
             yield Scenario(name + suffix, (*jump_inputs("jump", "n", side_name), (8, ""), (1, buttons)))
+        away = "p2right" if side_name == "P2" else "left"
+        for kind in ("hop", "hyperhop", "hyper"):
+            delay = 7 if kind == "hop" else 1
+            attacks = ("", "a", "b", "c", "d") if kind == "hop" else ("b",)
+            for attack in attacks:
+                # The owner's reproduction re-pressed up+back with an attack while rising.
+                chord = f"{prefix}up+{away}"
+                if attack:
+                    chord += f"+{prefix}{attack}"
+                yield Scenario(f"{kind}-b-repress-{attack or 'direction'}{suffix}", (
+                    *jump_inputs(kind, "b", side_name), (delay, ""), (4, chord),
+                ))
 
 
 def scenarios(fighter):

@@ -151,9 +151,9 @@ def _build_pre_commit_guard() -> bytes:
     )
     refuse_body = (
         bytes.fromhex('396c00200140')      # restore wanted state = current state
-        # +$D7 bit 3 belongs to the airborne handler. Clearing it here makes a rejected
-        # aerial normal return to Standing Idle before the fighter touches down.
-        + bytes.fromhex('02ac3fffff8f00d4')  # clear scanner scratch (+$D4 6..7, +$D7 4..6)
+        # +$D7 bits 3..6 belong to the normal jump, hop, hyper hop and super jump
+        # handlers. Preserve them when declining an aerial attack.
+        + bytes.fromhex('02ac3fffffff00d4')  # clear scanner scratch (+$D4 6..7)
         + bytes.fromhex('022c00f000df')    # clear scanner jump/attack scratch (+$DF 0..3)
         + bytes.fromhex('4a6c0020')        # current state == $000?
         + _branch_short(BNE, len(idle_restore))
