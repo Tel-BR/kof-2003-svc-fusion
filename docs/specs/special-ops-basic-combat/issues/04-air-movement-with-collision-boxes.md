@@ -1,7 +1,7 @@
 ---
 title: "Air movement with collision boxes"
 triage: ready-for-agent
-status: closed
+status: open
 assignee:
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -44,7 +44,7 @@ _PT-BR:_
 
 ## Resolution / Resolução
 
-**Candidate.** `Jogar-Ensaio.cmd` opens `private/work/basic-combat-air/cand-air-neutral-hop`. The original air-movement battery below used `cand-air-kim`. The [normal-hop follow-up](#2026-12-05--owner-approves-dhalsims-evasion-poses-and-selects-normal-hop-poses) records the latest candidate and evidence.
+**Candidate.** `Jogar-Ensaio.cmd` opens `private/work/basic-combat-air/cand-air-neutral-hop`. The original air-movement battery below used `cand-air-kim`. The [normal-hop poses](#2026-12-05--owner-approves-dhalsims-evasion-poses-and-selects-normal-hop-poses) are installed. The [jump restart fix](#2026-12-05--airborne-jump-restart-after-an-action-button) is in verification.
 
 - **Regression evidence.** Two builds match on all 20 ROM hashes (`271-pd.bin` SHA-256 `23b2ed99a38900bcba1b1ff92d8c988c35197c8ab6a0afd6e56bbaeb56369ff2`). The three sound ROMs and the `$016CC2` table are stock. Native replay 153/153, Standing Idle 6/6 and 16/16, intro 3/3 with all three sheets inspected, Route F 9/9, and the full suite 819 passed and 35 skipped. The private `sons-kim` run verified 24 jump inputs one at a time, with an effect queued on takeoff and touchdown and both reaching the YM2610.
 - **Boxes and clips.** The final candidate matches SVC hurt and push boxes in 366/366 airborne comparisons (99 Guile, 165 Dhalsim, 102 Chun-Li) and 27/27 aligned landing samples. The three stock-timed landing samples align to the first three SVC samples on Guile and the last three on Dhalsim and Chun-Li. Jump-over and jump-into use stock KOF Ash's contact behavior as the reference, including the side change and grounded push. The three side-by-side WebPs and frame indices are in `private/work/basic-combat-air/clipes/`.
@@ -56,7 +56,7 @@ _PT-BR:_
 - **Route F.** In `cand-air5` the Dhalsim mirror intro drives the same stock YM writes in the same frames in a separate `--unvoiced` build. The first difference in sub-frame clock was +46 cycles at frame 4644, and later differences vary. When the same program is replayed with and without `route-f.bin`, every YM write matches at its exact clock and PCM matches byte for byte outside the voice window. The two controls now test their respective contracts, retaining exact comparison of frame, port, register and value against `--unvoiced`. The jump scripts request the original KOF takeoff and landing effects through the YM2610. The mapped SVC jump scripts have no fighter-specific sound or voice.
 - **Somersault study.** Dhalsim's directional jump uses the common SVC jump slots, with its own pose sequence. The SVC manual lists Front Ground Step, Guard Cancel Front Step and Break Fall. In MAME, `A+B` at touchdown after a sweep sent all three donors to the shared recovery handler `$02DE18` and animation `$45`, lasting 7 frames for Guile, 16 for Chun-Li and 29 for Dhalsim. This establishes a donor animation family for tech recovery. A neutral KOF Emergency Evasion that uses those poses would be an adaptation whose timing and vulnerability need a separate design and proof. [SVC system manual](https://game.snk-corp.co.jp/official/svc/english/system/system_top.html) · [KOF 2003 system manual](https://game.snk-corp.co.jp/official/kof2003/english/system/index.html)
 
-**Candidato.** `Jogar-Ensaio.cmd` abre `private/work/basic-combat-air/cand-air-neutral-hop`. A bateria inicial dos pulos, abaixo, usou `cand-air-kim`. A [atualização dos hops comuns](#2026-12-05--owner-approves-dhalsims-evasion-poses-and-selects-normal-hop-poses) registra o candidato atual e suas provas.
+**Candidato.** `Jogar-Ensaio.cmd` abre `private/work/basic-combat-air/cand-air-neutral-hop`. A bateria inicial dos pulos, abaixo, usou `cand-air-kim`. As [poses dos hops comuns](#2026-12-05--owner-approves-dhalsims-evasion-poses-and-selects-normal-hop-poses) estão instaladas. A [correção do reinício do pulo](#2026-12-05--airborne-jump-restart-after-an-action-button) está em verificação.
 
 - **Bateria.** As duas montagens deram 20 hashes iguais, com os três arquivos de som e a tabela `$016CC2` originais. Replay nativo 153/153, Postura Parada 6/6 e 16/16, intro 3/3 com as três folhas inspecionadas e Rota F 9/9. A suíte completa teve 819 testes aprovados e 35 pulados. A prova privada `sons-kim` testou 24 entradas de pulo individualmente e confirmou que os efeitos de decolagem e pouso entram na fila nos quadros correspondentes e chegam ao YM2610.
 - **Caixas e clipes.** As caixas de empurrão e vulnerabilidade coincidem com o SVC em 366/366 quadros no ar (99 Guile, 165 Dhalsim, 102 Chun-Li) e em 27/27 amostras alinhadas de pouso. Os três quadros de pouso do KOF alinham com os três primeiros do SVC no Guile e os três últimos no Dhalsim e na Chun-Li. Pular por cima e cair contra o oponente seguem o comportamento de contato medido no KOF com Ash, incluindo a virada e o empurrão no chão. Os três WebPs lado a lado e os índices dos quadros ficam em `private/work/basic-combat-air/clipes/`.
@@ -69,6 +69,24 @@ _PT-BR:_
 - **Cambalhota.** O Dhalsim usa os mesmos índices direcionais do motor de pulo do SVC, com poses próprias. O manual do SVC lista o avanço, o cancelamento de guarda com avanço e a recuperação de queda. No MAME, `A+B` no pouso após uma rasteira acionou o handler `$02DE18` e a animação `$45` no trio, com 7 quadros no Guile, 16 na Chun-Li e 29 no Dhalsim. É uma família comum para recuperação de queda. Usar essas poses na esquiva livre do KOF seria uma adaptação que precisa definir e testar duração e vulnerabilidade. [Manual do SVC](https://game.snk-corp.co.jp/official/svc/english/system/system_top.html) · [Manual do KOF 2003](https://game.snk-corp.co.jp/official/kof2003/english/system/index.html)
 
 ## Comments
+
+### 2026-12-05 — Airborne jump restart after an action button
+
+The owner's native recording showed a new prejump at 40.33 px above the ground and subsequent restarts above 480 px. Replaying the held inputs as explicit one-frame ranges reproduced the restart on Guile, Dhalsim and Chun-Li. The script's single-frame shorthand holds each input for six frames, which can erase the release between taps.
+
+When the pending-command filter refused an aerial attack, it previously preserved the normal jump flag but cleared the flags that identify a hop, hyper hop and hyper jump (`+$D7` bits 4–6). A subsequent up input could start a new jump before landing. Keep all four airborne flags (`+$D7` bits 3–6) through a refusal. The native replay compares the complete arc and landing after a second up+back input with each action button and with direction alone.
+
+_PT-BR: A captura do Ensaio mostrou um novo preparo de pulo a 40,33 px do chão e novas decolagens acima de 480 px. Reproduzir os comandos em intervalos explícitos de um quadro confirmou o reinício em Guile, Dhalsim e Chun-Li. A forma abreviada do replay segura cada comando por seis quadros e pode cobrir a soltura entre toques._
+
+_Ao recusar um golpe aéreo pendente, o filtro preservava o indicador do pulo normal e apagava os do hop, super hop e super pulo (bits 4–6 de `+$D7`). Outro comando de cima podia iniciar o preparo antes do pouso. O filtro preserva os quatro indicadores aéreos (bits 3–6 de `+$D7`). O replay confere o arco e o pouso após outro comando de cima+recuo com cada botão de ação e também só com a direção._
+
+**Handoff.** On `codex/special-ops-pre-fight-intro`, the uncommitted fix is in `tools/kof2003/import_slot/stage_guard.py` and the regression is in `tools/kof2003/match/trio_fault_replay.py`. The palette file is pre-existing work. Defence, hit reactions and pushback belong to later tickets. The owner asked that any input leave the current jump intact until landing. The focused replay exercises all four action buttons and direction alone during a hop, and B during a hyper hop and hyper jump, on both sides.
+
+Everything needed to resume is under `private/work/basic-combat-air/`. The capture is `cand-air-neutral-hop/logs/pulos-20261205-202207-606.tsv`. `repro-live-exact-red.log` records 17, 20 and 16 airborne restarts on the trio. `jump-cancel-red.log` records one shorter scenario failing for all three. The rebuilt `cand-air-no-rejump` matched all 20 ROM hashes across two builds. Check `repro-live-exact-green.log`, `replay-no-rejump.log` and `pytest-no-rejump.log` for the jobs started in this chat. Check the handoff battery, then repoint and smoke-test the shortcut, update the aerial-normals baseline, close the ticket and commit the verified code. Keep the capture, build and launcher private.
+
+_**Passagem.** Na branch `codex/special-ops-pre-fight-intro`, a correção e a regressão ainda estão na árvore de trabalho, em `stage_guard.py` e `trio_fault_replay.py`. O arquivo de paletas já tinha alterações. Defesa, reações a golpes e pushback pertencem a tickets posteriores. O lutador deve concluir o pulo atual antes de aceitar outro. O cenário confere A, B, C, D e direção sozinha no hop, mais B no super hop e no super pulo, nos dois lados._
+
+_A captura, o candidato `cand-air-no-rejump` e os logs citados acima estão em `private/work/basic-combat-air/`. O replay da captura mostrou 17, 20 e 16 reinícios antes da correção. As duas montagens do novo candidato deram 20 hashes iguais. Confira os resultados das verificações iniciadas e a bateria do handoff. Depois, aponte o atalho para o candidato corrigido e confira a inicialização, atualize a referência do ticket de normais aéreos, feche este ticket e faça o commit do código verificado._
 
 ### 2026-12-05 — Owner approves Dhalsim's evasion poses and selects normal-hop poses
 
