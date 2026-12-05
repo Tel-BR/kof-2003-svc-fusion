@@ -533,7 +533,7 @@ class JumpReference:
     walk: int
     rise: int
     gravity: int
-    use_kim_hop: bool = False
+    use_king_hop: bool = False
 
 
 def jump_scenario(name):
@@ -592,8 +592,8 @@ def expected_jump(kind, direction, reference, stock):
         heights, strides = svc_jump_arc(reference.rise, gravity)
         rise_frames = next(t for t in range(1, len(heights)) if reference.rise - gravity * t < 0x10000)
     else:
-        if reference.use_kim_hop:
-            hop, gravity = stock.kim_hop
+        if reference.use_king_hop:
+            hop, gravity = stock.king_hop
         else:
             launch = (reference.rise + gravity // 2 + 0x7F) >> 8
             hop = launch * HOP_RISE_RATIO[0] // HOP_RISE_RATIO[1]
@@ -651,11 +651,11 @@ def assess_jump(name, trace, reference, stock):
     air_state = JUMP_ROWS[kind][0] + list(JUMP_DIRECTIONS).index(direction)
     air = sum(1 for row in expected if row[0] == air_state)
     peak = max(row[2] for row in expected) / 65536
-    if reference.use_kim_hop and kind in ("hop", "hyperhop"):
+    if reference.use_king_hop and kind in ("hop", "hyperhop"):
         heights = [signed32(row.pos_y) for row in window if row.state == air_state]
         visible_air = sum(height >= ONE_PIXEL for height in heights)
         if visible_air != 25 or not 50 <= max(heights) / ONE_PIXEL < 51:
-            return Result("FAIL", "Chun-Li's hop differs from Kim's 25-frame, 50 px stock reference")
+            return Result("FAIL", "Chun-Li's hop differs from King's 25-frame, 50 px stock reference")
     travel = signed32(window[-1].pos_x - trace[start - 1].pos_x) / 65536
     return Result("PASS", f"{kind}-{direction}: {stock.prejump_frames}+1 takeoff, {air} air frames, "
                           f"peak {peak:.2f} px, {travel:+.2f} px, {stock.landing_frames} landing")
@@ -809,7 +809,7 @@ def svc_references(program):
             fighter = extract_fighter(rom, config.svc_table, max_anim_id=0x18)
             walk_speeds[slot] = fighter.walk_speed
             jumps[slot] = JumpReference(fighter.walk_speed, fighter.jump_rise, fighter.jump_gravity,
-                                        use_kim_hop=slot == 0x32)
+                                        use_king_hop=slot == 0x32)
             poses[slot] = {
                 state: {
                     fighter.records[step.record_index].pose_num

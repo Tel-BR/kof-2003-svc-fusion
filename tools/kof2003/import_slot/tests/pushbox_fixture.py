@@ -29,7 +29,7 @@ def pushbox_step(widths=(11, 12, 13, 14), kind=0x00, pose=(0x0000, 0, 0), durati
 
 PUSHBOX_SET = svc.encode_step(pushbox_step())
 STOCK_JUMP = StockJump(prejump_frames=5, landing_frames=2, takeoff_sound=0x1234, landing_sound=0x1235,
-                      fall_rise=0, kim_hop=(0x600, 0x8000))
+                      fall_rise=0, king_hop=(0x600, 0x8000))
 # Jumps play stock KOF 2003's shared takeoff and landing effects (Basic Combat 04), never a donor sound.
 STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound}
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP)

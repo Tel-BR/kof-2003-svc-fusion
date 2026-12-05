@@ -107,6 +107,7 @@ SVC_KO_SETTLE_KINDS: Dict[int, int] = {8: 0x0A, 23: 0x0B}  # lie-down
 
 # The stock fighters whose Action $3FF defines the universal pushbox set.
 STOCK_FIGHTER_IDS = range(0x00, 0x24)
+STOCK_KING_ID = 0x12
 
 # Canonical 68000 Engine Handler Addresses in KOF 2003 Fixed ROM
 H_IDLE            = 0x02580A  # State $000
@@ -814,7 +815,7 @@ class StockJump:
     takeoff_sound: int
     landing_sound: int
     fall_rise: int          # vertical speed (8.8) the fall action sets when a hop turns down
-    kim_hop: Optional[Tuple[int, int]] = None  # KOF short-hop launch (8.8) and gravity (16.16)
+    king_hop: Optional[Tuple[int, int]] = None  # KOF short-hop launch (8.8) and gravity (16.16)
 
 
 @dataclass(frozen=True)
@@ -937,16 +938,16 @@ def stock_jump_motion(program: bytes) -> StockJump:
     """Read the stock fighters' jumps (Basic Combat 04); see stock_jump_from_fighters."""
     fighters = {fighter: _stock_fighter_jump(program, fighter) for fighter in STOCK_FIGHTER_IDS}
     stock = stock_jump_from_fighters([fighter for fighter in fighters.values() if fighter is not None])
-    kim = fighters[0x12]
-    if kim is None:
-        raise ValueError("cannot read Kim's stock hop")
-    _, launch, ay = kim.hop
-    _, jump_launch, jump_ay = kim.jump
+    king = fighters[STOCK_KING_ID]
+    if king is None:
+        raise ValueError("cannot read King's stock hop")
+    _, launch, ay = king.hop
+    _, jump_launch, jump_ay = king.jump
     hop_numerator, hop_denominator = HOP_RISE_RATIO
     if (launch != jump_launch * hop_numerator // hop_denominator or ay != jump_ay
-            or kim.fall != (stock.fall_rise, ay) or kim.hyper_hop[1:] != (launch, ay)):
-        raise ValueError("Kim's stock hop does not follow the shared vertical timing rule")
-    return replace(stock, kim_hop=(launch, -ay << 4))
+            or king.fall != (stock.fall_rise, ay) or king.hyper_hop[1:] != (launch, ay)):
+        raise ValueError("King's stock hop does not follow the shared vertical timing rule")
+    return replace(stock, king_hop=(launch, -ay << 4))
 
 
 @dataclass(frozen=True)

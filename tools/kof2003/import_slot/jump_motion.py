@@ -218,10 +218,10 @@ def compile_jump_actions(fighter: E.FighterData, stock: C.StockJump) -> Dict[int
     hop_launch = jump.launch * C.HOP_RISE_RATIO[0] // C.HOP_RISE_RATIO[1]
     hop_gravity = gravity
     if fighter.table_id == CHUN_LI_SVC_TABLE:
-        # Kim's original hop peaks at about 50 px with the stock median of 25 frames at 1 px or above.
-        if stock.kim_hop is None:
-            raise ValueError("Chun-Li's short hops require Kim's stock vertical reference")
-        hop_launch, hop_gravity = stock.kim_hop
+        # King's original hop peaks at about 50 px with the stock median of 25 frames at 1 px or above.
+        if stock.king_hop is None:
+            raise ValueError("Chun-Li's short hops require King's stock vertical reference")
+        hop_launch, hop_gravity = stock.king_hop
     hop = hop_plan(hop_launch, hop_gravity, stock.fall_rise)
     walk = C.walk_velocity(fighter)
     hyper_walk = walk * C.HYPER_SPEED_RATIO[0] // C.HYPER_SPEED_RATIO[1]
