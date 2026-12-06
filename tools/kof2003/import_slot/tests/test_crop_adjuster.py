@@ -19,7 +19,7 @@ PROGRAM = ASSETS / "work/decryption-mame/results/svc-program-mame/maincpu.bin"
 GRAPHICS = ASSETS / "work/decryption-mame/results/svc-assets-mame/sprites.bin"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def headless_app():
     if not PROGRAM.exists() or not GRAPHICS.exists():
         pytest.skip("bring your own decrypted SVC ROMs under private/")
