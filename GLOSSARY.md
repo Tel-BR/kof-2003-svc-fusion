@@ -125,6 +125,18 @@ _Avoid_: recipe, template, pattern file
 
 _PT-BR — **Roteiro da etapa**: o que se repete numa etapa entre os lutadores, guardado como ferramentas, os testes da etapa e um procedimento escrito, para a rodada seguinte só executá-lo. Evitar: receita, molde, arquivo de padrões._
 
+**Approved Candidate**:
+The playable build an agent last published for the Rehearsal shortcut and the owner accepted. Editor Candidates start from it, and the shortcut can always be returned to it.
+_Avoid_: base build, current build, stable build
+
+_PT-BR — **Candidato aprovado**: o build jogável que um agente publicou por último no atalho do Ensaio e o dono aceitou. Os candidatos do editor partem dele, e o atalho sempre pode voltar para ele. Evitar: build base, build atual, build estável._
+
+**Editor Candidate**:
+A playable build assembled by the Crop Adjuster from the Approved Candidate plus the owner's saved crops and colors, so the owner can play his edits without an agent.
+_Avoid_: owner build, test build, preview build
+
+_PT-BR — **Candidato do editor**: build jogável que o Ajustador de Recorte monta a partir do candidato aprovado com os recortes e as cores salvos pelo dono, para ele jogar as próprias edições sem precisar de um agente. Evitar: build do dono, build de teste, build de prévia._
+
 **Fighter Declaration**:
 What belongs to one Imported Character in an Import Stage and must be stated for that fighter alone, because no Stage Playbook can derive it.
 _Avoid_: override, special case, per-fighter hack
