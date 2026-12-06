@@ -1,7 +1,7 @@
 ---
 title: "Apply saved C and D palettes in the Rehearsal"
 triage: ready-for-agent
-status: open
+status: closed
 touches: [rehearsal]
 ---
 
@@ -23,7 +23,7 @@ Open the Rehearsal with the usual shortcut and select Guile or Dhalsim with C or
 - [x] Verify the edited in-match palette slot using the compiled Standing Idle frame and installed tables. Apply the saved visible words directly, preserving the dark bit and index zero. Compare A/B, effect palettes and unrelated slots with the approved baseline. Check any pose that uses a different slot separately and preserve that slot's colors.
 - [x] Resolve C and D independently. A missing variant or store uses the existing build colors, which Color Edit also previews. Chun-Li retains both current variants. A present variant accepts exactly 16 unsigned 16-bit words in the existing hex string and integer formats. Invalid entries or an unreadable store stop publication, with a diagnostic naming the fighter and variant whenever possible.
 - [x] Use synthetic data to verify two fighters with distinct C and D values, the installed slot, one missing variant, an absent store, malformed data, transparency and the dark bit. Build from a consistent snapshot and verify repeatable outputs from the same input.
-- [ ] In the private candidate, compare Guile's and Dhalsim's C and D Standing Idle colors with Color Edit on P1 and P2. Check A and B as controls and Chun-Li's default C and D. Run the current stage's acceptance checks, including full-frame RGB comparisons of the Selection grid and Order Select on identical inputs.
+- [x] In the private candidate, compare Guile's and Dhalsim's C and D Standing Idle colors with Color Edit on P1 and P2. Check A and B as controls and Chun-Li's default C and D. Run the current stage's acceptance checks, including full-frame RGB comparisons of the Selection grid and Order Select on identical inputs.
 - [x] After the checks pass and the shared Rehearsal is available, repoint `Jogar-Ensaio.cmd`, verify that it resolves to the intended candidate and starts with `-Smoke`, and record how to test it. Keep game-derived palette values, builds and evidence private.
 
 ## Português (Brasil)
@@ -36,6 +36,14 @@ Abra o Ensaio pelo atalho de sempre e selecione Guile ou Dhalsim com C ou D. Em 
 - Usar dados sintéticos para verificar dois lutadores com C e D distintos, o slot instalado, uma variante ausente, arquivo ausente, dados inválidos, transparência e bit de escurecimento. Montar a partir de uma leitura consistente e conferir a repetibilidade.
 - No candidato privado, comparar C e D de Guile e Dhalsim com o Color Edit na pose parada em P1 e P2. Conferir A e B como controle e as cores padrão de Chun-Li. Rodar a bateria da etapa, incluindo comparações RGB dos quadros inteiros da grade e da Seleção de Ordem com as mesmas entradas.
 - Após as verificações e a liberação do Ensaio, reapontar `Jogar-Ensaio.cmd`, conferir o destino e a abertura com `-Smoke` e registrar como jogar. Manter valores derivados do jogo, builds e provas em área privada.
+
+## Resolution / Resolução
+
+The owner confirmed on 2026-12-06 that Guile's saved C and D colours work in the integrated Rehearsal and approved them. The Windows battery recorded below verified the installed palette slots, the default variants and the full-frame Selection and Order Select captures. The editor and the build use the same private store.
+
+The original delivery was tested as `cand-colors`. The current shortcut opens the approved integrated `cand-run-palette-fix`, which carries the same published colour edits. See the [integrated candidate's verification](../../mugen-run-cycle/issues/03-install-chun-lis-mugen-run-in-the-rehearsal.md#resolution--resolução).
+
+_O dono confirmou em 06/12/2026 que as cores C e D salvas do Guile funcionam no Ensaio integrado e aprovou a entrega. A bateria no Windows registrada abaixo conferiu os slots de paleta, as variantes padrão e as capturas completas das duas telas de seleção. O editor e o build usam o mesmo arquivo privado. O atalho atual abre o `cand-run-palette-fix` aprovado, que leva as mesmas edições de cor publicadas._
 
 ## Comments
 
