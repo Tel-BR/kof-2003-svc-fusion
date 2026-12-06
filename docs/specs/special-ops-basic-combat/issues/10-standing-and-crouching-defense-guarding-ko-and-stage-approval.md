@@ -46,3 +46,17 @@ _PT-BR:_
 - _[ ] Aceite final do dono da etapa de Combate Básico no candidato integrado registrado._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-06 — Ticket 09 closed: guarding KO contract
+
+[Ticket 09's Resolution](09-measure-ko-while-guarding-in-kof-2003-and-svc.md#resolution) holds the contract, measured on MAME 0.289 and 0.242. None of this ticket's criteria is met yet. Points for the design:
+
+- In stock KOF 2003 a lethal blocked hit goes to **`$0DD`** on H+1, not `$0DA`/`$0DC`. The engine picks it because it wrote `+$D2` = `$1C` (standing) or `$1D` (crouching) when it resolved the block. So the guard rows `$029`–`$02E` must let the engine resolve blocks (stock handlers `$026644`/`$026732`/`$026956`).
+- `$0DD` raises the team-change request on its first frame, and the incoming `$03F` starts at H+2.
+- `tools/kof2003/import_slot/kof_compiler.py` maps `$0DD` ("KO Lie-Down Alt", action `$234`) to SVC `$148`. The measured SVC equivalent is the guarding KO collapse **`$111`**: 10 poses for Guile and Chun-Li, 9 for Dhalsim. The step timing is open (see the Resolution, item 3).
+- Thresholds: guard state at H, `$0DD` at H+1, `$03F` at H+2, `$000` at H+22, input at H+23. Last fighter: parked at `$040040`, live flag 0 at H+2.
+- Re-run: `python private\research-wt\09-guard-ko\run_mame289.py`, then `check.py`.
+
+_PT-BR: O contrato do KO na defesa está na resolução do ticket 09. No KOF 2003 o golpe fatal bloqueado vai para `$0DD` em H+1, porque o motor grava `+$D2` = `$1C`/`$1D` ao resolver o bloqueio, e o parceiro entra em `$03F` em H+2. O `kof_compiler.py` mapeia hoje o `$0DD` para a `$148` do SVC, mas o equivalente medido é a `$111` (10 poses para Guile e Chun-Li, 9 para Dhalsim). Nenhum critério deste ticket foi cumprido ainda._
