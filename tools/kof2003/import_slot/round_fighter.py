@@ -106,9 +106,11 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 box_kinds=compiler.box_kinds_for(action), attack=attack)
             if action == compiler.ACT_RUN_LOOP:
                 if mugen_run is not None:
-                    script = mugen.run_script(script, mugen_run.layers(mugen_first_frame))
-                else:
-                    script = compiler.preserve_stock_run_cadence(script, ground.motion)
+                    script = mugen.run_script(script, mugen_run.layers(mugen_first_frame),
+                                              mugen_run.pose_ticks)
+                # The MUGEN poses replace the dash, but the stock run sound cadence stays: it
+                # repeats the pose cycle over the sound period (lcm) so the run is not silent.
+                script = compiler.preserve_stock_run_cadence(script, ground.motion)
             actions[action] = script
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY

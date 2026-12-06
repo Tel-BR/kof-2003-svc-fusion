@@ -1,9 +1,11 @@
-"""Guile's MUGEN run installed over the dash loop of $023 (spec mugen-run-cycle, ticket 02).
+"""MUGEN runs installed over the dash loop of $023 (spec mugen-run-cycle, tickets 02 and 03).
 
 The MUGEN source lives under private/ (the owner's review data); tests that need it skip without it.
 """
 import base64
+import json
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
@@ -74,6 +76,56 @@ def test_the_chips_split_the_interleaved_tiles_by_byte_parity():
     odd, even = run.chips()
     assert len(odd) == len(even) == 64 * run.tile_count
     assert bytes(a for pair in zip(odd, even) for a in pair) == run.tile_data
+
+
+@needs_source
+def test_chunli_run_tiles_use_the_same_colour_indices_as_standing_idle_and_walk():
+    review = json.loads(REVIEW_DATA.read_text(encoding='utf-8'))
+    animation = next(fighter['animation'] for fighter in review if fighter['name'] == 'Chun-Li')
+    index_pairs = defaultdict(set)
+    # Derive the reference from matching silhouettes in the two games' idle/walk art.
+    for action in ('idle', 'walk'):
+        for native in animation[action]['s']:
+            native_pixels = base64.b64decode(native[6])
+            for source in animation[action]['m']:
+                if source[:2] != native[:2]:
+                    continue
+                source_pixels = base64.b64decode(source[6])
+                if all(bool(a) == bool(b) for a, b in zip(source_pixels, native_pixels, strict=True)):
+                    for a, b in zip(source_pixels, native_pixels, strict=True):
+                        index_pairs[a].add(b)
+    assert set(index_pairs) == set(range(16))
+    assert all(len(matches) == 1 for matches in index_pairs.values())
+    reference = {index: next(iter(matches)) for index, matches in index_pairs.items()}
+    assert set(reference.values()) == set(range(16))
+
+    run = mugen_run.load_run(REVIEW_DATA, mugen_run.CHUNLI)
+    assert len(run.poses) == 6
+    assert run.pose_ticks == 4
+    tile_data = run.tile_data
+    for source, record in zip(animation['run']['m'], run.records(0, mugen_run.RUN_PALETTE), strict=True):
+        image = render_frame(record, tile_data, 0)
+        pose = image.crop(image.getbbox()).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        assert pose.size == tuple(source[:2])
+        expected = bytes(reference[index] for index in base64.b64decode(source[6]))
+        assert pose.tobytes() == expected, "Chun-Li run tiles use incorrect palette indices"
+
+
+def test_chunli_pose_drops_the_foot_two_pixels():
+    # Guile drops 1 (top -16 here); Chun-Li's measured drop is 2, padded to the even grid (-18).
+    pose = mugen_run.fit_pose(entry(16, 16, -8, -15, [1] * 256), mugen_run.CHUNLI)
+    assert (pose.left, pose.top) == (-8, -18)
+
+
+def test_the_chunli_script_holds_each_pose_four_ticks():
+    template = b''.join(svc.encode_step(step) for step in template_steps())
+    layers = [(700 + index, index, -index) for index in range(6)]
+    steps = svc.decode_script(mugen_run.run_script(template, layers, 4), 0)
+    assert [step['duration'] for step in steps] == [4] * 6
+    assert [step['layers'] for step in steps] == [[layer] for layer in layers]
+    assert steps[0]['command'] == compiler.CMD_VELOCITY_SET
+    assert steps[-1]['control_a'] & compiler.END_RESTART
+    assert not any(step['control_a'] & compiler.END_RESTART for step in steps[:-1])
 
 
 def test_records_name_added_space_tiles_and_the_installed_palette_byte():

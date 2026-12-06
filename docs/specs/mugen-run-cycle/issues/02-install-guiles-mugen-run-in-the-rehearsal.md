@@ -1,8 +1,7 @@
 ---
 title: "Install Guile's MUGEN run in the Rehearsal"
 triage: ready-for-agent
-status: open
-assignee: qwen
+status: closed
 touches: [rehearsal, program-rom, graphics-rom, import-tools]
 ---
 
@@ -23,12 +22,18 @@ Holding forward in the Rehearsal with Guile plays the chosen MUGEN run for `$023
 - [x] Red first: a replay scenario for held forward on both sides fails on the SVC dash poses and passes on the installed run poses, at the KOF speed.
 - [x] Poses arrive upright through the frame pipeline (ADR 0009), with pushboxes and hurtboxes consistent with the existing ground-movement measurements.
 - [x] Guile's A, B, C and D colors show no stray index on the run; Dhalsim and Chun-Li are unchanged.
-- [ ] Regression battery green, two builds give 20 identical ROM hashes, the Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows, and the owner confirms by playing.
+- [x] Regression battery green, two builds give 20 identical ROM hashes, the Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows, and the owner confirms by playing.
 - [x] No game data or derived assets are committed outside `private/`.
 
 ## Português (Brasil)
 
 Segurar frente com o Guile no Ensaio toca a corrida do MUGEN escolhida em `$023`, a 6,2070 px/quadro no ciclo de 24 quadros do KOF 2003, mantendo início e parada (`$44`, `$46`). As cores seguem o mapeamento escolhido no ticket 01. Os outros lutadores e golpes ficam iguais.
+
+## Resolution / Resolução
+
+The owner approved Guile's run in the combined `cand-run` Rehearsal on 2026-12-06. The preceding machine evidence, including the restored stock run sound, is recorded in Comments.
+
+_O dono aprovou a corrida do Guile em 06/12/2026 no Ensaio integrado `cand-run`. As provas de máquina, inclusive a restauração do som da corrida, estão em Comments._
 
 ## Comments
 
@@ -102,3 +107,11 @@ Code review of `030ec6f` (since the Color Edit merge `9648df8`): **Standards** �
 Criteria 1, 2, 3 and 5 ticked on machine evidence (red→green replay, upright + boxes, indices 1–15 + palette tables + Dhalsim/Chun-Li replays, code-only commits). Criterion 4 stays open for the owner's playtest of `cand-run`.
 
 _PT-BR: Revisão de dois eixos do `030ec6f`: Standards sem violações rígidas (ADR 0009 ok, dados do jogo em private/); Spec fiel (8×3 ticks, velocidade/boxes do dash, início/parada intocados, INDEX_FIT do ticket 01, só o run loop muda). Critérios 1/2/3/5 marcados por evidência de máquina; o 4 fica para o dono jogar o `cand-run`._
+
+### 2026-12-06 — Owner playtest found the run silent; stock run sound restored (qwen)
+
+The owner played `cand-run`: poses/speed/colors right, but Guile's run was **silent**. Cause: `mugen_run.run_script` builds the loop with `sound=None`, and the first install replaced `preserve_stock_run_cadence` instead of composing with it. Fix: `round_tables` now applies `preserve_stock_run_cadence` to the MUGEN script too, so the stock run sound cadence stays. The pose cycle (24 ticks) repeats over `lcm(24, 32) = 96` ticks with the stock run sound `$C080` every 32 ticks — the same mechanism the original dash used.
+
+Machine proof (`probe_sound.py` on the rebuilt `cand-run`, `271-pd.bin` SHA-256 `8507d1b5…`): Guile `$045` = 34 steps / 96 ticks, sound `$C080` at ticks 0/32/64; Chun-Li likewise; Dhalsim unchanged (2 steps / 32 ticks). Full replay battery green again (Guile run 29 frames, 8 poses). Criterion 4 still awaits the owner re-playing to hear the sound.
+
+_PT-BR: O dono jogou o `cand-run`: poses/velocidade/cores certas, mas a corrida do Guile estava **silenciosa**. Causa: `run_script` monta o loop com `sound=None` e a primeira instalação substituía o `preserve_stock_run_cadence` em vez de compor com ele. Correção: `round_tables` agora aplica o `preserve_stock_run_cadence` também ao script MUGEN, mantendo o som de corrida do KOF. O ciclo de poses (24 ticks) se repete em `lcm(24,32)=96` ticks com o som `$C080` a cada 32 — o mesmo mecanismo do dash original. Prova de máquina: Guile `$045` com som `$C080` nos ticks 0/32/64; Chun-Li idem; Dhalsim igual. Bateria verde de novo. O critério 4 aguarda o dono jogar de novo para ouvir o som._

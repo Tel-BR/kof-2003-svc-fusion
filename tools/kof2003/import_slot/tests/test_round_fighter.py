@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
 
 import kof_compiler as compiler  # noqa: E402
+import mugen_run  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
@@ -144,11 +145,23 @@ def test_turn_actions_hold_on_completion_while_idle_postures_loop():
     assert [step['duration'] for step in compiled_crouch_turn] == [3, 4]
 
 
-def test_running_preserves_donor_poses_and_stock_sound_cadence():
+@pytest.mark.parametrize('use_mugen', (False, True), ids=('svc', 'mugen'))
+def test_running_preserves_poses_and_stock_sound_cadence(use_mugen):
     fighter = _synthetic_fighter()
-    # A deliberately different period from the eight-tick synthetic donor cycle.
+    # A deliberately different period from the eight-tick pose cycle.
     stock = replace(GROUND_REFERENCE.motion, run_sound=1234, run_sound_period=7, backstep_sound=1235)
-    _, scripts = round_fighter.round_tables(fighter, 348, ground=replace(GROUND_REFERENCE, motion=stock))
+    if use_mugen:
+        pose = mugen_run.Pose(1, 1, -4, -8, bytes(256))
+        run_art = mugen_run.Run((pose, pose), pose_ticks=4)
+        expected_poses = [700, 701]
+    else:
+        run_art = None
+        expected_poses = [fighter.records[step.record_index].pose_num
+                          for step in fighter.animations[0x2E].steps if step.is_frame]
+    _, scripts = round_fighter.round_tables(
+        fighter, 348, ground=replace(GROUND_REFERENCE, motion=stock),
+        mugen_run=run_art, mugen_first_frame=700,
+    )
     run = decode_action(scripts, compiler.ACT_RUN_LOOP)
     played = []
     poses = []
@@ -156,8 +169,7 @@ def test_running_preserves_donor_poses_and_stock_sound_cadence():
         if step['sound'] is not None:
             played.append((len(poses), step['sound']))
         poses.extend([step['layers'][0][0] & 0x3FF] * step['duration'])
-    donor = [fighter.records[step.record_index].pose_num for step in fighter.animations[0x2E].steps if step.is_frame]
-    assert poses == ([donor[0]] * 4 + [donor[1]] * 4) * 7
+    assert poses == ([expected_poses[0]] * 4 + [expected_poses[1]] * 4) * 7
     assert played == [(tick, 1234) for tick in range(0, 56, 7)]
     assert run[-1]['control_a'] & svc.END_RESTART
     hop = decode_action(scripts, compiler.ACT_BACKSTEP_HOP)

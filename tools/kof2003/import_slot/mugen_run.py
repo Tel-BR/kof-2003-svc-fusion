@@ -1,12 +1,13 @@
-"""Guile's MUGEN run for the Rehearsal (spec mugen-run-cycle, ticket 02).
+"""The MUGEN runs for the Rehearsal (spec mugen-run-cycle, tickets 02 and 03).
 
-Eight upright MUGEN poses replace the SVC dash loop of $023 (action $045). The start and stop
-actions keep the SVC dash, the speed stays KOF 2003's, and the step script reuses the dash's boxes.
-The source is the owner's review data under private/; nothing derived from it is versioned.
+Upright MUGEN poses replace the SVC dash loop of $023 (action $045): Guile's eight (3 ticks each)
+and Chun-Li's six (4 ticks each), both filling KOF 2003's 24-frame loop. The start and stop actions
+keep the SVC dash, the speed stays KOF 2003's, and the step script reuses the dash's boxes. The
+source is the owner's review data under private/; nothing derived from it is versioned.
 
 Each pose is stored mirrored, as the SVC art faces left, on an even grid so the layer offsets
 halve exactly. Its frame is a native format 1 record over consecutive Added Space tiles, with the
-foot one pixel lower than the donor's as measured against the SVC idle (ticket 02, comments).
+foot a measured pixel drop below the donor's (Guile 1, Chun-Li 2, against the SVC idle).
 """
 import base64
 import json
@@ -29,6 +30,18 @@ RUN_PALETTE = 0x10
 INDEX_FIT = {**dict(enumerate((0, 1, 2, 3, 4, 5, 10, 9, 11, 12, 13, 14, 15, 6, 7, 8))), 48: 6, 221: 10}
 
 
+class Spec(NamedTuple):
+    name: str          # the review data's fighter name
+    index_fit: dict    # MUGEN palette index -> SVC index
+    pose_ticks: int    # frames each pose holds in the 24-frame KOF loop
+    foot_drop: int     # pixels the MUGEN foot sits below the SVC donor's
+
+
+GUILE = Spec('Guile', INDEX_FIT, 3, 1)
+# Matching SVC and MUGEN idle/walk silhouettes gives the SVC index for each MUGEN shade.
+CHUNLI = Spec('Chun-Li', dict(enumerate((0, 14, 13, 12, 9, 8, 7, 11, 10, 15, 6, 5, 4, 3, 2, 1))), 4, 2)
+
+
 class Pose(NamedTuple):
     columns: int
     rows: int
@@ -37,24 +50,24 @@ class Pose(NamedTuple):
     pixels: bytes  # the whole grid, SVC indices, row by row
 
 
-def source_poses(review_data):
-    """Guile's run poses as the review data lists them: (width, height, x, y, ticks, _, base64)."""
+def source_poses(review_data, name='Guile'):
+    """The fighter's run poses as the review data lists them: (width, height, x, y, ticks, _, base64)."""
     data = json.loads(Path(review_data).read_text(encoding='utf-8'))
-    guile = next(item for item in data if item['name'] == 'Guile')
-    return [tuple(pose) for pose in guile['animation']['run']['m']]
+    fighter = next(item for item in data if item['name'] == name)
+    return [tuple(pose) for pose in fighter['animation']['run']['m']]
 
 
-def fit_pose(source):
+def fit_pose(source, spec=GUILE):
     """Fit one MUGEN pose into the SVC palette and onto a whole-tile grid."""
     width, height, x, y, _, _, raw = source
     original = base64.b64decode(raw, validate=True)
     if len(original) != width * height:
         raise ValueError(f'pose {width}x{height} carries {len(original)} pixels')
-    unknown = sorted(set(original) - set(INDEX_FIT))
+    unknown = sorted(set(original) - set(spec.index_fit))
     if unknown:
         raise ValueError(f'MUGEN index {unknown[0]} has no SVC index')
-    image = Image.frombytes('P', (width, height), bytes(INDEX_FIT[index] for index in original))
-    left, top = -x - width, y - 1
+    image = Image.frombytes('P', (width, height), bytes(spec.index_fit[index] for index in original))
+    left, top = -x - width, y - spec.foot_drop
     pad_x, pad_y = left % 2, top % 2
     columns, rows = (width + pad_x + 15) // 16, (height + pad_y + 15) // 16
     if rows > MAX_ROWS:
@@ -66,6 +79,7 @@ def fit_pose(source):
 
 class Run(NamedTuple):
     poses: tuple
+    pose_ticks: int = POSE_TICKS
 
     @property
     def tile_offsets(self):
@@ -105,19 +119,20 @@ class Run(NamedTuple):
                 for index, pose in enumerate(self.poses)]
 
 
-def load_run(review_data):
-    return Run(tuple(fit_pose(source) for source in source_poses(review_data)))
+def load_run(review_data, spec=GUILE):
+    return Run(tuple(fit_pose(source, spec) for source in source_poses(review_data, spec.name)),
+               spec.pose_ticks)
 
 
-def run_script(template, layers):
-    """The $045 script: one step per layer held POSE_TICKS, with the template's boxes and motion.
+def run_script(template, layers, pose_ticks=POSE_TICKS):
+    """The $045 script: one step per layer held pose_ticks, with the template's boxes and motion.
 
     template is the compiled SVC dash loop; its first step carries the run velocity command.
     """
     first = svc.decode_script(template, 0)[0]
     steps = []
     for index, layer in enumerate(layers):
-        step = dict(first, layers=[layer], duration=POSE_TICKS, sound=None,
+        step = dict(first, layers=[layer], duration=pose_ticks, sound=None,
                     control_a=first['control_a'] & ~(compiler.END_RESTART | compiler.END_HOLD))
         if index:
             step.update(command=compiler.CMD_NONE, operands=b'')

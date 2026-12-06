@@ -18,7 +18,7 @@ Replace the SVC dash loop in `$023` with the MUGEN run for **Guile** (Thedge / S
 
 - Owner decision, 2026-12-06: reopens the 2026-11-16 run decision for Guile and Chun-Li only. The "every imported fighter" scope of that decision no longer holds for the run; Dhalsim is the declared exception.
 - Owner confirms permission to reuse both packages. Sources, sprites, palettes and builds stay under `private/`; only hashes, counts and indices are versioned.
-- Guile's run uses 16 visible color indices and his full set uses 17, against the 15 an SVC palette holds. One index must be merged or mapped by hand. Chun-Li's 6 poses map one to one onto the 15 indices.
+- Guile's run uses 16 visible color indices and his full set uses 17, against the 15 an SVC palette holds. One index must be merged or mapped by hand. Chun-Li's 6 poses use a one-to-one remapping from the 15 MUGEN indices to their measured SVC indices.
 - Frames arrive upright through the frame pipeline ([ADR 0009](../../adr/0009-imported-frames-arrive-upright.md)).
 - A private prototype of Guile's run exists in `private/work/mugen-run-guile/` (8 poses, 3 ticks each, 6.2070 px/frame). The owner approved it on 2026-12-06.
 
@@ -34,4 +34,4 @@ Both implementation tickets use the Rehearsal, so they queue behind the other Re
 
 O KOF 2003 corre enquanto se segura frente (`$023`). O SVC não tem corrida, então hoje o dash do SVC se repete em loop, um pouco mais rápido. O dono prefere a arte de corrida real para Guile (8 poses) e Chun-Li (6 poses) e tem permissão dos autores dos dois pacotes de MUGEN. **O Dhalsim mantém o dash do SVC**, porque não há candidata. A corrida mantém a velocidade de 6,2070 px/quadro e o ciclo de 24 quadros do KOF 2003.
 
-Decisão do dono em 06/12/2026: reabre a decisão de 16/11 só para Guile e Chun-Li. Pacotes, sprites, paletas e builds ficam em `private/`. A corrida do Guile usa 16 índices visíveis e o conjunto usa 17, contra 15 de uma paleta do SVC, então um índice precisa ser fundido ou mapeado à mão. Os 6 quadros da Chun-Li mapeiam 1 para 1.
+Decisão do dono em 06/12/2026: reabre a decisão de 16/11 só para Guile e Chun-Li. Pacotes, sprites, paletas e builds ficam em `private/`. A corrida do Guile usa 16 índices visíveis e o conjunto usa 17, contra 15 de uma paleta do SVC, então um índice precisa ser fundido ou mapeado à mão. As 6 poses da Chun-Li remapeiam os 15 índices do MUGEN para seus correspondentes medidos no SVC.
