@@ -13,7 +13,9 @@ Hardware format:
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Sequence
@@ -41,9 +43,10 @@ def neogeo_to_rgb5(word: int) -> tuple[int, int, int]:
 
 
 def neogeo_to_rgb24(word: int) -> tuple[int, int, int]:
-    """Convert a 16-bit Neo Geo color word to 8-bit RGB (0..255)."""
+    """Decode the RGB levels shown by the native renderer, including the dark bit."""
     r5, g5, b5 = neogeo_to_rgb5(word)
-    return (int(r5 * 255 / 31), int(g5 * 255 / 31), int(b5 * 255 / 31))
+    low = 0 if word & 0x8000 else 1
+    return tuple(((channel << 1) | low) * 255 // 63 for channel in (r5, g5, b5))
 
 
 def rgb24_to_rgb5(r: int, g: int, b: int) -> tuple[int, int, int]:
@@ -92,7 +95,7 @@ def load_custom_palettes(
         return result
     except FileNotFoundError:
         return {}
-    except (AttributeError, OSError, TypeError, ValueError) as exc:
+    except (AttributeError, OSError, OverflowError, TypeError, ValueError) as exc:
         if strict:
             raise ValueError(f"Não foi possível ler {path.name}: {exc}") from exc
         return {}
@@ -122,6 +125,27 @@ def write_palette_file(path: Path, data: dict) -> None:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def lock_palette_file(path: Path):
+    """Serialize palette store updates across running editors."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(path.suffix + ".lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            yield
 
 
 def read_svc_raw_palette(svc_prog: bytes, pal_number: int) -> list[int]:

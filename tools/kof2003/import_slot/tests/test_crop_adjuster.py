@@ -3,11 +3,12 @@ import os
 from pathlib import Path
 import sys
 import tkinter as tk
+from PIL import Image
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from crop_adjuster import CropAdjusterApp, FIGHTERS, MODES
+from crop_adjuster import CropAdjusterApp, FIGHTERS, MODES, color_preview
 from custom_palettes import neogeo_to_rgb5, rgb5_to_neogeo
 from palette_library import PaletteLibrary
 
@@ -78,11 +79,14 @@ def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeyp
     library.save("guile", "Vermelha", red)
     library.save("guile", "Azul", blue)
     monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr("crop_adjuster.simpledialog.askstring", lambda *args, **kwargs: "Azul retocada")
 
     try:
         app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
     except tk.TclError as exc:
-        pytest.skip(f"Tkinter unavailable: {exc}")
+        if "no display name" in str(exc):
+            pytest.skip(f"Tkinter unavailable: {exc}")
+        raise
     try:
         app.withdraw()
         app.mode_var.set("color")
@@ -100,8 +104,12 @@ def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeyp
         dialog.destroy()
         app.select_color_index(1)
         app.on_slider_moved(0, 17)
+        dialog = app.open_palette_library()
+        dialog.save_button.invoke()
+        dialog.destroy()
         app.save_current_profile()
         assert library.entries("guile")["Azul"] == blue
+        assert neogeo_to_rgb5(library.entries("guile")["Azul retocada"][1])[0] == 17
     finally:
         app.destroy()
 
@@ -112,3 +120,11 @@ def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeyp
         assert neogeo_to_rgb5(reopened.active_palettes["guile"]["D"][1])[0] == 17
     finally:
         reopened.destroy()
+
+
+def test_preview_shows_the_native_dark_bit_and_transparent_index():
+    sprite = Image.frombytes("P", (3, 1), bytes((0, 1, 2)))
+    preview = color_preview(sprite, (0xFFFF, 0x0F00, 0x8F00), 1)
+    assert preview.getpixel((0, 0))[3] == 0
+    assert preview.getpixel((1, 0)) == (246, 4, 4, 255)
+    assert preview.getpixel((2, 0)) == (242, 0, 0, 255)

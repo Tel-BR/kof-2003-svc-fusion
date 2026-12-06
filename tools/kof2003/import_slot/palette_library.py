@@ -11,7 +11,7 @@ import struct
 
 from PIL import Image
 
-from custom_palettes import rgb24_to_rgb5, rgb5_to_neogeo, write_palette_file
+from custom_palettes import lock_palette_file, rgb24_to_rgb5, rgb5_to_neogeo, write_palette_file
 
 
 def _palette(words: Sequence[int]) -> tuple[int, ...]:
@@ -45,12 +45,13 @@ class PaletteLibrary:
         if not name:
             raise ValueError("Dê um nome à paleta antes de guardar.")
         palette = _palette(words)
-        data = self._read()
-        entries = data.setdefault(fighter, {})
-        if name in entries and entries[name] != palette:
-            raise ValueError(f'A paleta "{name}" já existe. Escolha outro nome.')
-        entries[name] = palette
-        write_palette_file(self.path, data)
+        with lock_palette_file(self.path):
+            data = self._read()
+            entries = data.setdefault(fighter, {})
+            if name in entries and entries[name] != palette:
+                raise ValueError(f'A paleta "{name}" já existe. Escolha outro nome.')
+            entries[name] = palette
+            write_palette_file(self.path, data)
 
     def import_xi_guile(
         self, pack: Path, native_idle: Iterable[Image.Image], reference: Sequence[int],
@@ -64,10 +65,7 @@ class PaletteLibrary:
             raise ValueError("Nenhuma paleta .act na pasta Act do pacote Guile XI.")
         indices = _match_idle(native_idle, _read_xi_idle(pack / "Resources"))
         baseline = _palette(reference)
-        data = self._read()
-        entries = data.setdefault("guile", {})
-        seen = set(entries.values())
-        added = []
+        converted = []
         for path in files:
             raw = path.read_bytes()
             if len(raw) != 768:
@@ -77,19 +75,25 @@ class PaletteLibrary:
                 offset = 3 * (255 - indices[target])
                 color = rgb24_to_rgb5(*raw[offset:offset + 3])
                 words.append(rgb5_to_neogeo(*color, dark=baseline[target] >> 15))
-            palette = tuple(words)
-            if palette in seen:
-                continue
-            name = path.stem
-            suffix = 2
-            while name in entries:
-                name = f"{path.stem} ({suffix})"
-                suffix += 1
-            entries[name] = palette
-            seen.add(palette)
-            added.append(name)
-        if added:
-            write_palette_file(self.path, data)
+            converted.append((path.stem, tuple(words)))
+        added = []
+        with lock_palette_file(self.path):
+            data = self._read()
+            entries = data.setdefault("guile", {})
+            seen = set(entries.values())
+            for stem, palette in converted:
+                if palette in seen:
+                    continue
+                name = stem
+                suffix = 2
+                while name in entries:
+                    name = f"{stem} ({suffix})"
+                    suffix += 1
+                entries[name] = palette
+                seen.add(palette)
+                added.append(name)
+            if added:
+                write_palette_file(self.path, data)
         return tuple(added)
 
 
@@ -103,8 +107,10 @@ def _read_xi_idle(resources: Path) -> list[Image.Image]:
     )
     sff_path = resources / "guile.sff"
     raw = sff_path.read_bytes()
-    if not keys or len(raw) < 512 or not raw.startswith(b"ElecbyteSpr\0") or raw[15] != 1:
-        raise ValueError("O pacote precisa conter a pose parada e o SFF v1 do Guile XI.")
+    if not keys:
+        raise ValueError("animations.air: não encontrei a pose parada do Guile XI.")
+    if len(raw) < 512 or not raw.startswith(b"ElecbyteSpr\0") or raw[15] != 1:
+        raise ValueError(f"{sff_path.name}: esperado um SFF v1 do Guile XI.")
     count, offset, header_size = struct.unpack_from("<III", raw, 20)
     spans = []
     entries = {}
@@ -131,10 +137,13 @@ def _read_xi_idle(resources: Path) -> list[Image.Image]:
         if key not in entries:
             raise ValueError(f"{sff_path.name}: pose parada incompleta.")
         start, end = entries[key]
-        with Image.open(BytesIO(raw[start:end]), formats=["PCX"]) as sprite:
-            if sprite.mode not in ("L", "P"):
-                raise ValueError(f"{sff_path.name}: a pose parada precisa usar cores indexadas.")
-            poses.append(Image.frombytes("L", sprite.size, sprite.tobytes()))
+        try:
+            with Image.open(BytesIO(raw[start:end]), formats=["PCX"]) as sprite:
+                if sprite.mode not in ("L", "P"):
+                    raise ValueError("a pose parada precisa usar cores indexadas")
+                poses.append(Image.frombytes("L", sprite.size, sprite.tobytes()))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{sff_path.name}: imagem inválida na pose parada ({exc}).") from exc
     return poses
 
 
@@ -169,10 +178,14 @@ def _match_idle(native: Iterable[Image.Image], mugen: Iterable[Image.Image]) -> 
                         votes[target_index][source_index] += 1
     if set(votes) != set(range(1, 16)):
         raise ValueError("O mapeamento do Guile XI precisa cobrir as 15 cores visíveis do SVC.")
+    if sorted(map(len, votes.values())) != [1] * 14 + [2]:
+        raise ValueError("O SFF do Guile XI precisa ter uma única cor compartilhada no SVC.")
     indices = {}
     for index, counts in votes.items():
         most_common = counts.most_common(2)
         if len(most_common) == 2 and most_common[0][1] == most_common[1][1]:
             raise ValueError(f"Mapeamento ambíguo na cor {index} do SVC.")
         indices[index] = most_common[0][0]
+    if len(set(indices.values())) != len(indices):
+        raise ValueError("A distribuição das cores do SFF não corresponde ao perfil do Guile XI.")
     return indices

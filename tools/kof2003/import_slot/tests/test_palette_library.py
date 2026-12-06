@@ -1,8 +1,10 @@
 """A user's local palette pack can be converted and saved without any game files."""
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 import struct
 import sys
+from threading import Barrier
 
 from PIL import Image
 import pytest
@@ -12,12 +14,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from palette_library import PaletteLibrary
 
 
-def fake_pack(root):
+def fake_pack(root, *, extra_split=False):
     (root / "Act").mkdir(parents=True)
     resources = root / "Resources"
     resources.mkdir()
     (resources / "animations.air").write_text("[Begin Action 0]\n0,0, 0,0, 5\n", encoding="ascii")
     pixels = [0, *range(100, 115), 115, 100, 100, 0]
+    native = [0, *range(1, 16), 1, 1, 1, 0]
+    if extra_split:
+        pixels[18] = 116
+        native[18] = 2
     pose = Image.frombytes("P", (5, 4), bytes(pixels)).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     pcx = BytesIO()
     pose.save(pcx, "PCX")
@@ -27,7 +33,7 @@ def fake_pack(root):
     sprite = bytearray(32)
     struct.pack_into("<I", sprite, 4, len(pcx.getvalue()))
     (resources / "guile.sff").write_bytes(header + sprite + pcx.getvalue())
-    return Image.frombytes("P", (5, 4), bytes([0, *range(1, 16), 1, 1, 1, 0]))
+    return Image.frombytes("P", (5, 4), bytes(native))
 
 
 def fake_act(main_tone):
@@ -75,6 +81,18 @@ def test_an_invalid_file_does_not_publish_half_an_import(tmp_path):
     assert library.entries("dhalsim") == {"My original": original}
 
 
+def test_rejects_an_incompatible_color_split_with_the_same_outline(tmp_path):
+    pack = tmp_path / "XI_Guile"
+    native = fake_pack(pack, extra_split=True)
+    library = PaletteLibrary(tmp_path / "library.json")
+    (pack / "Act/red.act").write_bytes(fake_act((255, 0, 0)))
+
+    with pytest.raises(ValueError, match="única cor compartilhada"):
+        library.import_xi_guile(pack, (native,), [0] * 16)
+
+    assert library.entries("guile") == {}
+
+
 def test_saving_a_named_copy_preserves_other_fighters(tmp_path):
     private = tmp_path / "library.json"
     library = PaletteLibrary(private)
@@ -88,3 +106,17 @@ def test_saving_a_named_copy_preserves_other_fighters(tmp_path):
     reloaded = PaletteLibrary(private)
     assert reloaded.entries("guile")["C de antes"] == (0xFFFF,) * 16
     assert reloaded.entries("dhalsim")["C de antes"][1] == 0x0123
+
+
+def test_concurrent_saves_keep_all_named_palettes(tmp_path):
+    path = tmp_path / "library.json"
+    start = Barrier(8)
+
+    def save(number):
+        start.wait(timeout=10)
+        PaletteLibrary(path).save("guile", f"Cor {number}", (number,) * 16)
+
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        list(workers.map(save, range(8)))
+
+    assert set(PaletteLibrary(path).entries("guile")) == {f"Cor {number}" for number in range(8)}

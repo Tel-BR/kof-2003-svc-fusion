@@ -41,6 +41,7 @@ from custom_palettes import (
     neogeo_to_rgb24,
     neogeo_to_hex,
     words_to_rgb_flat,
+    lock_palette_file,
     load_custom_palettes,
     save_custom_palettes,
     get_fighter_all_palettes,
@@ -178,7 +179,7 @@ class CropAdjusterApp(tk.Tk):
         self.fighter_combo.pack(side=tk.LEFT, padx=(0, 16))
 
         tk.Label(toolbar, text="Modo de Ajuste:", fg="#E0E0E0", bg="#2A2A32", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.mode_var = tk.StringVar(value="head")
+        self.mode_var = tk.StringVar(master=self, value="head")
         for mode_key, mode_label in MODES:
             rb = tk.Radiobutton(
                 toolbar,
@@ -310,7 +311,7 @@ class CropAdjusterApp(tk.Tk):
         var_subframe = tk.Frame(v_frame, bg="#25252D")
         var_subframe.pack(fill=tk.X)
 
-        self.color_variant_var = tk.StringVar(value="C")
+        self.color_variant_var = tk.StringVar(master=self, value="C")
         for v_code, v_title in [("A", "A (SVC)"), ("B", "B (SVC)"), ("C", "C (KOF)"), ("D", "D (KOF)")]:
             rb = tk.Radiobutton(
                 var_subframe,
@@ -601,6 +602,15 @@ class CropAdjusterApp(tk.Tk):
     def open_palette_library(self):
         return PaletteLibraryDialog(self, FIGHTERS[self.current_fighter_idx][0])
 
+    def apply_library_palette(self, variant, words):
+        fighter = FIGHTERS[self.current_fighter_idx][0]
+        self.active_palettes[fighter][variant] = list(words)
+        self.set_color_variant(variant)
+
+    def import_xi_guile_palettes(self, pack):
+        frames = render_idle_frames(self.svc_prog, self.svc_gfx, self.profiles["guile"]["svc_table"])
+        return self.palette_library.import_xi_guile(pack, frames, self.active_palettes["guile"]["A"])
+
     def on_color_variant_changed(self):
         self.active_color_variant = self.color_variant_var.get()
         # Enable or disable editing for native vs custom
@@ -729,7 +739,7 @@ class CropAdjusterApp(tk.Tk):
             idle.putpalette(full_rgb)
 
             disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
-            self._src_photo = ImageTk.PhotoImage(disp)
+            self._src_photo = ImageTk.PhotoImage(disp, master=self)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             x, y, w, h = profile["head_crop"]
@@ -754,7 +764,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (ox, 0), rgba)
 
             disp = comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST)
-            self._src_photo = ImageTk.PhotoImage(disp)
+            self._src_photo = ImageTk.PhotoImage(disp, master=self)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             crop_x = profile["victory_crop_x"] if self.current_mode == "victory" else profile["order_crop_x"]
@@ -783,7 +793,7 @@ class CropAdjusterApp(tk.Tk):
             styled_cell.putpalette(preview_rgb)
             zoom = 8
             disp_cell = styled_cell.convert("RGBA").resize((24 * zoom, 16 * zoom), Image.NEAREST)
-            self._cell_photo = ImageTk.PhotoImage(disp_cell)
+            self._cell_photo = ImageTk.PhotoImage(disp_cell, master=self)
 
             self.preview_canvas.create_text(170, 30, text="Célula da Grade (Zoom 8x):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 110, anchor=tk.CENTER, image=self._cell_photo)
@@ -807,7 +817,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (0, 0), rgba)
 
             disp_p = comp.resize((112 * 2, 128 * 2), Image.NEAREST)
-            self._port_photo = ImageTk.PhotoImage(disp_p)
+            self._port_photo = ImageTk.PhotoImage(disp_p, master=self)
             self.preview_canvas.create_text(170, 20, text="Retrato de Seleção (112×128):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._port_photo)
         else:
@@ -826,7 +836,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (0, 0), rgba)
 
             disp_o = comp.resize((32 * 2, 112 * 2), Image.NEAREST)
-            self._order_photo = ImageTk.PhotoImage(disp_o)
+            self._order_photo = ImageTk.PhotoImage(disp_o, master=self)
             self.preview_canvas.create_text(170, 20, text="Retrato de Ordem (32×112):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._order_photo)
 
@@ -841,7 +851,7 @@ class CropAdjusterApp(tk.Tk):
         idle = self.cached_idle[fighter_key]
         words = self.active_palettes[fighter_key][self.active_color_variant]
         scale = 3
-        self._src_photo = ImageTk.PhotoImage(color_preview(idle, words, scale))
+        self._src_photo = ImageTk.PhotoImage(color_preview(idle, words, scale), master=self)
 
         self.source_canvas.delete("all")
         ox, oy = 30, 20
@@ -937,11 +947,12 @@ class CropAdjusterApp(tk.Tk):
 
         if self.current_mode == "color":
             try:
-                saved = self.read_saved_colors()
-                saved.setdefault(fighter_key, {}).update(
-                    {variant: list(self.active_palettes[fighter_key][variant]) for variant in ("C", "D")}
-                )
-                save_custom_palettes(saved, self.custom_palette_path)
+                with lock_palette_file(self.custom_palette_path):
+                    saved = self.read_saved_colors()
+                    saved.setdefault(fighter_key, {}).update(
+                        {variant: list(self.active_palettes[fighter_key][variant]) for variant in ("C", "D")}
+                    )
+                    save_custom_palettes(saved, self.custom_palette_path)
             except (OSError, ValueError) as exc:
                 messagebox.showerror("Paletas C e D", str(exc), parent=self)
                 return
@@ -1042,7 +1053,8 @@ class PaletteLibraryDialog(tk.Toplevel):
         self.notice.pack(anchor=tk.W, pady=(12, 0))
         self.reload()
         self.update_idletasks()
-        self.grab_set()
+        if editor.winfo_viewable():
+            self.grab_set()
 
     def reload(self, preferred=None):
         try:
@@ -1073,8 +1085,7 @@ class PaletteLibraryDialog(tk.Toplevel):
 
     def load_variant(self, variant):
         name = self.preset.get()
-        self.editor.active_palettes[self.fighter][variant] = list(self.items[name])
-        self.editor.set_color_variant(variant)
+        self.editor.apply_library_palette(variant, self.items[name])
         self.refresh_preview()
         self.notice.config(text=f'Paleta "{name}" carregada em {variant}. Use Salvar no Color Edit para gravar.')
 
@@ -1097,10 +1108,8 @@ class PaletteLibraryDialog(tk.Toplevel):
         folder = filedialog.askdirectory(parent=self, title="Pasta do Guile XI com Act e Resources", initialdir=str(initial))
         if not folder:
             return
-        editor = self.editor
-        frames = render_idle_frames(editor.svc_prog, editor.svc_gfx, editor.profiles["guile"]["svc_table"])
         try:
-            added = self.library.import_xi_guile(Path(folder), frames, editor.active_palettes["guile"]["A"])
+            added = self.editor.import_xi_guile_palettes(Path(folder))
         except (OSError, ValueError) as exc:
             self.notice.config(text=str(exc))
             return
