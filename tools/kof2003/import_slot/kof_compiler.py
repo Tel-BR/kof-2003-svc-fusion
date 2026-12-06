@@ -97,6 +97,17 @@ ATTACK_INDEX_DEFENSIVE = 0xFF
 # kinds. A kind with no measured counterpart is refused; attack kinds arrive with normals.
 # Standing, crouching and walking: SVC 1 (head) and 2 (body) mean what stock idle and walk use.
 SVC_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_HIGH, 2: BOX_KIND_HURT_LOW}
+# Normals (Basic Combat 05): SVC's slot 0 attack box is kind 12 (light), 13 (heavy) or 14
+# (sweeps). Its KOF kind and attack index come from the normal's AttackProfile.
+SVC_ATTACK_KINDS = frozenset({12, 13, 14})
+
+# Single-hit marks. SVC sets frame flag bit 6 on the first active frame of every normal whose attack
+# box stays out for more than one frame. KOF 2003 reads step-mask bits 4-5 once per step load
+# ($027A70, which then clears them); bit 5 runs $027ACC, which sets +$D8 bit 7, so a contact also
+# sets +$0C bit 2 ($0162B4) and the hit check at $015CE0 skips the attacker until the next action.
+# Stock normals set it on their first active step. Without it a second active step hits again.
+SVC_FRAME_SINGLE_HIT = 0x40
+STEP_SINGLE_HIT = 0x20
 # Jumping (Basic Combat 04): SVC's jump air animations carry only kind 1, and stock KOF 2003
 # airborne jump actions only kind 5. Prejump and landing stay on the ground kinds.
 SVC_AIR_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_AIR}
@@ -283,19 +294,21 @@ ACT_QUICK_SHIFT_EXIT_3 = 0x067
 ACT_SHIFT_ATTACK_ENTRY = 0x068
 ACT_SHIFT_ATTACK_LAND  = 0x069
 
-# Ground Normals (Universal states $40..$4B, handled by $025B54 indexing table $025BBC)
-ACT_STAND_A_FAR        = 0x070  # State $40
-ACT_STAND_A_CLOSE      = 0x071  # State $41
+# Ground Normals (Universal states $40..$4B, handled by $025B54 indexing table $025BBC).
+# $024C92 adds one to the close state when |dx| reaches the attacker's threshold, so the
+# first state of each pair is the close normal (Basic Combat 05).
+ACT_STAND_A_CLOSE      = 0x070  # State $40
+ACT_STAND_A_FAR        = 0x071  # State $41
 ACT_CROUCH_A           = 0x078  # State $42
-ACT_STAND_B_FAR        = 0x079  # State $43
-ACT_STAND_B_CLOSE      = 0x07A  # State $44
+ACT_STAND_B_CLOSE      = 0x079  # State $43
+ACT_STAND_B_FAR        = 0x07A  # State $44
 ACT_CROUCH_B           = 0x081  # State $45
-ACT_STAND_C_FAR        = 0x082  # State $46
-ACT_STAND_C_CLOSE      = 0x083  # State $47
+ACT_STAND_C_CLOSE      = 0x082  # State $46
+ACT_STAND_C_FAR        = 0x083  # State $47
 ACT_STAND_CD           = 0x083  # Guard Cancel CD / Blowback (or 0x05E)
 ACT_CROUCH_C           = 0x08A  # State $48
-ACT_STAND_D_FAR        = 0x08B  # State $49
-ACT_STAND_D_CLOSE      = 0x08C  # State $4A
+ACT_STAND_D_CLOSE      = 0x08B  # State $49
+ACT_STAND_D_FAR        = 0x08C  # State $4A
 ACT_CROUCH_D           = 0x093  # State $4B
 
 # Airborne Hop Normals (State $4C..$50 with D1=0 in $025BDC)
@@ -461,6 +474,11 @@ SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     0x16: 0x02962A,  # crouch to stand: exit of the crouching state
     0x18: 0x028CB6,  # standing turn: when the facing check $017FC4 fires in Standing Idle
     0x19: 0x02955E,  # crouching turn: the same facing check inside the crouching loop
+    # Ground normals (Basic Combat 05): $02A3CC picks close or far by the +$C..+$F distances,
+    # $02A5C6 the crouching ones.
+    0x50: 0x02A426, 0x51: 0x02A434, 0x59: 0x02A452, 0x5A: 0x02A460,   # close/far A, B
+    0x62: 0x02A47E, 0x63: 0x02A48C, 0x6B: 0x02A4AA, 0x6C: 0x02A4B8,   # close/far C, D
+    0x58: 0x02A5D6, 0x61: 0x02A5F0, 0x6A: 0x02A60A, 0x73: 0x02A624,   # crouching A, B, C, D
 }
 # (Table, entry that loads it into +$C2, phase request sites, first animation).
 SVC_GROUND_MOTION_TABLES = (
@@ -653,18 +671,20 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         evidence=_EVIDENCE_KO_ENTRY, **verified)
 
     # 12. Ground Normals ($040..$04B - Handled by $025B54 indexing table $025BBC)
-    add(0x040, 'Far A (Light Punch)', H_STAND_NORMALS, [ACT_STAND_A_FAR], [0x51, 0x4F])
-    add(0x041, 'Close A (Light Punch)', H_STAND_NORMALS, [ACT_STAND_A_CLOSE], [0x4F, 0x51])
-    add(0x042, 'Crouch A (Light Punch)', H_STAND_NORMALS, [ACT_CROUCH_A], [0x58])
-    add(0x043, 'Far B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_FAR], [0x54, 0x52])
-    add(0x044, 'Close B (Light Kick)', H_STAND_NORMALS, [ACT_STAND_B_CLOSE], [0x52, 0x54])
-    add(0x045, 'Crouch B (Light Kick)', H_STAND_NORMALS, [ACT_CROUCH_B], [0x61])
-    add(0x046, 'Far C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_FAR], [0x5B, 0x5A])
-    add(0x047, 'Close C (Heavy Punch)', H_STAND_NORMALS, [ACT_STAND_C_CLOSE, ACT_STAND_CD], [0x5A, 0x5B, 0x5E])
-    add(0x048, 'Crouch C (Heavy Punch)', H_STAND_NORMALS, [ACT_CROUCH_C], [0x62])
-    add(0x049, 'Far D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_FAR], [0x5D, 0x5C])
-    add(0x04A, 'Close D (Heavy Kick)', H_STAND_NORMALS, [ACT_STAND_D_CLOSE], [0x5C, 0x5D])
-    add(0x04B, 'Crouch D (Heavy Kick / Sweep)', H_STAND_NORMALS, [ACT_CROUCH_D], [0x63])
+    # Ground normals (Basic Combat 05): the SVC animation its own dispatcher picks for the same
+    # button and distance, standing in $02A3CC and crouching in $02A5C6.
+    for state, name, action, animation in (
+            (0x040, 'Close A', ACT_STAND_A_CLOSE, 0x50), (0x041, 'Far A', ACT_STAND_A_FAR, 0x51),
+            (0x042, 'Crouch A', ACT_CROUCH_A, 0x58),
+            (0x043, 'Close B', ACT_STAND_B_CLOSE, 0x59), (0x044, 'Far B', ACT_STAND_B_FAR, 0x5A),
+            (0x045, 'Crouch B', ACT_CROUCH_B, 0x61),
+            (0x046, 'Close C', ACT_STAND_C_CLOSE, 0x62), (0x047, 'Far C', ACT_STAND_C_FAR, 0x63),
+            (0x048, 'Crouch C', ACT_CROUCH_C, 0x6A),
+            (0x049, 'Close D', ACT_STAND_D_CLOSE, 0x6B), (0x04A, 'Far D', ACT_STAND_D_FAR, 0x6C),
+            (0x04B, 'Crouch D', ACT_CROUCH_D, 0x73)):
+        add(state, name, H_STAND_NORMALS, [action], [animation],
+            evidence=f'SVC normals dispatcher requests ${animation:02X} at '
+                     f'${SVC_ENGINE_ANIMATION_SITES[animation]:06X} (Basic Combat 05)', **verified)
 
     # 13. Airborne Normals ($04C..$05B - Handled by $025BDC indexing $025CBE/$025D36)
     add(0x04C, 'Jump A (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_A_RISE, ACT_HOP_A_FALL, ACT_JUMP_A_NEUTRAL, ACT_JUMP_A_NEUTRAL_F, ACT_JUMP_A_FWD, ACT_JUMP_A_BACK], [0x66])
@@ -962,11 +982,13 @@ class StockGroundReference:
     pushboxes: bytes
     motion: GroundMotion
     jump: StockJump
+    normals: Any = None   # normal_attacks.StockNormals (Basic Combat 05)
 
 
 def stock_ground_reference(program: bytes) -> StockGroundReference:
+    import normal_attacks  # imports this module
     return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program),
-                                stock_jump_motion(program))
+                                stock_jump_motion(program), normal_attacks.stock_normals(program))
 
 
 def stock_universal_pushbox_set(program: bytes) -> bytes:
@@ -1020,12 +1042,34 @@ ACTION_BOX_KINDS: Dict[int, Mapping[int, int]] = {
 }
 
 
+@dataclass(frozen=True)
+class AttackProfile:
+    """How a normal attacks in KOF 2003: what most stock fighters do for the same action.
+
+    `index` selects the attacker's row entries in the per-fighter property tables; the flags
+    are the step flags of the first step, of the steps before the attack box counts, while it
+    counts and after it; `sound` is the swing sound of the first step.
+    """
+    index: int
+    kind: int
+    first: bytes
+    startup: bytes
+    active: bytes
+    recovery: bytes
+    sound: Optional[int]
+
+
 def box_kinds_for(action_id: int) -> Mapping[int, int]:
     return ACTION_BOX_KINDS.get(action_id, SVC_HURT_KINDS)
 
 
-def _translated_box(box: E.CollisionBox, kinds: Mapping[int, int],
-                    drop_unmapped: bool) -> Optional[Tuple[int, bytes]]:
+def _translated_box(box: E.CollisionBox, kinds: Mapping[int, int], drop_unmapped: bool,
+                    attack: Optional[AttackProfile] = None) -> Optional[Tuple[int, bytes]]:
+    if attack is not None and box.kind in SVC_ATTACK_KINDS:
+        if box.slot != 0:
+            raise ValueError(f'SVC attack box kind {box.kind} outside slot 0')
+        slot, record = translate_collision_box(box, {box.kind: attack.kind})
+        return slot, record[:1] + bytes([attack.index]) + record[2:]
     if drop_unmapped and box.kind not in kinds:
         return None
     return translate_collision_box(box, kinds)
@@ -1034,13 +1078,25 @@ def _translated_box(box: E.CollisionBox, kinds: Mapping[int, int],
 # KOF 2003 draws a frame mirrored from frame-word bit 12 and upside down from bit 13 ($0F8540,
 # which also flips bit 12 by facing). SVC keeps the same flips in bits 15 and 14.
 KOF_FLIP_H = 0x1000
-KOF_FLIP_V = 0x2000
 
 
-def kof_frame_word(record: E.PoseRecord) -> int:
-    """KOF frame word of an SVC pose record: pose number and flips."""
-    return ((KOF_FLIP_H if record.h_flip else 0) | (KOF_FLIP_V if record.v_flip else 0)
-            | (record.pose_num & 0x03FF))
+def kof_layer(record: E.PoseRecord, fighter: E.FighterData, upright: Dict[int, int]) -> Tuple[int, int, int]:
+    """KOF layer (frame word, x, y) of an SVC pose record.
+
+    A mirrored pose keeps the mirror bit. An upside-down pose is never sent with the upside-down
+    bit (KOF culls by the unflipped box and loses it once the camera rises): it shows its upright
+    copy (svc_extract.upright_frames), placed where KOF would draw the flipped frame, rows x 16 px
+    tall, at rows x 16 - y + 1 below the offset y.
+    """
+    frame, y = record.pose_num & 0x03FF, record.y
+    if record.v_flip:
+        if record.pose_num not in upright or record.pose_num >= len(fighter.pose_rows) \
+                or not fighter.pose_rows[record.pose_num]:
+            raise ValueError(f'{fighter.name}: pose {record.pose_num} has no upright copy')
+        frame = upright[record.pose_num]
+        y = -(fighter.pose_rows[record.pose_num] * 16 + record.y + 1)
+    kof_x, kof_y = normalize_displacement(record.x, y)
+    return (KOF_FLIP_H if record.h_flip else 0) | frame, kof_x, kof_y
 
 
 def compile_animation_to_step_script(
@@ -1055,14 +1111,19 @@ def compile_animation_to_step_script(
     step_commands: Optional[Dict[int, Tuple[int, bytes]]] = None,
     box_kinds: Mapping[int, int] = SVC_HURT_KINDS,
     drop_unmapped_boxes: bool = False,
+    attack: Optional[AttackProfile] = None,
 ) -> bytes:
     """Compiles an extracted SVC Animation into KOF 2003 binary Step Script format.
 
     Boxes are translated with `box_kinds`; a box of another kind is refused, or skipped when
     drop_unmapped_boxes is set (the legacy whole-moveset compile, whose attack boxes have no
-    translation until normals).
+    translation until normals). With `attack`, SVC attack boxes take its kind and attack
+    index, each step its phase's flags, and the first step its swing sound.
     """
+    if attack is not None and sound_override is None:
+        sound_override = attack.sound
     encoded_steps: List[bytes] = []
+    upright = E.upright_frames(fighter)
 
     # Filter display frames
     frame_steps: List[E.ScriptStep] = [st for st in anim.steps if st.is_frame]
@@ -1085,15 +1146,24 @@ def compile_animation_to_step_script(
     # Active collision boxes and control states carried across steps
     current_boxes: Dict[int, bytes] = {}
     pending_sound: Optional[int] = sound_override
+    attacked = False
+    last_sent: Dict[int, bytes] = {}
+    # A normal carries SVC's $FB displacement (px, negative = forward) onto the next frame as KOF
+    # velocity (8.8 px/frame, positive = forward); the rounding remainder carries to the next move.
+    pending_dx = 0
+    carry = 0
+    moving = False
 
     # Gather initial collision boxes before the first frame
     for st in anim.steps:
         if st.is_frame:
             break
         if st.opcode == E.OP_BOX and st.box:
-            translated = _translated_box(st.box, box_kinds, drop_unmapped_boxes)
+            translated = _translated_box(st.box, box_kinds, drop_unmapped_boxes, attack)
             if translated:
                 current_boxes[translated[0]] = translated[1]
+        elif st.opcode == E.OP_VELOCITY and attack is not None:
+            pending_dx += st.velocity_dx or 0
         elif st.opcode == E.OP_SOUND and st.sound_id:
             # A provided sound_map is a whitelist: unmapped SVC ids stay silent
             # instead of leaking into the KOF sound word space (ticket 10).
@@ -1112,9 +1182,11 @@ def compile_animation_to_step_script(
             curr_pos = anim.steps.index(fstep)
             for intermediate in anim.steps[prev_pos + 1:curr_pos]:
                 if intermediate.opcode == E.OP_BOX and intermediate.box:
-                    translated = _translated_box(intermediate.box, box_kinds, drop_unmapped_boxes)
+                    translated = _translated_box(intermediate.box, box_kinds, drop_unmapped_boxes, attack)
                     if translated:
                         current_boxes[translated[0]] = translated[1]
+                elif intermediate.opcode == E.OP_VELOCITY and attack is not None:
+                    pending_dx += intermediate.velocity_dx or 0
                 elif intermediate.opcode == E.OP_SOUND and intermediate.sound_id:
                     if sound_map is not None:
                         pending_sound = sound_map.get(intermediate.sound_id, sound_override)
@@ -1127,8 +1199,7 @@ def compile_animation_to_step_script(
 
         if 0 <= rec_idx < len(fighter.records):
             rec = fighter.records[rec_idx]
-            kof_x, kof_y = normalize_displacement(rec.x, rec.y)
-            layers.append((kof_frame_word(rec), kof_x, kof_y))
+            layers.append(kof_layer(rec, fighter, upright))
 
             # Multi-layer chained sprite support (bit 13)
             curr_rec = rec
@@ -1136,8 +1207,7 @@ def compile_animation_to_step_script(
             while curr_rec.chain_layer and len(layers) < 3 and chain_idx + 1 < len(fighter.records):
                 chain_idx += 1
                 curr_rec = fighter.records[chain_idx]
-                c_x, c_y = normalize_displacement(curr_rec.x, curr_rec.y)
-                layers.append((kof_frame_word(curr_rec), c_x, c_y))
+                layers.append(kof_layer(curr_rec, fighter, upright))
         else:
             layers.append((0x0000, 0, 0))
 
@@ -1156,28 +1226,60 @@ def compile_animation_to_step_script(
         if fstep.flags is not None:
             active = {slot: box for slot, box in current_boxes.items() if fstep.flags[0] & (1 << slot)}
         box_mask = sum(1 << s for s in active)
-        control_a |= (box_mask & 0x0F)
+        if attack is not None and fstep.flags is not None and fstep.flags[0] & SVC_FRAME_SINGLE_HIT:
+            box_mask |= STEP_SINGLE_HIT
+        # A normal sends a box record only when it changes, as stock normals do: KOF 2003 takes
+        # every attack record it loads for a new attack, so resending one would hit again.
+        sent = active
+        if attack is not None:
+            sent = {slot: box for slot, box in active.items() if last_sent.get(slot) != box}
+            last_sent.update(sent)
+        control_a |= sum(1 << s for s in sent) & 0x0F
 
         # Command & velocity handling
+        duration = max(1, min(255, fstep.duration_frames or 1))
         command = CMD_NONE
         operands = b''
         if step_commands and idx in step_commands:
             command, operands = step_commands[idx]
+        elif pending_dx:
+            travel = -pending_dx * 256 + carry
+            # Round away from zero so a fighter whose X starts whole lands on SVC's whole-pixel
+            # travel instead of a pixel short; the overshoot (under 1 px) carries back.
+            velocity = -(-travel // duration) if travel > 0 else travel // duration
+            carry = travel - velocity * duration
+            command, operands = CMD_VELOCITY_SET, struct_pack_velocity(velocity, 0)
+            moving = True
+        elif moving:
+            command = CMD_VELOCITY_ZERO
+            moving = False
         elif idx == 0 and velocity_override:
             vx, vy = velocity_override
             command = CMD_VELOCITY_SET
             operands = struct_pack_velocity(vx, vy)
         elif idx == 0 and stop_motion:
             command = CMD_VELOCITY_ZERO
+        pending_dx = 0
+
+        flags = bytes(4)
+        if attack is not None:
+            attacking = any(box[0] >= 0x20 for box in active.values())
+            if idx == 0:
+                flags = attack.first
+            elif attacking:
+                flags = attack.active
+            else:
+                flags = attack.recovery if attacked else attack.startup
+            attacked |= attacking
 
         step_dict = {
-            'duration': max(1, min(255, fstep.duration_frames or 1)),
+            'duration': duration,
             'mask': box_mask,
-            'flags': b'\x00\x00\x00\x00',
+            'flags': flags,
             'layers': layers,
             'control_a': control_a,
             'control_b': (0x80 if pending_sound is not None else 0) | (command & 0x3F),
-            'boxes': dict(active),
+            'boxes': dict(sent),
             'sound': pending_sound,
             'command': command,
             'operands': operands,
@@ -1660,7 +1762,8 @@ def install_fighter_slice(
         raise ValueError(f'ID ${fighter_id:02X} has no frame bank of its own; run relocate_frames first')
     frames_at = bank + 0x100000
 
-    frame_dir, poses, tiles = S.build_frame_directory(svc, table_id)
+    fighter_data = E.extract_fighter(svc, table_id)
+    frame_dir, poses, tiles = S.build_frame_directory(svc, table_id, upright=E.upright_frames(fighter_data))
     if len(frame_dir) > S.relocate_frames.WINDOW_DATA:
         raise ValueError('frame directory does not fit below NEO-PVC RAM')
 
@@ -1670,7 +1773,6 @@ def install_fighter_slice(
                f'{len(frame_dir)} bytes; tiles 0x{tiles[0]:X}-0x{tiles[1]:X} read from Added Space')
 
     # 2. Step Scripts: compile via automated pipeline
-    fighter_data = E.extract_fighter(svc, table_id)
     if sync_round_intro and FIGHTER_INTRO_ANIM.get(table_id) not in fighter_data.animations:
         raise ValueError('declare an existing donor animation before enabling round intro sync')
     if pushbox_set is None:

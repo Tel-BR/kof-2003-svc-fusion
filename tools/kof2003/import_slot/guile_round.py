@@ -5,7 +5,7 @@ With --voice the intro requests the sample from the candidate's Route F pack.
 import argparse
 from pathlib import Path
 
-from prepare_route_f import trio_intro_word, trio_ko_word
+from prepare_route_f import trio_attack_voices, trio_intro_word, trio_ko_word
 import kof_compiler
 import round_fighter
 import svc_solo_slice as svc
@@ -36,7 +36,8 @@ def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, grou
         intro_animation=INTRO_ANIMATION, fixed=0x56000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7200, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
-        ko_sound_word=trio_ko_word(SLOT), ground=ground)
+        ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
+        ground=ground)
 
 
 if __name__ == '__main__':

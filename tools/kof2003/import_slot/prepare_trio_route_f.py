@@ -16,6 +16,8 @@ import match_install
 import prepare_route_f
 
 DONOR_V1_SHA256 = '894a60db4aa00d02ccbe56b6af761943e96e8113d7d4a2e9fa7020b29b9238fc'
+# Dhalsim's stretch effect lives past the first 8 MiB, in the second donor V ROM.
+DONOR_V2_SHA256 = '85f3608683292255fb55f8cdb996887b3b2443ecc76f0a07e217e2d28ca4eaad'
 DONOR_M1_SHA256 = '0614ec869c369a1c92dc0dc0f8393612bffd17142c4d59f99991401633970578'
 STOCK_SOUND = {
     '271-v1c.v1': 'd62cfd0bbe4974c6e2d4a0968ea8f38ae9a2b06220da11dbb6b3ed912bda0f28',
@@ -112,6 +114,7 @@ def prepare(args):
             prepare_route_f.prepare(SimpleNamespace(
                 manifest=manifest, rom_dir=roms,
                 donor_v1=svc_dir / '269-v1.v1', v1_sha256=DONOR_V1_SHA256,
+                donor_v2=svc_dir / '269-v2.v2', v2_sha256=DONOR_V2_SHA256,
                 donor_m1=svc_dir / '269-m1.m1', m1_sha256=DONOR_M1_SHA256,
             ))
         match_install.publish_prepared_directory(candidate, output)

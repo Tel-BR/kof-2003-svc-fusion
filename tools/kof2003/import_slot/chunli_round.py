@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from prepare_route_f import trio_intro_word, trio_ko_word
+from prepare_route_f import trio_attack_voices, trio_intro_word, trio_ko_word
 import kof_compiler
 import round_fighter
 
@@ -17,7 +17,8 @@ def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground):
         program, pairs, existing_roms, output, slot=SLOT, table=18, intro_animation=352,
         fixed=0x5C000, bank=0x700000, steps_at=0x709000, palette_index=0x7280,
         tile_shift=0x50000, voice_step=5, sound_word=trio_intro_word(SLOT), voice=voice,
-        ko_sound_word=trio_ko_word(SLOT), ground=ground)
+        ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
+        ground=ground)
 
 
 if __name__ == '__main__':

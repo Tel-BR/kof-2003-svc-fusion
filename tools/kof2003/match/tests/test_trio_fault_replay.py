@@ -3,7 +3,8 @@ import pytest
 from types import SimpleNamespace
 
 from match.trio_fault_replay import (
-    JUMP_DIRECTIONS, JUMP_KINDS, KO_ENTRY_AIR_FRAMES, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME,
+    FIGHTERS, NORMAL_STATES, JUMP_DIRECTIONS, JUMP_KINDS, KO_ENTRY_AIR_FRAMES, NormalTarget, assess_normal,
+    normal_inputs, normal_probe_spec, normal_scenario, normal_scenarios, read_normal_frames, scenarios, KO_ENTRY_TOTAL_FRAMES, KO_CONTROL_RETURN_FRAME,
     WALK_HOLD_FRAMES, JumpReference, assess, assess_jump_pair, assess_ko, assess_push, expected_jump,
     held_mask, jump_inputs, jump_scenario, jump_speed, kof_hop_arc, read_frames, read_ko_frames,
     read_pair_frames, read_push_frames, svc_jump_arc, svc_references,
@@ -114,7 +115,7 @@ def test_quick_shift_spends_stock_and_leaves_the_same_fighter_locked():
 
 
 @pytest.mark.parametrize("name,state,held,hp", [
-    ("roll", 0x30, 0x30, 100), ("normal-a", 0x41, 0x10, 100), ("hit", 0xE8, 0, 87),
+    ("roll", 0x30, 0x30, 100), ("hit", 0xE8, 0, 87),
 ])
 def test_lock_is_persistent_nonidle_state_even_with_idle_action(name, state, held, hp):
     changes = [(1, dict(held=held, state=state, hp=hp)), (2, dict(held=0))]
@@ -482,3 +483,101 @@ def test_push_that_never_reaches_contact_fails():
 def test_push_that_does_not_recover_fails():
     result = assess_push("pushed", push_capture("P2", settle_state=1 << 16 | 1), hold_frames=20)
     assert result.status == "FAIL" and "Standing Idle" in result.detail
+
+
+# Ground normals (Basic Combat 05). Invented timing, damage and boxes: a far C of steps 2, 3, 4
+# frames whose base damage takes 5..6 HP from a defence-10 opponent whose body reaches 24 px
+# behind it; the attack boxes start 10 px in front of the attacker. The capture's gap is 40 px.
+FAR_C = NormalTarget(action=0x083, durations=(2, 3, 4), damage=7, losses={10: (5, 6)}, near=10)
+CLOSE_C = NormalTarget(action=0x082, durations=(2, 3, 4), damage=7, losses={10: (5, 6)}, near=10)
+NORMAL_TARGETS = {0x047: FAR_C, 0x046: CLOSE_C}
+DEFENCES = {0x05: 10}
+REARS = {0x05: 24}
+
+
+def normal_capture(state, action, steps, *, first=3, hit=None, loss=0, tail=0, gap=40):
+    """Synthetic normals probe: idle, `steps` frames per step of `state`/`action`, then `tail`."""
+    rows, tick, hp = [], 0, 100
+    timeline = [(0, 0, 0)] * first
+    for number, frames in enumerate(steps):
+        timeline += [(state, action, number + 1)] * frames
+    timeline += [(tail, tail, 0)] * (126 - len(timeline))
+    for tick, (row_state, row_action, step) in enumerate(timeline):
+        if hit is not None and tick == first + hit:
+            hp -= loss
+        held = 0x40 if tick == 1 else 0
+        values = (255, 0x101080, held, 0x30, (row_state << 16) | row_action, 100 << 16, 0,
+                  step, 0, 2, 0, 0, (100 + gap) << 16, 112, 0x05, hp)
+        rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+    return read_normal_frames("\n".join(rows), 0, 125)
+
+
+def test_every_fighter_has_every_normal_on_both_sides():
+    names = [scenario.name for scenario in normal_scenarios(FIGHTERS[0x30])]
+    assert len(names) == len(set(names)) == 2 * 4 * 4
+    assert {normal_scenario(name) for name in names} == {(kind, button) for kind in ("far", "close", "crouch", "crouch-close")
+                                                       for button in "abcd"}
+    assert set(names) <= {scenario.name for scenario in scenarios(FIGHTERS[0x30])}
+    assert normal_scenario("normal-a") is None and normal_scenario("hit") is None
+    assert normal_probe_spec("P1").count(",") == 15  # the native probe logs at most 16 values
+    # Close/far pairs: the close state comes first ($024C92 adds one for far).
+    assert [NORMAL_STATES[posture, "a"] for posture in ("close", "far", "crouch")] == [0x040, 0x041, 0x042]
+    assert NORMAL_STATES["crouch", "d"] == 0x04B
+
+
+def test_normal_inputs_tap_the_button_after_the_approach_or_after_down():
+    assert normal_inputs("far", "c", "P1", 40) == ((1, "c"),)
+    assert normal_inputs("close", "b", "P2", 40) == ((40, "p2left"), (6, ""), (1, "p2b"))
+    assert normal_inputs("crouch-close", "d", "P1", 37) == ((37, "right"), (6, ""), (10, "down"), (3, "down+d"))
+
+
+def test_a_normal_refused_by_the_guard_fails():
+    refused = normal_capture(0, 0, ())
+    result = assess_normal("normal-far-c", refused, NORMAL_TARGETS, DEFENCES, REARS)
+    assert result.status == "FAIL" and "never entered $047" in result.detail
+
+
+def test_a_missed_far_normal_passes_with_the_svc_step_timing():
+    good = normal_capture(0x047, 0x083, (2, 3, 4))
+    assert assess_normal("normal-far-c", good, NORMAL_TARGETS, DEFENCES, REARS).status == "PASS"
+    # The state's first and last steps may move by one frame; the middle ones may not.
+    assert assess_normal("normal-far-c", normal_capture(0x047, 0x083, (3, 3, 3)), NORMAL_TARGETS,
+                         DEFENCES, REARS).status == "PASS"
+    for steps in ((2, 4, 4), (2, 3), (2, 3, 4, 1), (2, 3, 6)):
+        assert assess_normal("normal-far-c", normal_capture(0x047, 0x083, steps), NORMAL_TARGETS,
+                             DEFENCES, REARS).status == "FAIL", steps
+
+
+def test_a_normal_must_play_its_action_and_recover():
+    assert assess_normal("normal-far-c", normal_capture(0x047, 0x082, (2, 3, 4)), NORMAL_TARGETS,
+                         DEFENCES, REARS).status == "FAIL"
+    assert assess_normal("normal-far-c", normal_capture(0x046, 0x082, (2, 3, 4)), NORMAL_TARGETS,
+                         DEFENCES, REARS).status == "FAIL"
+    stuck = normal_capture(0x047, 0x083, (2, 3, 4), tail=0x047)
+    assert assess_normal("normal-far-c", stuck, NORMAL_TARGETS, DEFENCES, REARS).status == "FAIL"
+
+
+def test_a_close_normal_must_connect_for_the_adapted_damage():
+    hit = normal_capture(0x046, 0x082, (2, 3, 12), hit=6, loss=6)
+    result = assess_normal("normal-close-c", hit, NORMAL_TARGETS, DEFENCES, REARS)
+    assert result.status == "PASS" and "(-6)" in result.detail
+    assert assess_normal("normal-close-c", normal_capture(0x046, 0x082, (2, 3, 4)), NORMAL_TARGETS,
+                         DEFENCES, REARS).status == "FAIL"
+    too_strong = normal_capture(0x046, 0x082, (2, 3, 12), hit=6, loss=9)
+    assert assess_normal("normal-close-c", too_strong, NORMAL_TARGETS, DEFENCES, REARS).status == "FAIL"
+    endless_stop = normal_capture(0x046, 0x082, (2, 3, 40), hit=6, loss=6)
+    assert assess_normal("normal-close-c", endless_stop, NORMAL_TARGETS, DEFENCES, REARS).status == "FAIL"
+
+
+def test_a_close_normal_whose_boxes_start_past_the_opponent_must_whiff():
+    # Dhalsim's stretching B, C and D: SVC uses the far boxes up close too, starting 82+ px out.
+    # 40 px gap + 24 px behind the opponent = 64 px, so a box from 70 px cannot reach.
+    targets = {0x046: NormalTarget(action=0x082, durations=(2, 3, 4), damage=7, losses={10: (5, 6)}, near=70)}
+    whiff = normal_capture(0x046, 0x082, (2, 3, 4))
+    result = assess_normal("normal-close-c", whiff, targets, DEFENCES, REARS)
+    assert result.status == "PASS" and "out of reach" in result.detail
+    hit = normal_capture(0x046, 0x082, (2, 3, 12), hit=6, loss=6)
+    assert assess_normal("normal-close-c", hit, targets, DEFENCES, REARS).status == "FAIL"
+    # At a 50 px gap the opponent's body reaches 74 px out, so the same boxes must connect.
+    assert assess_normal("normal-close-c", normal_capture(0x046, 0x082, (2, 3, 4), gap=50), targets, DEFENCES,
+                         REARS).status == "FAIL"

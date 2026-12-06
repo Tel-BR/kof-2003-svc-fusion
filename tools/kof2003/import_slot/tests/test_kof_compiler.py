@@ -197,24 +197,6 @@ def test_svc_frame_flags_choose_which_box_slots_are_active():
     assert [step['control_a'] & 0x0F for step in steps] == [0x2, 0x4, 0x6]
 
 
-def test_svc_flips_land_on_the_bits_kof_draws_them_from():
-    """KOF 2003 draws a frame mirrored from frame-word bit 12 and upside down from bit 13 ($0F8540).
-
-    SVC keeps the same flips in bits 15 and 14; copied there, KOF would draw the pose unflipped.
-    """
-    flips = [(False, False), (True, False), (False, True), (True, True)]
-    records = [E.PoseRecord(index=i, cpu_addr=0x200000 + 6 * i, file_offset=6 * i, x=-20, y=-100, pose_num=10 + i,
-                            chain_layer=False, v_flip=v, h_flip=h, raw_hex='') for i, (h, v) in enumerate(flips)]
-    anim = E.Animation(anim_id=0x08, script_index=1, cpu_addr=0x220000, file_offset=0, is_hold=True)
-    anim.steps = [E.ScriptStep(step_index=i, cpu_addr=0x220000 + 6 * i, file_offset=6 * i, is_frame=True,
-                               duration_frames=2, record_index=i) for i in range(4)]
-    anim.steps.append(E.ScriptStep(step_index=4, cpu_addr=0x220018, file_offset=24, is_frame=False, opcode=E.OP_HOLD))
-    fighter = E.FighterData(table_id=99, name='Test', record_table_cpu=0, record_table_file=0,
-                            records=records, animations={0x08: anim})
-    steps = S.decode_script(C.compile_animation_to_step_script(anim, fighter, action_id=0x008, loop=False), 0)
-    assert [step['layers'][0][0] for step in steps] == [10, 0x1000 | 11, 0x2000 | 12, 0x3000 | 13]
-
-
 def test_short_hop_and_crouch_normal_separation():
     """Verify that crouching normals (0x74..0x77) and hop normals (0x72, 0x7B, 0x84, 0x8D)
 

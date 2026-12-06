@@ -5,7 +5,7 @@ With --voice the intro requests the sample from the candidate's Route F pack.
 import argparse
 from pathlib import Path
 
-from prepare_route_f import trio_intro_word, trio_ko_word
+from prepare_route_f import trio_attack_voices, trio_intro_word, trio_ko_word, trio_sfx_word
 import kof_compiler
 import round_fighter
 import svc_solo_slice as svc
@@ -19,11 +19,21 @@ STEP_ADDRESS = 0x306000
 POSTURE_AND_TAG_STATES = round_fighter.POSTURE_AND_TAG_STATES
 
 
+# SVC sound row 2636 is the stretched limb's own effect on the standing C and D (animations
+# $62, $63, $6B, $6C). It is move-specific, so it survives as a Route F effect.
+STRETCH_SOUND_CUE = 2636
+
+
+def move_sounds():
+    return {STRETCH_SOUND_CUE: trio_sfx_word(SLOT, 'stretch')}
+
+
 def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False, *, ground):
     return round_fighter.round_tables(fighter, intro_animation, ground=ground,
                                       voice_step=VOICE_STEP,
                                       sound_word=trio_intro_word(SLOT) if voice else None,
-                                      ko_sound_word=trio_ko_word(SLOT) if voice else None)
+                                      ko_sound_word=trio_ko_word(SLOT) if voice else None,
+                                      move_sounds=move_sounds() if voice else None)
 
 
 def round_palettes(program):
@@ -36,7 +46,8 @@ def prepare(svc_program, odd, even, existing_roms, output, voice=False, *, groun
         intro_animation=INTRO_ANIMATION, fixed=0x59000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7240, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
-        ko_sound_word=trio_ko_word(SLOT), ground=ground)
+        ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
+        move_sounds=move_sounds(), ground=ground)
 
 
 if __name__ == '__main__':

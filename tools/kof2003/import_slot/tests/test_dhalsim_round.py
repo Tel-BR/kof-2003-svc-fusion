@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
 import dhalsim_round  # noqa: E402
 import guile_round  # noqa: E402
 import intro_voice  # noqa: E402
+import kof_compiler as compiler  # noqa: E402
 import match_install as match  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
@@ -40,6 +41,10 @@ def sounds_by_action(steps):
             for offset in offsets}
 
 
+STRETCHES = (compiler.ACT_STAND_C_CLOSE, compiler.ACT_STAND_C_FAR,
+             compiler.ACT_STAND_D_CLOSE, compiler.ACT_STAND_D_FAR)
+
+
 def test_without_the_voice_only_stock_jump_effects_sound(dhalsim):
     _, steps = dhalsim_round.round_tables(dhalsim, ground=GROUND_REFERENCE)
     assert all(sound in STOCK_EFFECTS for sounds in sounds_by_action(steps).values() for sound in sounds)
@@ -49,10 +54,14 @@ def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     state, silent = dhalsim_round.round_tables(dhalsim, ground=GROUND_REFERENCE)
     voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=True, ground=GROUND_REFERENCE)
     assert voiced_state == state
-    assert len(voiced) == len(silent) + 2
+    # One intro voice word plus the stretch effect on the four stretched standing C and D.
+    assert len(voiced) == len(silent) + 2 + 2 * len(STRETCHES)
     scripts = sounds_by_action(voiced)
     assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
-    assert all(sound in STOCK_EFFECTS for action, sounds in scripts.items() if action != INTRO for sound in sounds)
+    for action in STRETCHES:
+        assert [s for s in scripts[action] if s not in STOCK_EFFECTS] == [0xE00D]
+    assert all(sound in STOCK_EFFECTS for action, sounds in scripts.items()
+               if action != INTRO and action not in STRETCHES for sound in sounds)
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():
@@ -68,7 +77,7 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
         dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=True, ground=GROUND_REFERENCE)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
-        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 FFFF')
+        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E00D FFFF')
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * INTRO))
         assert len(intro) == 28 and sum(s['duration'] for s in intro) == 130

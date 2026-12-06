@@ -2,7 +2,7 @@
 title: "Standing and crouching normals with adapted damage"
 triage: ready-for-agent
 status: open
-assignee:
+assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -45,3 +45,19 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado com hitbox e hurtbox sobrepostas mostrando início, contato e recuperação, mais a tabela de dano. Clipes em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-05 — Displacement during normals and Guile's vanishing close D
+
+The owner reported that Guile's far D did not travel as in SVC and that his close D vanished when it hit an airborne opponent.
+
+**Displacement.** SVC moves a fighter during an attack with `$FB` velocity opcodes; the compiler had dropped them. It now converts each one into a KOF velocity command (`$06`, 8.8 px per frame, forward positive) on the next frame step, spread over that step's duration with the remainder carried and rounded away from zero, and sends `$02` on the first still frame after the move. Measured travel in `cand-normals`: Guile far D 56 px, crouch D 56 px; Chun-Li far C 8 px, far D 17 px; Guile close C 0 px.
+
+**Vanishing close D.** The handstand poses are SVC poses drawn upside down. KOF culls an object from its unflipped box, so once the camera rose the engine marked Guile culled (`+$0C` bit 7) on exactly the vanishing frames. By the owner's decision ([ADR 0009](../../../adr/0009-imported-frames-arrive-upright.md)) the converter stores those poses upright instead of hooking the engine. In the rebuilt `cand-normals` (`271-pd.bin` SHA-256 `41c10823f1878ab35c0b7c3855f231cd28c6227a47c090dd0eecf4bc8a666e52`, 20 identical ROM hashes across two builds), the replay of close D against a jumping Chun-Li keeps Guile drawn through every handstand frame with the camera raised, `+$0C` bit 7 stays clear, and the vertical offset is 130 px where the flipped frame was drawn at 129 px. The light table is `private/work/basic-combat-normals/upright-sheet.png`.
+
+_PT-BR: O dono relatou que o D de longe do Guile não andava como no SVC e que o D de perto sumia ao acertar um oponente no ar._
+
+_**Deslocamento.** O SVC move o lutador durante o golpe com o opcode de velocidade `$FB`, que o compilador descartava. Agora cada um vira um comando de velocidade do KOF (`$06`, 8.8 px por quadro, positivo para frente) no passo seguinte, distribuído pela duração do passo com o resto acumulado e arredondado para longe de zero, e `$02` no primeiro quadro parado depois do movimento. Medido no `cand-normals`: D de longe do Guile 56 px, D agachado 56 px; C de longe da Chun-Li 8 px, D de longe 17 px; C de perto do Guile 0 px._
+
+_**D de perto sumindo.** As poses de bananeira são poses do SVC desenhadas de cabeça para baixo. O KOF descarta objetos pela caixa sem virar, e com a câmera subindo o motor marcava o Guile como descartado (`+$0C` bit 7) exatamente nos quadros em que ele sumia. Por decisão do dono ([ADR 0009](../../../adr/0009-imported-frames-arrive-upright.md)), o conversor grava essas poses já desviradas em vez de alterar o motor. No `cand-normals` recompilado (20 hashes iguais em duas montagens), o replay do D de perto contra a Chun-Li pulando mantém o Guile desenhado em todos os quadros de bananeira com a câmera alta, o bit 7 de `+$0C` fica apagado e o deslocamento vertical é 130 px, onde o quadro virado era desenhado em 129 px. A mesa de luz é `private/work/basic-combat-normals/upright-sheet.png`._

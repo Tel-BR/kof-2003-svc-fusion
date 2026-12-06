@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import accumulate
 import json
 from pathlib import Path
 from struct import error as StructError
@@ -98,6 +99,25 @@ HYPER_SPEED_RATIO = (3, 2)
 JUMP_PAIR_SCENARIOS = ("jump-over", "jump-into")
 JUMP_PAIR_REST_FRAMES = 10
 AIR_SWITCH_CHORDS = {"up-bc": ("b", "c"), "up-cd": ("c", "d")}
+# Ground normals (Basic Combat 05). Each button is tapped from the round-start gap, where every
+# normal is far, and after walking to stock Ash's 36.7 px jump-over gap, where standing normals
+# are close and every normal connects; crouching normals hold down until crouched first. KOF's own
+# dispatch picks the state (INPUT_SCAN $024D26/$024D36, far when $024C92 finds |dx| at or past
+# the attacker's distance): close A $040, far A $041, crouching A $042, then B, C and D.
+NORMAL_BUTTONS = "abcd"
+NORMAL_KINDS = ("far", "close", "crouch", "crouch-close")
+NORMAL_STATES = {(posture, button): 0x040 + 3 * number + offset
+                 for number, button in enumerate(NORMAL_BUTTONS)
+                 for offset, posture in enumerate(("close", "far", "crouch"))}
+NORMAL_SETTLE_FRAMES = JUMP_SETTLE_FRAMES
+NORMAL_CROUCH_FRAMES = 10  # past stand-to-crouch $004, whose scan still picks standing normals
+# INPUT_SCAN picks the crouching table when down is held as it processes the buffered press
+# (`btst #1,1(a0)` at $024B80/$024BEE), a frame after the press, so down stays held with it.
+NORMAL_CROUCH_PRESS_FRAMES = 3
+# A step boundary may move by one frame where the state starts or ends. A hit freezes the
+# attacker for the hit stop, which lengthens the steps from the hit on by at most this much.
+NORMAL_TIMING_TOLERANCE = 1
+NORMAL_HIT_STOP_MAX = 20
 
 
 @dataclass(frozen=True)
@@ -148,6 +168,20 @@ def probe_spec(side_name):
 
 
 PROBE = probe_spec("P1")
+
+
+def normal_probe_spec(side_name):
+    """probe_spec without +$DC or stocks, plus the opponent's X, fighter and team member 0's HP."""
+    side, obj = SIDES[side_name], SIDES[side_name].objects[0]
+    other = "P2" if side_name == "P1" else "P1"
+    return format_spec((
+        Probe(LIVE_FLAG, 1), Probe(side.pointer, 4), Probe(HELD_INPUT[side_name], 1),
+        Probe(obj + 0x1E, 2), Probe(obj + 0x20, 4), Probe(obj + 0x24, 4), Probe(obj + 0x28, 4),
+        Probe(obj + 0x4B, 1), Probe(obj + 0x64, 2), Probe(obj + 0x0C, 4),
+        Probe(obj + 0xD4, 4), Probe(obj + 0xD8, 4),
+        Probe(SIDES[other].objects[0] + 0x24, 4), Probe(KO_SIDES[side_name].member0_addr + 0x1C, 2),
+        Probe(SIDES[other].objects[0] + 0x1E, 2), Probe(KO_SIDES[other].member0_addr + 0x1C, 2),
+    ))
 
 
 def ko_probe_spec(side_name):
@@ -264,6 +298,31 @@ class KOFrame(NamedTuple):
         return value - 0x10000 if value >= 0x8000 else value
 
 
+class NormalFrame(NamedTuple):
+    """Frame without +$DC, plus the opponent's fighter and HP (the probe takes 16 values)."""
+    tick: int
+    live: int
+    active: int
+    held: int
+    fighter: int
+    state_action: int
+    pos_x: int
+    pos_y: int
+    step: int
+    pose_word: int
+    object_flags: int
+    flags_d4: int
+    flags_d8: int
+    opp_x: int
+    hp: int
+    opp_fighter: int
+    opp_hp: int
+
+    state = Frame.state
+    action = Frame.action
+    pose = Frame.pose
+
+
 class PushFrame(NamedTuple):
     tick: int
     live: int
@@ -311,6 +370,13 @@ def read_frames(text, first, last):
     if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
         raise ValueError("incomplete or out-of-order native probe")
     return tuple(Frame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
+
+
+def read_normal_frames(text, first, last):
+    rows = read_log(text, len(NormalFrame._fields) - 1)
+    if len(text.splitlines()) != len(rows) or list(rows) != list(range(first, last + 1)):
+        raise ValueError("incomplete or out-of-order native normals probe")
+    return tuple(NormalFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
 
 
 def read_push_frames(text, first, last):
@@ -694,6 +760,120 @@ def assess_jump_pair(name, trace):
     return Result("PASS", f"drove the opponent {pushed:.2f} px, rest gap {gap:.2f} px")
 
 
+@dataclass(frozen=True)
+class NormalTarget:
+    action: int
+    durations: tuple[int, ...]   # the compiled script's step durations (the SVC frames)
+    damage: int                  # adapted KOF base damage
+    losses: dict                 # stock defence -> (least, most) HP one hit takes
+    near: int                    # px from the attacker's centre to its nearest active attack box edge
+
+
+@dataclass(frozen=True)
+class NormalReference:
+    targets: dict                # imported slot -> state -> NormalTarget
+    defences: dict               # stock fighter -> +$2D defence
+    rears: dict                  # stock fighter -> px its idle hurtboxes reach behind its centre
+
+
+def normal_scenario(name):
+    """(kind, button) of a ground normal scenario name, or None."""
+    base = name[:-3] if name.endswith("-p2") else name
+    head, _, button = base.rpartition("-")
+    prefix, _, kind = head.partition("-")
+    if prefix == "normal" and kind in NORMAL_KINDS and button in NORMAL_BUTTONS and len(button) == 1:
+        return kind, button
+    return None
+
+
+def normal_inputs(kind, button, side_name, approach_frames):
+    prefix = "p2" if side_name == "P2" else ""
+    toward = "p2left" if side_name == "P2" else "right"
+    inputs = ((approach_frames, toward), (NORMAL_SETTLE_FRAMES, "")) if kind.endswith("close") else ()
+    if kind.startswith("crouch"):
+        return inputs + ((NORMAL_CROUCH_FRAMES, prefix + "down"), (NORMAL_CROUCH_PRESS_FRAMES, f"{prefix}down+{prefix}{button}"))
+    return inputs + ((1, prefix + button),)
+
+
+def normal_scenarios(fighter):
+    for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+        for kind in NORMAL_KINDS:
+            for button in NORMAL_BUTTONS:
+                yield Scenario(f"normal-{kind}-{button}{suffix}",
+                               normal_inputs(kind, button, side_name, fighter.close_approach_frames))
+
+
+def assess_normal(name, trace, targets, defences, rears):
+    """The tapped button plays the measured normal with SVC step timing and, in reach, adapted damage.
+
+    A close normal must connect, unless its attack boxes start past the far side of the opponent's
+    body (gap + the stock fighter's idle rear reach): then it must whiff, as in SVC.
+    """
+    kind, button = normal_scenario(name)
+    posture = "crouch" if kind.startswith("crouch") else kind
+    state = NORMAL_STATES[posture, button]
+    target = targets[state]
+    before, *frames = trace
+    entered = [i for i, row in enumerate(frames) if row.state == state]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames))
+        return Result("FAIL", f"{button.upper()} never entered ${state:03X} (states {seen})")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"${state:03X} was interrupted")
+    attack = [frames[i] for i in entered]
+    if any(row.action != target.action for row in attack):
+        return Result("FAIL", f"${state:03X} played ${attack[0].action:03X}, expected ${target.action:03X}")
+
+    changes = [(i, previous.opp_hp - row.opp_hp) for i, (previous, row) in enumerate(zip(trace, trace[1:]))
+               if row.opp_hp != previous.opp_hp]
+    hit = None
+    gap = abs(attack[0].opp_x - attack[0].pos_x) >> 16
+    out_of_reach = target.near > gap + rears[before.opp_fighter]
+    if changes and out_of_reach:
+        return Result("FAIL", f"${state:03X} hit from {target.near} px out at a {gap} px gap")
+    if changes:
+        if len(changes) != 1 or changes[0][1] <= 0:
+            return Result("FAIL", f"opponent HP changed {[loss for _, loss in changes]}, expected one hit")
+        hit_frame, loss = changes[0]
+        low, high = target.losses[defences[before.opp_fighter]]
+        if not low <= loss <= high:
+            return Result("FAIL", f"hit took {loss} HP, expected {low}..{high} (base {target.damage})")
+        hit = hit_frame - entered[0]
+    elif kind.endswith("close") and not out_of_reach:
+        return Result("FAIL", f"${state:03X} did not connect at the close gap")
+
+    groups, previous = [], None
+    for row in attack:
+        if groups and row.step == previous:
+            groups[-1] += 1
+        else:
+            groups.append(1)
+        previous = row.step
+    expected = list(target.durations)
+    if len(groups) != len(expected):
+        return Result("FAIL", f"${target.action:03X} played steps {groups}, expected {expected}")
+    hit_step = None if hit is None else next(i for i, end in enumerate(accumulate(groups)) if end > hit)
+    for number, (got, want) in enumerate(zip(groups, expected)):
+        if hit_step is not None and number >= hit_step:
+            break
+        edge = number in (0, len(expected) - 1)
+        if got != want and not (edge and abs(got - want) <= NORMAL_TIMING_TOLERANCE):
+            return Result("FAIL", f"${target.action:03X} played steps {groups}, expected {expected}")
+    if hit_step is not None:
+        extra = sum(groups[hit_step:]) - sum(expected[hit_step:])
+        if not -NORMAL_TIMING_TOLERANCE <= extra <= NORMAL_HIT_STOP_MAX:
+            return Result("FAIL", f"${target.action:03X} played steps {groups} after the hit, expected {expected}")
+    if frames[-1].state_action:
+        return Result("FAIL", "fighter still out of Standing Idle at the recovery deadline")
+    if hit is not None:
+        contact = f"HP {before.opp_hp}->{before.opp_hp - loss} (-{loss}) on ${before.opp_fighter:02X}"
+    elif out_of_reach:
+        contact = f"out of reach ({target.near} px, gap {gap} px)"
+    else:
+        contact = "missed"
+    return Result("PASS", f"${state:03X}/${target.action:03X} steps {groups}, {contact}")
+
+
 def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, jump=None):
     """Classify one incident from its idle baseline through the released-input window."""
     if name.partition("-")[0] in WALK_STATES:
@@ -802,7 +982,7 @@ def scenarios(fighter):
         Scenario("jump-into", ((fighter.into_approach_frames, "right"), (JUMP_SETTLE_FRAMES, ""), (8, "up+right"))),
         Scenario("quick-shift", ((1, "down"), (1, "down+right"), (1, "right+b+c"))),
         Scenario("roll", ((1, "a+b"),)),
-        *(Scenario(f"normal-{button}", ((1, button),)) for button in "abcd"),
+        *normal_scenarios(fighter),
         Scenario("hit", ((fighter.opponent_approach_frames, "p2left"), (1, "p2c"))),
         Scenario("ko-p1", ()),
         Scenario("ko-p2", ()),
@@ -989,7 +1169,59 @@ def replay_push(fighter, scenario, setup, candidate, output):
     return assess_push(scenario.name, trace, hold)
 
 
-def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock, jump=None):
+def normal_references(program, stock_program):
+    """Each imported normal's action, compiled step durations and adapted damage; stock defences."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
+    import normal_attacks
+    from kof_compiler import SVC_ATTACK_KINDS, stock_action_steps
+    from svc_extract import OP_BOX, extract_fighter, load_svc_rom
+
+    def near(animation):
+        # KOF doubles a box's X byte and not its half-width ($016546); SVC boxes face -X.
+        boxes, edges = {}, []
+        for step in animation.steps:
+            if step.opcode == OP_BOX and step.box:
+                boxes[step.box.slot] = step.box
+            elif step.is_frame and step.flags:
+                edges += [-2 * box.x - box.w for slot, box in boxes.items()
+                          if step.flags[0] >> slot & 1 and box.kind in SVC_ATTACK_KINDS]
+        return min(edges)
+
+    def rear(fighter):
+        boxes, reach = {}, []
+        for step in stock_action_steps(kof, fighter, 0x000):
+            boxes.update(step['boxes'])
+            reach += [box[4] - 2 * int.from_bytes(box[2:3], "big", signed=True) for slot, box in boxes.items()
+                      if step['mask'] >> slot & 1 and box[0] & 0x7F < 0x20]
+        return max(reach)
+
+    try:
+        rom = load_svc_rom(program)
+        kof = stock_program.read_bytes()
+        stock = normal_attacks.stock_normals(kof)
+        defences = {fighter: kof[normal_attacks.KOF_DEFENCE_TABLE + 4 * fighter]
+                    for fighter in normal_attacks.ORIGINAL_IDS}
+        rears = {fighter: rear(fighter) for fighter in normal_attacks.ORIGINAL_IDS}
+        targets = {}
+        for slot, config in FIGHTERS.items():
+            fighter = extract_fighter(rom, config.svc_table, max_anim_id=0x80)
+            damage = {row.state: row.kof_damage for row in normal_attacks.damage_table(rom, config.svc_table, stock)}
+            targets[slot] = {
+                state: NormalTarget(action, tuple(max(1, min(255, step.duration_frames or 1))
+                                                  for step in fighter.animations[animation].steps if step.is_frame),
+                                    damage[state],
+                                    {defence: normal_attacks.kof_loss_range(damage[state], defence)
+                                     for defence in set(defences.values())},
+                                    near(fighter.animations[animation]))
+                for state, (action, animation) in normal_attacks.NORMALS.items()
+            }
+    except (IndexError, KeyError, StructError, ValueError) as error:
+        raise ValueError(f"invalid SVC or stock program: {error}") from error
+    return NormalReference(targets, defences, rears)
+
+
+def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock, jump=None,
+           normals=None):
     if scenario.name in PUSH_SCENARIOS:
         return replay_push(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in JUMP_PAIR_SCENARIOS:
@@ -1012,12 +1244,15 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         tick += count
     script.write_text("".join(lines), encoding="ascii")
     log = out / "probe.tsv"
+    normal = normal_scenario(scenario.name)
+    spec = normal_probe_spec(side_name) if normal else probe_spec(side_name)
     run_native(script, tick + RECOVERY, [], out / "native",
                player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
                runner=clean_native_run, verify=False,
-               environment={"KOF_NATIVE_PROBE": probe_spec(side_name), "KOF_NATIVE_PROBE_LOG": str(log),
+               environment={"KOF_NATIVE_PROBE": spec, "KOF_NATIVE_PROBE_LOG": str(log),
                             "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
-    trace = read_frames(log.read_text(encoding="ascii"), START - 1, tick + RECOVERY - 1)
+    reader = read_normal_frames if normal else read_frames
+    trace = reader(log.read_text(encoding="ascii"), START - 1, tick + RECOVERY - 1)
     before = trace[0]
     if before.state_action or before.held or before.pos_y or before.active != side.objects[0]:
         raise ValueError(f"match did not start from the imported {side_name}'s Standing Idle")
@@ -1031,6 +1266,8 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         raise ValueError("native input did not match the scripted frames")
     if trace[-1].held:
         raise ValueError("native input remained held after release")
+    if normal:
+        return assess_normal(scenario.name, trace, normals.targets[fighter], normals.defences, normals.rears)
     return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock, jump=jump)
 
 
@@ -1041,8 +1278,8 @@ def main(argv=None):
     parser.add_argument("--svc-program", type=Path, default=SVC_PROGRAM)
     parser.add_argument("--stock-program", type=Path, default=STOCK_PROGRAM)
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--scenario", choices=[s.name for s in scenarios(FIGHTERS[0x30])],
-                        help="replay just this scenario for all three fighters")
+    parser.add_argument("--scenario", choices=[s.name for s in scenarios(FIGHTERS[0x30])], action="append",
+                        help="replay just this scenario for all three fighters (repeatable)")
     args = parser.parse_args(argv)
     candidate, output, program, stock_program = (p.resolve() for p in (
         args.candidate, args.output, args.svc_program, args.stock_program))
@@ -1059,11 +1296,15 @@ def main(argv=None):
             for fighter in FIGHTERS
         }
         poses, walk_speeds, jumps = svc_references(program)
+        normals = None
+        chosen = args.scenario or [s.name for s in scenarios(FIGHTERS[0x30])]
+        if any(normal_scenario(name) for name in chosen):
+            normals = normal_references(program, stock_program)
         ground_stock = jump_stock = None
-        if args.scenario is None or args.scenario.partition("-")[0] in ("run", "backstep"):
+        if any(name.partition("-")[0] in ("run", "backstep") for name in chosen):
             from kof_compiler import stock_ground_motion
             ground_stock = stock_ground_motion(stock_program.read_bytes())
-        if args.scenario is None or jump_scenario(args.scenario):
+        if any(jump_scenario(name) for name in chosen):
             from kof_compiler import stock_jump_motion
             jump_stock = stock_jump_motion(stock_program.read_bytes())
         output.mkdir(parents=True, exist_ok=True)
@@ -1078,12 +1319,13 @@ def main(argv=None):
         try:
             jumping = jump_scenario(scenario.name)
             return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter],
-                          jump_stock if jumping else ground_stock, jumps[fighter] if jumping else None)
+                          jump_stock if jumping else ground_stock, jumps[fighter] if jumping else None,
+                          normals)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return Result("ERROR", str(error))
 
     jobs = [(slot, scenario) for slot, fighter in FIGHTERS.items() for scenario in scenarios(fighter)
-            if args.scenario is None or args.scenario == scenario.name]
+            if scenario.name in chosen]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         report = {}
         for (fighter, scenario), result in zip(jobs, pool.map(run, jobs)):

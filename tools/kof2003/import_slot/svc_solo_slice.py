@@ -442,8 +442,13 @@ def frame_tiles(data, start):
     return tiles
 
 
-def build_frame_directory(svc, table_id, *, allow_multiple_pairs=False):
-    """KOF frame directory bytes for the SVC pose table, tiles moved to the Added Space."""
+def build_frame_directory(svc, table_id, *, allow_multiple_pairs=False, upright=None):
+    """KOF frame directory bytes for the SVC pose table, tiles moved to the Added Space.
+
+    upright maps pose numbers to the frame numbers (after the blank frame) of their upright copies,
+    as svc_extract.upright_frames gives them.
+    """
+    upright = dict(upright or {})
     table, poses, block = svc_pose_table(svc, table_id)
     if len(poses) >= FRAME_ENTRIES:
         raise ValueError('too many poses for one frame directory')
@@ -463,7 +468,18 @@ def build_frame_directory(svc, table_id, *, allow_multiple_pairs=False):
     blank = head + len(first) + (table - block)
     offsets = [head + len(first) + (p - block) for p in poses] + [blank]
     offsets[0] = head
-    offsets += [offsets[0]] * (FRAME_ENTRIES - len(offsets))
+    offsets += [head] * (FRAME_ENTRIES - len(offsets))
+    if any(not len(poses) < frame < FRAME_ENTRIES for frame in upright.values()) or \
+            len(set(upright.values())) != len(upright):
+        raise ValueError('upright copies need distinct frame numbers after the blank frame')
+    if any(not 0 <= number < len(poses) for number in upright):
+        raise ValueError('upright copies name a pose the table does not have')
+    upright_at = []
+    for number, frame in sorted(upright.items(), key=lambda item: item[1]):
+        record = relocate_frames.upright_frame(svc[poses[number]:starts[starts.index(poses[number]) + 1]])
+        offsets[frame] = head + len(records)
+        upright_at.append((offsets[frame], len(record)))
+        records += record + bytes(len(record) % 2)
     if max(offsets) // 2 > 0xFFFF:
         raise ValueError('frame directory too large for word offsets')
     # The first word is both the entry count and the word offset of frame 0's record.
@@ -475,6 +491,8 @@ def build_frame_directory(svc, table_id, *, allow_multiple_pairs=False):
     for index, offset in enumerate(unique):
         limit = unique[index + 1] if index + 1 < len(unique) else blank
         relocate_frames.move_frame(directory, offset, limit)
+    for offset, length in upright_at:
+        relocate_frames.move_frame(directory, offset, offset + length)
     return bytes(directory), len(poses), (tiles[0], tiles[-1])
 
 

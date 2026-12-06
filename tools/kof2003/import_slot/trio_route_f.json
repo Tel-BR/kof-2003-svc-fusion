@@ -64,5 +64,82 @@
     "length": 10752,
     "sha256": "2511b429390e9e0b8969debe56b459edaebb9e39d2b5689e844e1c39d74f6df6",
     "descriptor_address": 23304
+  },
+  {
+    "sample_id": 7,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "attack-light",
+    "category": "voice",
+    "offset": 7481600,
+    "length": 1792,
+    "sha256": "b514db91a0452cb6350dbdff0890fe51db24ab5bf780724ced0847bdfc15b250",
+    "descriptor_address": 23442
+  },
+  {
+    "sample_id": 8,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "attack-heavy",
+    "category": "voice",
+    "offset": 6511360,
+    "length": 4352,
+    "sha256": "ed50e36ff641539a4c04713700e04682f7abc7a9d116eecc3d2a9c7f381386c5",
+    "descriptor_address": 23454
+  },
+  {
+    "sample_id": 9,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "attack-light",
+    "category": "voice",
+    "offset": 7446272,
+    "length": 2304,
+    "sha256": "c0080cf204e58dd94a804638e7dc7c13a059da2bea283b323b5bb3e007ff4b43",
+    "descriptor_address": 23610
+  },
+  {
+    "sample_id": 10,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "attack-heavy",
+    "category": "voice",
+    "offset": 6949120,
+    "length": 4096,
+    "sha256": "4eb7e9e0af7453e56ad517914b738c9127b5c3a509434176d8a578624524a88c",
+    "descriptor_address": 23616
+  },
+  {
+    "sample_id": 11,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "attack-light",
+    "category": "voice",
+    "offset": 7423744,
+    "length": 1792,
+    "sha256": "48c98d16df4653933ff71946f392ca5bfda5060953d37e1bf886bc10f237fe85",
+    "descriptor_address": 23268
+  },
+  {
+    "sample_id": 12,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "attack-heavy",
+    "category": "voice",
+    "offset": 7425536,
+    "length": 2048,
+    "sha256": "916fbb40637aaf7f8cbb7a5f8bce3bb6b878b2b8e1c5007d150491ae329f83d6",
+    "descriptor_address": 23274
+  },
+  {
+    "sample_id": 13,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "stretch",
+    "category": "sfx",
+    "offset": 12159488,
+    "length": 5376,
+    "sha256": "e0c55853e098eb93b33b5d19027ed624be5cb99205b89fe3d0d8b6afaba050a3",
+    "descriptor_address": 26592
   }
 ]

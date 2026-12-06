@@ -17,18 +17,33 @@ CATEGORIES = {"voice": 0, "sfx": 1}
 REQUIRED = {"sample_id", "slot", "fighter", "role", "category", "offset", "length",
             "sha256", "descriptor_address"}
 PAGE_SIZE = 256
+# The donor's second V ROM sits right after the first one in the YM2610 ADPCM-A space.
+V1_SIZE = 0x800000
 
 
 TRIO_VOICE_MANIFEST = Path(__file__).with_name('trio_route_f.json')
 
 
-def trio_voice_word(slot, role):
+def trio_word(slot, role, category):
     entries = json.loads(TRIO_VOICE_MANIFEST.read_text(encoding='utf-8'))
     samples = [entry['sample_id'] for entry in entries
-               if (entry['slot'], entry['role'], entry['category']) == (slot, role, 'voice')]
+               if (entry['slot'], entry['role'], entry['category']) == (slot, role, category)]
     if len(samples) != 1 or not 1 <= samples[0] <= 0xFFE:
-        raise ValueError(f'expected one Route F {role} voice for slot ${slot:02X}')
+        raise ValueError(f'expected one Route F {role} {category} for slot ${slot:02X}')
     return 0xE000 | samples[0]
+
+
+def trio_voice_word(slot, role):
+    return trio_word(slot, role, 'voice')
+
+
+def trio_sfx_word(slot, role):
+    return trio_word(slot, role, 'sfx')
+
+
+def trio_attack_voices(slot):
+    """The slot's light (A/B) and heavy (C/D) attack voices, in that order."""
+    return trio_voice_word(slot, 'attack-light'), trio_voice_word(slot, 'attack-heavy')
 
 
 def trio_intro_word(slot):
@@ -121,6 +136,12 @@ def prepare(args):
     if not isinstance(manifest, list) or not 1 <= len(manifest) <= 4094:
         raise ValueError("manifest must list 1 to 4094 Route F entries")
     v1 = checked_dump(args.donor_v1, args.v1_sha256, "V1")
+    if getattr(args, "donor_v2", None) is not None:
+        if not getattr(args, "v2_sha256", None):
+            raise ValueError("donor V2 needs its SHA-256")
+        if len(v1) != V1_SIZE:
+            raise ValueError("donor V1 must be 8 MiB when a donor V2 follows it")
+        v1 += checked_dump(args.donor_v2, args.v2_sha256, "V2")
     m1 = checked_dump(args.donor_m1, args.m1_sha256, "M1")
     samples = sorted((verified_sample(entry, v1, m1) for entry in manifest), key=lambda sample: sample[0])
     if len({sample[0] for sample in samples}) != len(samples):
@@ -153,6 +174,8 @@ def main():
     for name in ("manifest", "donor-v1", "donor-m1", "rom-dir"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--v1-sha256", required=True)
+    parser.add_argument("--donor-v2", type=Path, help="second donor V ROM, mapped after an 8 MiB V1")
+    parser.add_argument("--v2-sha256")
     parser.add_argument("--m1-sha256", required=True)
     try:
         pack = prepare(parser.parse_args())

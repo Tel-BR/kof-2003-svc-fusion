@@ -6,22 +6,64 @@ from tempfile import TemporaryDirectory
 import jump_motion
 import kof_compiler as compiler
 import match_install as match
+import normal_attacks
 import round_intro
 import stage_guard
 import svc_extract
 import svc_solo_slice as svc
 
 
-# Standing Idle, ground movement, Neutral Crouch, the four jumps, tag choreography and KO/team entry.
+# Standing Idle, ground movement, Neutral Crouch, the four jumps, ground normals, tag
+# choreography and KO/team entry.
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
-                          0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+                          *normal_attacks.NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+
+
+def attack_sound_map(animation, move_sounds):
+    """Route a normal's SVC sound cues.
+
+    The swing and the hit stay stock KOF 2003 (the attack profile's $7100/$7101 on the first
+    step and the engine's impact); only move-specific donor effects survive, as Route F words.
+    move_sounds maps each SVC cue row to its word; None is the unvoiced control, where every
+    cue is silent. A voiced map that misses a cue is refused rather than replaying the swing.
+    """
+    cues = {step.sound_id for step in animation.steps
+            if step.opcode == svc_extract.OP_SOUND and step.sound_id}
+    if move_sounds is None:
+        return {cue: None for cue in cues}
+    missing = sorted(cues - move_sounds.keys())
+    if missing:
+        raise ValueError(f'SVC sound cue {missing[0]} has no Route F effect or explicit silence')
+    return {cue: move_sounds[cue] for cue in cues}
+
+
+def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, move_sounds=None, voice):
+    """Declare every Route F request the slot can make and, when voiced, its universal voices.
+
+    attack_voices is the (light, heavy) pair the stock $7100/$7101 swing dispatcher plays after
+    $3014 (rows 0 and 1 of the $3100 tables): every normal speaks, as stock KOF 2003 does.
+    """
+    light, heavy = attack_voices if attack_voices is not None else (None, None)
+    declared = [intro, ko, light, heavy, *sorted(set((move_sounds or {}).values()) - {None})]
+    blob = b''.join(word.to_bytes(2, 'big') for word in declared if word is not None) + b'\xff\xff'
+    meta = {'at': fixed + 0x2C04}
+    voices = {}
+    if voice and attack_voices is not None:
+        voices[str(match.VOICE_SLOT_ATTACK_LIGHT)] = light
+        voices[str(match.VOICE_SLOT_ATTACK_HEAVY)] = heavy
+    if voice and ko is not None:
+        voices[str(match.VOICE_SLOT_KO)] = ko
+        voices[str(match.VOICE_SLOT_KO_ALT)] = ko
+    if voices:
+        meta['universal_voices'] = voices
+    return blob, meta
 
 
 def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_step=None,
-                 ko_sound_word=None):
+                 ko_sound_word=None, move_sounds=None):
     """Compile installed states, entrance and optional Route F intro voice.
 
-    ground holds the original KOF 2003 pushboxes, run, backstep and jump reference.
+    ground holds the original KOF 2003 pushboxes, run, backstep, jump and normals reference.
 
     ko_sound_word is accepted for declaration parity (sound.bin) and reserved for the
     round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
@@ -36,6 +78,8 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     if unmeasured:
         names = ', '.join(f'${state:03X}' for state in unmeasured)
         raise ValueError(f'unmeasured locomotion physics for state {names}: keep guarded until Basic Combat')
+    if ground.normals is None:
+        raise ValueError('the stock reference has no ground normals')
     handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
     actions = {compiler.ACT_PUSHBOX_SET: ground.pushboxes}
     actions.update(jump_motion.compile_jump_actions(fighter, ground.jump))
@@ -50,13 +94,15 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
             loop = spec.loop and action not in compiler.ONE_SHOT_ACTIONS
+            attack = ground.normals.profiles[action] if state in normal_attacks.NORMALS else None
             command = compiler.ground_motion_command(fighter, action, ground.motion)
             script = compiler.compile_animation_to_step_script(
-                animation, fighter, action, loop=loop, sound_map={},
+                animation, fighter, action, loop=loop,
+                sound_map=attack_sound_map(animation, move_sounds) if attack is not None else {},
                 sound_override=compiler.stock_movement_sound(action, ground.motion),
-                stop_motion=action in compiler.STATIONARY_ACTIONS,
+                stop_motion=action in compiler.STATIONARY_ACTIONS or attack is not None,
                 step_commands={0: command} if command else None,
-                box_kinds=compiler.box_kinds_for(action))
+                box_kinds=compiler.box_kinds_for(action), attack=attack)
             if action == compiler.ACT_RUN_LOOP:
                 script = compiler.preserve_stock_run_cadence(script, ground.motion)
             actions[action] = script
@@ -111,7 +157,7 @@ def round_palettes(program, table):
 
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
-                  ground, ko_sound_word=None):
+                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
@@ -129,28 +175,28 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         raise ValueError('choose a new output directory')
     program = svc_extract.load_svc_rom(svc_program)
     fighter = svc_extract.extract_fighter(program, table)
-    frames, _, (first, last) = svc.build_frame_directory(program, table, allow_multiple_pairs=True)
+    frames, _, (first, last) = svc.build_frame_directory(program, table, allow_multiple_pairs=True,
+                                                    upright=svc_extract.upright_frames(fighter))
     pair_tiles = svc.SVC_PAIR_TILES
     source_pairs = range(first // pair_tiles, last // pair_tiles + 1)
     if set(source_pairs) != set(pairs):
         raise ValueError(f'{fighter.name}: the supplied graphics pairs do not cover its tiles')
     state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
-                                ko_sound_word=ko_sound_word if voice else None)
+                                ko_sound_word=ko_sound_word if voice else None,
+                                move_sounds=move_sounds if voice else None)
+    rows = normal_attacks.slot_rows(program, table, ground.normals)
+    if len(rows) != match.ROWS_SIZE:
+        raise ValueError(f'rows must be {match.ROWS_SIZE} bytes')
     destination = first + tile_shift
     if not match.ADDED_SPACE[0] <= destination <= last + tile_shift < match.ADDED_SPACE[1]:
         raise ValueError('destination tiles are outside Added Space')
     count = last - first + 1
     # No fighter-specific command handlers are installed for the pre-fight stage.
     callbacks = match.handlers.RTS_TARGET.to_bytes(4, 'big') * match.handlers.STUB_ROUTINES
-    declared_sounds = [sound_word] + ([ko_sound_word] if ko_sound_word is not None else [])
-    sound_blob = b''.join(word.to_bytes(2, 'big') for word in declared_sounds) + b'\xff\xff'
-    sound_meta = {'at': fixed + 0x2C04}
-    if voice and ko_sound_word is not None:
-        sound_meta['universal_voices'] = {
-            str(match.VOICE_SLOT_KO): ko_sound_word,
-            str(match.VOICE_SLOT_KO_ALT): ko_sound_word,
-        }
+    sound_blob, sound_meta = sound_declaration(fixed, intro=sound_word, ko=ko_sound_word,
+                                               attack_voices=attack_voices, move_sounds=move_sounds,
+                                               voice=voice)
     files = {
         'state': (state, {'at': fixed}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
@@ -158,7 +204,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
         # Sound routing declares the available requests even in the unvoiced control.
         'sound': (sound_blob, sound_meta),
-        'rows': (bytes(match.ROWS_SIZE), {}),
+        'rows': (rows, {}),
         'frames': (frames, {'bank': bank}),
         'steps': (steps, {'at': steps_at}),
         'palettes': (round_palettes(program, table), {'index': palette_index}),

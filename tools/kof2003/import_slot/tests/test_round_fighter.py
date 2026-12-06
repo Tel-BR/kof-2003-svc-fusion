@@ -72,6 +72,9 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x0B: (False, [2, 2]),
         0x0D: (False, [3, 2]),
         0x0E: (False, [2, 1]),
+        # Ground normals (Basic Combat 05): close/far and crouching A, B, C, D.
+        **{anim: (False, [2, 3]) for anim in (0x50, 0x51, 0x58, 0x59, 0x5A, 0x61,
+                                              0x62, 0x63, 0x6A, 0x6B, 0x6C, 0x73)},
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -366,3 +369,50 @@ def test_trio_ko_boxes_take_the_stock_ko_kinds(table_id, intro_anim):
     for action, kinds in expected.items():
         found = {box[0] for step in decode_action(steps_blob, action) for box in step['boxes'].values()}
         assert found and found <= kinds, f'${action:03X}: {sorted(found)}'
+
+
+# Dhalsim's stretched C and D (SVC animations $62, $63, $6B, $6C) cue SVC sound row 2636 mid-swing.
+DHALSIM_STRETCH_CUE = 2636
+DHALSIM_STRETCHES = (compiler.ACT_STAND_C_CLOSE, compiler.ACT_STAND_C_FAR,
+                     compiler.ACT_STAND_D_CLOSE, compiler.ACT_STAND_D_FAR)
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('move_sounds', 'cue'), [(None, None), ({DHALSIM_STRETCH_CUE: 0xE00D}, 0xE00D)],
+                         ids=['control', 'voiced'])
+def test_a_donor_move_cue_plays_its_mapped_effect_and_never_a_second_stock_swing(move_sounds, cue):
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), 20)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE,
+                                               move_sounds=move_sounds)
+    for action in DHALSIM_STRETCHES:
+        sounds = [step['sound'] for step in decode_action(steps_blob, action)]
+        swing = GROUND_REFERENCE.normals.profiles[action].sound
+        assert sounds[0] == swing
+        assert [sound for sound in sounds[1:] if sound is not None] == ([cue] if cue else [])
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+def test_a_voiced_build_refuses_a_donor_move_cue_it_does_not_route():
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), 20)
+    with pytest.raises(ValueError, match=f'SVC sound cue {DHALSIM_STRETCH_CUE}'):
+        round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE, move_sounds={})
+
+
+def test_the_sound_declaration_routes_attack_voices_through_the_kof_swing_rows():
+    blob, meta = round_fighter.sound_declaration(
+        0x59000, intro=0xE001, ko=0xE004, attack_voices=(0xE007, 0xE008), move_sounds={2636: 0xE00D},
+        voice=True)
+    words = [int.from_bytes(blob[i:i + 2], 'big') for i in range(0, len(blob), 2)]
+    assert words == [0xE001, 0xE004, 0xE007, 0xE008, 0xE00D, 0xFFFF]
+    assert meta == {'at': 0x59000 + 0x2C04, 'universal_voices': {
+        str(round_fighter.match.VOICE_SLOT_ATTACK_LIGHT): 0xE007,
+        str(round_fighter.match.VOICE_SLOT_ATTACK_HEAVY): 0xE008,
+        str(round_fighter.match.VOICE_SLOT_KO): 0xE004,
+        str(round_fighter.match.VOICE_SLOT_KO_ALT): 0xE004}}
+
+    # The unvoiced control still declares every request but routes no universal voice.
+    control_blob, control_meta = round_fighter.sound_declaration(
+        0x59000, intro=0xE001, ko=0xE004, attack_voices=(0xE007, 0xE008), move_sounds={2636: 0xE00D},
+        voice=False)
+    assert control_blob == blob
+    assert control_meta == {'at': 0x59000 + 0x2C04}

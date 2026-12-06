@@ -225,6 +225,7 @@ class FighterData:
     pose_table_cpu: int = 0
     pose_table_file: int = 0
     pose_pointers: List[int] = field(default_factory=list)
+    pose_rows: List[int] = field(default_factory=list)   # tile rows of each pose's frame record (0 unknown)
     anim_index_map: Dict[int, int] = field(default_factory=dict)
     animations: Dict[int, Animation] = field(default_factory=dict)
     walk_speed: int = 0     # 16.16 px/frame from SVC_WALK_SPEED_TABLE, same forward and back
@@ -476,6 +477,17 @@ def parse_animation_script(
     return anim
 
 
+def upright_frames(fighter: FighterData) -> Dict[int, int]:
+    """KOF frame number of the upright copy of each pose some record draws upside down.
+
+    The copies follow the pose frames and the blank frame after them, in pose order (ticket 05:
+    KOF never receives a frame word with the upside-down bit).
+    """
+    flipped = sorted({record.pose_num for record in fighter.records if record.v_flip})
+    first = len(fighter.pose_pointers) + 1
+    return {pose: first + rank for rank, pose in enumerate(flipped)}
+
+
 def extract_fighter(rom: bytes, table_id: int, max_anim_id: int = 512) -> FighterData:
     """Extracts complete tables, pose records, and animation scripts for a fighter."""
     name = ROSTER_NAMES.get(table_id, f'Fighter {table_id}')
@@ -491,6 +503,7 @@ def extract_fighter(rom: bytes, table_id: int, max_anim_id: int = 512) -> Fighte
         pose_table_cpu=pose_cpu,
         pose_table_file=pose_file,
         pose_pointers=poses,
+        pose_rows=[rom[p + 3] if p + 3 < len(rom) else 0 for p in poses],  # 0: outside the ROM
         walk_speed=read_u32(rom, SVC_WALK_SPEED_TABLE + table_id * 4),
         jump_rise=read_u32(rom, SVC_JUMP_TABLE + table_id * 8),
         jump_gravity=read_u32(rom, SVC_JUMP_TABLE + table_id * 8 + 4),

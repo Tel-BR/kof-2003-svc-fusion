@@ -53,12 +53,19 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 6, 132)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 13, 272)
         descriptor = struct.Struct('<HBBB3xIII')
-        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(6)] == [
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(13)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
             (4, 0x30, 0), (5, 0x31, 0), (6, 0x32, 0),
+            (7, 0x30, 0), (8, 0x30, 0), (9, 0x31, 0), (10, 0x31, 0), (11, 0x32, 0), (12, 0x32, 0),
+            (13, 0x31, 1),
         ]
+        # Dhalsim's stretch effect is read past V1, from the second donor V ROM.
+        _, _, _, _, _, stretch_offset, stretch_length = descriptor.unpack_from(pack, 12 + 20 * 12)
+        assert stretch_length == 5376
+        donor_v2 = (DONOR / 'svc-port/269-v2.v2').read_bytes()
+        assert pack[stretch_offset:stretch_offset + 5376] == donor_v2[0x398A00:0x398A00 + 5376]
         _, _, _, _, _, offset, length = descriptor.unpack_from(pack, 32)
         assert length == 71 * 256
         donor_voice = (DONOR / 'svc-port/269-v1.v1').read_bytes()[0x110700:0x114E00]
@@ -73,12 +80,14 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert {'271-pd.bin', '271-s1.s1', 'selection-c9.bin', 'selection-c10.bin', 'route-f.bin'} <= set(first_hashes)
 
         # Relocated universal voice dispatcher ($018E6E, $3100..$310F): stock 37 entries preserved,
-        # cap raised to $3F, and trio KO screams wired only in $3106 and $310F (silent on DOWN).
+        # cap raised to $3F, trio KO screams wired only in $3106 and $310F (silent on DOWN), and the
+        # trio's light and heavy attack voices in $3100 and $3101, which follow the $7100/$7101 swing.
         import match_install as match
         stock_pd = (STOCK / '271-pd.bin').read_bytes()
         out_pd = (outputs[0] / '271-pd.bin').read_bytes()
         assert int.from_bytes(out_pd[match.VOICE_DISPATCH_CAP:match.VOICE_DISPATCH_CAP + 2], 'big') == 0x003F
         ko_words = {0x30: 0xE004, 0x31: 0xE005, 0x32: 0xE006}
+        attack_words = {0x30: (0xE007, 0xE008), 0x31: (0xE009, 0xE00A), 0x32: (0xE00B, 0xE00C)}
         for row in range(match.VOICE_SLOTS):
             expected_dst = match.VOICE_TABLE_DEST + row * 2 * match.ID_COUNT
             assert int.from_bytes(out_pd[match.VOICE_POINTER_TABLE + 4 * row:match.VOICE_POINTER_TABLE + 4 * row + 4], 'big') == expected_dst
@@ -86,7 +95,10 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
             assert out_pd[expected_dst:expected_dst + 74] == stock_pd[stock_src:stock_src + 74]
             for slot, word in ko_words.items():
                 got = int.from_bytes(out_pd[expected_dst + 2 * slot:expected_dst + 2 * slot + 2], 'big')
-                assert got == (word if row in (match.VOICE_SLOT_KO, match.VOICE_SLOT_KO_ALT) else 0)
+                light, heavy = attack_words[slot]
+                assert got == {match.VOICE_SLOT_KO: word, match.VOICE_SLOT_KO_ALT: word,
+                               match.VOICE_SLOT_ATTACK_LIGHT: light,
+                               match.VOICE_SLOT_ATTACK_HEAVY: heavy}.get(row, 0)
 
 
 def test_prepare_rejects_output_outside_private(tmp_path):

@@ -268,6 +268,75 @@ def remap_frame(record: bytes, resolve: Callable[[int, int], int]) -> bytes:
     return bytes(result)
 
 
+def upright_frame(record: bytes) -> bytes:
+    """The record drawn upside down, as a record KOF draws without its upside-down bit.
+
+    KOF culls objects from their unflipped box, so imported poses never rely on frame-word bit 13
+    (ticket 05). Each column's rows are reversed and every tile gains the vertical flip in its
+    attribute nibble, which the tile writers OR into the tile's attribute word. Records with one
+    attribute for all tiles become format 8 (byte masks, up to 8 rows) or 7 (word masks); records
+    with an attribute per tile become format 6 or 5.
+    """
+    masks, tiles, drawn = _frame_layout(record, 0, len(record))
+    fmt, columns, rows = record[1:4]
+    palette = 0
+    if fmt in EXPLICIT_TILES:
+        cells = []
+        for index in range(drawn):
+            tile_at, attribute_at = _explicit_tile_offsets(tiles, index)
+            attribute = record[attribute_at]
+            cells.append((((attribute >> 4) << 16) | read_word(record, tile_at), attribute & 0xF))
+    elif fmt in (0, 1):
+        if record[4] or record[5] & 0xF0:
+            raise ValueError('unexpected high word in a consecutive-tile record')
+        first = ((record[5] & 0xF) << 16) | read_word(record, 6)
+        cells = [(first + index, 0) for index in range(drawn)]
+    else:
+        width = 2 if fmt in WORD_TILES else 1
+        high = (record[5] >> 4) << 16
+        if width == 1:
+            high |= record[4] << 8
+        else:
+            palette = record[4]
+        cells = [(high | int.from_bytes(record[at:at + width], 'big'), record[5] & 0xF)
+                 for at in range(tiles, tiles + width * drawn, width)]
+    if fmt in WORD_MASKS:
+        column_masks = [read_word(record, at) >> (16 - rows) for at in range(masks, masks + 2 * columns, 2)]
+    elif fmt in BYTE_MASKS:
+        column_masks = [mask >> (8 - rows) for mask in record[masks:masks + columns]]
+    else:
+        column_masks = [(1 << rows) - 1] * columns
+    explicit = fmt in EXPLICIT_TILES
+    if not explicit and cells and any(number >> 16 != cells[0][0] >> 16 for number, _ in cells):
+        raise ValueError('the tiles span more than one 64K-tile page')
+
+    flipped_masks, order, cursor = [], [], 0
+    for mask in column_masks:
+        count = mask.bit_count()
+        flipped_masks.append(int(format(mask, f'0{rows}b')[::-1], 2) if rows else 0)
+        order.extend(reversed(cells[cursor:cursor + count]))
+        cursor += count
+    if rows <= 8:
+        body = bytes(mask << (8 - rows) for mask in flipped_masks)
+        body += bytes(len(body) % 2)
+        out_fmt = 6 if explicit else 8
+    else:
+        body = b''.join((mask << (16 - rows)).to_bytes(2, 'big') for mask in flipped_masks)
+        out_fmt = 5 if explicit else 7
+    header = bytes([record[0], out_fmt, columns, rows])
+    if explicit:
+        result = bytearray(header + body + bytes(6 * ((len(order) + 1) // 2)))
+        for index, (number, flags) in enumerate(order):
+            tile_at, attribute_at = _explicit_tile_offsets(len(header) + len(body), index)
+            result[tile_at:tile_at + 2] = (number & 0xFFFF).to_bytes(2, 'big')
+            result[attribute_at] = ((number >> 16) << 4) | (flags ^ 0x2)
+        return bytes(result)
+    msb = order[0][0] >> 16 if order else 0
+    flags = cells[0][1] if cells else (record[5] & 0xF if fmt not in (0, 1) else 0)
+    return (header + bytes([palette, (msb << 4) | (flags ^ 0x2)]) + body
+            + b''.join((number & 0xFFFF).to_bytes(2, 'big') for number, _ in order))
+
+
 def check_readers(data, installed=False):
     for site in LOOKUP_SITES + DRAW_SITES:
         if data[site - 4:site] != MOVEM_SAVE or data[site + 6:site + 12] != STORE_BANK:

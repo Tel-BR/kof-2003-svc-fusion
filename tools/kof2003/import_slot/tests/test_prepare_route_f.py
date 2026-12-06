@@ -95,3 +95,38 @@ def test_preparation_rejects_unverified_data_without_writing_a_pack(candidate, p
     assert result.returncode != 0
     assert diagnostic in result.stderr
     assert not (candidate / "candidate/roms/route-f.bin").exists()
+
+
+def test_a_sample_past_eight_mebibytes_is_read_from_the_second_donor_v_rom(candidate):
+    # SVC maps 269-v2.v2 right after the 8 MiB 269-v1.v1, so page $8000 starts V2.
+    payload = bytes([0x5C]) * 512
+    v1 = bytes(0x800000)
+    v2 = bytes(256) + payload
+    m1 = struct.pack("<BHHB", 0, 0x8001, 0x8002, 0xDF)
+    (candidate / "v2").write_bytes(v2)
+    entry = sample(7, 0x800100, 0, payload)
+    v2_args = ("--donor-v2", str(candidate / "v2"), "--v2-sha256", digest(v2))
+
+    without = prepare(candidate, [entry], v1, m1)
+    assert without.returncode != 0
+    assert "offset must be an integer" in without.stderr
+
+    result = prepare(candidate, [entry], v1, m1, *v2_args)
+    assert result.returncode == 0, result.stderr
+    pack = (candidate / "candidate/roms/route-f.bin").read_bytes()
+    assert pack[32:] == payload
+
+    short = prepare(candidate, [sample(1, 0, 0, bytes(256))], bytes(256), m1, *v2_args)
+    assert short.returncode != 0
+    assert "V1 must be 8 MiB" in short.stderr
+
+
+def test_the_trio_manifest_names_each_slots_attack_voices_and_move_effects():
+    sys.path.insert(0, str(CLI.parent))
+    import prepare_route_f
+
+    assert [prepare_route_f.trio_attack_voices(slot) for slot in (0x30, 0x31, 0x32)] == [
+        (0xE007, 0xE008), (0xE009, 0xE00A), (0xE00B, 0xE00C)]
+    assert prepare_route_f.trio_sfx_word(0x31, "stretch") == 0xE00D
+    with pytest.raises(ValueError, match="expected one Route F stretch sfx"):
+        prepare_route_f.trio_sfx_word(0x30, "stretch")
