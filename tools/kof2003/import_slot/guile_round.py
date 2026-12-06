@@ -7,12 +7,16 @@ from pathlib import Path
 
 from prepare_route_f import trio_attack_voices, trio_intro_word, trio_ko_word
 import kof_compiler
+import mugen_run
+import prepare_route_f
 import round_fighter
 import svc_solo_slice as svc
 
 FIGHTER = 'guile'                    # Color Edit's name for this fighter
 SLOT = 0x30
 SVC_TABLE = 19
+# The owner's indexed MUGEN run source (ticket 02); stays under private/.
+MUGEN_REVIEW = prepare_route_f.PRIVATE / 'work/mugen-svc-visual-review/review-data.json'
 INTRO_ANIMATION = 348
 VOICE_STEP = 1
 FRAME_BANK = 0x800000
@@ -32,14 +36,19 @@ def round_palettes(program):
 
 
 def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground, palettes=None):
-    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
+    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry.
+
+    Returns the MUGEN run tile count so the next fighter shifts its Added Space destination.
+    """
+    run = mugen_run.load_run(MUGEN_REVIEW)
     round_fighter.prepare_round(
         svc_program, {2: (odd, even)}, selection_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x56000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7200, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
-        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER))
+        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run)
+    return run.tile_count
 
 
 if __name__ == '__main__':

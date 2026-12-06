@@ -73,8 +73,10 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
         stage = Path(tmp)
         guile_out = stage / 'guile'
         dhalsim_out = stage / 'dhalsim'
-        guile_round.prepare(SVC_PROGRAM, c5, c6, SELECTION_ROMS, guile_out, voice=True, ground=GROUND_REFERENCE)
-        dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=True, ground=GROUND_REFERENCE)
+        guile_tiles = guile_round.prepare(SVC_PROGRAM, c5, c6, SELECTION_ROMS, guile_out, voice=True,
+                                          ground=GROUND_REFERENCE)
+        dhalsim_round.prepare(SVC_PROGRAM, c5, c6, guile_out, dhalsim_out, voice=True,
+                              ground=GROUND_REFERENCE, extra_tiles=guile_tiles)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
         assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E00D FFFF')

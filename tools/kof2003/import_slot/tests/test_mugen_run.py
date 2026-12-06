@@ -132,6 +132,18 @@ def test_extending_a_frame_directory_appends_records_without_moving_the_others()
     assert first % 2 == second % 2 == 0
 
 
+def test_first_free_frame_follows_the_last_used_entry():
+    directory = bytearray(2 * svc.FRAME_ENTRIES)
+    directory[0:2] = svc.FRAME_ENTRIES.to_bytes(2, 'big')
+    head = svc.FRAME_ENTRIES
+    directory[2:4] = (head + 5).to_bytes(2, 'big')   # frame 1 used
+    directory[4:6] = (head + 9).to_bytes(2, 'big')   # frame 2 used
+    assert mugen_run.first_free_frame(directory) == 3
+    empty = bytearray(2 * svc.FRAME_ENTRIES)
+    empty[0:2] = svc.FRAME_ENTRIES.to_bytes(2, 'big')
+    assert mugen_run.first_free_frame(empty) == 1
+
+
 def test_a_frame_number_already_in_use_is_refused():
     directory = bytearray(2 * svc.FRAME_ENTRIES)
     directory[0:2] = svc.FRAME_ENTRIES.to_bytes(2, 'big')

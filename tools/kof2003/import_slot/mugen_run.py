@@ -21,6 +21,9 @@ from selection_source import encode_tiles
 
 POSE_TICKS = 3
 MAX_ROWS = 8
+# Slot 0 (frame palette offset $10), the Standing Idle slot Color Edit edits, so the run draws
+# with the same palette as the idle and walk and the saved C/D variants reach it.
+RUN_PALETTE = 0x10
 # MUGEN palette index -> SVC index. Ticket 01 Resolution: 48 joins 13 (SVC 6) as in the idle and
 # walk, and 221, the flag stripe, takes MUGEN 6 (SVC 10), the shade that carries it in the SVC.
 INDEX_FIT = {**dict(enumerate((0, 1, 2, 3, 4, 5, 10, 9, 11, 12, 13, 14, 15, 6, 7, 8))), 48: 6, 221: 10}
@@ -121,6 +124,14 @@ def run_script(template, layers):
         steps.append(step)
     steps[-1]['control_a'] |= compiler.END_RESTART
     return b''.join(svc.encode_step(step) for step in steps)
+
+
+def first_free_frame(directory):
+    """The first frame number after every used entry, where new records can append."""
+    head = svc.word(directory, 0)
+    used = [number for number in range(1, svc.FRAME_ENTRIES)
+            if svc.word(directory, 2 * number) not in (0, head)]
+    return max(used) + 1 if used else 1
 
 
 def extend_frames(directory, first_frame, records):

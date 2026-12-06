@@ -55,3 +55,42 @@ The previous session (claude) ended mid-ticket. Resumed from `b752340` in the re
 **Remaining.** Wire `mugen_run` into the trio build (Added Space tiles + frame directory + `$023`/`$045` script), two builds → 20 identical ROM hashes, replay red→green on both sides at 6.2070 px/frame, regression battery, A/B/C/D stray-index check with Dhalsim/Chun-Li unchanged, repoint `Jogar-Ensaio.cmd` per `parallel-work.md` step 5, owner plays.
 
 _PT-BR: A sessão anterior (claude) caiu no meio do ticket. Retomado de `b752340` no worktree local reparado `private/worktrees/mugen-run-cycle-02` (o `.git` apontava para a sessão remota encerrada; os dois ponteiros `gitdir` foram reapontados localmente, sem alterar conteúdo). Trabalho preservado: `mugen_run.py` e `tests/test_mugen_run.py`. **Correção:** o teste do script usava um box sintético de 4 bytes; o formato SVC usa 6 bytes. Corrigido o fixture; `run_script` já estava certo. 11/11 testes passam. **Decisão do dono em 06/12/2026:** montar a corrida sobre o `cand-colors` para manter as cores C/D do Guile que ele confirmou no Color Edit 01. Os commits do Color Edit não tocam arquivos desta branch, então mesclam limpo. A prova de paleta será reconfirida com as cores C/D salvas. **Falta:** ligar o `mugen_run` na montagem do trio, 2 builds com 20 hashes iguais, replay vermelho→verde nos dois lados, bateria, conferência de índice stray em A/B/C/D com Dhalsim/Chun-Li iguais, reapontar o atalho e o dono jogar._
+
+### 2026-12-06 — Run wired into the trio build (qwen)
+
+Merged `codex/special-ops-pre-fight-intro` (Color Edit) into the branch cleanly (`9648df8`). The install now lives in the build: `round_fighter.prepare_round` appends the 270 MUGEN tiles right after Guile's donor tiles in the Added Space (dest `0x85149`), extends the frame directory with 8 records at frame 474 (slot 0, palette byte `$10`), and `round_tables` rebuilds `$045` with `mugen_run.run_script` (8 steps × 3 ticks, dash boxes and velocity kept). Guile's declaration gains a second identity graphics range; `dhalsim_round` shifts its destination by the tile count (`extra_tiles`) so nothing overlaps; Chun-Li is untouched. `guile_round.prepare` loads the run from `private/work/mugen-svc-visual-review/review-data.json` and returns the tile count.
+
+Added Space layout (probe): Guile `0x82b6f..0x85148`, MUGEN `0x85149..0x85256`, Dhalsim shifted to `0x85257..0x874c4`, Chun-Li `0x8f597..0x92b6e` unchanged. `test_mugen_run.py` 12/12 (incl. `first_free_frame`); `test_saved_palettes.py` 24/24 — the trio builds deterministically with the run and the saved C/D palettes still differ only by the palette bytes.
+
+**Remaining.** Full import_slot suite, the Windows candidate build (two builds → 20 hashes), replay red→green on both sides, regression battery, A/B/C/D stray-index check, repoint `Jogar-Ensaio.cmd`, owner plays.
+
+_PT-BR: Merge limpo do Color Edit (`9648df8`). A instalação entrou na montagem: `prepare_round` acrescenta os 270 tiles MUGEN logo após os do Guile no Added Space (`0x85149`), estende o diretório de frames com 8 registros no frame 474 (slot 0, byte `$10`), e `round_tables` refaz o `$045` com `run_script` (8 passos × 3 ticks, boxes e velocidade do dash mantidos). A declaração do Guile ganha um segundo intervalo de tiles; Dhalsim desloca o destino pela contagem (`extra_tiles`); Chun-Li intacta. Layout: Guile `0x82b6f..0x85148`, MUGEN `0x85149..0x85256`, Dhalsim `0x85257..0x874c4`, Chun-Li `0x8f597..0x92b6e`. Testes 12/12 e 24/24. **Falta:** suíte ampla, build Windows (2 builds → 20 hashes), replay vermelho→verde, bateria, conferência A/B/C/D, reapontar o atalho, dono jogar._
+
+### 2026-12-06 — Candidate built and the run replay is green (qwen)
+
+`private/work/mugen-run-guile/build_run_cand.py` (run from the worktree so the MUGEN-aware prepare is used) built `cand-run`: two builds give **20/20 identical ROM hashes** (`271-pd.bin` SHA-256 `f44aaeb8822826ae0fad94e496ba66dd7498a4f7bffa59b404915b21a2adde39`), native player built with clang. `installed_palettes` reports every Standing Idle on slot 0 and A/B baseline, C/D saved for Guile and Dhalsim, Chun-Li baseline; its stray-byte FAIL is expected (the run install adds frames/steps/tiles, which a Color Edit-only baseline check flags) — pose correctness is proven by the replay, not that byte count.
+
+**Red→green.** `python -m match.trio_fault_replay cand-run 02-green --scenario run --scenario run-p2 --guile-mugen-run` (from `tools/kof2003`): Guile run and run-p2 **PASS** at ±6.2070 px/frame for 29 frames (8 poses × 3 ticks + restart, upright, no flip/cull); Dhalsim (12 frames) and Chun-Li (15 frames) run checks PASS unchanged on both sides. Logs: `private/work/mugen-run-guile/02-green/replay-ipoqru8k/`. The `b752340` red (2 poses) is now green (8 poses).
+
+**Remaining.** Full regression battery (all replays, idle/intro proofs, Route F, Selection/Order RGB), repoint `Jogar-Ensaio.cmd` per step 5, owner plays.
+
+_PT-BR: `build_run_cand.py` montou o `cand-run`: 2 builds com **20/20 hashes iguais** (`271-pd.bin` `f44aaeb8…`), player nativo com clang. `installed_palettes`: Standing Idle no slot 0 nos três, A/B baseline e C/D salvas (Guile/Dhalsim), Chun-Li baseline; o FAIL de bytes fora da paleta é esperado (a instalação acrescenta frames/steps/tiles). **Vermelho→verde:** replay `--guile-mugen-run` — Guile run/run-p2 **PASS** a ±6,2070 px/quadro por 29 quadros (8 poses × 3 ticks + restart, upright); Dhalsim (12) e Chun-Li (15) PASS inalterados. Logs em `02-green/replay-ipoqru8k/`. **Falta:** bateria completa, reapontar o atalho, dono jogar._
+
+### 2026-12-06 — Regression battery green and Rehearsal repointed (qwen)
+
+Full battery against `cand-run`, all from the worktree's `tools/kof2003`:
+
+- `trio_fault_replay --guile-mugen-run` (every scenario, all three fighters): **all PASS** — walk, run, backstep, push/pushed/push-both, crouch, jumps/hops/hyper hops, normals, hit, KO. Guile run = 8 MUGEN poses (29 frames); Dhalsim (12) and Chun-Li (15) unchanged. Logs `02-battery/replay-f3743eek/`.
+- `idle_native_replay` + `idle_proof`: idle periods Guile 20 / Dhalsim 35 / Chun-Li 32, round-intro cycles verified.
+- `intro_proof --order-frame 4280`: intro frame 4540, HUD frames, Order Select 4280 (visual inspection pending owner).
+- Route F `test_route_f_trio_runtime` + `test_route_f_normals_runtime`: **12 passed**.
+- `test_recovered_rehearsal` (Selection grid + Order Select RGB vs approved Selection): **1 passed, 0 px**.
+- Intro captures RGB `cand-run` vs `cand-colors` (`compare_intro.py`): match-hud-plates, order-select-leader, round-intro-poses **0 px**.
+
+`Jogar-Ensaio.cmd` repointed to `private/work/mugen-run-guile/Jogar-Ensaio.ps1` (`cand-run`); `-Smoke` exits 0 and names `cand-run`. `--agora` shows only this ticket's own claim holding `rehearsal` (step 5 allows). The previous Color Edit launcher stays at `private/work/crop-adjuster-color-edit-01/Jogar-Ensaio.ps1`.
+
+**Note on two non-blocking checks.** `installed_palettes` stray-byte FAIL is expected (the run adds frames/steps/tiles; its palette-slot lines all match). Three import_slot path-boundary tests (`test_build_candidate`, `test_prepare_route_f`) fail only inside a worktree under `private/` (the worktree root resolves inside `private`, so an "outside" path is not outside); they pass in the main checkout with identical code. Neither is a regression from this ticket.
+
+**Remaining.** Owner plays `cand-run` (hold forward with Guile) to confirm criterion 4; then close.
+
+_PT-BR: Bateria completa contra o `cand-run`, tudo verde: replay completo (todos os cenários, três lutadores) PASS; idle/intro proofs ok; Route F 12 passed; RGB da Seleção/Order 0 px; RGB do intro vs cand-colors 0 px. `Jogar-Ensaio.cmd` reapontado para `cand-run` (`-Smoke` sai 0). O stray-byte do `installed_palettes` é esperado (a instalação acrescenta frames/steps/tiles; os slots de paleta batem). Três testes de fronteira de caminho falham só dentro de worktree sob `private/` (passam no main com código idêntico) — não são regressões. **Falta:** o dono jogar o `cand-run` (segurar frente com o Guile) para confirmar o critério 4 e fechar._

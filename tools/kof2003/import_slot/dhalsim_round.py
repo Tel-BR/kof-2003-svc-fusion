@@ -41,12 +41,17 @@ def round_palettes(program):
     return round_fighter.round_palettes(program, SVC_TABLE)
 
 
-def prepare(svc_program, odd, even, existing_roms, output, voice=False, *, ground, palettes=None):
-    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
+def prepare(svc_program, odd, even, existing_roms, output, voice=False, *, ground, palettes=None,
+            extra_tiles=0):
+    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry.
+
+    extra_tiles shifts the Added Space destination past the previous fighter's appended art
+    (Guile's MUGEN run, ticket 02); the donor tiles and behavior are unchanged.
+    """
     round_fighter.prepare_round(
         svc_program, {2: (odd, even)}, existing_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x59000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
-        palette_index=0x7240, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
+        palette_index=0x7240, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES + extra_tiles,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
         move_sounds=move_sounds(), ground=ground, saved_palettes=(palettes or {}).get(FIGHTER))

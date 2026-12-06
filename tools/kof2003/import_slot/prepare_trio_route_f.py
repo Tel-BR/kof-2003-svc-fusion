@@ -91,10 +91,10 @@ def prepare(args):
         stage = Path(temporary)
         guile, dhalsim, chunli = (stage / fighter for fighter in ('guile', 'dhalsim', 'chunli'))
         c5, c6 = (svc_dir / name for name in ('269-c5r.c5', '269-c6r.c6'))
-        guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced, ground=ground,
-                            palettes=palettes)
+        guile_tiles = guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced,
+                                          ground=ground, palettes=palettes)
         dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground,
-                              palettes=palettes)
+                              palettes=palettes, extra_tiles=guile_tiles)
         chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground,
                              palettes=palettes)
         program, s1 = match_hud.install_hud(base_program, selection_files[FIX].read_bytes())

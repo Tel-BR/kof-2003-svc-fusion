@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import jump_motion
 import kof_compiler as compiler
 import match_install as match
+import mugen_run as mugen
 import normal_attacks
 import round_intro
 import stage_guard
@@ -60,7 +61,7 @@ def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, move_sounds=
 
 
 def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_step=None,
-                 ko_sound_word=None, move_sounds=None):
+                 ko_sound_word=None, move_sounds=None, mugen_run=None, mugen_first_frame=None):
     """Compile installed states, entrance and optional Route F intro voice.
 
     ground holds the original KOF 2003 pushboxes, run, backstep, jump and normals reference.
@@ -104,7 +105,10 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 step_commands={0: command} if command else None,
                 box_kinds=compiler.box_kinds_for(action), attack=attack)
             if action == compiler.ACT_RUN_LOOP:
-                script = compiler.preserve_stock_run_cadence(script, ground.motion)
+                if mugen_run is not None:
+                    script = mugen.run_script(script, mugen_run.layers(mugen_first_frame))
+                else:
+                    script = compiler.preserve_stock_run_cadence(script, ground.motion)
             actions[action] = script
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
@@ -173,7 +177,8 @@ def round_palettes(program, table, saved=None):
 
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
-                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None, saved_palettes=None):
+                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None, saved_palettes=None,
+                  mugen_run=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
@@ -199,10 +204,23 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     source_pairs = range(first // pair_tiles, last // pair_tiles + 1)
     if set(source_pairs) != set(pairs):
         raise ValueError(f'{fighter.name}: the supplied graphics pairs do not cover its tiles')
+    # The MUGEN run poses are new art: their tiles follow the donor's in the Added Space and their
+    # frames append after every used entry. The next fighter's tile_shift moves by the tile count.
+    mugen_tiles = []
+    mugen_first_frame = None
+    if mugen_run is not None:
+        mugen_dest = last + tile_shift + 1
+        if mugen_dest + mugen_run.tile_count > match.ADDED_SPACE[1]:
+            raise ValueError(f'{fighter.name}: the MUGEN run tiles exceed the Added Space')
+        mugen_first_frame = mugen.first_free_frame(frames)
+        records = mugen_run.records(mugen_dest, mugen.RUN_PALETTE)
+        frames = mugen.extend_frames(frames, mugen_first_frame, records)
+        mugen_tiles = [{'source_first': mugen_dest, 'first': mugen_dest, 'count': mugen_run.tile_count}]
     state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
                                 ko_sound_word=ko_sound_word if voice else None,
-                                move_sounds=move_sounds if voice else None)
+                                move_sounds=move_sounds if voice else None,
+                                mugen_run=mugen_run, mugen_first_frame=mugen_first_frame)
     rows = normal_attacks.slot_rows(program, table, ground.normals)
     if len(rows) != match.ROWS_SIZE:
         raise ValueError(f'rows must be {match.ROWS_SIZE} bytes')
@@ -236,7 +254,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
             (staged / filename).write_bytes(blob)
             resources[name] = {'file': filename, **placement}
         resources['tiles'] = [{'source_first': first + svc.ADDED_SPACE_SHIFT,
-                               'first': destination, 'count': count}]
+                               'first': destination, 'count': count}] + mugen_tiles
         declaration = {'fighter': fighter.name, 'slot_id': slot, 'resources': resources}
         (staged / 'declaration.json').write_text(json.dumps(declaration, indent=2), encoding='utf-8')
         for half, name in enumerate(('selection-c9.bin', 'selection-c10.bin')):
@@ -254,4 +272,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                     low = max(first - index * pair_tiles, 0)
                     high = min(last + 1 - index * pair_tiles, pair_tiles)
                     output_chip.write(chip[low * 64:high * 64])
+                if mugen_run is not None:
+                    odd, even = mugen_run.chips()
+                    output_chip.write(odd if half == 0 else even)
         match.publish_prepared_directory(staged, output)
