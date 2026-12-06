@@ -504,26 +504,36 @@ def assess_walk(name, trace, walk_speed):
     return Result("PASS", f"walk {expected / 65536:+.4f} px/frame for {len(walking)} frames, then Standing Idle")
 
 
-def assess_run(name, trace, stock):
+def assess_run(name, trace, stock, *, mugen_run=False):
     sign = -1 if name.endswith("-p2") else 1
     run_speed = stock.run_speed << 8
     running = [(previous, row) for previous, row in zip(trace, trace[1:]) if row.state == 0x023]
     if tuple(dict.fromkeys(row.action for _, row in running)) != RUN_ACTIONS:
         return Result("FAIL", "run did not complete start, held loop and stop")
-    loop_frames = 0
+    loop = []
     for previous, row in running:
         in_loop = row.action == RUN_ACTIONS[1]
-        loop_frames += in_loop
+        if in_loop:
+            loop.append(row)
         expected = sign * run_speed if in_loop else 0
         displacement = signed32(row.pos_x - previous.pos_x)
         if displacement != expected or row.pos_y:
             return Result("FAIL", f"run action ${row.action:03X} moved {displacement / 65536:+.4f} px, "
                                   f"expected {expected / 65536:+.4f} px on the ground")
-    if loop_frames < 6:
-        return Result("FAIL", f"run loop lasted only {loop_frames} frames")
+    if len(loop) < 6:
+        return Result("FAIL", f"run loop lasted only {len(loop)} frames")
+    if mugen_run:
+        if len(loop) < 25:
+            return Result("FAIL", f"MUGEN run needs a full 24-frame loop and restart, saw {len(loop)} frames")
+        poses = [row.pose for row in loop]
+        cycle = poses[:24:3]
+        if len(set(cycle)) != 8 or any(pose != cycle[tick // 3 % 8] for tick, pose in enumerate(poses)):
+            return Result("FAIL", f"MUGEN run needs 8 poses held for 3 frames each, saw {len(set(poses))} poses")
+        if any(row.pose_word & 0x2000 or row.object_flags & 0x80 for row in loop):
+            return Result("FAIL", "MUGEN run pose was flipped vertically or culled")
     if trace[-1].state_action or trace[-1].pos_x != running[-1][1].pos_x:
         return Result("FAIL", "run did not stop at Standing Idle")
-    return Result("PASS", f"run {sign * run_speed / 65536:+.4f} px/frame for {loop_frames} frames, then Standing Idle")
+    return Result("PASS", f"run {sign * run_speed / 65536:+.4f} px/frame for {len(loop)} frames, then Standing Idle")
 
 
 def assess_backstep(name, trace, stock):
@@ -874,12 +884,12 @@ def assess_normal(name, trace, targets, defences, rears):
     return Result("PASS", f"${state:03X}/${target.action:03X} steps {groups}, {contact}")
 
 
-def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, jump=None):
+def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, jump=None, mugen_run=False):
     """Classify one incident from its idle baseline through the released-input window."""
     if name.partition("-")[0] in WALK_STATES:
         return assess_walk(name, trace, walk_speed)
     if name.partition("-")[0] == "run":
-        return assess_run(name, trace, stock)
+        return assess_run(name, trace, stock, mugen_run=mugen_run)
     if name.partition("-")[0] == "backstep":
         return assess_backstep(name, trace, stock)
     if jump_scenario(name):
@@ -962,14 +972,20 @@ def jump_scenarios():
                 ))
 
 
-def scenarios(fighter):
+def scenarios(fighter, *, mugen_run=False):
+    def held_run(forward, back):
+        # Back up before the longer MUGEN replay so it crosses the loop boundary before push contact.
+        retreat = ((24, back), (8, "")) if mugen_run else ()
+        hold = 31 if mugen_run else RUN_HOLD_FRAMES
+        return (*retreat, (1, forward), (2, ""), (hold, forward))
+
     return (
         Scenario("forward", ((WALK_HOLD_FRAMES, "right"),)),
         Scenario("back", ((WALK_HOLD_FRAMES, "left"),)),
         Scenario("forward-p2", ((WALK_HOLD_FRAMES, "p2left"),)),
         Scenario("back-p2", ((WALK_HOLD_FRAMES, "p2right"),)),
-        Scenario("run", ((1, "right"), (2, ""), (RUN_HOLD_FRAMES, "right"))),
-        Scenario("run-p2", ((1, "p2left"), (2, ""), (RUN_HOLD_FRAMES, "p2left"))),
+        Scenario("run", held_run("right", "left")),
+        Scenario("run-p2", held_run("p2left", "p2right")),
         # Approach first so even Chun-Li can complete the 97 px retreat before the 256 px cap.
         Scenario("backstep", ((10, "right"), (12, ""), (1, "left"), (2, ""), (1, "left"))),
         Scenario("backstep-p2", ((10, "p2left"), (12, ""), (1, "p2right"), (2, ""), (1, "p2right"))),
@@ -1221,7 +1237,7 @@ def normal_references(program, stock_program):
 
 
 def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock, jump=None,
-           normals=None):
+           normals=None, *, mugen_run=False):
     if scenario.name in PUSH_SCENARIOS:
         return replay_push(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in JUMP_PAIR_SCENARIOS:
@@ -1268,7 +1284,8 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         raise ValueError("native input remained held after release")
     if normal:
         return assess_normal(scenario.name, trace, normals.targets[fighter], normals.defences, normals.rears)
-    return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock, jump=jump)
+    return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock, jump=jump,
+                  mugen_run=mugen_run)
 
 
 def main(argv=None):
@@ -1280,6 +1297,8 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--scenario", choices=[s.name for s in scenarios(FIGHTERS[0x30])], action="append",
                         help="replay just this scenario for all three fighters (repeatable)")
+    parser.add_argument("--guile-mugen-run", action="store_true",
+                        help="check Guile's eight upright run poses across the 24-frame loop")
     args = parser.parse_args(argv)
     candidate, output, program, stock_program = (p.resolve() for p in (
         args.candidate, args.output, args.svc_program, args.stock_program))
@@ -1320,11 +1339,11 @@ def main(argv=None):
             jumping = jump_scenario(scenario.name)
             return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter],
                           jump_stock if jumping else ground_stock, jumps[fighter] if jumping else None,
-                          normals)
+                          normals, mugen_run=args.guile_mugen_run and fighter == 0x30)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return Result("ERROR", str(error))
 
-    jobs = [(slot, scenario) for slot, fighter in FIGHTERS.items() for scenario in scenarios(fighter)
+    jobs = [(slot, scenario) for slot, fighter in FIGHTERS.items() for scenario in scenarios(fighter, mugen_run=args.guile_mugen_run and slot == 0x30)
             if scenario.name in chosen]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         report = {}
