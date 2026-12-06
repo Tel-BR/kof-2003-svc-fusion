@@ -20,11 +20,11 @@ Holding forward in the Rehearsal with Guile plays the chosen MUGEN run for `$023
 
 ## Acceptance criteria
 
-- [ ] Red first: a replay scenario for held forward on both sides fails on the SVC dash poses and passes on the installed run poses, at the KOF speed.
-- [ ] Poses arrive upright through the frame pipeline (ADR 0009), with pushboxes and hurtboxes consistent with the existing ground-movement measurements.
-- [ ] Guile's A, B, C and D colors show no stray index on the run; Dhalsim and Chun-Li are unchanged.
+- [x] Red first: a replay scenario for held forward on both sides fails on the SVC dash poses and passes on the installed run poses, at the KOF speed.
+- [x] Poses arrive upright through the frame pipeline (ADR 0009), with pushboxes and hurtboxes consistent with the existing ground-movement measurements.
+- [x] Guile's A, B, C and D colors show no stray index on the run; Dhalsim and Chun-Li are unchanged.
 - [ ] Regression battery green, two builds give 20 identical ROM hashes, the Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows, and the owner confirms by playing.
-- [ ] No game data or derived assets are committed outside `private/`.
+- [x] No game data or derived assets are committed outside `private/`.
 
 ## Português (Brasil)
 
@@ -94,3 +94,11 @@ Full battery against `cand-run`, all from the worktree's `tools/kof2003`:
 **Remaining.** Owner plays `cand-run` (hold forward with Guile) to confirm criterion 4; then close.
 
 _PT-BR: Bateria completa contra o `cand-run`, tudo verde: replay completo (todos os cenários, três lutadores) PASS; idle/intro proofs ok; Route F 12 passed; RGB da Seleção/Order 0 px; RGB do intro vs cand-colors 0 px. `Jogar-Ensaio.cmd` reapontado para `cand-run` (`-Smoke` sai 0). O stray-byte do `installed_palettes` é esperado (a instalação acrescenta frames/steps/tiles; os slots de paleta batem). Três testes de fronteira de caminho falham só dentro de worktree sob `private/` (passam no main com código idêntico) — não são regressões. **Falta:** o dono jogar o `cand-run` (segurar frente com o Guile) para confirmar o critério 4 e fechar._
+
+### 2026-12-06 — Two-axis review; criteria 1/2/3/5 ticked (qwen)
+
+Code review of `030ec6f` (since the Color Edit merge `9648df8`): **Standards** — no hard violations; ADR 0009 upheld (run frames carry no flip bits), comments only for non-obvious constraints, game data stays private. Two judgement calls noted (run_script vs preserve_stock_run_cadence share a loop-extension shape but differ in purpose; the `mugen_run` parameter shadows the module aliased `mugen`). **Spec** — faithful: `$045` rebuilt as 8×3 ticks with the dash velocity/boxes, `$044`/`$046` untouched, INDEX_FIT matches ticket 01, only the run-loop branch changes so Dhalsim/Chun-Li behavior is unchanged (replay + RGB confirm). One observation: Dhalsim's `tile_shift` relocates its tiles (ROM bytes move, art/behavior identical).
+
+Criteria 1, 2, 3 and 5 ticked on machine evidence (red→green replay, upright + boxes, indices 1–15 + palette tables + Dhalsim/Chun-Li replays, code-only commits). Criterion 4 stays open for the owner's playtest of `cand-run`.
+
+_PT-BR: Revisão de dois eixos do `030ec6f`: Standards sem violações rígidas (ADR 0009 ok, dados do jogo em private/); Spec fiel (8×3 ticks, velocidade/boxes do dash, início/parada intocados, INDEX_FIT do ticket 01, só o run loop muda). Critérios 1/2/3/5 marcados por evidência de máquina; o 4 fica para o dono jogar o `cand-run`._
