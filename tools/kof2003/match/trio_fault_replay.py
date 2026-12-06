@@ -118,6 +118,45 @@ NORMAL_CROUCH_PRESS_FRAMES = 3
 # attacker for the hit stop, which lengthens the steps from the hit on by at most this much.
 NORMAL_TIMING_TOLERANCE = 1
 NORMAL_HIT_STOP_MAX = 20
+# Aerial normals (Basic Combat 06): states $04C..$057 (A, B, C, D x neutral, forward, back),
+# handled by $025BDC indexing $025CBE (rising) and $025D36 (falling). Touchdown cancels into
+# state $017 (H_JUMP_LAND, action $006) for stock.landing_frames frames.
+if str(Path(__file__).resolve().parents[1] / "import_slot") not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
+from kof_compiler import AERIAL_NORMAL_LAYOUT  # noqa: E402
+
+_DIR_SIGN_TO_KEY = {0: "n", 1: "f", -1: "b"}
+AERIAL_NORMAL_STATES = {
+    (_DIR_SIGN_TO_KEY[dir_sign], button.lower()): state
+    for state, button, _, dir_sign, _, _, _ in AERIAL_NORMAL_LAYOUT
+}
+# Verified SVC aerial normal animation pairs (rise, fall) per state.
+SVC_AERIAL_NORMAL_ANIMS = {
+    state: svc_anims for state, _, _, _, _, svc_anims, _ in AERIAL_NORMAL_LAYOUT
+}
+# KOF 2003 $025CBE (rise) and $025D36 (fall) action tables per state and jump kind.
+AERIAL_NORMAL_ACTIONS = {
+    state: {
+        "jump": (acts[0], acts[1]),
+        "hop": (acts[2], acts[3]),
+        "hyperhop": (acts[4], acts[4]),
+        "hyper": (acts[5], acts[5]),
+    }
+    for state, _, _, _, _, _, acts in AERIAL_NORMAL_LAYOUT
+}
+AIR_SWITCH_BUTTONS = {"up-bc": "b", "up-cd": "c"}
+# Dedicated early (prejump instant-air + early-rise hop) and late (near-landing descent) cases.
+AIR_TIMING_CASES = (
+    ("air-early-n-b", "jump", "n", "b", "early_prejump"),
+    ("air-early-f-c", "jump", "f", "c", "early_prejump"),
+    ("air-early-hop-f-a", "hop", "f", "a", "early_hop"),
+    ("air-late-n-b", "jump", "n", "b", "late"),
+    ("air-late-f-c", "jump", "f", "c", "late"),
+    ("air-late-hop-b-a", "hop", "b", "a", "late"),
+)
+AIR_TIMING_SPEC = {name: (kind, direction, button, mode) for name, kind, direction, button, mode in AIR_TIMING_CASES}
+AIR_LAND_STATE = 0x017
+AIR_LAND_ACTION = 0x006
 
 
 @dataclass(frozen=True)
@@ -208,16 +247,22 @@ class Fighter:
     # 16 px beyond the fighter's own forward jump travel.
     close_approach_frames: int = 40
     into_approach_frames: int = 12
+    # Wait frames after jump/hop input so a late aerial button lands ~6 frames before touchdown.
+    late_jump_delay: int = 25
+    late_hop_delay: int = 21
 
 
 FIGHTERS = {
     0x30: Fighter("Guile", svc_table=19, opponent_approach_frames=19,
-                   close_approach_frames=40, into_approach_frames=12),
+                   close_approach_frames=40, into_approach_frames=12,
+                   late_jump_delay=25, late_hop_delay=21),
     0x31: Fighter("Dhalsim", svc_table=20, opponent_approach_frames=20,
-                   close_approach_frames=61, into_approach_frames=15),
+                   close_approach_frames=61, into_approach_frames=15,
+                   late_jump_delay=46, late_hop_delay=35),
     # With her SVC body box restored, stock Ash's C first connects at 24 approach frames.
     0x32: Fighter("Chun-Li", svc_table=18, opponent_approach_frames=24,
-                   close_approach_frames=37, into_approach_frames=8),
+                   close_approach_frames=37, into_approach_frames=8,
+                   late_jump_delay=26, late_hop_delay=23),
 }
 
 
@@ -621,9 +666,14 @@ class JumpReference:
 def jump_scenario(name):
     """(kind, direction) of a jump scenario name, or None. "up" is the neutral jump."""
     base = name[:-3] if name.endswith("-p2") else name
-    if base == "up" or base in AIR_SWITCH_CHORDS:
+    if base == "up":
         return "jump", "n"
-    kind, _, direction = base.split("-repress-", 1)[0].partition("-")
+    if "-repress-" in base:
+        head, _, tail = base.partition("-repress-")
+        if tail != "direction":
+            return None
+        base = head
+    kind, _, direction = base.partition("-")
     if kind in JUMP_KINDS and direction in JUMP_DIRECTIONS and base != "jump-n":
         return kind, direction
     return None
@@ -786,10 +836,257 @@ class NormalTarget:
 
 
 @dataclass(frozen=True)
+class AerialNormalTarget:
+    actions: dict                # jump kind -> (rise_action, fall_action)
+    durations: tuple[int, ...]   # the compiled script's step durations (the SVC frames)
+    damage: int                  # adapted KOF base damage
+    losses: dict                 # stock defence -> (least, most) HP one hit takes
+    active_step: int = 0         # first step index carrying an active attack box
+
+
+@dataclass(frozen=True)
 class NormalReference:
     targets: dict                # imported slot -> state -> NormalTarget
     defences: dict               # stock fighter -> +$2D defence
     rears: dict                  # stock fighter -> px its idle hurtboxes reach behind its centre
+    aerial_targets: dict = None  # imported slot -> state -> AerialNormalTarget
+
+
+def aerial_normal_scenario(name):
+    """(kind, direction, button, require_hit, timing_mode) of an aerial normal scenario, or None."""
+    base = name[:-3] if name.endswith("-p2") else name
+    if base in AIR_TIMING_SPEC:
+        kind, direction, button, mode = AIR_TIMING_SPEC[base]
+        return kind, direction, button, False, mode
+    if base in AIR_SWITCH_BUTTONS:
+        return "jump", "n", AIR_SWITCH_BUTTONS[base], False, "standard"
+    if "-repress-" in base:
+        head, _, button = base.partition("-repress-")
+        kind, _, direction = head.partition("-")
+        if kind in JUMP_KINDS and direction in JUMP_DIRECTIONS and button in NORMAL_BUTTONS and len(button) == 1:
+            return kind, direction, button, False, "standard"
+        return None
+    parts = base.split("-")
+    if len(parts) == 4 and parts[0] == "air" and parts[1] in JUMP_KINDS and parts[2] in JUMP_DIRECTIONS and parts[3] in NORMAL_BUTTONS and len(parts[3]) == 1:
+        return parts[1], parts[2], parts[3], False, "standard"
+    if len(parts) == 4 and parts[0] == "air" and parts[1] == "hit" and parts[2] in JUMP_DIRECTIONS and parts[3] in NORMAL_BUTTONS and len(parts[3]) == 1:
+        return "jump", parts[2], parts[3], True, "standard"
+    return None
+
+
+def aerial_normal_inputs(kind, direction, button, side_name, fighter, *, require_hit=False, mode="standard"):
+    prefix = "p2" if side_name == "P2" else ""
+    opp_prefix = "" if side_name == "P2" else "p2"
+    toward = "p2left" if side_name == "P2" else "right"
+    away = "p2right" if side_name == "P2" else "left"
+    opp_toward = "right" if side_name == "P2" else "p2left"
+    btn = prefix + button
+    held = {"n": "", "f": toward, "b": away}[direction]
+    up = "+".join(part for part in (prefix + "up", held) if part)
+    if mode == "early_prejump":
+        # Press the button on prejump frame +2 (while +$DF bit 3 is set) to verify instant-air launch.
+        room = ((18, away), (JUMP_SETTLE_FRAMES, "")) if direction == "f" else ()
+        return (*room, (2, up), (1, f"{up}+{btn}"), (5, up))
+    if mode == "early_hop":
+        # Tap hop, then press on the very first airborne frame (+6 after hop tap, rising).
+        room = ((18, away), (JUMP_SETTLE_FRAMES, "")) if direction == "f" else ()
+        return (*room, (1, up), (5, ""), (1, btn))
+    if mode == "late":
+        # Press ~6 frames before touchdown (falling, vy < 0) to verify the fall action and landing cut.
+        delay = fighter.late_hop_delay if kind == "hop" else fighter.late_jump_delay
+        return (*jump_inputs(kind, direction, side_name), (delay, ""), (1, btn))
+    if require_hit:
+        # Approach into the normal's measured horizontal/vertical reach, then normal-jump and press
+        # the button. Anti-air normals whose boxes stay above a standing opponent's head (Chun-Li
+        # neutral j.C y>=118 px, Dhalsim j.D y>=111 px) jump the opponent so contact happens midair.
+        if fighter.svc_table == 20:  # Dhalsim: 56f floaty jump, stretched reach (x=52..157 px)
+            if button == "d":
+                # Anti-air j.D (y_rel=111..145, x=111..157): Dhalsim descends to y~40 while opponent jumps.
+                setup = {
+                    "n": ((12, toward), (JUMP_SETTLE_FRAMES, "")),
+                    "f": ((28, away), (JUMP_SETTLE_FRAMES, "")),
+                    "b": ((55, toward), (JUMP_SETTLE_FRAMES, "")),
+                }[direction]
+                return (*setup, (8, up), (18, ""), (8, opp_prefix + "up"), (8, ""), (1, btn))
+            if direction == "f":
+                setup = {"a": (), "b": ((16, away), (JUMP_SETTLE_FRAMES, "")),
+                         "c": ((16, away), (JUMP_SETTLE_FRAMES, ""))}[button]
+                delay = 32 if button == "b" else 28
+                return (*setup, (8, up), (delay, ""), (1, btn))
+            approach = {"a": 42, "b": 20, "c": 20}[button] + (18 if direction == "b" else 0)
+            jump_chord = f"{up}+{opp_toward}" if direction == "b" else up
+            walk_opp = ((28, opp_toward),) if direction == "b" else ((28, ""),)
+            return ((approach, toward), (JUMP_SETTLE_FRAMES, ""), (8, jump_chord), *walk_opp, (1, btn))
+        if fighter.svc_table == 18:  # Chun-Li: neutral j.C is anti-air (y>=118 px); f/b j.C is high (y>=84 px)
+            if direction == "n" and button == "c":
+                # Anti-air neutral j.C (y_rel=118..130): Chun-Li descends to y~35 while opponent jumps.
+                return ((fighter.close_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""),
+                        (8, up), (6, ""), (8, opp_prefix + "up"), (4, ""), (1, btn))
+            if direction == "f":
+                delay = 22 if button == "c" else 16
+                return ((fighter.into_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""), (8, up), (delay, ""), (1, btn))
+            if direction == "b":
+                delay = 22 if button == "c" else 16
+                return ((fighter.close_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""),
+                        (8, f"{up}+{opp_toward}"), (delay, opp_toward), (1, f"{btn}+{opp_toward}"), (12, opp_toward))
+            return ((fighter.close_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""), (8, up), (16, ""), (1, btn))
+        # Guile
+        if direction == "f":
+            return ((fighter.into_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""), (8, up), (16, ""), (1, btn))
+        if direction == "b":
+            return ((fighter.close_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""),
+                    (8, f"{up}+{opp_toward}"), (16, opp_toward), (1, btn))
+        return ((fighter.close_approach_frames, toward), (JUMP_SETTLE_FRAMES, ""), (8, up), (16, ""), (1, btn))
+    base_jump = jump_inputs(kind, direction, side_name)
+    if kind == "hop":
+        delay = 7
+    elif kind == "hyperhop":
+        delay = 7 if direction == "n" else 2
+    else:
+        delay = 4
+    return (*base_jump, (delay, ""), (1, btn))
+
+
+def aerial_normal_scenarios(fighter):
+    for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+        for kind in JUMP_KINDS:
+            for direction in JUMP_DIRECTIONS:
+                for button in NORMAL_BUTTONS:
+                    yield Scenario(
+                        f"air-{kind}-{direction}-{button}{suffix}",
+                        aerial_normal_inputs(kind, direction, button, side_name, fighter),
+                    )
+        for direction in JUMP_DIRECTIONS:
+            for button in NORMAL_BUTTONS:
+                yield Scenario(
+                    f"air-hit-{direction}-{button}{suffix}",
+                    aerial_normal_inputs("jump", direction, button, side_name, fighter, require_hit=True),
+                )
+        for case_name, kind, direction, button, mode in AIR_TIMING_CASES:
+            yield Scenario(
+                f"{case_name}{suffix}",
+                aerial_normal_inputs(kind, direction, button, side_name, fighter, mode=mode),
+            )
+
+
+def assess_aerial_normal(name, trace, targets, defences, stock):
+    """The airborne button plays the measured aerial normal, hits for adapted damage when in reach, and lands."""
+    kind, direction, button, require_hit, mode = aerial_normal_scenario(name)
+    index = list(JUMP_DIRECTIONS).index(direction)
+    state = AERIAL_NORMAL_STATES[(direction, button)]
+    target = targets[state]
+    expected_air = JUMP_ROWS[kind][0] + index
+    rise_action, fall_action = target.actions[kind]
+    if mode in ("early_prejump", "early_hop"):
+        allowed_actions = {rise_action}
+    elif mode == "late":
+        allowed_actions = {fall_action}
+    else:
+        allowed_actions = {rise_action, fall_action}
+
+    before, *frames = trace
+    if any(row.state in (0x008, 0x009, 0x00A) and signed32(row.pos_y) >= ONE_PIXEL for row in frames):
+        return Result("FAIL", "airborne jump restarted before landing")
+
+    if mode == "early_prejump":
+        prejump_state = 0x008 + index
+        entry_idx = next((i for i, row in enumerate(frames) if row.state == prejump_state), None)
+        if entry_idx is None:
+            return Result("FAIL", f"never entered expected prejump state ${prejump_state:03X}")
+    else:
+        entry_idx = next((i for i, row in enumerate(frames) if row.state == expected_air), None)
+        if entry_idx is None:
+            return Result("FAIL", f"never entered expected jump air state ${expected_air:03X}")
+
+    entered = [i for i, row in enumerate(frames) if row.state == state]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames[entry_idx:]))
+        return Result("FAIL", f"{button.upper()} never entered ${state:03X} (states {seen})")
+    if entered[0] < entry_idx:
+        return Result("FAIL", f"entered ${state:03X} before jump start")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"${state:03X} was interrupted")
+
+    attack = [frames[i] for i in entered]
+    if max(signed32(row.pos_y) for row in attack) < ONE_PIXEL:
+        return Result("FAIL", f"${state:03X} never lifted off the ground")
+    actions_seen = list(dict.fromkeys(row.action for row in attack))
+    if len(actions_seen) != 1 or actions_seen[0] not in allowed_actions:
+        want = "/".join(f"${a:03X}" for a in sorted(allowed_actions))
+        got = ", ".join(f"${a:03X}" for a in actions_seen)
+        return Result("FAIL", f"${state:03X} played {got}, expected {want} for {kind} ({mode})")
+    action_played = actions_seen[0]
+
+    # Verify landing immediately after the aerial normal finishes at touchdown.
+    after_attack = frames[entered[-1] + 1:]
+    if len(after_attack) < stock.landing_frames + 1:
+        return Result("FAIL", f"${state:03X} did not land inside the probe")
+    landing = after_attack[:stock.landing_frames]
+    if any((row.state, row.action) != (AIR_LAND_STATE, AIR_LAND_ACTION) for row in landing):
+        got = [(f"${row.state:03X}", f"${row.action:03X}") for row in landing]
+        return Result("FAIL", f"landing after ${state:03X} was {got}, expected {stock.landing_frames}x $017/$006")
+    post_land = after_attack[stock.landing_frames:]
+    if post_land[0].state_action:
+        return Result("FAIL", f"landing went to ${post_land[0].state:03X}/${post_land[0].action:03X}, not Standing Idle")
+    if frames[-1].state_action:
+        return Result("FAIL", "fighter still out of Standing Idle at the recovery deadline")
+
+    # Verify opponent HP changes: single hit within the attack window with adapted damage.
+    changes = [(i, previous.opp_hp - row.opp_hp) for i, (previous, row) in enumerate(zip(trace, trace[1:]))
+               if row.opp_hp != previous.opp_hp]
+    hit = None
+    if changes:
+        if len(changes) != 1 or changes[0][1] <= 0:
+            return Result("FAIL", f"opponent HP changed {[loss for _, loss in changes]}, expected one hit")
+        hit_frame, loss = changes[0]
+        if not (entered[0] <= hit_frame <= entered[-1]):
+            return Result("FAIL", f"opponent HP dropped at frame {hit_frame}, outside ${state:03X} ({entered[0]}..{entered[-1]})")
+        low, high = target.losses[defences[before.opp_fighter]]
+        if not low <= loss <= high:
+            return Result("FAIL", f"hit took {loss} HP, expected {low}..{high} (base {target.damage})")
+        hit = hit_frame - entered[0]
+    elif require_hit:
+        return Result("FAIL", f"${state:03X} did not connect in {name}")
+
+    # Verify step durations up to touchdown (or hit). Landing may cut the last observed step short,
+    # and holding the last pose past the script end lengthens the final script step until touchdown.
+    groups, previous = [], None
+    for row in attack:
+        if groups and row.step == previous:
+            groups[-1] += 1
+        else:
+            groups.append(1)
+        previous = row.step
+    expected = list(target.durations)
+    if len(groups) > len(expected):
+        return Result("FAIL", f"${action_played:03X} played steps {groups}, expected prefix of {expected}")
+    if mode != "late" and hit is None and len(groups) <= target.active_step:
+        return Result("FAIL", f"${action_played:03X} cut off at step {len(groups)} before active step {target.active_step + 1}")
+    hit_step = None if hit is None else next((i for i, end in enumerate(accumulate(groups)) if end > hit), len(groups))
+    for number, (got, want) in enumerate(zip(groups, expected)):
+        is_last_observed = number == len(groups) - 1
+        if hit_step is not None and number >= hit_step:
+            # Hitstop freezes the step counter on the contact step (and may hold the last step until landing).
+            if number == hit_step and not (is_last_observed and len(groups) == len(expected)):
+                if got > want + NORMAL_HIT_STOP_MAX + NORMAL_TIMING_TOLERANCE:
+                    return Result("FAIL", f"${action_played:03X} hitstop step {number} lasted {got}f, expected <={want + NORMAL_HIT_STOP_MAX}")
+            continue
+        if is_last_observed:
+            if len(groups) < len(expected):
+                # Interrupted by landing before completing this step (allow +1 edge tolerance).
+                if got > want + NORMAL_TIMING_TOLERANCE:
+                    return Result("FAIL", f"${action_played:03X} step {number} lasted {got}f before landing, expected <={want}f")
+            else:
+                # Final script step may either be cut short by landing or held until touchdown.
+                pass
+        else:
+            edge = number == 0
+            if got != want and not (edge and abs(got - want) <= NORMAL_TIMING_TOLERANCE):
+                return Result("FAIL", f"${action_played:03X} played steps {groups}, expected prefix of {expected}")
+
+    contact = (f"HP {before.opp_hp}->{before.opp_hp - loss} (-{loss}) on ${before.opp_fighter:02X}"
+               if hit is not None else "whiff")
+    return Result("PASS", f"{kind}-{direction} ${state:03X}/${action_played:03X} steps {groups} -> $017 ({stock.landing_frames}f), {contact}")
 
 
 def normal_scenario(name):
@@ -1005,6 +1302,7 @@ def scenarios(fighter, *, mugen_run=None):
         Scenario("quick-shift", ((1, "down"), (1, "down+right"), (1, "right+b+c"))),
         Scenario("roll", ((1, "a+b"),)),
         *normal_scenarios(fighter),
+        *aerial_normal_scenarios(fighter),
         Scenario("hit", ((fighter.opponent_approach_frames, "p2left"), (1, "p2c"))),
         Scenario("ko-p1", ()),
         Scenario("ko-p2", ()),
@@ -1217,6 +1515,17 @@ def normal_references(program, stock_program):
                       if step['mask'] >> slot & 1 and box[0] & 0x7F < 0x20]
         return max(reach)
 
+    def first_active_step(animation):
+        boxes, frame_idx = {}, 0
+        for step in animation.steps:
+            if step.opcode == OP_BOX and step.box:
+                boxes[step.box.slot] = step.box
+            elif step.is_frame and step.flags:
+                if any(step.flags[0] >> slot & 1 and box.kind in SVC_ATTACK_KINDS for slot, box in boxes.items()):
+                    return frame_idx
+                frame_idx += 1
+        return 0
+
     try:
         rom = load_svc_rom(program)
         kof = stock_program.read_bytes()
@@ -1225,6 +1534,7 @@ def normal_references(program, stock_program):
                     for fighter in normal_attacks.ORIGINAL_IDS}
         rears = {fighter: rear(fighter) for fighter in normal_attacks.ORIGINAL_IDS}
         targets = {}
+        aerial_targets = {}
         for slot, config in FIGHTERS.items():
             fighter = extract_fighter(rom, config.svc_table, max_anim_id=0x80)
             damage = {row.state: row.kof_damage for row in normal_attacks.damage_table(rom, config.svc_table, stock)}
@@ -1237,9 +1547,26 @@ def normal_references(program, stock_program):
                                     near(fighter.animations[animation]))
                 for state, (action, animation) in normal_attacks.NORMALS.items()
             }
+            aerial_targets[slot] = {}
+            for state, (rise_anim, fall_anim) in SVC_AERIAL_NORMAL_ANIMS.items():
+                rise_durs = tuple(max(1, min(255, step.duration_frames or 1))
+                                  for step in fighter.animations[rise_anim].steps if step.is_frame)
+                fall_durs = tuple(max(1, min(255, step.duration_frames or 1))
+                                  for step in fighter.animations[fall_anim].steps if step.is_frame)
+                if rise_durs != fall_durs:
+                    raise ValueError(f"slot ${slot:02X} state ${state:03X}: rise ${rise_anim:02X} {rise_durs} != fall ${fall_anim:02X} {fall_durs}")
+                kof_dmg = damage[state]
+                aerial_targets[slot][state] = AerialNormalTarget(
+                    AERIAL_NORMAL_ACTIONS[state],
+                    rise_durs,
+                    kof_dmg,
+                    {defence: normal_attacks.kof_loss_range(kof_dmg, defence)
+                     for defence in set(defences.values())},
+                    active_step=first_active_step(fighter.animations[rise_anim]),
+                )
     except (IndexError, KeyError, StructError, ValueError) as error:
         raise ValueError(f"invalid SVC or stock program: {error}") from error
-    return NormalReference(targets, defences, rears)
+    return NormalReference(targets, defences, rears, aerial_targets)
 
 
 def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_speed, stock, jump=None,
@@ -1267,13 +1594,15 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
     script.write_text("".join(lines), encoding="ascii")
     log = out / "probe.tsv"
     normal = normal_scenario(scenario.name)
-    spec = normal_probe_spec(side_name) if normal else probe_spec(side_name)
+    aerial = aerial_normal_scenario(scenario.name)
+    use_normal_probe = bool(normal or aerial)
+    spec = normal_probe_spec(side_name) if use_normal_probe else probe_spec(side_name)
     run_native(script, tick + RECOVERY, [], out / "native",
                player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
                runner=clean_native_run, verify=False,
                environment={"KOF_NATIVE_PROBE": spec, "KOF_NATIVE_PROBE_LOG": str(log),
                             "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
-    reader = read_normal_frames if normal else read_frames
+    reader = read_normal_frames if use_normal_probe else read_frames
     trace = reader(log.read_text(encoding="ascii"), START - 1, tick + RECOVERY - 1)
     before = trace[0]
     if before.state_action or before.held or before.pos_y or before.active != side.objects[0]:
@@ -1290,6 +1619,8 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         raise ValueError("native input remained held after release")
     if normal:
         return assess_normal(scenario.name, trace, normals.targets[fighter], normals.defences, normals.rears)
+    if aerial:
+        return assess_aerial_normal(scenario.name, trace, normals.aerial_targets[fighter], normals.defences, stock)
     return assess(scenario.name, trace, crouch_reference, walk_speed=walk_speed, stock=stock, jump=jump,
                   mugen_run=mugen_run)
 
@@ -1325,13 +1656,13 @@ def main(argv=None):
         poses, walk_speeds, jumps = svc_references(program)
         normals = None
         chosen = args.scenario or [s.name for s in scenarios(FIGHTERS[0x30])]
-        if any(normal_scenario(name) for name in chosen):
+        if any(normal_scenario(name) or aerial_normal_scenario(name) for name in chosen):
             normals = normal_references(program, stock_program)
         ground_stock = jump_stock = None
         if any(name.partition("-")[0] in ("run", "backstep") for name in chosen):
             from kof_compiler import stock_ground_motion
             ground_stock = stock_ground_motion(stock_program.read_bytes())
-        if any(jump_scenario(name) for name in chosen):
+        if any(jump_scenario(name) or aerial_normal_scenario(name) for name in chosen):
             from kof_compiler import stock_jump_motion
             jump_stock = stock_jump_motion(stock_program.read_bytes())
         output.mkdir(parents=True, exist_ok=True)
@@ -1352,8 +1683,9 @@ def main(argv=None):
         fighter, scenario = job
         try:
             jumping = jump_scenario(scenario.name)
+            aerial = aerial_normal_scenario(scenario.name)
             return replay(fighter, scenario, setup[fighter], candidate, run_dir, poses[fighter], walk_speeds[fighter],
-                          jump_stock if jumping else ground_stock, jumps[fighter] if jumping else None,
+                          jump_stock if (jumping or aerial) else ground_stock, jumps[fighter] if jumping else None,
                           normals, mugen_run=mugen_spec(fighter))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             return Result("ERROR", str(error))

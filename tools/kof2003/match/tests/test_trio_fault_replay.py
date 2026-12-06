@@ -581,3 +581,132 @@ def test_a_close_normal_whose_boxes_start_past_the_opponent_must_whiff():
     # At a 50 px gap the opponent's body reaches 74 px out, so the same boxes must connect.
     assert assess_normal("normal-close-c", normal_capture(0x046, 0x082, (2, 3, 4), gap=50), targets, DEFENCES,
                          REARS).status == "FAIL"
+
+
+def test_every_fighter_has_every_aerial_normal_from_every_jump_on_both_sides():
+    from match.trio_fault_replay import (
+        AERIAL_NORMAL_STATES, AIR_TIMING_CASES, aerial_normal_scenario, aerial_normal_scenarios,
+    )
+
+    names = [scenario.name for scenario in aerial_normal_scenarios(FIGHTERS[0x30])]
+    assert len(names) == len(set(names)) == 2 * (4 * 3 * 4 + 3 * 4 + len(AIR_TIMING_CASES))
+    assert set(names) <= {scenario.name for scenario in scenarios(FIGHTERS[0x30])}
+    # Air switch chords and repress-with-attack regressions now require aerial normals;
+    # hop-b-repress-direction still requires the unchanged jump arc.
+    assert aerial_normal_scenario("up-bc") == ("jump", "n", "b", False, "standard")
+    assert aerial_normal_scenario("up-cd-p2") == ("jump", "n", "c", False, "standard")
+    assert aerial_normal_scenario("hop-b-repress-a") == ("hop", "b", "a", False, "standard")
+    assert aerial_normal_scenario("hyper-b-repress-b-p2") == ("hyper", "b", "b", False, "standard")
+    assert aerial_normal_scenario("air-early-n-b") == ("jump", "n", "b", False, "early_prejump")
+    assert aerial_normal_scenario("air-early-hop-f-a-p2") == ("hop", "f", "a", False, "early_hop")
+    assert aerial_normal_scenario("air-late-f-c") == ("jump", "f", "c", False, "late")
+    assert aerial_normal_scenario("air-late-hop-b-a-p2") == ("hop", "b", "a", False, "late")
+    assert aerial_normal_scenario("hop-b-repress-direction") is None
+    assert jump_scenario("hop-b-repress-direction") == ("hop", "b")
+    assert jump_scenario("up-bc") is None
+    assert jump_scenario("hop-b-repress-a") is None
+    assert [AERIAL_NORMAL_STATES[d, "a"] for d in ("n", "f", "b")] == [0x04C, 0x04D, 0x04E]
+    assert AERIAL_NORMAL_STATES["b", "d"] == 0x057
+
+
+def test_assess_aerial_normal_checks_jump_attack_landing_and_contact():
+    from match.trio_fault_replay import AerialNormalTarget, assess_aerial_normal
+
+    target = AerialNormalTarget(
+        actions={
+            "jump": (0x084, 0x085), "hop": (0x174, 0x175),
+            "hyperhop": (0x162, 0x162), "hyper": (0x156, 0x156),
+        },
+        durations=(4, 2, 6, 4, 2),
+        damage=10,
+        losses={10: (8, 9)},
+        active_step=2,
+    )
+    target_f = AerialNormalTarget(
+        actions={"jump": (0x086, 0x087), "hop": (0x176, 0x177), "hyperhop": (0x163, 0x163), "hyper": (0x157, 0x157)},
+        durations=(4, 2, 6, 4, 2),
+        damage=10,
+        losses={10: (8, 9)},
+        active_step=2,
+    )
+    targets = {0x052: target, 0x053: target_f}
+
+    def air_capture(*, kind="jump", prejump=0x008, air_override=None, include_air=True,
+                    attack_state=0x052, attack_action=0x084, attack_steps=(4, 2, 6, 4, 2),
+                    land_state=0x017, land_action=0x006, land_frames=3, hit=None, loss=0, restart=False):
+        air_state = air_override or {"jump": 0x00B, "hop": 0x00E, "hyperhop": 0x011, "hyper": 0x014}[kind]
+        air_action = {"jump": 0x004, "hop": 0x028, "hyperhop": 0x01C, "hyper": 0x010}[kind]
+        timeline = [(0, 0, 0, 0)] * 2
+        if kind in ("hyper", "hyperhop"):
+            timeline.append((0x004, 0x033, 1, 0))
+        timeline += [(prejump, 0x003, 1, 0)] * 3
+        if include_air:
+            timeline += [(0x00B, 0x003, 1, 0)] + [(air_state, air_action, 1, 20 << 16)] * 4
+        if restart:
+            timeline.append((0x008, 0x003, 1, 20 << 16))
+        for number, frames in enumerate(attack_steps):
+            timeline += [(attack_state, attack_action, number + 1, 16 << 16)] * frames
+        timeline += [(land_state, land_action, 1, 0)] * land_frames
+        timeline += [(0, 0, 0, 0)] * (126 - len(timeline))
+        rows, hp = [], 112
+        for tick, (st, ac, step, y) in enumerate(timeline):
+            if hit is not None and tick == hit:
+                hp -= loss
+            values = (255, 0x101080, 0, 0x30, (st << 16) | ac, 100 << 16, y,
+                      step, 0, 2, 0, 0, 140 << 16, 112, 0x05, hp)
+            rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+        return read_normal_frames("\n".join(rows), 0, 125)
+
+    assert assess_aerial_normal("air-jump-n-c", air_capture(), targets, DEFENCES, JUMP_STOCK).status == "PASS"
+    assert assess_aerial_normal("up-cd", air_capture(), targets, DEFENCES, JUMP_STOCK).status == "PASS"
+    # Landing interrupts the animation mid-swing (past active_step) still passes.
+    assert assess_aerial_normal("air-hop-n-c", air_capture(kind="hop", attack_action=0x174, attack_steps=(4, 2, 3)),
+                                targets, DEFENCES, JUMP_STOCK).status == "PASS"
+    # Standard whiff cut off before reaching active_step fails.
+    assert assess_aerial_normal("air-hop-n-c", air_capture(kind="hop", attack_action=0x174, attack_steps=(4, 1)),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    # Early prejump instant-air launches straight into rise action from prejump without entering jump-air first.
+    assert assess_aerial_normal(
+        "air-early-f-c",
+        air_capture(prejump=0x009, include_air=False, attack_state=0x053, attack_action=0x086, attack_steps=(4, 2, 6, 4, 12)),
+        targets, DEFENCES, JUMP_STOCK,
+    ).status == "PASS"
+    assert assess_aerial_normal(
+        "air-early-f-c",
+        air_capture(prejump=0x009, include_air=False, attack_state=0x053, attack_action=0x087, attack_steps=(4, 2, 6, 4, 12)),
+        targets, DEFENCES, JUMP_STOCK,
+    ).status == "FAIL"
+    # Late press must play the fall action and may be cut short by touchdown during startup.
+    assert assess_aerial_normal(
+        "air-late-f-c",
+        air_capture(prejump=0x009, air_override=0x00C, attack_state=0x053, attack_action=0x087, attack_steps=(4, 1)),
+        targets, DEFENCES, JUMP_STOCK,
+    ).status == "PASS"
+    assert assess_aerial_normal(
+        "air-late-f-c",
+        air_capture(prejump=0x009, air_override=0x00C, attack_state=0x053, attack_action=0x086, attack_steps=(4, 1)),
+        targets, DEFENCES, JUMP_STOCK,
+    ).status == "FAIL"
+    # Refused by guard (never enters $052) fails.
+    assert assess_aerial_normal("air-jump-n-c", air_capture(attack_state=0x00B, attack_action=0x004),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    # Wrong action for hop fails.
+    assert assess_aerial_normal("air-hop-n-c", air_capture(kind="hop", attack_action=0x084),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    # Airborne jump restart fails.
+    assert assess_aerial_normal("air-jump-n-c", air_capture(restart=True),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    # Missing landing recovery fails.
+    assert assess_aerial_normal("air-jump-n-c", air_capture(land_frames=0),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    # air-hit requires a single hit inside the attack window with adapted damage and bounded hitstop.
+    assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085, hit=16, loss=9),
+                                targets, DEFENCES, JUMP_STOCK).status == "PASS"
+    assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085, hit=3, loss=9),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085, hit=16, loss=3),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+    assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085, attack_steps=(4, 2, 40, 4, 2), hit=17, loss=9),
+                                targets, DEFENCES, JUMP_STOCK).status == "FAIL"

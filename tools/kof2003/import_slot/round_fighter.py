@@ -14,10 +14,10 @@ import svc_extract
 import svc_solo_slice as svc
 
 
-# Standing Idle, ground movement, Neutral Crouch, the four jumps, ground normals, tag
-# choreography and KO/team entry.
+# Standing Idle, ground movement, Neutral Crouch, the four jumps, ground and aerial normals,
+# tag choreography and KO/team entry.
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
-                          *normal_attacks.NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+                          *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
 
 
 def attack_sound_map(animation, move_sounds):
@@ -84,13 +84,16 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
     actions = {compiler.ACT_PUSHBOX_SET: ground.pushboxes}
     actions.update(jump_motion.compile_jump_actions(fighter, ground.jump))
+    actions.update(normal_attacks.compile_aerial_normal_actions(
+        fighter, ground.jump, ground.normals, attack_sound_map_fn=attack_sound_map,
+        move_sounds=move_sounds))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
         if state == 0x0DA:
             actions.update(compiler.compile_ko_action_scripts(fighter))
             continue
-        if state in jump_motion.JUMP_STATES:
+        if state in jump_motion.JUMP_STATES or state in normal_attacks.AERIAL_NORMALS:
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]

@@ -186,3 +186,70 @@ def test_svc_and_stock_normals_share_the_attack_index_layout():
             low, high = row.kof_range
             assert low <= row.kof_mean_loss <= high
             assert abs(row.kof_mean_loss / normals.KOF_MAX_HP - row.svc_mean_loss / normals.SVC_MAX_HP) < 0.01
+
+
+def test_aerial_normals_table_covers_all_twelve_states_and_seventy_two_actions():
+    assert normals.AERIAL_NORMAL_STATES == tuple(range(0x04C, 0x058))
+    all_actions = [action for spec in normals.AERIAL_NORMALS.values() for action in spec.actions]
+    assert len(all_actions) == len(set(all_actions)) == 72
+
+
+def test_hop_aerial_normal_uses_hop_hurtbox_kind_until_recovery():
+    fighter, anim = _attack_animation()
+    profile = compiler.AttackProfile(
+        index=14, kind=0x21, first=b'\x00\x03\x00\x00', startup=b'\x00\x03\x00\x00',
+        active=b'\x00\x23\x00\x00', recovery=b'\x00\x03\x20\x00', sound=0x7101,
+        active_hurt_kind=compiler.BOX_KIND_HURT_HOP,
+    )
+    script = compiler.compile_animation_to_step_script(
+        anim, fighter, 0x174, sound_map={}, stop_motion=False,
+        box_kinds=compiler.SVC_AIR_NORMAL_HURT_KINDS, attack=profile,
+    )
+    steps = svc.decode_script(script, 0)
+    # First/startup/active steps carry BOX_KIND_HURT_HOP ($07); recovery switches to BOX_KIND_HURT_AIR ($05).
+    assert steps[0]['boxes'][1][0] == compiler.BOX_KIND_HURT_HOP
+    assert steps[0]['boxes'][2][0] == compiler.BOX_KIND_HURT_HOP
+    assert steps[1]['boxes'][0][0] == 0x21 and steps[1]['boxes'][0][1] == 14
+    assert steps[3]['boxes'][1][0] == compiler.BOX_KIND_HURT_AIR
+    assert steps[3]['boxes'][2][0] == compiler.BOX_KIND_HURT_AIR
+
+
+def test_round_tables_install_every_aerial_normal_with_native_handler_and_arc_commands():
+    fighter = _synthetic_fighter()
+    state_blob, steps = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)
+    matrix = compiler.build_universal_state_matrix()
+    for state, spec_info in normals.AERIAL_NORMALS.items():
+        spec = matrix[state]
+        assert spec.status is compiler.MappingStatus.VERIFIED
+        assert list(spec.actions) == list(spec_info.actions)
+        assert list(spec.svc_anim_ids) == list(spec_info.svc_anims)
+        assert int.from_bytes(state_blob[4 * state:4 * state + 4], 'big') == compiler.H_CROUCH_JUMP_NOR
+        for action in spec_info.actions:
+            script = decode_action(steps, action)
+            profile = STOCK_NORMALS.profiles[action]
+            assert script[0]['flags'] == profile.first
+            assert script[0]['sound'] == profile.sound
+            expected_cmd = compiler.CMD_JUMP_ARC if spec_info.direction == 0 else compiler.CMD_JUMP_ARC_X
+            assert script[0]['command'] == expected_cmd
+            assert script[-1]['control_a'] & svc.END_HOLD
+
+
+@pytest.mark.skipif(not (SVC_PROGRAM.exists() and KOF_PROGRAM.exists()), reason='programs not found in private/')
+def test_svc_and_stock_aerial_normals_share_indices_and_hop_hurt_kind():
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    stock = normals.stock_normals(KOF_PROGRAM.read_bytes())
+    for state, spec_info in normals.AERIAL_NORMALS.items():
+        rise_anim, fall_anim = spec_info.svc_anims
+        assert normals.svc_attack_index(program, rise_anim) == normals.svc_attack_index(program, fall_anim)
+        expected_index = normals.svc_attack_index(program, rise_anim)
+        for action in spec_info.actions:
+            profile = stock.profiles[action]
+            assert profile.index == expected_index
+            if action in spec_info.hop_actions:
+                assert profile.active_hurt_kind == compiler.BOX_KIND_HURT_HOP
+            else:
+                assert profile.active_hurt_kind is None
+    for table in TRIO_TABLES:
+        rows = normals.damage_table(program, table, stock)
+        assert len(rows) == 24
+        assert {row.index for row in rows} == set(range(24))

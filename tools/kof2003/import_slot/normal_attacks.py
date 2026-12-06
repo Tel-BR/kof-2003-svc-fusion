@@ -25,6 +25,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, Iterable, Mapping, Sequence, Tuple
 
+import jump_motion
 import kof_compiler as compiler
 import relocate_action_tables as tables
 
@@ -40,6 +41,44 @@ NORMALS: Dict[int, Tuple[int, int]] = {
     0x04B: (compiler.ACT_CROUCH_D, 0x73),
 }
 NORMAL_STATES = tuple(NORMALS)
+
+
+@dataclass(frozen=True)
+class AerialNormalSpec:
+    """One KOF 2003 aerial normal state ($04C..$057) and its six action slots from $025CBE/$025D36."""
+    state: int
+    direction: int                  # 0 neutral, 1 forward, -1 back
+    svc_anims: Tuple[int, int]      # (rise, fall) SVC animation IDs from $0AF2D0/$0AF2E0/$0AF2F0
+    jump_rise: int
+    jump_fall: int
+    hop_rise: int
+    hop_fall: int
+    hhop: int
+    sjump: int
+
+    @property
+    def actions(self) -> Tuple[int, ...]:
+        return (self.jump_rise, self.jump_fall, self.hop_rise, self.hop_fall, self.hhop, self.sjump)
+
+    @property
+    def hop_actions(self) -> Tuple[int, int]:
+        return (self.hop_rise, self.hop_fall)
+
+
+AERIAL_NORMALS: Dict[int, AerialNormalSpec] = {
+    state: AerialNormalSpec(
+        state=state,
+        direction=dir_sign,
+        svc_anims=svc_anims,
+        jump_rise=acts[0], jump_fall=acts[1],
+        hop_rise=acts[2], hop_fall=acts[3],
+        hhop=acts[4], sjump=acts[5],
+    )
+    for state, _, _, dir_sign, _, svc_anims, acts in compiler.AERIAL_NORMAL_LAYOUT
+}
+AERIAL_NORMAL_STATES = tuple(AERIAL_NORMALS)
+AERIAL_NORMAL_ACTIONS = tuple(action for spec in AERIAL_NORMALS.values() for action in spec.actions)
+ALL_NORMAL_STATES = NORMAL_STATES + AERIAL_NORMAL_STATES
 
 SVC_FIRST_NORMAL = 0x50
 SVC_ATTACK_INDEX_TABLE = 0x019C7E
@@ -162,14 +201,16 @@ def _active_slots(step: dict, boxes: Dict[int, bytes]) -> set:
     return {slot for slot, box in boxes.items() if step['mask'] >> slot & 1 and box[0] & 0x7F >= 0x20}
 
 
-def _stock_profile(program: bytes, action: int) -> compiler.AttackProfile:
+def _stock_profile(program: bytes, action: int, *, aerial: bool = False) -> compiler.AttackProfile:
     """One vote per stock fighter: the flags of the first step of each phase.
 
     The flag bytes differ from fighter to fighter after the first step, so they take the most
-    common value; the attack kind, index and swing sound take a majority.
+    common value; the attack kind, index and swing sound take a majority. For aerial actions,
+    records `active_hurt_kind` when the stock active hurtbox kind differs from BOX_KIND_HURT_AIR
+    (short-hop normals use BOX_KIND_HURT_HOP = $07 before reverting to $05 on recovery).
     """
     phases = {'first': [], 'startup': [], 'active': [], 'recovery': []}
-    sounds, kinds, indices = [], [], []
+    sounds, kinds, indices, active_hurts = [], [], [], []
     for fighter in STOCK_FIGHTER_IDS:
         boxes: Dict[int, bytes] = {}
         seen, voted = False, set()
@@ -187,17 +228,29 @@ def _stock_profile(program: bytes, action: int) -> compiler.AttackProfile:
             if phase not in voted:
                 voted.add(phase)
                 phases[phase].append(step['flags'])
+                if aerial and phase in ('first', 'startup', 'active'):
+                    hurts = [boxes[slot][0] & 0x7F for slot in boxes
+                             if (step['mask'] >> slot & 1) and (boxes[slot][0] & 0x7F) < 0x20]
+                    if hurts:
+                        active_hurts.append(hurts[0])
     name = f'stock action ${action:03X}'
     flags = {phase: _mode(values, f'{name} {phase} flags') for phase, values in phases.items()}
+    active_hurt_kind = None
+    if aerial and active_hurts:
+        mode_hurt = _mode(active_hurts, f'{name} active hurtbox kind')
+        if mode_hurt != compiler.BOX_KIND_HURT_AIR:
+            active_hurt_kind = mode_hurt
     return compiler.AttackProfile(
         index=_majority(indices, f'{name} attack index'), kind=_majority(kinds, f'{name} attack kind'),
-        sound=_majority(sounds, f'{name} swing sound'), **flags)
+        sound=_majority(sounds, f'{name} swing sound'), active_hurt_kind=active_hurt_kind, **flags)
 
 
 def stock_normals(program: bytes) -> StockNormals:
-    """Read the stock majorities for the ground normals."""
+    """Read the stock majorities for the ground and aerial normals."""
     profiles = {action: _stock_profile(program, action) for action, _ in NORMALS.values()}
-    indices = sorted(profile.index for profile in profiles.values())
+    for action in AERIAL_NORMAL_ACTIONS:
+        profiles[action] = _stock_profile(program, action, aerial=True)
+    indices = sorted({profile.index for profile in profiles.values()})
     properties = {
         table: {index: _mode((program[table + 64 * fighter + index] for fighter in STOCK_FIGHTER_IDS),
                              f'table ${table:05X} index {index}')
@@ -249,7 +302,55 @@ def damage_table(svc_program: bytes, table: int, stock: StockNormals) -> Sequenc
         damage = adapted_damage(value, multiplier, stock.defence)
         rows.append(NormalDamage(state, action, index, value, svc_expected_loss(value, multiplier), damage,
                                  kof_expected_loss(damage, stock.defence), kof_loss_range(damage, stock.defence)))
+    for state, spec in AERIAL_NORMALS.items():
+        rise_anim, fall_anim = spec.svc_anims
+        index = svc_attack_index(svc_program, rise_anim)
+        if svc_attack_index(svc_program, fall_anim) != index:
+            raise ValueError(f'SVC aerial pair ${rise_anim:02X}/${fall_anim:02X} has mismatched attack indices')
+        for action in spec.actions:
+            if index != stock.profiles[action].index:
+                raise ValueError(f'SVC animation ${rise_anim:02X} attacks with index {index}, '
+                                 f'stock action ${action:03X} with {stock.profiles[action].index}')
+        value = svc_damage(svc_program, table, index)
+        damage = adapted_damage(value, multiplier, stock.defence)
+        rows.append(NormalDamage(state, spec.jump_rise, index, value, svc_expected_loss(value, multiplier), damage,
+                                 kof_expected_loss(damage, stock.defence), kof_loss_range(damage, stock.defence)))
     return rows
+
+
+def compile_aerial_normal_actions(fighter, stock_jump: compiler.StockJump, stock_normals_ref: StockNormals,
+                                  *, attack_sound_map_fn, move_sounds=None) -> Dict[int, bytes]:
+    """Compile all 72 aerial normal action scripts (states $04C..$057 x 6 jump-variant slots).
+
+    Each action carries its jump variant's launch/fall arc command on step 0 (matching stock
+    KOF 2003: $025C7A sets +$0E bit 4 so $01088C/$010FF0 skips it while already airborne and
+    executes it only on instant-air entry from prejump with +$DF bit 3 set).
+    """
+    kin = jump_motion.fighter_jump_kinematics(fighter, stock_jump)
+
+    actions: Dict[int, bytes] = {}
+    for spec in AERIAL_NORMALS.values():
+        rise_anim, fall_anim = spec.svc_anims
+        d = spec.direction
+        variants = (
+            (spec.jump_rise, rise_anim, jump_motion.arc_command(d * kin.walk, kin.jump.launch, kin.gravity)),
+            (spec.jump_fall, fall_anim, jump_motion.arc_command(d * kin.walk, stock_jump.fall_rise, kin.gravity)),
+            (spec.hop_rise, rise_anim, jump_motion.arc_command(d * kin.walk, kin.hop.launch, kin.hop_gravity)),
+            (spec.hop_fall, fall_anim, jump_motion.arc_command(d * kin.walk, stock_jump.fall_rise, kin.hop_gravity)),
+            (spec.hhop, rise_anim, jump_motion.arc_command(d * kin.hyper_walk, kin.hop.launch, kin.hop_gravity)),
+            (spec.sjump, rise_anim, jump_motion.arc_command(d * kin.hyper_walk, kin.jump.launch, kin.gravity)),
+        )
+        for action, anim_id, arc_cmd in variants:
+            animation = fighter.animations[anim_id]
+            actions[action] = compiler.compile_animation_to_step_script(
+                animation, fighter, action, loop=False,
+                sound_map=attack_sound_map_fn(animation, move_sounds),
+                stop_motion=False,
+                step_commands={0: arc_cmd},
+                box_kinds=compiler.SVC_AIR_NORMAL_HURT_KINDS,
+                attack=stock_normals_ref.profiles[action],
+            )
+    return actions
 
 
 def slot_rows(svc_program: bytes, table: int, stock: StockNormals) -> bytes:

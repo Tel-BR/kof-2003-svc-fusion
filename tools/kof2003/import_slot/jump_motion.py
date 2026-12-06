@@ -199,20 +199,19 @@ def _encode(frames: List[dict], commands: Mapping[int, Tuple[int, bytes]],
     return b''.join(S.encode_step(step) for step in steps)
 
 
-def _arc_command(speed: int, rise: int, gravity: int) -> Tuple[int, bytes]:
-    ay = gravity_operand(gravity)
-    if speed:
-        return C.CMD_JUMP_ARC_X, struct.pack('>hhh', speed, rise, ay)
-    return C.CMD_JUMP_ARC, struct.pack('>hh', rise, ay)
+@dataclass(frozen=True)
+class JumpKinematics:
+    """Resolved launch, gravity and horizontal speeds for a fighter's four KOF jump variants."""
+    jump: JumpPlan
+    hop: HopPlan
+    gravity: int
+    hop_gravity: int
+    walk: int
+    hyper_walk: int
 
 
-def _rows(matrix: Mapping[int, C.UniversalStateSpec], handlers) -> List[C.UniversalStateSpec]:
-    return [matrix[state] for state in JUMP_STATES if matrix[state].canonical_handler in handlers]
-
-
-def compile_jump_actions(fighter: E.FighterData, stock: C.StockJump) -> Dict[int, bytes]:
-    """Every prejump, air and landing action of KOF 2003's four jumps, from the donor's jump."""
-    matrix = C.build_universal_state_matrix(svc_table_id=fighter.table_id)
+def fighter_jump_kinematics(fighter: E.FighterData, stock: C.StockJump) -> JumpKinematics:
+    """Shared vertical and horizontal kinematics for jump actions and aerial normals."""
     gravity = fighter.jump_gravity
     jump = svc_jump_plan(fighter.jump_rise, gravity)
     hop_launch = jump.launch * C.HOP_RISE_RATIO[0] // C.HOP_RISE_RATIO[1]
@@ -225,6 +224,31 @@ def compile_jump_actions(fighter: E.FighterData, stock: C.StockJump) -> Dict[int
     hop = hop_plan(hop_launch, hop_gravity, stock.fall_rise)
     walk = C.walk_velocity(fighter)
     hyper_walk = walk * C.HYPER_SPEED_RATIO[0] // C.HYPER_SPEED_RATIO[1]
+    return JumpKinematics(jump=jump, hop=hop, gravity=gravity, hop_gravity=hop_gravity,
+                          walk=walk, hyper_walk=hyper_walk)
+
+
+def arc_command(speed: int, rise: int, gravity: int) -> Tuple[int, bytes]:
+    ay = gravity_operand(gravity)
+    if speed:
+        return C.CMD_JUMP_ARC_X, struct.pack('>hhh', speed, rise, ay)
+    return C.CMD_JUMP_ARC, struct.pack('>hh', rise, ay)
+
+
+_arc_command = arc_command
+
+
+def _rows(matrix: Mapping[int, C.UniversalStateSpec], handlers) -> List[C.UniversalStateSpec]:
+    return [matrix[state] for state in JUMP_STATES if matrix[state].canonical_handler in handlers]
+
+
+def compile_jump_actions(fighter: E.FighterData, stock: C.StockJump) -> Dict[int, bytes]:
+    """Every prejump, air and landing action of KOF 2003's four jumps, from the donor's jump."""
+    matrix = C.build_universal_state_matrix(svc_table_id=fighter.table_id)
+    kin = fighter_jump_kinematics(fighter, stock)
+    jump, hop = kin.jump, kin.hop
+    gravity, hop_gravity = kin.gravity, kin.hop_gravity
+    walk, hyper_walk = kin.walk, kin.hyper_walk
     svc_rise = jump.rise_frames + jump.turn_frames
     svc_fall = len(jump.arc.heights) - svc_rise
     actions: Dict[int, bytes] = {}

@@ -32,19 +32,35 @@ def pushbox_step(widths=(11, 12, 13, 14), kind=0x00, pose=(0x0000, 0, 0), durati
 PUSHBOX_SET = svc.encode_step(pushbox_step())
 STOCK_JUMP = StockJump(prejump_frames=5, landing_frames=2, takeoff_sound=0x1234, landing_sound=0x1235,
                       fall_rise=0, king_hop=(0x600, 0x8000))
-# Ground normals: SVC and KOF 2003 share the attack index layout (cA 0, fA 1, crA 5, ... crD 23);
-# kinds, flags, sounds, properties and close distances are invented.
+# Ground + aerial normals: SVC and KOF 2003 share the attack index layout (ground: 0,1,5, 6,7,11,
+# 12,13,17, 18,19,23; aerial: 2,3,4, 8,9,10, 14,15,16, 20,21,22); kinds, flags, sounds, properties
+# and close distances are invented.
 NORMAL_INDICES = (0, 1, 5, 6, 7, 11, 12, 13, 17, 18, 19, 23)
+AERIAL_NORMAL_INDICES = (2, 3, 4, 8, 9, 10, 14, 15, 16, 20, 21, 22)
+ALL_NORMAL_INDICES = tuple(range(24))
+_GROUND_PROFILES = {
+    action: AttackProfile(index=index, kind=0x20 + (number >= 6), first=bytes([0, 1, 0, number]),
+                          startup=bytes([0, 1, 0, 0]), active=bytes([1, 1, 2, 0]),
+                          recovery=bytes([0, 1, 4, 0]), sound=0x2340 + number)
+    for number, ((action, _), index) in enumerate(zip(normal_attacks.NORMALS.values(), NORMAL_INDICES))
+}
+_AERIAL_PROFILES = {
+    action: AttackProfile(
+        index=index, kind=0x20 + (number >= 6), first=bytes([0, 3, 0, 0]),
+        startup=bytes([0, 3, 0, 0]), active=bytes([0, 0x23, 0, 0]),
+        recovery=bytes([0, 3, 0x20, 0]), sound=0x2350 + (number >= 6),
+        active_hurt_kind=0x07 if action in spec.hop_actions else None,
+    )
+    for number, (spec, index) in enumerate(zip(normal_attacks.AERIAL_NORMALS.values(), AERIAL_NORMAL_INDICES))
+    for action in spec.actions
+}
 STOCK_NORMALS = normal_attacks.StockNormals(
-    profiles={action: AttackProfile(index=index, kind=0x20 + (number >= 6), first=bytes([0, 1, 0, number]),
-                                    startup=bytes([0, 1, 0, 0]), active=bytes([1, 1, 2, 0]),
-                                    recovery=bytes([0, 1, 4, 0]), sound=0x2340 + number)
-              for number, ((action, _), index) in enumerate(zip(normal_attacks.NORMALS.values(), NORMAL_INDICES))},
-    properties={table: {index: 3 + position for index in NORMAL_INDICES}
+    profiles={**_GROUND_PROFILES, **_AERIAL_PROFILES},
+    properties={table: {index: 3 + position for index in ALL_NORMAL_INDICES}
                 for position, (table, _) in enumerate(tables.TABLES)
                 if table not in (normal_attacks.DAMAGE, normal_attacks.ALT_DAMAGE)},
-    damage_offsets={index: 1 for index in NORMAL_INDICES},
-    wide={index: 9 for index in NORMAL_INDICES},
+    damage_offsets={index: 1 for index in ALL_NORMAL_INDICES},
+    wide={index: 9 for index in ALL_NORMAL_INDICES},
     defence=20,
     thresholds={fighter: bytes([40 + fighter % 7, 41, 42, 43]) for fighter in normal_attacks.ORIGINAL_IDS})
 # Jumps play stock KOF 2003's shared takeoff and landing effects (Basic Combat 04) and ground

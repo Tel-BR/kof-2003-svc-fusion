@@ -141,8 +141,8 @@ def test_round_tables_routes_installed_states_and_guards_unimplemented_states():
     for state_id, expected_pc in expected_installed.items():
         assert _handler_at(state_blob, state_id) == expected_pc, f'state ${state_id:03X}'
 
-    # Every other state (prejump $008, guard $029/$02C, roll $030, air normals $04C-$050,
-    # Quick Shift $061, and hits $0E8/$122) uses FALLBACK_HANDLER.
+    # Every other state (guard $029/$02C, roll $030, Quick Shift $061, and hits $0E8/$122)
+    # uses FALLBACK_HANDLER.
     for state_id in range(match.STATE_ENTRIES):
         if state_id not in expected_installed:
             assert _handler_at(state_blob, state_id) == stage_guard.FALLBACK_HANDLER, (

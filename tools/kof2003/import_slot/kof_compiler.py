@@ -90,6 +90,7 @@ BOX_KIND_PUSH      = 0x00   # every box of the stock universal pushbox set (Acti
 BOX_KIND_HURT_HIGH = 0x01   # head
 BOX_KIND_HURT_LOW  = 0x02   # body
 BOX_KIND_HURT_AIR  = 0x05   # the single hurt kind of every stock airborne jump action
+BOX_KIND_HURT_HOP  = 0x07   # stock short-hop aerial normal hurt kind during startup/active
 ATTACK_INDEX_DEFENSIVE = 0xFF
 
 # SVC box kind -> stock KOF 2003 kind, by context (Basic Combat 03). Kinds are mapped by the
@@ -111,6 +112,8 @@ STEP_SINGLE_HIT = 0x20
 # Jumping (Basic Combat 04): SVC's jump air animations carry only kind 1, and stock KOF 2003
 # airborne jump actions only kind 5. Prejump and landing stay on the ground kinds.
 SVC_AIR_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_AIR}
+# Aerial normals (Basic Combat 06): Chun-Li's aerial B and neutral C also carry SVC kind 2.
+SVC_AIR_NORMAL_HURT_KINDS: Dict[int, int] = {1: BOX_KIND_HURT_AIR, 2: BOX_KIND_HURT_AIR}
 # SVC's shared KO sequence ($11B/$11F/$135/$139/$148): each box has the geometry of stock
 # $19E-$1A0's box in the same place, under these stock kinds.
 SVC_KO_AIR_KINDS: Dict[int, int] = {23: 0x0E}          # fall and bounce
@@ -485,6 +488,46 @@ SVC_GROUND_MOTION_TABLES = (
     (0x0AF2A0, 0x029F92, (0x02A00E, 0x02A038, 0x02A110), 0x2D),
     (0x0AF2AC, 0x02A15C, (0x02A19E, 0x02A1C0, 0x02A1FA), 0x30),
 )
+# Shared SVC aerial normal tables ($0AF2D0 neutral, $0AF2E0 forward, $0AF2F0 back; 8 words each:
+# A/B/C/D rise/fall), their `lea table.l,a0` load sites in the three jump handlers, and the
+# eight `move.w (a0)/d16(a0),$72(a4)` sites inside $02A4FE (Basic Combat 06).
+SVC_AIR_NORMAL_TABLES = (
+    (0x0AF2D0, (0x028ED0, 0x028F12, 0x028F76), (0x52, 0x53, 0x5B, 0x5C, 0x64, 0x65, 0x6D, 0x6E)),
+    (0x0AF2E0, (0x02910E, 0x029150, 0x0291A4), (0x54, 0x55, 0x5D, 0x5E, 0x66, 0x67, 0x6F, 0x70)),
+    (0x0AF2F0, (0x02923C, 0x02927E, 0x0292EA), (0x56, 0x57, 0x5F, 0x60, 0x68, 0x69, 0x71, 0x72)),
+)
+SVC_AIR_NORMAL_SITES = (
+    0x02A518, 0x02A524, 0x02A53E, 0x02A54C,
+    0x02A566, 0x02A574, 0x02A58E, 0x02A59C,
+)
+# Canonical 12-state aerial normal layout ($04C..$057, A/B/C/D x Neutral/Forward/Backward).
+# Each entry is (state, button, dir_label, dir_sign, svc_table, (rise_anim, fall_anim),
+# (jump_rise, jump_fall, hop_rise, hop_fall, hhop, sjump)).
+_AIR_JUMP_RISE_ACTIONS = (
+    0x072, 0x074, 0x076, 0x07B, 0x07D, 0x07F,
+    0x084, 0x086, 0x088, 0x08D, 0x08F, 0x091,
+)
+AERIAL_NORMAL_LAYOUT = tuple(
+    (
+        0x04C + 3 * button_idx + dir_idx,
+        button,
+        dir_label,
+        dir_sign,
+        SVC_AIR_NORMAL_TABLES[dir_idx][0],
+        (SVC_AIR_NORMAL_TABLES[dir_idx][2][2 * button_idx],
+         SVC_AIR_NORMAL_TABLES[dir_idx][2][2 * button_idx + 1]),
+        (
+            _AIR_JUMP_RISE_ACTIONS[3 * button_idx + dir_idx],
+            _AIR_JUMP_RISE_ACTIONS[3 * button_idx + dir_idx] + 1,
+            0x168 + 2 * (3 * button_idx + dir_idx),
+            0x168 + 2 * (3 * button_idx + dir_idx) + 1,
+            0x15C + 3 * button_idx + dir_idx,
+            0x150 + 3 * button_idx + dir_idx,
+        ),
+    )
+    for button_idx, button in enumerate('ABCD')
+    for dir_idx, (dir_label, dir_sign) in enumerate((('Neutral', 0), ('Forward', 1), ('Backward', -1)))
+)
 # Shared SVC KO blow-away sequence table ($0AF5C4, 5 words) and the five engine instructions
 # that load each word from +$C2(a4) into +$72(a4) before calling $007146 (research 16 + MAME 0.289).
 SVC_KO_ANIMATION_TABLE = 0x0AF5C4
@@ -686,13 +729,15 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
             evidence=f'SVC normals dispatcher requests ${animation:02X} at '
                      f'${SVC_ENGINE_ANIMATION_SITES[animation]:06X} (Basic Combat 05)', **verified)
 
-    # 13. Airborne Normals ($04C..$05B - Handled by $025BDC indexing $025CBE/$025D36)
-    add(0x04C, 'Jump A (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_A_RISE, ACT_HOP_A_FALL, ACT_JUMP_A_NEUTRAL, ACT_JUMP_A_NEUTRAL_F, ACT_JUMP_A_FWD, ACT_JUMP_A_BACK], [0x66])
-    add(0x04D, 'Jump B (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_B_RISE, ACT_HOP_B_FALL, ACT_JUMP_B_NEUTRAL, ACT_JUMP_B_NEUTRAL_F, ACT_JUMP_B_FWD, ACT_JUMP_B_BACK], [0x6A])
-    add(0x04E, 'Jump C (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_C_RISE, ACT_HOP_C_FALL, ACT_JUMP_C_NEUTRAL, ACT_JUMP_C_NEUTRAL_F, ACT_JUMP_C_FWD, ACT_JUMP_C_BACK], [0x6B])
-    add(0x04F, 'Jump D (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_D_RISE, ACT_HOP_D_FALL, ACT_JUMP_D_NEUTRAL, ACT_JUMP_D_NEUTRAL_F, ACT_JUMP_D_FWD, ACT_JUMP_D_BACK], [0x6C])
-    add(0x050, 'Jump CD (Hop/Neutral/Fwd/Back)', H_CROUCH_JUMP_NOR, [ACT_HOP_CD_RISE, ACT_HOP_CD_FALL, ACT_JUMP_CD_NEUTRAL, ACT_JUMP_CD_NEUTRAL_F, ACT_JUMP_CD_FWD, ACT_JUMP_CD_BACK], [0x6B, 0x6C])
-    for s in range(0x051, 0x060):
+    # 13. Airborne Normals ($04C..$057 - Handled by $025BDC indexing $025CBE/$025D36)
+    # KOF 2003 dispatches $04C..$057 (A, B, C, D x Neutral, Forward, Backward) from INPUT_SCAN
+    # tables $024D46/$024D56/$024D66; each state selects 6 actions: jump rise/fall, hop rise/fall,
+    # hyper hop, and super jump (Basic Combat 06).
+    for state, button, direction, _, table, (rise_anim, fall_anim), acts in AERIAL_NORMAL_LAYOUT:
+        add(state, f'Jump {button} {direction}', H_CROUCH_JUMP_NOR, list(acts), [rise_anim, fall_anim],
+            evidence=f'SVC air normal table ${table:06X} requests ${rise_anim:02X}/${fall_anim:02X} '
+                     f'via $02A4FE (Basic Combat 06)', **verified)
+    for s in range(0x058, 0x060):
         add(s, f'Unused Jump Normal Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 14. Advanced Shift & Guard Cancel CD ($060..$06F)
@@ -1048,7 +1093,9 @@ class AttackProfile:
 
     `index` selects the attacker's row entries in the per-fighter property tables; the flags
     are the step flags of the first step, of the steps before the attack box counts, while it
-    counts and after it; `sound` is the swing sound of the first step.
+    counts and after it; `sound` is the swing sound of the first step. `active_hurt_kind` is
+    the stock hurtbox kind used during startup and active steps when it differs from recovery
+    (short-hop aerial normals use BOX_KIND_HURT_HOP = $07 before reverting to $05 on recovery).
     """
     index: int
     kind: int
@@ -1057,6 +1104,7 @@ class AttackProfile:
     active: bytes
     recovery: bytes
     sound: Optional[int]
+    active_hurt_kind: Optional[int] = None
 
 
 def box_kinds_for(action_id: int) -> Mapping[int, int]:
@@ -1225,6 +1273,22 @@ def compile_animation_to_step_script(
         active = current_boxes
         if fstep.flags is not None:
             active = {slot: box for slot, box in current_boxes.items() if fstep.flags[0] & (1 << slot)}
+        flags = bytes(4)
+        if attack is not None:
+            attacking = any(box[0] >= 0x20 for box in active.values())
+            in_recovery = not attacking and attacked
+            if idx == 0:
+                flags = attack.first
+            elif attacking:
+                flags = attack.active
+            else:
+                flags = attack.recovery if in_recovery else attack.startup
+            attacked |= attacking
+            if attack.active_hurt_kind is not None and not in_recovery:
+                active = {
+                    slot: (bytes([attack.active_hurt_kind]) + box[1:] if box[0] < 0x20 else box)
+                    for slot, box in active.items()
+                }
         box_mask = sum(1 << s for s in active)
         if attack is not None and fstep.flags is not None and fstep.flags[0] & SVC_FRAME_SINGLE_HIT:
             box_mask |= STEP_SINGLE_HIT
@@ -1260,17 +1324,6 @@ def compile_animation_to_step_script(
         elif idx == 0 and stop_motion:
             command = CMD_VELOCITY_ZERO
         pending_dx = 0
-
-        flags = bytes(4)
-        if attack is not None:
-            attacking = any(box[0] >= 0x20 for box in active.values())
-            if idx == 0:
-                flags = attack.first
-            elif attacking:
-                flags = attack.active
-            else:
-                flags = attack.recovery if attacked else attack.startup
-            attacked |= attacking
 
         step_dict = {
             'duration': duration,

@@ -73,7 +73,8 @@ def test_round_tables_refuse_an_unverified_state(monkeypatch):
 
 def test_unverified_states_are_listed_apart_from_verified_ones():
     unverified = compiler.unverified_states()
-    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006, *range(0x008, 0x023)):
+    for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006, *range(0x008, 0x023),
+                  *range(0x040, 0x04C), *range(0x04C, 0x058)):
         assert state not in unverified
     # Guard rows stay placeholders until Basic Combat remaps them to SVC_ENGINE_GUARD_SITES.
     for state in (0x029, 0x02A, 0x02B, 0x02C, 0x02D, 0x02E, 0x030, 0x061):
@@ -113,6 +114,16 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
             assert anim == first_anim + index
             expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
             assert [svc.word(rom, address + 2 * i) for i in range(len(expected))] == expected
+            engine.add(anim)
+    for table, load_sites, expected_anims in compiler.SVC_AIR_NORMAL_TABLES:
+        for site in load_sites:
+            # lea table.l,a0 = 0x41F9 <long table>
+            assert svc.word(rom, site) == 0x41F9 and svc.long(rom, site + 2) == table
+        for index, (anim, site) in enumerate(zip(expected_anims, compiler.SVC_AIR_NORMAL_SITES)):
+            offset = 2 * index
+            assert svc.word(rom, table + offset) == anim
+            expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
+            assert [svc.word(rom, site + 2 * i) for i in range(len(expected))] == expected
             engine.add(anim)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
