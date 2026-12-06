@@ -11,6 +11,9 @@ Controls:
 - Arrow keys (Up, Down, Left, Right):
   • In Crop Modes: Move crop by 1 px (Shift: 5 px)
   • In Color Edit: Left/Right adjusts active RGB slider (Shift: 5 steps), Up/Down switches R/G/B channel
+- Color Edit selection: click a swatch (or the sprite) to select one color; Ctrl+click adds or
+  removes it from the group. The HSB sliders shift hue, saturation and brightness of the whole
+  group from its starting colors; Apply keeps the adjustment, Cancel or Esc restores it.
 - 1 / 2 / 3 or PageUp / PageDown: Switch character (Guile, Dhalsim, Chun-Li)
 - Tab: Switch mode (Head Crop, Victory Crop, Order Crop, Color Edit)
 - Ctrl+S or Enter or Save button: Save current crop or the current fighter's private C/D palettes
@@ -48,6 +51,7 @@ from custom_palettes import (
     PALETTES_JSON,
 )
 from palette_library import PaletteLibrary
+from group_hsb import GroupAdjustment, HUE_LIMIT, LEVEL_LIMIT, is_neutral
 
 FIGHTERS = [
     ("guile", "Guile (Slot $30)"),
@@ -64,10 +68,15 @@ MODES = [
 
 
 class CropAdjusterApp(tk.Tk):
+    # Swatch borders: the focused swatch (RGB sliders), the rest of the group, unselected.
+    SWATCH_FOCUS = "#F59E0B"
+    SWATCH_GROUP = "#38BDF8"
+    SWATCH_IDLE = "#1E1E24"
+
     def __init__(self, *, assets_private: Path = PRIVATE, palette_storage: Path | None = None):
         super().__init__()
         self.title("KOF 2003 × SVC — Ajuste Interativo de Crops & Color Edit")
-        self.geometry("1060x760")
+        self.geometry("1060x820")
         self.minsize(860, 640)
         self.configure(bg="#1E1E24")
 
@@ -102,7 +111,10 @@ class CropAdjusterApp(tk.Tk):
             self.destroy()
             return
         self.active_color_variant = "C"   # 'A', 'B', 'C', 'D'
-        self.selected_color_idx = 1       # 1..15
+        self.selected_color_idx = 1       # 1..15, the swatch the RGB sliders edit
+        self.selected_indices = (1,)      # the swatch group the HSB sliders shift
+        self.group_adjustment = None      # GroupAdjustment while the HSB sliders are away from neutral
+        self.updating_hsb = False
         self.selected_rgb_channel = 0     # 0: R, 1: G, 2: B
         self.updating_sliders = False     # Guard against feedback loops
 
@@ -229,6 +241,7 @@ class CropAdjusterApp(tk.Tk):
         self.source_canvas = tk.Canvas(self.left_box, bg="#141418", highlightthickness=0)
         self.source_canvas.pack(fill=tk.BOTH, expand=True)
         self.source_canvas.bind("<Button-1>", self.on_source_canvas_click)
+        self.source_canvas.bind("<Control-Button-1>", lambda e: self.on_source_canvas_click(e, add=True))
 
         # Right panel: Previews & Info
         self.right_box = tk.LabelFrame(
@@ -387,21 +400,26 @@ class CropAdjusterApp(tk.Tk):
                 width=5,
                 height=2,
                 font=("Consolas", 8, "bold"),
-                relief=tk.SOLID,
-                bd=1,
+                relief=tk.FLAT,
+                bd=0,
+                highlightthickness=3,
+                highlightbackground=self.SWATCH_IDLE,
                 cursor="hand2",
             )
             box.grid(row=r_idx, column=c_idx, padx=3, pady=3, sticky="nsew")
             box.bind("<Button-1>", lambda e, idx=i: self.select_color_index(idx))
+            box.bind("<Control-Button-1>", lambda e, idx=i: self.select_color_index(idx, add=True))
             self.swatch_widgets.append(box)
 
         for col in range(5):
             self.swatches_frame.columnconfigure(col, weight=1)
 
+        self.build_group_hsb_box()
+
         # Color Detail & Sliders Box
         sliders_box = tk.LabelFrame(
             self.color_panel,
-            text=" Ajuste Neo Geo RGB555 (0 a 31) ",
+            text=" Ajuste fino de uma amostra — RGB555 (0 a 31) ",
             fg="#F59E0B",
             bg="#25252D",
             font=("Segoe UI", 9, "bold"),
@@ -475,12 +493,10 @@ class CropAdjusterApp(tk.Tk):
 
         # Instructions / Help box
         c_help_text = (
-            "Dicas do Color Edit:\n"
-            " • Clique direto no sprite ou na cartela para escolher a cor\n"
-            " • Setas Esquerda/Direita: Ajusta o slider ativo (Shift: 5)\n"
-            " • Setas Cima/Baixo: Alterna entre canais R, G e B\n"
-            " • C / D: Alterna edição entre Cor C e Cor D\n"
-            " • Enter ou Salvar: Grava as paletas C e D no disco (não publica no Ensaio)"
+            "Clique escolhe a cor; Ctrl+clique põe ou tira do grupo.\n"
+            "Setas ←/→ mudam o canal RGB (Shift: 5); ↑/↓ trocam o canal.\n"
+            "C / D trocam a paleta. Esc cancela o ajuste em grupo.\n"
+            "Enter grava C e D no disco (não publica no Ensaio)."
         )
         c_help_lbl = tk.Label(
             self.color_panel,
@@ -489,11 +505,69 @@ class CropAdjusterApp(tk.Tk):
             bg="#1E1E24",
             font=("Segoe UI", 9),
             justify=tk.LEFT,
+            anchor=tk.W,
+            wraplength=340,
             padx=8,
             pady=6,
             relief=tk.SUNKEN,
         )
         c_help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
+
+    def build_group_hsb_box(self):
+        """Hue / saturation / brightness sliders that shift the selected swatch group together."""
+        box = tk.LabelFrame(
+            self.color_panel,
+            text=" Ajuste em grupo — Matiz, Saturação, Brilho ",
+            fg=self.SWATCH_GROUP,
+            bg="#25252D",
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=4,
+        )
+        box.pack(fill=tk.X, pady=(0, 8))
+        self.group_label = tk.Label(box, fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 9), anchor=tk.W, justify=tk.LEFT)
+        self.group_label.pack(fill=tk.X)
+
+        grid = tk.Frame(box, bg="#25252D")
+        grid.pack(fill=tk.X)
+        self.hsb_value_labels = []
+        scales = []
+        for row, (title, limit, unit) in enumerate(
+            (("Matiz", HUE_LIMIT, "°"), ("Saturação", LEVEL_LIMIT, "%"), ("Brilho", LEVEL_LIMIT, "%"))
+        ):
+            tk.Label(grid, text=title, fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 9, "bold"), width=10, anchor=tk.W).grid(row=row, column=0, sticky="w")
+            value = tk.Label(grid, text=f"0{unit}", fg="#E0E0E0", bg="#25252D", font=("Consolas", 10, "bold"), width=5, anchor=tk.E)
+            value.grid(row=row, column=1, sticky="e")
+            scale = tk.Scale(
+                grid, from_=-limit, to=limit, orient=tk.HORIZONTAL, showvalue=0, resolution=1,
+                bg="#25252D", fg="#E0E0E0", activebackground=self.SWATCH_GROUP, highlightthickness=0,
+                command=self.on_group_hsb_moved,
+            )
+            scale.grid(row=row, column=2, sticky="ew", padx=(6, 0))
+            scale.bind("<Double-Button-1>", lambda e, s=scale: self.reset_one_hsb_slider(s))
+            self.hsb_value_labels.append((value, unit))
+            scales.append(scale)
+        grid.columnconfigure(2, weight=1)
+        self.scale_hue, self.scale_sat, self.scale_bri = scales
+        self.hsb_scales = tuple(scales)
+
+        self.group_strip = tk.Canvas(box, height=30, bg="#1E1E24", highlightthickness=0)
+        self.group_strip.pack(fill=tk.X, pady=(4, 2))
+
+        actions = tk.Frame(box, bg="#25252D")
+        actions.pack(fill=tk.X, pady=(2, 0))
+        self.btn_group_apply = tk.Button(
+            actions, text="✔ Aplicar", command=self.apply_group_adjustment, bg="#16A34A", fg="#FFFFFF",
+            disabledforeground="#6B7280", font=("Segoe UI", 9, "bold"), relief=tk.FLAT, padx=10, cursor="hand2",
+        )
+        self.btn_group_apply.pack(side=tk.LEFT)
+        self.btn_group_cancel = tk.Button(
+            actions, text="✖ Cancelar (Esc)", command=self.cancel_group_adjustment, bg="#374151", fg="#FFFFFF",
+            disabledforeground="#6B7280", font=("Segoe UI", 9), relief=tk.FLAT, padx=10, cursor="hand2",
+        )
+        self.btn_group_cancel.pack(side=tk.LEFT, padx=6)
+        self.group_state_label = tk.Label(actions, fg="#9CA3AF", bg="#25252D", font=("Segoe UI", 8), anchor=tk.W, justify=tk.LEFT, wraplength=150)
+        self.group_state_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
     def bind_keys(self):
         self.bind("<Left>", lambda e: self.on_arrow_key(-1, 0))
@@ -519,21 +593,34 @@ class CropAdjusterApp(tk.Tk):
         self.bind("<C>", lambda e: self.set_color_variant("C"))
         self.bind("<d>", lambda e: self.set_color_variant("D"))
         self.bind("<D>", lambda e: self.set_color_variant("D"))
+        self.bind("<Escape>", lambda e: self.cancel_group_adjustment())
 
     def on_fighter_selected(self, event=None):
-        self.current_fighter_idx = self.fighter_combo.current()
+        requested = self.fighter_combo.current()
+        if requested != self.current_fighter_idx and not self.resolve_pending_adjustment("trocar de lutador"):
+            self.fighter_combo.current(self.current_fighter_idx)
+            return
+        self.current_fighter_idx = requested
         self.refresh_display()
 
     def on_mode_changed(self):
-        self.current_mode = self.mode_var.get()
+        requested = self.mode_var.get()
+        if requested != self.current_mode and not self.resolve_pending_adjustment("sair do Color Edit"):
+            self.mode_var.set(self.current_mode)
+            return
+        self.current_mode = requested
         self.refresh_display()
 
     def cycle_fighter(self, direction: int):
+        if not self.resolve_pending_adjustment("trocar de lutador"):
+            return
         self.current_fighter_idx = (self.current_fighter_idx + direction) % len(FIGHTERS)
         self.fighter_combo.current(self.current_fighter_idx)
         self.refresh_display()
 
     def cycle_mode(self):
+        if not self.resolve_pending_adjustment("sair do Color Edit"):
+            return
         mode_keys = [k for k, _ in MODES]
         idx = (mode_keys.index(self.current_mode) + 1) % len(mode_keys)
         self.current_mode = mode_keys[idx]
@@ -578,7 +665,8 @@ class CropAdjusterApp(tk.Tk):
     def reset_current_mode(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         if self.current_mode == "color":
-            # Revert custom palettes from file
+            # Revert custom palettes from file; a pending group adjustment is dropped with them.
+            self.cancel_group_adjustment(quiet=True)
             try:
                 self.custom_store = self.read_saved_colors()
             except ValueError as exc:
@@ -599,6 +687,8 @@ class CropAdjusterApp(tk.Tk):
     # Color Edit Operations
     # -------------------------------------------------------------------------
     def open_palette_library(self):
+        if not self.resolve_pending_adjustment("abrir a biblioteca"):
+            return None
         return PaletteLibraryDialog(self, FIGHTERS[self.current_fighter_idx][0])
 
     def apply_library_palette(self, variant, words):
@@ -611,16 +701,27 @@ class CropAdjusterApp(tk.Tk):
         return self.palette_library.import_xi_guile(pack, frames, self.active_palettes["guile"]["A"])
 
     def on_color_variant_changed(self):
-        self.active_color_variant = self.color_variant_var.get()
-        # Enable or disable editing for native vs custom
-        is_custom = self.active_color_variant in ("C", "D")
-        state = tk.NORMAL if is_custom else tk.DISABLED
-        self.scale_r.config(state=state)
-        self.scale_g.config(state=state)
-        self.scale_b.config(state=state)
-        self.btn_copy_a.config(state=state)
-        self.btn_copy_b.config(state=state)
+        requested = self.color_variant_var.get()
+        if requested != self.active_color_variant and not self.resolve_pending_adjustment(f"abrir a paleta {requested}"):
+            self.color_variant_var.set(self.active_color_variant)
+            return
+        self.active_color_variant = requested
+        self.update_color_edit_states()
         self.refresh_display()
+
+    def update_color_edit_states(self):
+        """A and B are read-only; per-swatch RGB waits while a group adjustment is pending."""
+        is_custom = self.active_color_variant in ("C", "D")
+        pending = self.has_pending_adjustment()
+        rgb_state = tk.NORMAL if is_custom and not pending else tk.DISABLED
+        for scale in (self.scale_r, self.scale_g, self.scale_b):
+            scale.config(state=rgb_state)
+        custom_state = tk.NORMAL if is_custom else tk.DISABLED
+        for widget in (self.btn_copy_a, self.btn_copy_b, *self.hsb_scales):
+            widget.config(state=custom_state)
+        pending_state = tk.NORMAL if pending else tk.DISABLED
+        self.btn_group_apply.config(state=pending_state)
+        self.btn_group_cancel.config(state=pending_state)
 
     def set_color_variant(self, variant: str):
         if self.current_mode == "color" and variant in ("A", "B", "C", "D"):
@@ -631,21 +732,141 @@ class CropAdjusterApp(tk.Tk):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         if self.active_color_variant not in ("C", "D"):
             return
+        if not self.resolve_pending_adjustment(f"copiar a paleta {source_var}"):
+            return
         src_words = self.active_palettes[fighter_key][source_var]
         self.active_palettes[fighter_key][self.active_color_variant] = list(src_words)
         self.status_bar.config(text=f"Paleta {self.active_color_variant} copiada de {source_var} com sucesso!")
         self.refresh_display()
 
-    def select_color_index(self, idx: int):
-        if 1 <= idx <= 15:
-            self.selected_color_idx = idx
-            self.refresh_display()
+    def select_color_index(self, idx: int, add: bool = False):
+        """Click selects one swatch; Ctrl+click (add=True) adds it to the group or removes it."""
+        if not 1 <= idx <= 15:
+            return
+        current = self.selected_indices
+        if not add:
+            group, focus = (idx,), idx
+        elif idx not in current:
+            group, focus = tuple(sorted(current + (idx,))), idx
+        elif len(current) == 1:
+            return  # the group keeps at least one swatch
+        else:
+            group = tuple(i for i in current if i != idx)
+            focus = self.selected_color_idx if self.selected_color_idx != idx else group[-1]
+        if group != current and not self.resolve_pending_adjustment("mudar o grupo de cores"):
+            return
+        self.selected_indices, self.selected_color_idx = group, focus
+        self.refresh_display()
+
+    # -------------------------------------------------------------------------
+    # Group HSB adjustment
+    # -------------------------------------------------------------------------
+    def group_hsb_values(self) -> tuple[int, int, int]:
+        return tuple(int(float(scale.get())) for scale in self.hsb_scales)
+
+    def set_group_hsb(self, hue: int, saturation: int, brightness: int):
+        """Move the three group sliders at once, as dragging them would (used by tests and scripts)."""
+        self.updating_hsb = True
+        for scale, value in zip(self.hsb_scales, (hue, saturation, brightness)):
+            scale.set(value)
+        self.updating_hsb = False
+        self.on_group_hsb_moved()
+
+    def reset_one_hsb_slider(self, scale):
+        if str(scale.cget("state")) == tk.NORMAL:
+            scale.set(0)
+            self.on_group_hsb_moved()
+
+    def has_pending_adjustment(self) -> bool:
+        adjustment = self.group_adjustment
+        return adjustment is not None and not adjustment.is_neutral(*self.group_hsb_values())
+
+    def on_group_hsb_moved(self, _value=None):
+        # Read all three sliders: Tk may deliver a slider's command after it was reset in code.
+        if self.updating_hsb or self.current_mode != "color" or self.active_color_variant not in ("C", "D"):
+            return
+        values = self.group_hsb_values()
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        if self.group_adjustment is None:
+            if is_neutral(*values):
+                return
+            self.group_adjustment = GroupAdjustment(
+                self.active_palettes[fighter_key][self.active_color_variant], self.selected_indices
+            )
+        self.active_palettes[fighter_key][self.active_color_variant] = self.group_adjustment.preview(*values)
+        self.update_color_edit_states()
+        self.refresh_display_color_edit_fast()
+
+    def _zero_hsb_sliders(self):
+        self.updating_hsb = True
+        for scale in self.hsb_scales:
+            disabled = str(scale.cget("state")) == tk.DISABLED
+            if disabled:
+                scale.config(state=tk.NORMAL)
+            scale.set(0)
+            if disabled:
+                scale.config(state=tk.DISABLED)
+        self.updating_hsb = False
+
+    def apply_group_adjustment(self):
+        """Keep the adjusted colors in the open variant (in memory; Save writes them)."""
+        if self.group_adjustment is None:
+            return
+        count = len(self.group_adjustment.indices)
+        self.group_adjustment = None
+        self._zero_hsb_sliders()
+        self.update_color_edit_states()
+        self.status_bar.config(text=f"Ajuste em grupo aplicado a {colors_text(count)} da paleta {self.active_color_variant} (ainda não gravado: use Salvar).")
+        self.refresh_display_color_edit_fast()
+
+    def cancel_group_adjustment(self, quiet: bool = False):
+        """Restore the open variant to its colors at the start of the adjustment."""
+        adjustment = self.group_adjustment
+        self.group_adjustment = None
+        self._zero_hsb_sliders()
+        if adjustment is not None:
+            fighter_key = FIGHTERS[self.current_fighter_idx][0]
+            self.active_palettes[fighter_key][self.active_color_variant] = list(adjustment.baseline)
+            if not quiet:
+                self.status_bar.config(text="Ajuste em grupo cancelado: cores restauradas.")
+        self.update_color_edit_states()
+        if self.current_mode == "color" and not quiet:
+            self.refresh_display_color_edit_fast()
+
+    def resolve_pending_adjustment(self, action: str) -> bool:
+        """Before a context change: apply, discard or keep a pending group adjustment.
+
+        Returns False when the owner chose to keep adjusting, so the caller must not switch.
+        """
+        if not self.has_pending_adjustment():
+            if self.group_adjustment is not None:
+                self.cancel_group_adjustment(quiet=True)
+            return True
+        count = len(self.group_adjustment.indices)
+        answer = messagebox.askyesnocancel(
+            "Ajuste em grupo pendente",
+            f"Há um ajuste de matiz/saturação/brilho ainda não aplicado em {colors_text(count)} "
+            f"da paleta {self.active_color_variant}.\n\n"
+            f"Aplicar antes de {action}?\n\n"
+            "Sim: aplicar o ajuste\nNão: descartar o ajuste\nCancelar: continuar ajustando",
+            parent=self,
+        )
+        if answer is None:
+            return False
+        if answer:
+            self.apply_group_adjustment()
+        else:
+            self.cancel_group_adjustment()
+        return True
 
     def cycle_rgb_channel(self, step: int):
         self.selected_rgb_channel = (self.selected_rgb_channel + step) % 3
         self.refresh_color_sliders_ui()
 
     def nudge_active_slider(self, delta: int):
+        if self.has_pending_adjustment():
+            self.status_bar.config(text="Aplique ou cancele o ajuste em grupo antes de editar uma cor em RGB.")
+            return
         scales = [self.scale_r, self.scale_g, self.scale_b]
         active_scale = scales[self.selected_rgb_channel]
         cur_val = active_scale.get()
@@ -657,8 +878,9 @@ class CropAdjusterApp(tk.Tk):
         if self.updating_sliders:
             return
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        if self.active_color_variant not in ("C", "D"):
+        if self.active_color_variant not in ("C", "D") or self.has_pending_adjustment():
             return
+        self.group_adjustment = None  # a neutral group adjustment would start from stale colors
 
         words = self.active_palettes[fighter_key][self.active_color_variant]
         old_word = words[self.selected_color_idx]
@@ -678,7 +900,7 @@ class CropAdjusterApp(tk.Tk):
         # Fast partial refresh: update preview box and canvas without recreating entire panel
         self.refresh_display_color_edit_fast()
 
-    def on_source_canvas_click(self, event):
+    def on_source_canvas_click(self, event, add: bool = False):
         if self.current_mode != "color":
             return
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -692,8 +914,10 @@ class CropAdjusterApp(tk.Tk):
         if 0 <= px < idle.width and 0 <= py < idle.height:
             pixel_val = idle.getpixel((px, py))
             if 1 <= pixel_val <= 15:
-                self.select_color_index(pixel_val)
-                self.status_bar.config(text=f"Cor selecionada pelo clique no sprite: Índice #{pixel_val}")
+                before = self.selected_indices, self.selected_color_idx
+                self.select_color_index(pixel_val, add=add)
+                if (self.selected_indices, self.selected_color_idx) != before:
+                    self.status_bar.config(text=f"Cor do sprite: índice #{pixel_val}. Grupo: {self.group_text()}")
 
     # -------------------------------------------------------------------------
     # Display Refresh Logic
@@ -841,6 +1065,7 @@ class CropAdjusterApp(tk.Tk):
 
     def refresh_color_edit_view(self):
         """Full refresh for Color Edit mode: renders idle sprite with active palette and updates UI."""
+        self.update_color_edit_states()
         self.refresh_color_sprite_on_canvas()
         self.refresh_color_swatches()
         self.refresh_color_sliders_ui()
@@ -850,7 +1075,8 @@ class CropAdjusterApp(tk.Tk):
         idle = self.cached_idle[fighter_key]
         words = self.active_palettes[fighter_key][self.active_color_variant]
         scale = 3
-        self._src_photo = ImageTk.PhotoImage(color_preview(idle, words, scale), master=self)
+        self.color_preview_image = color_preview(idle, words, scale)
+        self._src_photo = ImageTk.PhotoImage(self.color_preview_image, master=self)
 
         self.source_canvas.delete("all")
         ox, oy = 30, 20
@@ -862,7 +1088,7 @@ class CropAdjusterApp(tk.Tk):
         else:
             info_header += " (KOF Extra — Totalmente Editável)"
         self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill="#4ADE80", anchor=tk.W, font=("Segoe UI", 9, "bold"))
-        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="💡 Clique em qualquer parte do sprite acima para selecionar a cor correspondente!", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="💡 Clique no sprite para escolher a cor; Ctrl+clique põe ou tira a cor do grupo.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
 
     def refresh_color_swatches(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -876,17 +1102,56 @@ class CropAdjusterApp(tk.Tk):
             luminance = 0.299 * r + 0.587 * g + 0.114 * b
             fg_color = "#000000" if luminance > 128 else "#FFFFFF"
 
-            is_selected = (i == self.selected_color_idx)
-            border_color = "#F59E0B" if is_selected else "#374151"
-            border_w = 3 if is_selected else 1
+            if i == self.selected_color_idx:
+                border_color, label = self.SWATCH_FOCUS, f"▶{i}"
+            elif i in self.selected_indices:
+                border_color, label = self.SWATCH_GROUP, f"✓{i}"
+            else:
+                border_color, label = self.SWATCH_IDLE, f"#{i}"
 
             box.config(
+                text=label,
                 bg=hex_color,
                 fg=fg_color,
                 highlightbackground=border_color,
                 highlightcolor=border_color,
-                highlightthickness=border_w,
             )
+        self.refresh_group_panel()
+
+    def group_text(self) -> str:
+        return ", ".join(f"#{i}" for i in self.selected_indices)
+
+    def refresh_group_panel(self):
+        """Group summary, slider values, before/after strip and the pending state."""
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        words = self.active_palettes[fighter_key][self.active_color_variant]
+        count = len(self.selected_indices)
+        self.group_label.config(
+            text=f"Grupo: {self.group_text()} ({colors_text(count)}) · Ctrl+clique põe ou tira"
+        )
+        for (label, unit), value in zip(self.hsb_value_labels, self.group_hsb_values()):
+            label.config(text=f"{value:+d}{unit}" if value else f"0{unit}")
+
+        adjustment = self.group_adjustment
+        before = adjustment.baseline if adjustment is not None else words
+        strip = self.group_strip
+        strip.delete("all")
+        width = max(strip.winfo_width(), 300)
+        cell = min(36, (width - 44) // max(count, 1))
+        strip.create_text(2, 8, text="antes", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 7))
+        strip.create_text(2, 22, text="agora", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 7))
+        for n, index in enumerate(self.selected_indices):
+            x = 40 + n * cell
+            strip.create_rectangle(x, 1, x + cell - 2, 14, fill=neogeo_to_hex(before[index]), outline="")
+            strip.create_rectangle(x, 16, x + cell - 2, 29, fill=neogeo_to_hex(words[index]), outline="")
+
+        if self.active_color_variant not in ("C", "D"):
+            text, color = "A e B são só para consulta.", "#9CA3AF"
+        elif self.has_pending_adjustment():
+            text, color = "Pendente: Aplicar ou Cancelar. O RGB volta depois.", self.SWATCH_FOCUS
+        else:
+            text, color = "Mova um controle para ajustar o grupo. Duplo clique zera.", "#9CA3AF"
+        self.group_state_label.config(text=text, fg=color)
 
     def refresh_color_sliders_ui(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -945,6 +1210,8 @@ class CropAdjusterApp(tk.Tk):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
 
         if self.current_mode == "color":
+            if not self.resolve_pending_adjustment("salvar"):
+                return
             try:
                 with lock_palette_file(self.custom_palette_path):
                     saved = self.read_saved_colors()
@@ -1004,6 +1271,10 @@ class CropAdjusterApp(tk.Tk):
             f"• Order crop X: {ox}{roms_msg}\n\n"
             "Você já pode abrir o Jogar-Ensaio.cmd para conferir!",
         )
+
+
+def colors_text(count: int) -> str:
+    return f"{count} {'cor' if count == 1 else 'cores'}"
 
 
 def color_preview(idle, words, scale):
