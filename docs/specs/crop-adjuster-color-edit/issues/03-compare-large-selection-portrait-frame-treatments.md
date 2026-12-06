@@ -1,7 +1,7 @@
 ---
 title: "Compare large Selection portrait frame treatments"
 triage: ready-for-human
-status: open
+status: closed
 touches: [docs]
 ---
 
@@ -19,9 +19,15 @@ Prepare a side-by-side comparison of the two frame treatments on the same crop. 
 
 ## Acceptance criteria
 
-- [ ] Compare both options using the same position and scale and a synthetic two-layer image crossing the 106 × 113 px inner frame and the outer bounds of the 112 × 128 px portrait.
-- [ ] Show the clipped option with artwork confined to the frame interior and the border visible. Show the overflow option with foreground art covering the border where they cross, the remaining border visible and the art clipped at the portrait's outer bounds.
-- [ ] Record the owner's choice and the relevant comparison evidence in the Resolution for ticket 04 to apply.
+- [x] Compare both options using the same position and scale and a synthetic two-layer image crossing the 106 × 113 px inner frame and the outer bounds of the 112 × 128 px portrait.
+- [x] Show the clipped option with artwork confined to the frame interior and the border visible. Show the overflow option with foreground art covering the border where they cross, the remaining border visible and the art clipped at the portrait's outer bounds.
+- [x] Record the owner's choice and the relevant comparison evidence in the Resolution for ticket 04 to apply.
+
+## Resolution / Resolução
+
+**Owner choice, 2026-12-06: Option 1, clip inside the frame.** In the Crop Adjuster preview and on the Selection screen, the artwork shows only inside the 106 × 113 px inner frame, and the border stays whole. Ticket 04 applies this treatment. Evidence: a synthetic two-layer comparison at the same position and scale, `private/work/crop-adjuster-frame-compare/molduras-lado-a-lado.png` (script `compare.py` beside it); the frame drawn there is a stand-in, not the game's border art.
+
+_**Escolha do dono em 06/12/2026: Opção 1, recortar por dentro da moldura.** No Ajustador de Recorte e na Seleção a arte aparece só dentro da moldura interna de 106 × 113 px, com a borda inteira. O ticket 04 aplica esse tratamento. Evidência: a comparação sintética de duas camadas em `private/work/crop-adjuster-frame-compare/`; a moldura desenhada ali é só referência._
 
 ## Português (Brasil)
 

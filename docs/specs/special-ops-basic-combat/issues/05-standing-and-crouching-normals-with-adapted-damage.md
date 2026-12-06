@@ -1,7 +1,7 @@
 ---
 title: "Standing and crouching normals with adapted damage"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -45,6 +45,16 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado com hitbox e hurtbox sobrepostas mostrando início, contato e recuperação, mais a tabela de dano. Clipes em `private/`._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Resolution / Resolução
+
+**Closed by the owner on 2026-12-06.** The standing and crouching normals are installed in `cand-normals` (two builds, 20 identical ROM hashes, `271-pd.bin` SHA-256 `41c10823f1878ab35c0b7c3855f231cd28c6227a47c090dd0eecf4bc8a666e52`), with the displacement and upright-pose fixes from the 2026-12-05 comment. The acceptance boxes above were not ticked one by one: closure is the owner's call.
+
+**Known issue, deferred.** One bug remains with Chun-Li's C. It is very hard to reproduce, so it is not being chased now. It is handled only if it shows up again in play, and then it gets its own ticket. Not yet recorded here: the T/E/R/I stage counts and the damage table.
+
+_**Encerrado pelo dono em 06/12/2026.** Os normais em pé e agachados estão instalados no `cand-normals` (duas montagens, 20 hashes iguais), com as correções de deslocamento e de poses desviradas do comentário de 05/12. Os critérios acima não foram marcados um a um: o encerramento é decisão do dono._
+
+_**Problema conhecido, adiado.** Resta um bug no C da Chun-Li, muito difícil de reproduzir, que não será perseguido agora. Só será tratado se voltar a aparecer no jogo, e então ganha ticket próprio. Ainda sem registro aqui: as contagens T/E/R/I e a tabela de dano._
 
 ## Comments
 
