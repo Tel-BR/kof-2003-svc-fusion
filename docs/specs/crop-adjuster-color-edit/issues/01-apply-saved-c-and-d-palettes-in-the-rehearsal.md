@@ -2,6 +2,7 @@
 title: "Apply saved C and D palettes in the Rehearsal"
 triage: ready-for-agent
 status: open
+assignee: claude
 touches: [rehearsal, program-rom, import-tools]
 ---
 

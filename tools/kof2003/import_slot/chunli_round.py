@@ -7,18 +7,21 @@ import kof_compiler
 import round_fighter
 
 
+FIGHTER = 'chunli'                   # Color Edit's name for this fighter
 SLOT = 0x32
+SVC_TABLE = 18
 
 
-def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground):
+def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, palettes=None):
+    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
     pairs = {index: tuple(svc_dir / f'269-c{number}r.c{number}' for number in numbers)
              for index, numbers in ((1, (3, 4)), (2, (5, 6)))}
     round_fighter.prepare_round(
-        program, pairs, existing_roms, output, slot=SLOT, table=18, intro_animation=352,
+        program, pairs, existing_roms, output, slot=SLOT, table=SVC_TABLE, intro_animation=352,
         fixed=0x5C000, bank=0x700000, steps_at=0x709000, palette_index=0x7280,
         tile_shift=0x50000, voice_step=5, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
-        ground=ground)
+        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER))
 
 
 if __name__ == '__main__':

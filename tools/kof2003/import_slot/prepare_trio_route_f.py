@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import chunli_round
+import custom_palettes
 import dhalsim_round
 import guile_round
 import kof_compiler
@@ -53,6 +54,10 @@ def verify_stock_sound(files):
 
 
 def prepare(args):
+    # One snapshot of the saved Color Edit palettes for the whole candidate (args.snapshot when the
+    # caller already read it); an invalid store stops here, before anything is written.
+    palettes, _ = getattr(args, 'snapshot', None) or custom_palettes.read_saved_palettes(
+        getattr(args, 'palettes', None))
     selection = prepare_route_f.private_path(args.selection)
     stock = prepare_route_f.private_path(args.stock)
     svc_dir = prepare_route_f.private_path(args.svc_dir)
@@ -86,9 +91,12 @@ def prepare(args):
         stage = Path(temporary)
         guile, dhalsim, chunli = (stage / fighter for fighter in ('guile', 'dhalsim', 'chunli'))
         c5, c6 = (svc_dir / name for name in ('269-c5r.c5', '269-c6r.c6'))
-        guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced, ground=ground)
-        dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground)
-        chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground)
+        guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced, ground=ground,
+                            palettes=palettes)
+        dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground,
+                              palettes=palettes)
+        chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground,
+                             palettes=palettes)
         program, s1 = match_hud.install_hud(base_program, selection_files[FIX].read_bytes())
         program, _ = match_install.prepare_trio(program, [
             folder / 'declaration.json' for folder in (guile, dhalsim, chunli)
@@ -126,13 +134,25 @@ def main():
     for name in ('selection', 'stock', 'svc-dir', 'svc-program', 'output'):
         parser.add_argument(f'--{name}', type=Path, required=True)
     parser.add_argument('--unvoiced', action='store_true', help='build the stock-audio replay control')
+    parser.add_argument('--palettes', type=Path, default=custom_palettes.PALETTES_JSON,
+                        help="saved Color Edit C/D palettes (default: the editor's private store)")
+    args = parser.parse_args()
     try:
-        output = prepare(parser.parse_args())
+        args.snapshot = saved, store_sha256 = custom_palettes.read_saved_palettes(args.palettes)
+        output = prepare(args)
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f'Cannot prepare trio: {error}\n')
     for name, sha256 in STOCK_SOUND.items():
         print(f'{name} stock SHA-256 {sha256}')
     print(f'68000 sound table at $016CC2 matches stock byte for byte ({STOCK_TABLE_SHA256})')
+    if store_sha256 is None:
+        print(f'Saved C/D palettes: none at {args.palettes}; every variant keeps the generated colours')
+    else:
+        print(f'Saved C/D palettes: {args.palettes} SHA-256 {store_sha256}')
+    for fighter in (guile_round.FIGHTER, dhalsim_round.FIGHTER, chunli_round.FIGHTER):
+        variants = saved.get(fighter, {})
+        print(f'  {fighter}: ' + ', '.join(
+            f"{name} {'saved' if name in variants else 'generated'}" for name in custom_palettes.SAVED_VARIANTS))
     print(f'Prepared {output}')
 
 
