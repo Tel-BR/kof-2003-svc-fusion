@@ -37,9 +37,10 @@ def test_neogeo_to_rgb24_and_hex():
     w_white = rgb5_to_neogeo(31, 31, 31)
     assert neogeo_to_rgb24(w_white) == (255, 255, 255)
     assert neogeo_to_hex(w_white) == "#FFFFFF"
+    assert neogeo_to_rgb24(0xFFFF) == (250, 250, 250)
 
     # Pure black (0, 0, 0)
-    w_black = rgb5_to_neogeo(0, 0, 0)
+    w_black = rgb5_to_neogeo(0, 0, 0, dark=1)
     assert neogeo_to_rgb24(w_black) == (0, 0, 0)
     assert neogeo_to_hex(w_black) == "#000000"
 
@@ -67,7 +68,7 @@ def test_load_and_save_custom_palettes():
 def test_words_to_rgb_flat():
     words = [rgb5_to_neogeo(0, 0, 0), rgb5_to_neogeo(31, 0, 0)]
     flat = words_to_rgb_flat(words)
-    assert flat == [0, 0, 0, 255, 0, 0]
+    assert flat == [4, 4, 4, 255, 4, 4]
 
 
 def test_get_fighter_all_palettes_fallback():

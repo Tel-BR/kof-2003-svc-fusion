@@ -13,16 +13,17 @@ Controls:
   • In Color Edit: Left/Right adjusts active RGB slider (Shift: 5 steps), Up/Down switches R/G/B channel
 - 1 / 2 / 3 or PageUp / PageDown: Switch character (Guile, Dhalsim, Chun-Li)
 - Tab: Switch mode (Head Crop, Victory Crop, Order Crop, Color Edit)
-- Ctrl+S or Enter or Save button: Write updated values to selection_<fighter>.py or custom_palettes.json
+- Ctrl+S or Enter or Save button: Save current crop or the current fighter's private C/D palettes
 """
 from __future__ import annotations
 
+import argparse
 import importlib
 from pathlib import Path
 import re
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -32,7 +33,7 @@ PRIVATE = ROOT / "private"
 sys.path.insert(0, str(HERE))
 
 from svc_extract import load_svc_rom
-from selection_source import render_idle, render_frame, _aligned_crop, PALETTE_BASE
+from selection_source import render_idle, render_idle_frames, render_frame, _aligned_crop, PALETTE_BASE
 from selection_theme import get_theme, style_grid_cell, style_portrait_layers, style_order_layers, neogeo_to_rgb
 from custom_palettes import (
     rgb5_to_neogeo,
@@ -40,10 +41,12 @@ from custom_palettes import (
     neogeo_to_rgb24,
     neogeo_to_hex,
     words_to_rgb_flat,
+    lock_palette_file,
     load_custom_palettes,
     save_custom_palettes,
     get_fighter_all_palettes,
 )
+from palette_library import PaletteLibrary
 
 FIGHTERS = [
     ("guile", "Guile (Slot $30)"),
@@ -60,15 +63,17 @@ MODES = [
 
 
 class CropAdjusterApp(tk.Tk):
-    def __init__(self):
+    def __init__(self, *, assets_private: Path = PRIVATE, palette_storage: Path | None = None):
         super().__init__()
         self.title("KOF 2003 × SVC — Ajuste Interativo de Crops & Color Edit")
         self.geometry("1060x760")
         self.minsize(860, 640)
         self.configure(bg="#1E1E24")
 
-        self.program_path = PRIVATE / "work/decryption-mame/results/svc-program-mame/maincpu.bin"
-        self.graphics_path = PRIVATE / "work/decryption-mame/results/svc-assets-mame/sprites.bin"
+        self.assets_private = assets_private
+        results = assets_private / "work/decryption-mame/results"
+        self.program_path = results / "svc-program-mame/maincpu.bin"
+        self.graphics_path = results / "svc-assets-mame/sprites.bin"
 
         if not self.program_path.exists() or not self.graphics_path.exists():
             messagebox.showerror(
@@ -86,7 +91,15 @@ class CropAdjusterApp(tk.Tk):
         self.current_mode = "head"  # 'head', 'victory', 'order', 'color'
 
         # Color edit state
-        self.custom_store = load_custom_palettes()
+        storage = palette_storage or PRIVATE / "color-edit"
+        self.custom_palette_path = storage / "custom_palettes.json"
+        self.palette_library = PaletteLibrary(storage / "palette-library.json")
+        try:
+            self.custom_store = self.read_saved_colors()
+        except ValueError as exc:
+            messagebox.showerror("Paletas C e D", str(exc), parent=self)
+            self.destroy()
+            return
         self.active_color_variant = "C"   # 'A', 'B', 'C', 'D'
         self.selected_color_idx = 1       # 1..15
         self.selected_rgb_channel = 0     # 0: R, 1: G, 2: B
@@ -102,6 +115,11 @@ class CropAdjusterApp(tk.Tk):
         self.build_ui()
         self.bind_keys()
         self.refresh_display()
+
+    def read_saved_colors(self):
+        if self.custom_palette_path.exists():
+            return load_custom_palettes(self.custom_palette_path, strict=True)
+        return load_custom_palettes(strict=True)
 
     def load_all_fighters(self):
         for key, label in FIGHTERS:
@@ -161,7 +179,7 @@ class CropAdjusterApp(tk.Tk):
         self.fighter_combo.pack(side=tk.LEFT, padx=(0, 16))
 
         tk.Label(toolbar, text="Modo de Ajuste:", fg="#E0E0E0", bg="#2A2A32", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.mode_var = tk.StringVar(value="head")
+        self.mode_var = tk.StringVar(master=self, value="head")
         for mode_key, mode_label in MODES:
             rb = tk.Radiobutton(
                 toolbar,
@@ -293,7 +311,7 @@ class CropAdjusterApp(tk.Tk):
         var_subframe = tk.Frame(v_frame, bg="#25252D")
         var_subframe.pack(fill=tk.X)
 
-        self.color_variant_var = tk.StringVar(value="C")
+        self.color_variant_var = tk.StringVar(master=self, value="C")
         for v_code, v_title in [("A", "A (SVC)"), ("B", "B (SVC)"), ("C", "C (KOF)"), ("D", "D (KOF)")]:
             rb = tk.Radiobutton(
                 var_subframe,
@@ -341,6 +359,11 @@ class CropAdjusterApp(tk.Tk):
             cursor="hand2",
         )
         self.btn_copy_b.pack(side=tk.LEFT, padx=4)
+        tk.Button(
+            copy_frame, text="Biblioteca de paletas…", command=self.open_palette_library,
+            bg="#374151", fg="#FFFFFF", font=("Segoe UI", 8),
+            relief=tk.FLAT, padx=6, pady=2, cursor="hand2",
+        ).pack(side=tk.LEFT, padx=4)
 
         # Swatches grid title
         tk.Label(
@@ -557,7 +580,11 @@ class CropAdjusterApp(tk.Tk):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         if self.current_mode == "color":
             # Revert custom palettes from file
-            self.custom_store = load_custom_palettes()
+            try:
+                self.custom_store = self.read_saved_colors()
+            except ValueError as exc:
+                messagebox.showerror("Paletas C e D", str(exc), parent=self)
+                return
             self.active_palettes[fighter_key] = get_fighter_all_palettes(
                 fighter_key, self.svc_prog, self.profiles[fighter_key]["svc_table"], self.custom_store
             )
@@ -572,6 +599,18 @@ class CropAdjusterApp(tk.Tk):
     # -------------------------------------------------------------------------
     # Color Edit Operations
     # -------------------------------------------------------------------------
+    def open_palette_library(self):
+        return PaletteLibraryDialog(self, FIGHTERS[self.current_fighter_idx][0])
+
+    def apply_library_palette(self, variant, words):
+        fighter = FIGHTERS[self.current_fighter_idx][0]
+        self.active_palettes[fighter][variant] = list(words)
+        self.set_color_variant(variant)
+
+    def import_xi_guile_palettes(self, pack):
+        frames = render_idle_frames(self.svc_prog, self.svc_gfx, self.profiles["guile"]["svc_table"])
+        return self.palette_library.import_xi_guile(pack, frames, self.active_palettes["guile"]["A"])
+
     def on_color_variant_changed(self):
         self.active_color_variant = self.color_variant_var.get()
         # Enable or disable editing for native vs custom
@@ -700,7 +739,7 @@ class CropAdjusterApp(tk.Tk):
             idle.putpalette(full_rgb)
 
             disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
-            self._src_photo = ImageTk.PhotoImage(disp)
+            self._src_photo = ImageTk.PhotoImage(disp, master=self)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             x, y, w, h = profile["head_crop"]
@@ -725,7 +764,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (ox, 0), rgba)
 
             disp = comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST)
-            self._src_photo = ImageTk.PhotoImage(disp)
+            self._src_photo = ImageTk.PhotoImage(disp, master=self)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             crop_x = profile["victory_crop_x"] if self.current_mode == "victory" else profile["order_crop_x"]
@@ -754,7 +793,7 @@ class CropAdjusterApp(tk.Tk):
             styled_cell.putpalette(preview_rgb)
             zoom = 8
             disp_cell = styled_cell.convert("RGBA").resize((24 * zoom, 16 * zoom), Image.NEAREST)
-            self._cell_photo = ImageTk.PhotoImage(disp_cell)
+            self._cell_photo = ImageTk.PhotoImage(disp_cell, master=self)
 
             self.preview_canvas.create_text(170, 30, text="Célula da Grade (Zoom 8x):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 110, anchor=tk.CENTER, image=self._cell_photo)
@@ -778,7 +817,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (0, 0), rgba)
 
             disp_p = comp.resize((112 * 2, 128 * 2), Image.NEAREST)
-            self._port_photo = ImageTk.PhotoImage(disp_p)
+            self._port_photo = ImageTk.PhotoImage(disp_p, master=self)
             self.preview_canvas.create_text(170, 20, text="Retrato de Seleção (112×128):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._port_photo)
         else:
@@ -797,7 +836,7 @@ class CropAdjusterApp(tk.Tk):
                 comp.paste(rgba, (0, 0), rgba)
 
             disp_o = comp.resize((32 * 2, 112 * 2), Image.NEAREST)
-            self._order_photo = ImageTk.PhotoImage(disp_o)
+            self._order_photo = ImageTk.PhotoImage(disp_o, master=self)
             self.preview_canvas.create_text(170, 20, text="Retrato de Ordem (32×112):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
             self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._order_photo)
 
@@ -809,16 +848,10 @@ class CropAdjusterApp(tk.Tk):
 
     def refresh_color_sprite_on_canvas(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        idle = self.cached_idle[fighter_key].copy()
-
+        idle = self.cached_idle[fighter_key]
         words = self.active_palettes[fighter_key][self.active_color_variant]
-        rgb_flat = words_to_rgb_flat(words)
-        full_rgb = rgb_flat + [0] * (768 - len(rgb_flat))
-        idle.putpalette(full_rgb)
-
         scale = 3
-        disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
-        self._src_photo = ImageTk.PhotoImage(disp)
+        self._src_photo = ImageTk.PhotoImage(color_preview(idle, words, scale), master=self)
 
         self.source_canvas.delete("all")
         ox, oy = 30, 20
@@ -913,23 +946,22 @@ class CropAdjusterApp(tk.Tk):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
 
         if self.current_mode == "color":
-            # Save custom palettes C and D
-            if fighter_key not in self.custom_store:
-                self.custom_store[fighter_key] = {}
-            self.custom_store[fighter_key]["C"] = list(self.active_palettes[fighter_key]["C"])
-            self.custom_store[fighter_key]["D"] = list(self.active_palettes[fighter_key]["D"])
-
-            save_custom_palettes(self.custom_store)
-
-            self.status_bar.config(
-                text=f"✓ Paletas C e D de {fighter_key.upper()} salvas com sucesso em custom_palettes.json!"
-            )
+            try:
+                with lock_palette_file(self.custom_palette_path):
+                    saved = self.read_saved_colors()
+                    saved.setdefault(fighter_key, {}).update(
+                        {variant: list(self.active_palettes[fighter_key][variant]) for variant in ("C", "D")}
+                    )
+                    save_custom_palettes(saved, self.custom_palette_path)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("Paletas C e D", str(exc), parent=self)
+                return
+            self.custom_store = saved
+            self.status_bar.config(text=f"Paletas C e D de {fighter_key.upper()} gravadas no disco.")
             messagebox.showinfo(
                 "Paletas Salvas",
-                f"Paletas C e D de {fighter_key.upper()} foram gravadas com sucesso em:\ncustom_palettes.json\n\n"
-                f"• Cor C: 16 palavras Neo Geo RGB555\n"
-                f"• Cor D: 16 palavras Neo Geo RGB555\n\n"
-                "As cores salvas já estão prontas para serem usadas pelo KOF 2003!",
+                f"Paletas C e D gravadas em:\n{self.custom_palette_path}\n\n"
+                "A publicação de um candidato no Ensaio é uma etapa separada.",
             )
             return
 
@@ -973,8 +1005,123 @@ class CropAdjusterApp(tk.Tk):
         )
 
 
+def color_preview(idle, words, scale):
+    sprite = idle.copy()
+    rgb = words_to_rgb_flat(words)
+    sprite.putpalette(rgb + [0] * (768 - len(rgb)))
+    sprite.info["transparency"] = 0
+    return sprite.convert("RGBA").resize((sprite.width * scale, sprite.height * scale), Image.Resampling.NEAREST)
+
+
+class PaletteLibraryDialog(tk.Toplevel):
+    def __init__(self, editor: CropAdjusterApp, fighter: str):
+        super().__init__(editor)
+        self.editor = editor
+        self.fighter = fighter
+        self.library = editor.palette_library
+        self.items = {}
+        self.preview_image = None
+        self.title(f"Biblioteca de paletas — {editor.profiles[fighter]['name']}")
+        self.transient(editor)
+        self.resizable(False, False)
+
+        body = ttk.Frame(self, padding=16)
+        body.pack(fill=tk.BOTH, expand=True)
+        self.preview = tk.Label(body, bg="#25252D")
+        self.preview.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
+        controls = ttk.Frame(body)
+        controls.grid(row=0, column=1, sticky="new")
+
+        ttk.Label(controls, text="Paletas guardadas").pack(anchor=tk.W)
+        self.preset = tk.StringVar(master=self)
+        self.picker = ttk.Combobox(controls, state="readonly", width=33, textvariable=self.preset)
+        self.picker.pack(fill=tk.X, pady=(4, 8))
+        self.picker.bind("<<ComboboxSelected>>", lambda _event: self.refresh_preview())
+
+        slots = ttk.Frame(controls)
+        slots.pack(fill=tk.X, pady=(0, 10))
+        self.load_buttons = {}
+        for variant in ("C", "D"):
+            button = ttk.Button(slots, text=f"Carregar em {variant}", command=lambda v=variant: self.load_variant(v))
+            button.pack(side=tk.LEFT, padx=(0, 6))
+            self.load_buttons[variant] = button
+        self.save_button = ttk.Button(controls, command=self.save_current)
+        self.save_button.pack(fill=tk.X, pady=(0, 6))
+        if fighter == "guile":
+            ttk.Button(controls, text="Importar pacote Guile XI…", command=self.import_pack).pack(fill=tk.X)
+        self.notice = ttk.Label(controls, wraplength=255)
+        self.notice.pack(anchor=tk.W, pady=(12, 0))
+        self.reload()
+        self.update_idletasks()
+        if editor.winfo_viewable():
+            self.grab_set()
+
+    def reload(self, preferred=None):
+        try:
+            self.items = self.library.entries(self.fighter)
+        except (OSError, ValueError) as exc:
+            self.notice.config(text=str(exc))
+            self.items = {}
+        self.picker.config(values=tuple(self.items))
+        self.preset.set(preferred if preferred in self.items else next(iter(self.items), ""))
+        self.refresh_preview()
+
+    def refresh_preview(self):
+        words = self.items.get(self.preset.get())
+        for button in self.load_buttons.values():
+            button.config(state=tk.NORMAL if words else tk.DISABLED)
+        variant = self.editor.active_color_variant
+        self.save_button.config(
+            text=f"Guardar {variant} na biblioteca…",
+            state=tk.NORMAL if variant in ("C", "D") else tk.DISABLED,
+        )
+        # Keep a fixed preview area when opening a fighter with an empty library.
+        image = Image.new("RGBA", (220, 250))
+        if words:
+            idle = color_preview(self.editor.cached_idle[self.fighter], words, 2)
+            image.alpha_composite(idle, ((image.width - idle.width) // 2, (image.height - idle.height) // 2))
+        self.preview_image = ImageTk.PhotoImage(image, master=self)
+        self.preview.config(image=self.preview_image)
+
+    def load_variant(self, variant):
+        name = self.preset.get()
+        self.editor.apply_library_palette(variant, self.items[name])
+        self.refresh_preview()
+        self.notice.config(text=f'Paleta "{name}" carregada em {variant}. Use Salvar no Color Edit para gravar.')
+
+    def save_current(self):
+        variant = self.editor.active_color_variant
+        name = simpledialog.askstring("Guardar paleta", f"Nome para a paleta {variant}", parent=self)
+        if name is None:
+            return
+        try:
+            self.library.save(self.fighter, name, self.editor.active_palettes[self.fighter][variant])
+        except (OSError, ValueError) as exc:
+            self.notice.config(text=str(exc))
+            return
+        self.reload(name.strip())
+        self.notice.config(text="Entrada gravada na biblioteca.")
+
+    def import_pack(self):
+        pack = self.editor.assets_private / "mugen" / "XI_Guile" / "XI_Guile"
+        initial = pack if pack.is_dir() else self.editor.assets_private
+        folder = filedialog.askdirectory(parent=self, title="Pasta do Guile XI com Act e Resources", initialdir=str(initial))
+        if not folder:
+            return
+        try:
+            added = self.editor.import_xi_guile_palettes(Path(folder))
+        except (OSError, ValueError) as exc:
+            self.notice.config(text=str(exc))
+            return
+        self.reload(added[0] if added else self.preset.get())
+        self.notice.config(text=f"{len(added)} paletas novas. {len(self.items)} na biblioteca de Guile.")
+
+
 def main():
-    app = CropAdjusterApp()
+    parser = argparse.ArgumentParser(description="Ajustador de recortes e paletas do Ensaio.")
+    parser.add_argument("--assets-private", type=Path, default=PRIVATE, help="Diretório dos insumos privados de origem.")
+    args = parser.parse_args()
+    app = CropAdjusterApp(assets_private=args.assets_private)
     app.mainloop()
 
 

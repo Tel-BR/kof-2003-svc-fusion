@@ -4,9 +4,10 @@ All pixel and palette data is read from user-supplied ROMs at runtime. Images us
 Neo Geo colour indices, with zero transparent. Source coordinates are pixels.
 """
 from __future__ import annotations
+from collections.abc import Iterator
 import hashlib
 from PIL import Image
-from svc_extract import extract_fighter
+from svc_extract import FighterData, extract_fighter
 
 PALETTE_BASE = 0x562538
 
@@ -110,9 +111,18 @@ def render_frame(program: bytes, graphics: bytes, offset: int) -> Image.Image:
 
 def render_idle(program: bytes, graphics: bytes, table: int) -> Image.Image:
     """Render the real first standing animation frame, including chained layers."""
+    return next(render_idle_frames(program, graphics, table))
+
+
+def render_idle_frames(program: bytes, graphics: bytes, table: int) -> Iterator[Image.Image]:
+    """Yield each distinct recorded standing pose with its original color indices."""
     fighter = extract_fighter(program,table)
-    step = next(step for step in fighter.animations[0].steps if step.is_frame)
-    index = step.record_index
+    indices = dict.fromkeys(step.record_index for step in fighter.animations[0].steps if step.is_frame)
+    for index in indices:
+        yield _render_record(program, graphics, fighter, index)
+
+
+def _render_record(program: bytes, graphics: bytes, fighter: FighterData, index: int) -> Image.Image:
     layers = []
     while True:
         record = fighter.records[index]
