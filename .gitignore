@@ -56,3 +56,7 @@ __pycache__/
 /Ajustar-Crops.cmd
 /Gravar-SVC.cmd
 /Gravar-SVC-Vitorias.cmd
+
+# Color Edit's saved C/D palettes are game-derived: they live in private/color-edit/.
+# As paletas C/D salvas no Color Edit derivam do jogo: ficam em private/color-edit/.
+tools/kof2003/import_slot/custom_palettes.json
