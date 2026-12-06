@@ -14,6 +14,7 @@ Hardware format:
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,10 @@ from tempfile import NamedTemporaryFile
 from typing import Sequence
 
 HERE = Path(__file__).resolve().parent
-PALETTES_JSON = HERE / "custom_palettes.json"
+# The one saved source of Color Edit's C and D palettes, read by the editor and the trio build.
+# It holds game-derived colours, so it lives under the git-ignored private/.
+PALETTES_JSON = HERE.parents[2] / "private" / "color-edit" / "custom_palettes.json"
+SAVED_VARIANTS = ("C", "D")
 PALETTE_BASE = 0x562538
 
 
@@ -68,36 +72,66 @@ def words_to_rgb_flat(words: Sequence[int]) -> list[int]:
     return flat
 
 
+def read_saved_palettes(filepath: Path | None = None) -> tuple[dict[str, dict[str, list[int]]], str | None]:
+    """Read one consistent snapshot of the saved C and D palettes and the SHA-256 of its bytes.
+
+    An absent store is an empty snapshot (digest None): every variant keeps its generated colours.
+    Anything else that is not a valid store raises ValueError naming the file and, whenever
+    possible, the fighter and variant, so a candidate is never published from it.
+    """
+    path = filepath or PALETTES_JSON
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return {}, None
+    except OSError as exc:
+        raise ValueError(f"{path.name}: não foi possível ler o arquivo ({exc})") from exc
+    return _parse_store(raw, path.name), hashlib.sha256(raw).hexdigest()
+
+
+def _parse_store(raw: bytes, name: str) -> dict[str, dict[str, list[int]]]:
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{name}: arquivo ilegível ({exc})") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{name}: esperado um objeto com um item por lutador")
+    result = {}
+    for fighter, variants in data.items():
+        if not isinstance(variants, dict):
+            raise ValueError(f"{name}: {fighter}: esperado um objeto com as variantes C e D")
+        result[fighter] = {}
+        for variant, words in variants.items():
+            where = f"{name}: {fighter}/{variant}"
+            if variant not in SAVED_VARIANTS:
+                raise ValueError(f"{where}: só as variantes C e D podem ser salvas")
+            if not isinstance(words, list) or len(words) != 16:
+                raise ValueError(f"{where}: esperado um conjunto de 16 cores")
+            parsed = []
+            for value in words:
+                if isinstance(value, str):
+                    try:
+                        value = int(value, 16)
+                    except ValueError:
+                        raise ValueError(f"{where}: {value!r} não é hexadecimal") from None
+                elif type(value) is not int:
+                    raise ValueError(f"{where}: esperado hexadecimal ou inteiro, não {value!r}")
+                if not 0 <= value <= 0xFFFF:
+                    raise ValueError(f"{where}: cor fora do intervalo de 16 bits sem sinal")
+                parsed.append(value)
+            result[fighter][variant] = parsed
+    return result
+
+
 def load_custom_palettes(
     filepath: Path | None = None, *, strict: bool = False,
 ) -> dict[str, dict[str, list[int]]]:
-    """Load custom palettes dictionary from JSON file."""
-    path = filepath or PALETTES_JSON
+    """Load custom palettes dictionary from JSON file; strict refuses an invalid store."""
     try:
-        raw_data = json.loads(path.read_text(encoding="utf-8"))
-        result = {}
-        for fighter, variants in raw_data.items():
-            result[fighter] = {}
-            for var_key, words in variants.items():
-                if strict and (not isinstance(words, list) or len(words) != 16):
-                    raise ValueError(f"{fighter}/{var_key}: esperado um conjunto de 16 cores")
-                parsed_words = []
-                for val in words:
-                    if isinstance(val, str):
-                        parsed_words.append(int(val, 16))
-                    elif strict and type(val) is not int:
-                        raise ValueError(f"{fighter}/{var_key}: esperado hexadecimal ou inteiro")
-                    else:
-                        parsed_words.append(int(val))
-                if strict and any(not 0 <= word <= 0xFFFF for word in parsed_words):
-                    raise ValueError(f"{fighter}/{var_key}: cor fora do intervalo de 16 bits")
-                result[fighter][var_key] = parsed_words
-        return result
-    except FileNotFoundError:
-        return {}
-    except (AttributeError, OSError, OverflowError, TypeError, ValueError) as exc:
+        return read_saved_palettes(filepath)[0]
+    except ValueError:
         if strict:
-            raise ValueError(f"Não foi possível ler {path.name}: {exc}") from exc
+            raise
         return {}
 
 
@@ -157,18 +191,26 @@ def read_svc_raw_palette(svc_prog: bytes, pal_number: int) -> list[int]:
     return [int.from_bytes(raw[i:i + 2], "big") for i in range(0, 32, 2)]
 
 
+def generated_variant(words: Sequence[int], variant: str) -> list[int]:
+    """The C or D colours the trio build generates from A or B when nothing is saved."""
+    import svc_solo_slice as svc
+
+    delta = svc.HUE_SHIFT_DELTAS["ABCD".index(variant)]
+    return [words[0], *(svc.adjust_color(word, delta) if delta else word for word in words[1:])]
+
+
 def get_fighter_all_palettes(
     fighter_key: str,
     svc_prog: bytes,
     svc_table: int,
     custom_store: dict[str, dict[str, list[int]]] | None = None,
 ) -> dict[str, list[int]]:
-    """Retrieve all 4 palettes (A, B, C, D) for a fighter.
+    """Retrieve all 4 palettes (A, B, C, D) of the Standing Idle slot, as the trio build installs them.
 
     - A: Native SVC palette A (number = 0x100 + table * 0x80)
     - B: Native SVC palette B (number = 0x100 + table * 0x80 + 0x10)
-    - C: Custom user palette C (or defaults to copy of A)
-    - D: Custom user palette D (or defaults to copy of B)
+    - C: Saved palette C, or the build's generated C (A hue-shifted)
+    - D: Saved palette D, or the build's generated D (B hue-shifted)
     """
     num_a = 0x100 + svc_table * 0x80
     num_b = 0x100 + svc_table * 0x80 + 0x10
@@ -176,20 +218,12 @@ def get_fighter_all_palettes(
     pal_a = read_svc_raw_palette(svc_prog, num_a)
     pal_b = read_svc_raw_palette(svc_prog, num_b)
 
-    store = custom_store if custom_store is not None else load_custom_palettes()
+    store = custom_store if custom_store is not None else load_custom_palettes(strict=True)
     f_data = store.get(fighter_key, {})
-
-    pal_c = list(f_data.get("C", pal_a))
-    if len(pal_c) < 16:
-        pal_c = list(pal_a)
-
-    pal_d = list(f_data.get("D", pal_b))
-    if len(pal_d) < 16:
-        pal_d = list(pal_b)
 
     return {
         "A": pal_a,
         "B": pal_b,
-        "C": pal_c,
-        "D": pal_d,
+        "C": list(f_data["C"]) if "C" in f_data else generated_variant(pal_a, "C"),
+        "D": list(f_data["D"]) if "D" in f_data else generated_variant(pal_b, "D"),
     }

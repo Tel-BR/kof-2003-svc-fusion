@@ -45,6 +45,7 @@ from custom_palettes import (
     load_custom_palettes,
     save_custom_palettes,
     get_fighter_all_palettes,
+    PALETTES_JSON,
 )
 from palette_library import PaletteLibrary
 
@@ -91,7 +92,7 @@ class CropAdjusterApp(tk.Tk):
         self.current_mode = "head"  # 'head', 'victory', 'order', 'color'
 
         # Color edit state
-        storage = palette_storage or PRIVATE / "color-edit"
+        storage = palette_storage or PALETTES_JSON.parent
         self.custom_palette_path = storage / "custom_palettes.json"
         self.palette_library = PaletteLibrary(storage / "palette-library.json")
         try:
@@ -117,9 +118,7 @@ class CropAdjusterApp(tk.Tk):
         self.refresh_display()
 
     def read_saved_colors(self):
-        if self.custom_palette_path.exists():
-            return load_custom_palettes(self.custom_palette_path, strict=True)
-        return load_custom_palettes(strict=True)
+        return load_custom_palettes(self.custom_palette_path, strict=True)
 
     def load_all_fighters(self):
         for key, label in FIGHTERS:
@@ -481,7 +480,7 @@ class CropAdjusterApp(tk.Tk):
             " • Setas Esquerda/Direita: Ajusta o slider ativo (Shift: 5)\n"
             " • Setas Cima/Baixo: Alterna entre canais R, G e B\n"
             " • C / D: Alterna edição entre Cor C e Cor D\n"
-            " • Enter ou Salvar: Grava as paletas C e D no projeto"
+            " • Enter ou Salvar: Grava as paletas C e D no disco (não publica no Ensaio)"
         )
         c_help_lbl = tk.Label(
             self.color_panel,
@@ -957,11 +956,13 @@ class CropAdjusterApp(tk.Tk):
                 messagebox.showerror("Paletas C e D", str(exc), parent=self)
                 return
             self.custom_store = saved
-            self.status_bar.config(text=f"Paletas C e D de {fighter_key.upper()} gravadas no disco.")
+            self.status_bar.config(
+                text=f"Paletas C e D de {fighter_key.upper()} gravadas no disco; ainda não estão no Ensaio.")
             messagebox.showinfo(
                 "Paletas Salvas",
-                f"Paletas C e D gravadas em:\n{self.custom_palette_path}\n\n"
-                "A publicação de um candidato no Ensaio é uma etapa separada.",
+                f"Paletas C e D de {fighter_key.upper()} gravadas no disco em:\n{self.custom_palette_path}\n\n"
+                "Elas ainda não estão no Ensaio: o Jogar-Ensaio só as mostra depois que um novo "
+                "candidato for montado com elas e publicado.",
             )
             return
 

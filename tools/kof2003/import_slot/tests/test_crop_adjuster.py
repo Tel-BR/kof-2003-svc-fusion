@@ -128,3 +128,38 @@ def test_preview_shows_the_native_dark_bit_and_transparent_index():
     assert preview.getpixel((0, 0))[3] == 0
     assert preview.getpixel((1, 0)) == (246, 4, 4, 255)
     assert preview.getpixel((2, 0)) == (242, 0, 0, 255)
+
+
+def test_saving_one_fighter_keeps_the_other_and_says_it_is_not_yet_in_the_rehearsal(tmp_path, monkeypatch):
+    """crop-adjuster-color-edit 01: one private store, per-fighter saves, disk write != publication."""
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    from custom_palettes import load_custom_palettes, save_custom_palettes
+
+    guile = {"C": [0x0A80] + [0x8123] * 15, "D": [0x0A80] + [0x0456] * 15}
+    save_custom_palettes({"guile": guile}, tmp_path / "custom_palettes.json")
+    messages = []
+    monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda title, text, **kwargs: messages.append(text))
+    try:
+        app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
+    except tk.TclError as exc:
+        pytest.skip(f"Tkinter unavailable: {exc}")
+    try:
+        app.withdraw()
+        assert app.active_palettes["guile"]["C"] == guile["C"]
+        assert app.active_palettes["guile"]["D"] == guile["D"]
+        app.mode_var.set("color")
+        app.on_mode_changed()
+        app.current_fighter_idx = 1                      # Dhalsim
+        app.set_color_variant("C")
+        app.copy_palette_from("A")
+        generated_d = list(app.active_palettes["dhalsim"]["D"])
+        app.save_current_profile()
+    finally:
+        app.destroy()
+
+    saved = load_custom_palettes(tmp_path / "custom_palettes.json", strict=True)
+    assert saved["guile"] == guile
+    assert saved["dhalsim"]["D"] == generated_d
+    assert len(messages) == 1
+    assert "disco" in messages[0] and "ainda não" in messages[0] and "Ensaio" in messages[0]

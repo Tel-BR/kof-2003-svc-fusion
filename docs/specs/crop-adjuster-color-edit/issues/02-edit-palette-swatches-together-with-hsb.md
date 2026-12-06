@@ -34,3 +34,11 @@ No Color Edit, selecione amostras relacionadas e ajuste matiz, saturação ou br
 - Aplicar incorpora o ajuste à variante aberta em memória, Cancelar restaura os valores iniciais, Salvar grava os ajustes aplicados e Restaurar recarrega a variante salva. Indique o ajuste pendente antes de trocar de lutador, variante ou grupo.
 - Teste com cores sintéticas a seleção múltipla, os tons iniciais diferentes, a volta do matiz, os limites de saturação e brilho, o valor neutro, Aplicar e Cancelar, a troca de contexto e salvar e reabrir. Confira os valores reabertos e a precisão da prévia.
 - Verifique um ajuste de grupo gravado em armazenamento privado isolado pela montagem normal e confira a variante na luta. Rode as verificações da etapa. Se mudar o candidato do Ensaio, confira e publique o atalho quando o recurso compartilhado estiver livre.
+
+## Comments
+
+### 2026-12-06 — Tools from ticket 01 (claude)
+
+No criterion here is met yet. For the last one, [ticket 01](01-apply-saved-c-and-d-palettes-in-the-rehearsal.md) added `prepare_trio_route_f.py --palettes <store>` (build from an isolated private store) and `installed_palettes.py <candidate 271-pd.bin> --baseline <baseline 271-pd.bin> --palettes <store>` (checks the installed Standing Idle slot of each variant against the store). Color Edit edits slot 0, the slot of every Standing Idle frame.
+
+_PT-BR: Nenhum critério cumprido ainda. Para o último, o ticket 01 criou `--palettes` na montagem do trio (arquivo privado isolado) e o `installed_palettes.py`, que confere o slot da pose parada instalado em cada variante._

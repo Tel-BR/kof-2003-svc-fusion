@@ -137,7 +137,19 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     return b''.join(pc.to_bytes(4, 'big') for pc in handlers), steps
 
 
-def round_palettes(program, table):
+# Color Edit edits one 16-colour palette per variant: the slot every Standing Idle frame draws
+# with (frame palette offset $10). Measured in the installed trio, crop-adjuster-color-edit 01.
+COLOR_EDIT_SLOT = 0
+SAVED_VARIANTS = {'C': 2, 'D': 3}
+
+
+def round_palettes(program, table, saved=None):
+    """The four variants of 16 palettes; saved maps 'C'/'D' to a Color Edit palette.
+
+    A saved variant replaces colours 1-15 of the Standing Idle slot of that variant as saved,
+    dark bit included. Index zero, the other slots, the effects and a missing variant keep the
+    generated colours.
+    """
     spec = {'table': table}
     sets = svc.svc_colour_sets(program, spec)
     _, effects = svc.svc_effect_palettes(program, spec)
@@ -152,13 +164,19 @@ def round_palettes(program, table):
         for slot, effect in enumerate(effects, start=svc.EFFECT_SLOT):
             start = base + slot * svc.PALETTE_SIZE
             palettes[start + 2:start + svc.PALETTE_SIZE] = effect[2:]
+    for name, words in (saved or {}).items():
+        base = SAVED_VARIANTS[name] * svc.PALETTE_SLOTS * svc.PALETTE_SIZE + COLOR_EDIT_SLOT * svc.PALETTE_SIZE
+        for colour in range(1, 16):
+            match.put_word(palettes, base + 2 * colour, words[colour])
     return palettes
 
 
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
-                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None):
+                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None, saved_palettes=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
+
+    saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
     tile_shift maps original SVC tile numbers into the final KOF graphics set.
@@ -207,7 +225,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'rows': (rows, {}),
         'frames': (frames, {'bank': bank}),
         'steps': (steps, {'at': steps_at}),
-        'palettes': (round_palettes(program, table), {'index': palette_index}),
+        'palettes': (round_palettes(program, table, saved_palettes), {'index': palette_index}),
     }
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / 'fighter'

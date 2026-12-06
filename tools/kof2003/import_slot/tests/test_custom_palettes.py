@@ -92,5 +92,6 @@ def test_get_fighter_all_palettes_fallback():
     assert len(palettes["B"]) == 16
     assert len(palettes["C"]) == 16
     assert len(palettes["D"]) == 16
-    assert palettes["C"] == palettes["A"]  # Defaults to copy of A
-    assert palettes["D"] == palettes["B"]  # Defaults to copy of B
+    # Without a saved variant, C and D preview the build's generated colours (test_saved_palettes).
+    assert palettes["C"][0] == palettes["A"][0]
+    assert palettes["D"][0] == palettes["B"][0]

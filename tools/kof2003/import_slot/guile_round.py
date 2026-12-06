@@ -10,6 +10,7 @@ import kof_compiler
 import round_fighter
 import svc_solo_slice as svc
 
+FIGHTER = 'guile'                    # Color Edit's name for this fighter
 SLOT = 0x30
 SVC_TABLE = 19
 INTRO_ANIMATION = 348
@@ -30,14 +31,15 @@ def round_palettes(program):
     return round_fighter.round_palettes(program, SVC_TABLE)
 
 
-def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground):
+def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground, palettes=None):
+    """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
     round_fighter.prepare_round(
         svc_program, {2: (odd, even)}, selection_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x56000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
         palette_index=0x7200, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
-        ground=ground)
+        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER))
 
 
 if __name__ == '__main__':
