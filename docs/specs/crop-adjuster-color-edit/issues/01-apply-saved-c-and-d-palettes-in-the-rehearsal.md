@@ -41,9 +41,9 @@ Abra o Ensaio pelo atalho de sempre e selecione Guile ou Dhalsim com C ou D. Em 
 
 The owner confirmed on 2026-12-06 that Guile's saved C and D colours work in the integrated Rehearsal and approved them. The Windows battery recorded below verified the installed palette slots, the default variants and the full-frame Selection and Order Select captures. The editor and the build use the same private store.
 
-The original delivery was tested as `cand-colors`. The current shortcut opens the approved integrated `cand-run-palette-fix`, which carries the same published colour edits. See the [integrated candidate's verification](../../mugen-run-cycle/issues/03-install-chun-lis-mugen-run-in-the-rehearsal.md#resolution--resolução).
+The original delivery was tested as `cand-colors`. At closure, the shortcut opened the approved integrated `cand-run-palette-fix`, which carries the same published colour edits. See the [integrated candidate's verification](../../mugen-run-cycle/issues/03-install-chun-lis-mugen-run-in-the-rehearsal.md#resolution--resolução).
 
-_O dono confirmou em 06/12/2026 que as cores C e D salvas do Guile funcionam no Ensaio integrado e aprovou a entrega. A bateria no Windows registrada abaixo conferiu os slots de paleta, as variantes padrão e as capturas completas das duas telas de seleção. O editor e o build usam o mesmo arquivo privado. O atalho atual abre o `cand-run-palette-fix` aprovado, que leva as mesmas edições de cor publicadas._
+_O dono confirmou em 06/12/2026 que as cores C e D salvas do Guile funcionam no Ensaio integrado e aprovou a entrega. A bateria no Windows registrada abaixo conferiu os slots de paleta, as variantes padrão e as capturas completas das duas telas de seleção. O editor e o build usam o mesmo arquivo privado. No encerramento, o atalho abria o `cand-run-palette-fix` aprovado, que leva as mesmas edições de cor publicadas._
 
 ## Comments
 
@@ -69,3 +69,13 @@ _PT-BR: **Feito.** Editor e montagem leem o mesmo arquivo privado `private/color
 - **How to test:** open `Jogar-Ensaio.cmd`, pick Guile with C and with D and compare with Color Edit, on P1 and P2; Dhalsim and Chun-Li C/D (generated colors) and A/B are controls. Remaining: criterion 5, the owner's visual check; then close.
 
 _PT-BR: montagem, bateria e atalho feitos no Windows. A primeira bateria falhou por disco cheio; depois da faxina tudo passou. O atalho abre o `cand-colors`. Falta o dono conferir no jogo as cores C e D do Guile contra o Color Edit em P1 e P2 e fechar o ticket._
+
+### 2026-12-06 — Publish Chun-Li's saved C and D palettes
+
+The owner reported that Guile and Dhalsim were using their Color Edit palettes while Chun-Li was still showing her previous C/D colours. The approved `cand-run-palette-fix` used a snapshot of the already-published palettes to isolate the run-sprite fix. Comparison with the editor store showed three differing visible entries in Chun-Li C and five in D. Guile and Dhalsim matched the store.
+
+The normal trio builder prepared `private/work/mugen-run-guile/cand-run-chunli-cd` from a snapshot of the current Color Edit store. Two builds produced 20 matching ROM hashes. Against `cand-run-palette-fix`, exactly 14 program bytes changed, all in Chun-Li's C/D slot 0. Program SHA-256 is `a1caa98273bfb8024bebb3f62e6cfe7c06213db8b7e200c07e1f3e48e935f956`. The native player loaded the new values at runtime. C and D matched the visible Standing Idle sprite and all six running poses on P1 and P2. The six trio run replays passed. Evidence is under `private/work/mugen-run-guile/chunli-cd-runtime-proof/`.
+
+`Jogar-Ensaio.cmd` now opens `cand-run-chunli-cd`; `-Smoke` exits 0. Select Chun-Li with C or D, check Standing Idle, then tap forward twice and hold the second tap to check the run.
+
+_PT-BR: O Ensaio integrado ainda usava a cópia das cores já publicadas para isolar a correção do sprite da corrida. Três entradas em C e cinco em D da Chun-Li diferiam do Color Edit. O candidato `cand-run-chunli-cd` foi montado duas vezes com uma cópia do arquivo atual do editor e produziu 20 hashes iguais. Só mudaram 14 bytes, todos nas paletas C e D da Chun-Li. O player confirmou repouso e as seis poses da corrida em P1 e P2. O atalho já abre esse candidato._
