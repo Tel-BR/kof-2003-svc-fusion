@@ -1,10 +1,11 @@
 ---
 title: "Crop Adjuster colors in the Rehearsal"
-status: open
-triage: ready-for-agent
+status: closed
 ---
 
 # Crop Adjuster colors in the Rehearsal / Cores do Ajustador de Recorte no Ensaio
+
+> **Historical specification.** [Crop Adjuster and Color Edit usability](../crop-adjuster-ux/spec.md) now carries the color behavior and the remaining work on the large portrait. The original tickets continue to track [owner validation of group HSB](issues/02-edit-palette-swatches-together-with-hsb.md) and [implementation of the chosen frame treatment](issues/04-apply-the-chosen-portrait-frame-treatment.md).
 
 ## Problem Statement
 
@@ -68,6 +69,8 @@ The owner can preview and save custom C and D colors in Color Edit, but the Spec
 - Related references: [Selection playbook](../../playbooks/selection.md), [Rehearsal integration](../../playbooks/rehearsal-integration.md), [ADR 0005](../../adr/0005-curated-tier-and-template-free-architecture.md), [Selection visual verification](../special-ops-selection/verification.md).
 
 ## Português (Brasil)
+
+> **Especificação histórica.** [Usabilidade do Ajustador de Recorte e do Color Edit](../crop-adjuster-ux/spec.md) passa a reunir o comportamento das cores e o trabalho restante do retrato grande. Os tickets de origem continuam acompanhando a [validação do HSB em grupo pelo dono](issues/02-edit-palette-swatches-together-with-hsb.md) e a [implementação do tratamento escolhido para a moldura](issues/04-apply-the-chosen-portrait-frame-treatment.md).
 
 ### Problema
 

@@ -6,6 +6,8 @@ triage: ready-for-agent
 
 # Crop Adjuster and Color Edit usability / Usabilidade do Ajustador de Recorte e do Color Edit
 
+This is the primary specification for the Crop Adjuster. It carries forward the existing color behavior and the remaining large-portrait work from [Crop Adjuster colors in the Rehearsal](../crop-adjuster-color-edit/spec.md). The original tickets retain their acceptance criteria and evidence.
+
 ## Problem Statement
 
 The owner adjusts Selection crops and fight colors in the Crop Adjuster. Work is easy to lose there. Nothing marks unsaved changes, and switching fighter, closing the window or pressing R throws edits away without asking. There is no undo. Save behaves differently in each mode. In the crop modes it rewrites the fighter's Selection profile and rebuilds the approved Selection build in place, then says the Rehearsal is updated, although the Rehearsal shortcut opens a later candidate. In Color Edit, Save only writes to disk. A dialog has to be dismissed after every save.
@@ -79,6 +81,15 @@ Rebuild the tool's interaction around safety and clear actions, giving equal wei
 - **Crop dragging.** Mouse drag moves the crop rectangle within the same bounds as the arrow keys, as one undoable action.
 - **Kept behavior.** Group HSB, per-swatch RGB, A/B read-only, copy from A or B, and the palette library.
 
+## Color behavior carried forward
+
+- **Saved palettes in play.** The editor and candidate build use the same private palette store and fighter/variant mapping. Resolve C and D independently, using the generated palette for a variant with no saved entry. Read one consistent snapshot per build. A saved variant has 16 unsigned Neo Geo words. An unreadable store or invalid entry stops publication. Apply saved colors to the verified Standing Idle slot, preserving index zero, the dark bit, A/B, effect palettes and unrelated slots. The editor's launch flow uses this existing build support. [Saved C/D delivery and verification](../crop-adjuster-color-edit/issues/01-apply-saved-c-and-d-palettes-in-the-rehearsal.md)
+- **Group HSB.** Click selects one swatch and Ctrl-click toggles membership in the group. Relative adjustments start from the values at the start of the gesture and preview the quantized Neo Geo result. Hue wraps, saturation and brightness clamp, and neutral input preserves the exact values. Apply commits the group edit in memory and Cancel restores the starting colors. Resolve a pending adjustment before changing context. The implementation and regression checks are recorded, with the owner's hands-on check still pending. [Group HSB ticket](../crop-adjuster-color-edit/issues/02-edit-palette-swatches-together-with-hsb.md)
+
+## Large Selection portrait frame
+
+The owner's chosen treatment clips the artwork to the 106 × 113 px inside of the frame and keeps the border fully visible within the 112 × 128 px portrait. The editor preview and the installed Selection portrait use the same composition, with the saved position and scale on P1 and P2. The implementation ticket covers verification of the border, layer order and bounds, with the grid thumbnails, team-slot icons and Order Select strips as regression controls. [Recorded decision](../crop-adjuster-color-edit/issues/03-compare-large-selection-portrait-frame-treatments.md) · [Pending implementation](../crop-adjuster-color-edit/issues/04-apply-the-chosen-portrait-frame-treatment.md)
+
 ## Testing Decisions
 
 - Test the behavior the owner sees, never widget internals. Two seams, agreed with the owner:
@@ -90,17 +101,19 @@ Rebuild the tool's interaction around safety and clear actions, giving equal wei
 ## Out of Scope
 
 - Changes to the build recipes themselves, to the palette store format or to the crop values' storage location.
-- Editing other poses, effect palettes or multiple palette slots; the large-portrait frame treatment (crop-adjuster-color-edit ticket 03).
-- The palette library gallery (color-edit-palette-library ticket 01), beyond keeping the library reachable.
+- Editing other poses, effect palettes or multiple palette slots.
+- The [palette library gallery](../color-edit-palette-library/issues/01-browse-the-library-as-a-gallery-and-delete-entries.md), beyond keeping the library reachable from Colors.
 - Changing the glossary meaning of Rehearsal.
 - Light theme.
 
 ## Further Notes
 
-- Agreed with the owner in a grilling session on 2026-12-06, after crop-adjuster-color-edit ticket 02 added group HSB. New glossary terms: **Approved Candidate** and **Editor Candidate**.
+- Agreed with the owner in a grilling session on 2026-12-06, after group HSB was implemented. The new glossary terms are **Approved Candidate** and **Editor Candidate**.
 - Assumptions the owner did not object to: Revert covers the selected swatches only, and the Colors previews are the three listed above (zoom control left out).
 
 ## Português (Brasil)
+
+Esta é a especificação principal do Ajustador de Recorte. Ela incorpora o comportamento de cores que já existe e a entrega pendente do retrato grande, registrados em [Cores do Ajustador de Recorte no Ensaio](../crop-adjuster-color-edit/spec.md). Os tickets de origem guardam os critérios de aceite e as evidências.
 
 ### Problema
 
@@ -128,6 +141,15 @@ O dono ajusta os recortes da Seleção e as cores de luta no Ajustador de Recort
 - Recorte arrastável com o mouse, dentro dos mesmos limites das setas.
 - Continuam valendo o HSB em grupo, o RGB por amostra, A/B só para consulta, as cópias de A/B e a biblioteca.
 
+### Comportamento de cores preservado
+
+- **Paletas salvas no jogo.** O editor e a montagem leem o mesmo arquivo privado e usam a mesma correspondência de lutador e variante. C e D são resolvidas separadamente. Quando falta uma variante salva, vale a paleta gerada. Cada montagem lê o arquivo uma vez e usa os dados dessa leitura até o fim. Uma variante salva tem 16 palavras Neo Geo sem sinal. Se o arquivo estiver ilegível ou uma entrada for inválida, a publicação para. As cores salvas vão para o slot verificado da pose parada, preservando o índice zero, o bit de escurecimento, A/B, as paletas de efeitos e os demais slots. O lançamento pelo editor reaproveita esse caminho de montagem. [Entrega e verificação de C/D](../crop-adjuster-color-edit/issues/01-apply-saved-c-and-d-palettes-in-the-rehearsal.md)
+- **HSB em grupo.** Clique seleciona uma amostra e Ctrl+clique inclui ou retira a amostra do grupo. Os ajustes relativos partem dos valores do início do gesto e a prévia mostra o resultado na precisão do Neo Geo. O matiz dá a volta, saturação e brilho respeitam os limites e um ajuste neutro preserva os valores exatos. Aplicar incorpora o ajuste em memória e Cancelar restaura as cores iniciais. Um ajuste pendente é resolvido antes da troca de contexto. A implementação e as regressões estão registradas, com a validação prática do dono ainda pendente. [Ticket de HSB em grupo](../crop-adjuster-color-edit/issues/02-edit-palette-swatches-together-with-hsb.md)
+
+### Moldura do retrato grande da Seleção
+
+A escolha do dono recorta a arte por dentro da moldura de 106 × 113 px e mantém a borda inteira na área de 112 × 128 px do retrato. A prévia do editor e o retrato instalado na Seleção usam a mesma composição, com a posição e a escala salvas em P1 e P2. O ticket de implementação inclui a conferência da borda, da ordem das camadas e dos limites, com as miniaturas da grade, os ícones de time e as faixas da Seleção de Ordem como controle de regressão. [Decisão registrada](../crop-adjuster-color-edit/issues/03-compare-large-selection-portrait-frame-treatments.md) · [Implementação pendente](../crop-adjuster-color-edit/issues/04-apply-the-chosen-portrait-frame-treatment.md)
+
 ### Decisões de teste
 
 - Testar o comportamento visto pelo dono por dois pontos combinados com ele. O primeiro é o editor dirigido pelos testes com recortes e cores sintéticos, como já fazem `test_crop_adjuster.py` e `test_saved_palettes.py`. O segundo é o módulo de lançamento sem janela, com registro, atalho e arquivos isolados. Os casos que montam ROMs usam os dumps privados e são pulados sem eles. O atalho e o arquivo reais nunca são tocados.
@@ -137,8 +159,8 @@ O dono ajusta os recortes da Seleção e as cores de luta no Ajustador de Recort
 ### Fora do escopo
 
 - Mudanças nas receitas de montagem, no formato do arquivo de cores ou no lugar onde ficam os recortes.
-- Outras poses, paletas de efeito, vários slots e o tratamento da moldura do retrato grande.
-- A galeria da biblioteca de paletas, além de mantê-la acessível.
+- Edição de outras poses, paletas de efeito ou vários slots de paleta.
+- A [galeria da biblioteca de paletas](../color-edit-palette-library/issues/01-browse-the-library-as-a-gallery-and-delete-entries.md), além de mantê-la acessível pela aba Cores.
 - Mudar o significado de Ensaio no glossário. Tema claro.
 
 ### Observações
