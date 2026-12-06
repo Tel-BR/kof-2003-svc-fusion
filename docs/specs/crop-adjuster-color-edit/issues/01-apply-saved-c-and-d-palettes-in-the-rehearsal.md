@@ -79,3 +79,7 @@ The normal trio builder prepared `private/work/mugen-run-guile/cand-run-chunli-c
 `Jogar-Ensaio.cmd` now opens `cand-run-chunli-cd`; `-Smoke` exits 0. Select Chun-Li with C or D, check Standing Idle, then tap forward twice and hold the second tap to check the run.
 
 _PT-BR: O Ensaio integrado ainda usava a cópia das cores já publicadas para isolar a correção do sprite da corrida. Três entradas em C e cinco em D da Chun-Li diferiam do Color Edit. O candidato `cand-run-chunli-cd` foi montado duas vezes com uma cópia do arquivo atual do editor e produziu 20 hashes iguais. Só mudaram 14 bytes, todos nas paletas C e D da Chun-Li. O player confirmou repouso e as seis poses da corrida em P1 e P2. O atalho já abre esse candidato._
+
+The owner reviewed the P1 and P2 captures of Standing Idle and the run and approved both saved variants on 2026-12-06.
+
+_O dono conferiu as capturas de repouso e corrida em P1 e P2 e aprovou as duas variantes salvas em 06/12/2026._
