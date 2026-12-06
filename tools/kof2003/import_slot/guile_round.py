@@ -35,12 +35,12 @@ def round_palettes(program):
     return round_fighter.round_palettes(program, SVC_TABLE)
 
 
-def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground, palettes=None):
+def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, ground, palettes=None, include_mugen_run=True):
     """palettes is the saved Color Edit store snapshot; this fighter reads its own entry.
 
     Returns the MUGEN run tile count so the next fighter shifts its Added Space destination.
     """
-    run = mugen_run.load_run(MUGEN_REVIEW)
+    run = mugen_run.load_run(MUGEN_REVIEW) if include_mugen_run else None
     round_fighter.prepare_round(
         svc_program, {2: (odd, even)}, selection_roms, output, slot=SLOT, table=SVC_TABLE,
         intro_animation=INTRO_ANIMATION, fixed=0x56000, bank=FRAME_BANK, steps_at=STEP_ADDRESS,
@@ -48,7 +48,7 @@ def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, grou
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
         ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run)
-    return run.tile_count
+    return run.tile_count if run is not None else 0
 
 
 if __name__ == '__main__':

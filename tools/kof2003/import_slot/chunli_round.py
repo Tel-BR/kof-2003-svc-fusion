@@ -16,11 +16,11 @@ SVC_TABLE = 18
 MUGEN_REVIEW = prepare_route_f.PRIVATE / 'work/mugen-svc-visual-review/review-data.json'
 
 
-def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, palettes=None):
+def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, palettes=None, include_mugen_run=True):
     """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
     pairs = {index: tuple(svc_dir / f'269-c{number}r.c{number}' for number in numbers)
              for index, numbers in ((1, (3, 4)), (2, (5, 6)))}
-    run = mugen_run.load_run(MUGEN_REVIEW, mugen_run.CHUNLI)
+    run = mugen_run.load_run(MUGEN_REVIEW, mugen_run.CHUNLI) if include_mugen_run else None
     round_fighter.prepare_round(
         program, pairs, existing_roms, output, slot=SLOT, table=SVC_TABLE, intro_animation=352,
         fixed=0x5C000, bank=0x700000, steps_at=0x709000, palette_index=0x7280,

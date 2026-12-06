@@ -36,9 +36,11 @@ def prepare(output, selection=SELECTION, donor_program=SVC_PROGRAM, svc_port=SVC
     with TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp)
         guile, dhalsim, chunli = stage / 'guile', stage / 'dhalsim', stage / 'chunli'
-        guile_round.prepare(donor_program, c5, c6, selection, guile, voice=intro_voice.GUILE, ground=ground)
+        # This intro replay uses the original trio layout; the Route F builder installs MUGEN runs.
+        guile_round.prepare(donor_program, c5, c6, selection, guile, voice=intro_voice.GUILE, ground=ground,
+                            include_mugen_run=False)
         dhalsim_round.prepare(donor_program, c5, c6, guile, dhalsim, voice=intro_voice.DHALSIM, ground=ground)
-        chunli_round.prepare(donor_program, svc_port, dhalsim, chunli, ground=ground)
+        chunli_round.prepare(donor_program, svc_port, dhalsim, chunli, ground=ground, include_mugen_run=False)
         program, srom = match_hud.install_hud(base_program, (selection / '271-s1.s1').read_bytes())
         program, _ = match_install.prepare_trio(program, [
             guile / 'declaration.json', dhalsim / 'declaration.json', chunli / 'declaration.json'])

@@ -1,6 +1,6 @@
 ---
 title: "MUGEN run cycles for Guile and Chun-Li"
-status: open
+status: closed
 triage: ready-for-agent
 ---
 
