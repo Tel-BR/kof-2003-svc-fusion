@@ -25,6 +25,7 @@ Add a private library to Color Edit. Import the supported XI Guile `.act` pack, 
 7. As the owner, I want saved library entries and saved C and D assignments to survive reopening Color Edit so that I can pick up where I left off.
 8. As the owner, I want an invalid or incompatible import identified before anything is saved so that I can fix the input and retry.
 9. As a Rehearsal player, I want the saved pair to appear on P1 and P2 after candidate publication so that I can play with the looks I previewed.
+10. As the owner, I want to browse the library as a gallery of thumbnails, and save and delete entries from it, so that I can compare looks at a glance and keep the library tidy (added 2026-12-06).
 
 ## Implementation Decisions
 
@@ -71,6 +72,7 @@ Adicionar uma biblioteca privada ao Color Edit. Importar o pacote `.act` compat�
 7. Como dono, quero encontrar a biblioteca e as escolhas salvas de C e D ao reabrir o Color Edit.
 8. Como dono, quero identificar o arquivo inválido ou incompatível antes da gravação, para corrigi-lo e tentar de novo.
 9. Como jogador, quero ver a dupla salva em P1 e P2 depois de publicar o candidato para jogar com as cores que conferi na prévia.
+10. Como dono, quero ver a biblioteca como galeria de miniaturas e guardar e excluir entradas nela, para comparar as cores de relance e manter a biblioteca organizada (incluído em 06/12/2026).
 
 ### Decisões de implementação
 
