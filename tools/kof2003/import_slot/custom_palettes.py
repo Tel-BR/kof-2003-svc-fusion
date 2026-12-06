@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Sequence
 
 HERE = Path(__file__).resolve().parent
@@ -64,26 +65,36 @@ def words_to_rgb_flat(words: Sequence[int]) -> list[int]:
     return flat
 
 
-def load_custom_palettes(filepath: Path | None = None) -> dict[str, dict[str, list[int]]]:
+def load_custom_palettes(
+    filepath: Path | None = None, *, strict: bool = False,
+) -> dict[str, dict[str, list[int]]]:
     """Load custom palettes dictionary from JSON file."""
     path = filepath or PALETTES_JSON
-    if not path.exists():
-        return {}
     try:
         raw_data = json.loads(path.read_text(encoding="utf-8"))
         result = {}
         for fighter, variants in raw_data.items():
             result[fighter] = {}
             for var_key, words in variants.items():
+                if strict and (not isinstance(words, list) or len(words) != 16):
+                    raise ValueError(f"{fighter}/{var_key}: esperado um conjunto de 16 cores")
                 parsed_words = []
                 for val in words:
                     if isinstance(val, str):
                         parsed_words.append(int(val, 16))
+                    elif strict and type(val) is not int:
+                        raise ValueError(f"{fighter}/{var_key}: esperado hexadecimal ou inteiro")
                     else:
                         parsed_words.append(int(val))
+                if strict and any(not 0 <= word <= 0xFFFF for word in parsed_words):
+                    raise ValueError(f"{fighter}/{var_key}: cor fora do intervalo de 16 bits")
                 result[fighter][var_key] = parsed_words
         return result
-    except Exception:
+    except FileNotFoundError:
+        return {}
+    except (AttributeError, OSError, TypeError, ValueError) as exc:
+        if strict:
+            raise ValueError(f"Não foi possível ler {path.name}: {exc}") from exc
         return {}
 
 
@@ -95,7 +106,22 @@ def save_custom_palettes(data: dict[str, dict[str, list[int]]], filepath: Path |
         json_data[fighter] = {}
         for var_key, words in variants.items():
             json_data[fighter][var_key] = [f"0x{int(w) & 0xFFFF:04X}" for w in words]
-    path.write_text(json.dumps(json_data, indent=2, sort_keys=True), encoding="utf-8")
+    write_palette_file(path, json_data)
+
+
+def write_palette_file(path: Path, data: dict) -> None:
+    """Replace an editor palette file only after its complete contents are written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as output:
+            temporary = Path(output.name)
+            json.dump(data, output, ensure_ascii=False, indent=2, sort_keys=True)
+            output.write("\n")
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def read_svc_raw_palette(svc_prog: bytes, pal_number: int) -> list[int]:

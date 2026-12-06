@@ -1,17 +1,21 @@
 """Integration and regression test for CropAdjusterApp and Color Edit module."""
+import os
 from pathlib import Path
 import sys
+import tkinter as tk
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from crop_adjuster import CropAdjusterApp, FIGHTERS, MODES
 from custom_palettes import neogeo_to_rgb5, rgb5_to_neogeo
+from palette_library import PaletteLibrary
 
 
 ROOT = Path(__file__).resolve().parents[4]
-PROGRAM = ROOT / "private/work/decryption-mame/results/svc-program-mame/maincpu.bin"
-GRAPHICS = ROOT / "private/work/decryption-mame/results/svc-assets-mame/sprites.bin"
+ASSETS = Path(os.environ.get("SVC_EDITOR_TEST_ASSETS", ROOT / "private"))
+PROGRAM = ASSETS / "work/decryption-mame/results/svc-program-mame/maincpu.bin"
+GRAPHICS = ASSETS / "work/decryption-mame/results/svc-assets-mame/sprites.bin"
 
 
 @pytest.fixture(scope="module")
@@ -19,7 +23,7 @@ def headless_app():
     if not PROGRAM.exists() or not GRAPHICS.exists():
         pytest.skip("bring your own decrypted SVC ROMs under private/")
     try:
-        app = CropAdjusterApp()
+        app = CropAdjusterApp(assets_private=ASSETS)
         app.withdraw()
         yield app
         app.destroy()
@@ -64,3 +68,47 @@ def test_color_edit_palette_manipulation(headless_app):
     app.on_slider_moved(0, 25)
     r5, g5, b5 = neogeo_to_rgb5(app.active_palettes[fighter_key]["C"][2])
     assert r5 == 25
+
+
+def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeypatch):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    red, blue = (0x4F00,) * 16, (0x100F,) * 16
+    library = PaletteLibrary(tmp_path / "palette-library.json")
+    library.save("guile", "Vermelha", red)
+    library.save("guile", "Azul", blue)
+    monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda *args, **kwargs: None)
+
+    try:
+        app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
+    except tk.TclError as exc:
+        pytest.skip(f"Tkinter unavailable: {exc}")
+    try:
+        app.withdraw()
+        app.mode_var.set("color")
+        app.on_mode_changed()
+        dialog = app.open_palette_library()
+        dialog.preset.set("Vermelha")
+        dialog.refresh_preview()
+        assert dialog.preview_image is not None
+        dialog.load_buttons["C"].invoke()
+        dialog.preset.set("Azul")
+        dialog.refresh_preview()
+        dialog.load_buttons["D"].invoke()
+        assert tuple(app.active_palettes["guile"]["C"]) == red
+        assert tuple(app.active_palettes["guile"]["D"]) == blue
+        dialog.destroy()
+        app.select_color_index(1)
+        app.on_slider_moved(0, 17)
+        app.save_current_profile()
+        assert library.entries("guile")["Azul"] == blue
+    finally:
+        app.destroy()
+
+    reopened = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
+    try:
+        reopened.withdraw()
+        assert tuple(reopened.active_palettes["guile"]["C"]) == red
+        assert neogeo_to_rgb5(reopened.active_palettes["guile"]["D"][1])[0] == 17
+    finally:
+        reopened.destroy()
