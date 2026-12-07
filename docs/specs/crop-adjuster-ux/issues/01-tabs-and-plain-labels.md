@@ -19,9 +19,9 @@ None (can start immediately).
 
 ## Acceptance criteria
 
-- [ ] Four tabs, Grid, Large Portrait, Order Portrait and Colors, replace the mode row. Switching tabs by mouse or by the existing mode key opens the same task the old mode did.
-- [ ] In the Colors tab the sprite takes most of the window, and the controls are laid out around it instead of squeezed into a fixed-width panel.
-- [ ] Every button and label is plain text with no emoji. The dark theme keeps readable contrast and spacing for text, swatches and sprites.
+- [x] Four tabs, Grid, Large Portrait, Order Portrait and Colors, replace the mode row. Switching tabs by mouse or by the existing mode key opens the same task the old mode did.
+- [x] In the Colors tab the sprite takes most of the window, and the controls are laid out around it instead of squeezed into a fixed-width panel.
+- [x] Every button and label is plain text with no emoji. The dark theme keeps readable contrast and spacing for text, swatches and sprites.
 - [ ] Group HSB, per-swatch RGB, A/B read-only, copy from A or B, the palette library, arrow-key crop moves and Restore keep their behavior. The existing editor tests pass, changed only to reach controls through the tabs.
 - [ ] Editor tests drive the tabs through the editor's public methods with synthetic crops and palette stores. They skip or retry when Tk start-up fails with `tcl_findLibrary` on the owner's Windows Python, instead of failing, and later editor tickets reuse this.
 
@@ -40,3 +40,5 @@ No Ajustador de Recorte, quatro abas (Grade, Retrato grande, Retrato de ordem, C
 - 2026-12-07 (claude): Implemented in `crop_adjuster.py` (ttk.Notebook tabs, `select_tab`, plain text labels, Colors tab panel 470 px with sprite zoom fitted to the canvas) and `tests/editor_harness.py` (retry then skip on `tcl_findLibrary`). Not yet run: this agent session had no tkinter or pytest, so the editor tests and the visual check need one run on the owner's Windows Python (`pytest tools/kof2003/import_slot/tests/test_crop_adjuster.py`). No criterion ticked until then.
 
 - 2026-12-07 (claude): After the owner tried the first version he asked for four changes, all made in the same ticket: the fighter selector and Save moved onto the row of the tabs (right side); the selected tab no longer shrinks; the dark theme was reworked into flat surfaces with one accent; and the large and order portraits now share one tab, **Retratos**, because they crop the same sprite (both crops show on it, the buttons or G / O choose which one the arrows move). So the tabs are Grade, Retratos and Cores, not four; the first acceptance criterion reads "Retratos" for "Large Portrait and Order Portrait". Still not run on a machine with Tk: the owner's run of `test_crop_adjuster.py` and a look at the window are what close this ticket. The owner also asked for a background color per crop (portrait gradient); that is ticket 08.
+
+- 2026-12-07 (claude): The owner opened the editor through `Editar-Cores-e-Cortes.cmd` and confirmed by eye that it works as asked, after further changes in the same ticket (shared Retratos tab, backgrounds per crop with transparent index 0, color picker with eyedropper, Shift ranges, palette thumbnails and library gallery, revert to default). Ticked: tabs, Colors layout, plain labels. Left open: the criteria that need `pytest tools/kof2003/import_slot/tests/` to pass on the owner's Python, which has not been run yet. Close the ticket when it has.
