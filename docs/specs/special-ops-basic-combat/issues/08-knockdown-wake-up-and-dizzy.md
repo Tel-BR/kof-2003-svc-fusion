@@ -2,7 +2,7 @@
 title: "Knockdown, wake-up and dizzy"
 triage: ready-for-agent
 status: open
-assignee:
+assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -30,7 +30,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li caem com rasteiras e golpes no ar, ficam no ch�
 - [x] Owner proof: side-by-side clips of each reaction and its recovery, plus play in Rehearsal. Clips are kept under `private/`. Owner approved the clips and the `cand-kd` play test on 2026-12-07; dizzy could not be exercised in play because the game CPU rarely lands the hits (see the 2026-12-07 comment).
 - [x] Hard knockdown: hits with the hard-knockdown property (for example Kyo's air Down+C and the R.E.D. Kick) throw the fighter to the ground with no recovery option, and the fighter then takes the ground posture the owner calls the stance. Red first, then the same recovery and next-state checks as the other knockdowns.
 - [ ] Received grabs: a fighter that is grabbed is held under the passive rule the opponent imposes, and leaves the grab at the intended next state. Red first, for each fighter on both sides.
-- [ ] Rehearsal player 2 controls: player 2 can be played from the keyboard (arrow keys for directions and Z, X, C, V for A, B, C, D, chosen by the owner on 2026-12-07), so dizzy and the new reactions can be tested in play against a human opponent.
+- [x] Rehearsal player 2 controls: player 2 can be played from the keyboard (arrow keys for directions and Z, X, C, V for A, B, C, D, chosen by the owner on 2026-12-07), so dizzy and the new reactions can be tested in play against a human opponent.
 - [x] Stage counts (T/E/R/I) are recorded in the Resolution.
 - [x] No game data or derived assets are committed outside `private/`.
 
@@ -44,7 +44,7 @@ _PT-BR:_
 - _[x] Prova do dono: clipes lado a lado de cada reação e da recuperação, e jogar no Ensaio. Clipes em `private/`. O dono aprovou os clipes e o teste do `cand-kd` em 07/12/2026; a tontura não pôde ser exercitada em jogo porque a CPU do jogo raramente acerta os golpes (ver o comentário de 07/12/2026)._
 - _[x] Queda dura: golpes com a propriedade de queda dura (por exemplo o Baixo+C aéreo do Kyo e o R.E.D. Kick) jogam o lutador no chão sem opção de recuperação, e ele assume a postura de chão que o dono chama de stance. Teste vermelho primeiro, depois as mesmas verificações de recuperação e estado seguinte das outras quedas._
 - _[ ] Agarrões sofridos: o lutador agarrado fica sujeito à regra passiva imposta pelo oponente e sai do agarrão para o estado seguinte esperado. Teste vermelho primeiro, para cada lutador nos dois lados._
-- _[ ] Controles do player 2 no Ensaio: o player 2 pode ser jogado pelo teclado (setas para as direções e Z, X, C, V para A, B, C, D, escolhidos pelo dono em 07/12/2026), para testar tontura e as novas reações contra um oponente humano._
+- _[x] Controles do player 2 no Ensaio: o player 2 pode ser jogado pelo teclado (setas para as direções e Z, X, C, V para A, B, C, D, escolhidos pelo dono em 07/12/2026), para testar tontura e as novas reações contra um oponente humano._
 - _[x] Contagens T/E/R/I na resolução._
 - _[x] Nada dos jogos versionado fora de `private/`._
 
@@ -80,6 +80,9 @@ _PT-BR:_
 - _**Avaliação de Esquiva de Emergência (`$134` vs `$45`).** Rolamentos (`$030`–`$033`) seguem fora do escopo do Combate Básico (`spec.md`). O SVC `$134` (salto mortal aéreo, 21–23q nos três) aproxima-se melhor da duração e silhueta dos rolamentos do KOF 2003 (~22–28q), enquanto o SVC `$045` (instalado em `$0D5`, 6q/28q/15q) varia muito entre os três._
 - _**Revisão de código (dois eixos).** Standards: zero violações duras; limpezas em `prepare_route_f.py`, `hit_reactions.py`, `trio_fault_replay.py` e `pushbox_fixture.py`. Spec: `min_ko_tick` no `ko-sweep`, validação de levantar antes de `$058` em `assess_dizzy`, janela de áudio cobrindo `$0D7` e `$0D5` do Guile, e comentários atualizados para 32 estados. Limites conhecidos (para o ticket 10): queda/levantar de bruços (`$0D6`/`$05A`, 13q no chão) coberta por testes de compilação/ROM._
 - _**Contagens.** `T = 8` novos casos de `pytest` e `36` novos cenários de replay nativo (`714` → `750`); `E = 4` iterações após o primeiro verde; `R = 0` (aguardando revisão do dono); `I = 0`._
+
+- **Player 2 keyboard controls.** `manual_keys.py` now writes the Player 2 keyboard lines next to the owner's Player 1 keys (arrows for directions, Z/X/C/V for A/B/C/D), red first in `test_manual_keys.py` (4 tests pass). The native player was rebuilt as `private/work/basic-combat-kd/cand-kd-p2` from a private runtime copy (`runtime-p2`, only `window_sdl.c` differs from `cand-idle-integrated`, by exactly the 8 Player 2 lines). Its ROM images are the same 20/20 hashes as `cand-kd-hard`, so game behaviour is unchanged. `Jogar-Ensaio.cmd` (`Jogar-Ensaio-Quedas.ps1`) now opens `cand-kd-p2`. Not yet played by the owner: P1 keeps Space/A/S/D and the numeric keypad; P2 uses the arrows and Z, X, C, V.
+- _PT-BR: Controles do player 2: o `manual_keys.py` agora grava o teclado do player 2 ao lado das teclas do player 1 do dono (setas e Z/X/C/V), com teste vermelho primeiro (4 testes passam). O player nativo foi recompilado como `cand-kd-p2` com ROMs idênticas (20/20 hashes) às do `cand-kd-hard`, e o `Jogar-Ensaio.cmd` abre esse candidato. Falta o dono jogar._
 
 ## Comments
 

@@ -1,4 +1,4 @@
-"""Create a private SDL source with the owner's manual Player 1 keys."""
+"""Create a private SDL source with the owner's manual Player 1 keys and keyboard Player 2."""
 import argparse
 import hashlib
 import re
@@ -10,6 +10,9 @@ PRIVATE = ROOT / 'private'
 KEYS = dict(UP='SPACE', DOWN='S', LEFT='A', RIGHT='D', Z='KP_4',
             X='KP_5', C='KP_1', V='KP_2')
 KEY_PATTERN = re.compile(rb'\bSDL_SCANCODE_(UP|DOWN|LEFT|RIGHT|Z|X|C|V)\b')
+# Player 2 takes the SDL default keys the owner chose on 2026-12-07: arrows and Z, X, C, V.
+LINE_PATTERN = re.compile(rb'^([ \t]*)if \(k\[SDL_SCANCODE_(UP|DOWN|LEFT|RIGHT|Z|X|C|V)\]\) in->p1 \|= (NG_\w+);[ \t]*(\r?)$',
+                          re.MULTILINE)
 
 
 def prepare(source, destination, expected_hash):
@@ -23,7 +26,17 @@ def prepare(source, destination, expected_hash):
     matches = KEY_PATTERN.findall(data)
     if sorted(matches) != sorted(key.encode() for key in KEYS):
         raise ValueError('expected exactly one of each default Player 1 key')
-    result = KEY_PATTERN.sub(lambda match: b'SDL_SCANCODE_' + KEYS[match.group(1).decode()].encode(), data)
+    lines = LINE_PATTERN.findall(data)
+    if sorted(line[1] for line in lines) != sorted(key.encode() for key in KEYS):
+        raise ValueError('expected one Player 1 input line for each default key')
+
+    def both_players(match):
+        indent, key, bit, eol = match.groups()
+        manual = b'SDL_SCANCODE_' + KEYS[key.decode()].encode()
+        return (indent + b'if (k[' + manual + b']) in->p1 |= ' + bit + b';' + eol + b'\n' +
+                indent + b'if (k[SDL_SCANCODE_' + key + b']) in->p2 |= ' + bit + b';' + eol)
+
+    result = LINE_PATTERN.sub(both_players, data)
     with destination.open('xb') as output:
         output.write(result)
     return hashlib.sha256(result).hexdigest()
