@@ -5,7 +5,8 @@ With --voice the intro requests the sample from the candidate's Route F pack.
 import argparse
 from pathlib import Path
 
-from prepare_route_f import trio_attack_voices, trio_hit_voices, trio_intro_word, trio_ko_word, trio_sfx_word
+from prepare_route_f import (trio_attack_voices, trio_hit_voices, trio_intro_word,
+                             trio_ko_word, trio_safe_fall_voice, trio_sfx_word)
 import kof_compiler
 import round_fighter
 import svc_solo_slice as svc
@@ -34,6 +35,7 @@ def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False, *, groun
                                       voice_step=VOICE_STEP,
                                       sound_word=trio_intro_word(SLOT) if voice else None,
                                       ko_sound_word=trio_ko_word(SLOT) if voice else None,
+                                      safe_fall_voice=trio_safe_fall_voice(SLOT) if voice else None,
                                       move_sounds=move_sounds() if voice else None)
 
 
@@ -54,7 +56,7 @@ def prepare(svc_program, odd, even, existing_roms, output, voice=False, *, groun
         palette_index=0x7240, tile_shift=svc.ADDED_SPACE_SHIFT - 2 * svc.SVC_PAIR_TILES + extra_tiles,
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
-        hit_voices=trio_hit_voices(SLOT),
+        hit_voices=trio_hit_voices(SLOT), safe_fall_voice=trio_safe_fall_voice(SLOT),
         move_sounds=move_sounds(), ground=ground, saved_palettes=(palettes or {}).get(FIGHTER))
 
 

@@ -1,29 +1,34 @@
-"""Standing, crouching and air hit reactions of an imported fighter (Basic Combat 07).
+"""Hit reactions, knockdowns, wake-up, safe-fall and dizzy (Basic Combat 07 & 08).
 
-Standing ($0E0-$0EB, $0F0-$0F1, $0F4-$0F5), crouching ($0EC-$0EF, $0F2-$0F3) and non-knockdown
-air hit reactions ($122-$125) all run stock KOF 2003 reaction-script handlers ($03DC4E-$03DDC8,
-$03E0F2-$03E128 -> $03F59A), which exit through $04055E and clear hitstop/lock flags (handoff P6).
+Standing ($0E0-$0EB, $0F0-$0F1, $0F4-$0F5), crouching ($0EC-$0EF, $0F2-$0F3), non-knockdown
+air hit reactions ($122-$125), knockdowns ($0FA-$117, $120-$121), safe-fall ($0D5),
+wake-up ($0D6/$0D7) and dizzy ($0D8/$0D9) all run stock KOF 2003 reaction-script handlers
+($03DB30-$03DDC8, $03DE1E-$03E128 -> $03F59A / $03FEB0), exiting through $04055E with hitstop
+and lock flags cleared (handoff P6).
 
 Measured facts (SVC Chaos maincpu.bin + MAME 0.289; stock KOF 2003 271-pd.bin, 36/36 fighters):
 - SVC's shared reaction animation offset table lives at $0AF4C0 (loaded into +$C2(a4) at $02DF5C).
   Ground hit reactions request word 0 at $02BA82 (rx $00-$0F -> $100-$10F, rx $14 -> $118); air
   hit reactions (rx $42-$45 -> $0AF79C/$0AF7A2/$0AF7A8/$0AF7AE) request launch/flip/landing at
   $02CF3A/$02CFD0/$02D00C ($11B/$11C/$11D/$11E -> $134 -> $117).
-- Pushback physics match bit-for-bit across both games: ground light (-7.0 px/f, $6A00 = $D400/2),
-  heavy (-13.5 px/f, $6A00), super-heavy (-18.0 px/f, $6A00); air hit (-4.5 px/f, $7D00 = $FA00/2,
-  vy=+7.0 px/f, ay=-0.546875 px/f^2).
-- By owner decision (2026-12-06), ground hitstun matches KOF 2003's unanimous 36-fighter standard
-  (11/19/23/33 frames) by adjusting only the final recovery step of each verified SVC animation.
-- Knockdown $0FE (whose next state is wake-up $0D7) stays guarded for ticket 08 while $0DA keeps
-  its verified KO fall scripts ($1AA-$1AC).
+- Knockdown reactions share the exact same rx numbering ($0E0 + svc_rx) and bit-for-bit identical
+  launch/sweep/bounce physics and ground settle timing (9f face-up $148, 13f face-down $14D):
+  rx $1A-$37 ($0FA-$117, $02D3CC/$02D5CA/$02C56A/$02C392) and rx $40-$41 ($120-$121, $02C85A).
+  Word 5 ($02D556, $02C9B2, $02C6BC, $02C540) selects wake-up $048 (face-up -> $059/$0D7)
+  or $049 (face-down -> $05A/$0D6).
+- Safe fall ($0D5, $03DB30 -> $056) uses SVC break-fall $045 ($02DE64 inside $02DE18) with KOF
+  2003's boxless invulnerable backward slide and Route F break-fall voices for Dhalsim ($E017)
+  and Chun-Li ($E018; Guile is silent, matching SVC $0B0416[19] shared SFX).
+- Dizzy ($0D8 $03DBAE -> $0D9 $03DBC6/$03FEB0 -> $000) uses KOF 2003's stun gauge and 240f timer,
+  waking via $059/$05A into SVC standing dizzy loop $047 ($0301E2/$030258 -> $058) with stock $C08B.
 
 Zero copyrighted game data: holds only addresses, layout specs, and compilation logic.
 """
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
-from typing import Dict, Iterable, Mapping, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, Iterable, Mapping, Optional, Tuple
 
 import kof_compiler as compiler
 import svc_extract as E
@@ -34,6 +39,9 @@ SVC_REACTION_ANIM_TABLE = compiler.SVC_REACTION_ANIM_TABLE
 SVC_REACTION_TABLE_LOAD = compiler.SVC_REACTION_TABLE_LOAD
 SVC_GROUND_HIT_SITE = compiler.SVC_GROUND_HIT_SITE
 SVC_AIR_HIT_SITES = compiler.SVC_AIR_HIT_SITES
+
+# Stock KOF 2003 standing dizzy loop sound word (35/36 stock fighters on Action $058 step 0).
+STOCK_DIZZY_SOUND = 0xC08B
 
 # SVC rx index in $0AF4C0 -> verified ground hit animation ID (word 0 at $0AF4C0 + off).
 SVC_GROUND_RX_ANIMS: Dict[int, int] = {
@@ -79,6 +87,21 @@ class AirHitSpec:
     jugglable: bool
 
 
+@dataclass(frozen=True)
+class KnockdownSpec:
+    state: int
+    air_action: int
+    bounce_actions: Tuple[int, ...]
+    settle_action: int
+    handler: int
+    name: str
+    svc_air_anims: Tuple[int, ...]
+    svc_bounce_anims: Tuple[Tuple[int, ...], ...]
+    svc_settle_anim: int
+    svc_rx: int
+    next_state: int
+
+
 GROUND_HIT_SPECS: Tuple[GroundHitSpec, ...] = tuple(
     GroundHitSpec(state, action, reaction_handler(state), name, svc_anim, svc_rx, next_state)
     for state, action, name, svc_anim, svc_rx, next_state in compiler.GROUND_HIT_LAYOUT
@@ -91,14 +114,30 @@ AIR_HIT_SPECS: Tuple[AirHitSpec, ...] = tuple(
     in compiler.AIR_HIT_LAYOUT
 )
 
+KNOCKDOWN_SPECS: Tuple[KnockdownSpec, ...] = tuple(
+    KnockdownSpec(state, air_act, bounce_acts, settle_act, reaction_handler(state), name,
+                  svc_air, svc_bounces, svc_settle, svc_rx, next_state)
+    for state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, next_state
+    in compiler.KNOCKDOWN_LAYOUT
+)
+
 GROUND_HIT_STATES: Tuple[int, ...] = tuple(spec.state for spec in GROUND_HIT_SPECS)
 AIR_HIT_STATES: Tuple[int, ...] = tuple(spec.state for spec in AIR_HIT_SPECS)
 ALL_HIT_REACTION_STATES: Tuple[int, ...] = GROUND_HIT_STATES + AIR_HIT_STATES
+KNOCKDOWN_STATES: Tuple[int, ...] = tuple(spec.state for spec in KNOCKDOWN_SPECS)
+WAKEUP_AND_DIZZY_STATES: Tuple[int, ...] = (0x0D5, 0x0D6, 0x0D7, 0x0D8, 0x0D9)
+ALL_KNOCKDOWN_AND_DIZZY_STATES: Tuple[int, ...] = WAKEUP_AND_DIZZY_STATES + KNOCKDOWN_STATES
 
 # Box kind mapping for air-hit launch/flip steps: SVC kind 1 (short-hop jugglable launch $11C/$11E)
 # becomes KOF BOX_KIND_HURT_AIR ($05); SVC kind 23 (non-jugglable air reel $11B/$11D/$134) becomes BOX_KIND_HURT_REEL ($0E).
 SVC_AIR_HIT_BOX_KINDS: Dict[int, int] = {
     1: compiler.BOX_KIND_HURT_AIR,
+    23: compiler.BOX_KIND_HURT_REEL,
+}
+# Box kind mapping for knockdown air falls ($11B..$133): jugglable falls also carry SVC kind 7 -> KOF $0C.
+SVC_KNOCKDOWN_AIR_BOX_KINDS: Dict[int, int] = {
+    1: compiler.BOX_KIND_HURT_AIR,
+    7: compiler.BOX_KIND_HURT_JUGGLE,
     23: compiler.BOX_KIND_HURT_REEL,
 }
 
@@ -124,9 +163,52 @@ class AirHitProfile:
 
 
 @dataclass(frozen=True)
+class KnockdownProfile:
+    """Stock KOF 2003 knockdown air arc, bounce dust/arc commands, settle timing and flags."""
+    air_commands: Tuple[Tuple[int, int, bytes], ...]   # (step_index, cmd_id, operands)
+    air_flags: bytes
+    air_end_flags: bytes
+    bounce_commands: Tuple[Tuple[int, bytes], ...]     # one (cmd_id, operands) per bounce action
+    bounce_flags: bytes
+    bounce_end_flags: bytes
+    settle_duration: int
+    settle_flags: bytes
+    air_end_control: int = S.END_RESTART | S.LOOP_POINT
+    bounce_end_control: int = S.END_RESTART | S.LOOP_POINT
+    settle_end_control: int = S.END_RESTART
+
+
+@dataclass(frozen=True)
+class WakeupProfile:
+    """Stock KOF 2003 boxless invulnerable wake-up profile ($059/$05A)."""
+    flags: bytes = bytes((0x00, 0x03, 0x00, 0x0F))
+    end_control: int = S.END_HOLD
+
+
+@dataclass(frozen=True)
+class SafeFallProfile:
+    """Stock KOF 2003 boxless invulnerable safe-fall backward slide ($056)."""
+    slide_operands: bytes = compiler.struct_pack_launch_arc(-0x0C00, 0x6800, 0, 0)
+    flags: bytes = bytes((0x00, 0x03, 0x00, 0x0F))
+    end_control: int = S.END_HOLD
+
+
+@dataclass(frozen=True)
+class DizzyProfile:
+    """Stock KOF 2003 standing dizzy loop profile ($058)."""
+    flags: bytes = bytes((0x00, 0x03, 0x00, 0x00))
+    sound: int = STOCK_DIZZY_SOUND
+    end_control: int = S.END_RESTART
+
+
+@dataclass(frozen=True)
 class StockHitReactions:
-    ground: Mapping[int, GroundHitProfile]  # action -> GroundHitProfile
-    air: Mapping[int, AirHitProfile]        # air_action -> AirHitProfile
+    ground: Mapping[int, GroundHitProfile]                    # action -> GroundHitProfile
+    air: Mapping[int, AirHitProfile]                          # air_action -> AirHitProfile
+    knockdowns: Mapping[int, KnockdownProfile] = field(default_factory=dict)  # state -> KnockdownProfile
+    wakeup: WakeupProfile = field(default_factory=WakeupProfile)
+    safe_fall: SafeFallProfile = field(default_factory=SafeFallProfile)
+    dizzy: DizzyProfile = field(default_factory=DizzyProfile)
 
 
 def _majority(values: Iterable, what: str):
@@ -138,7 +220,7 @@ def _majority(values: Iterable, what: str):
 
 
 def stock_hit_reactions(program: bytes) -> StockHitReactions:
-    """Read stock KOF 2003 hitstun, pushback and air-hit profiles across all 36 stock fighters."""
+    """Read stock KOF 2003 hitstun, pushback, air-hit, knockdown, wake-up, safe-fall and dizzy profiles."""
     ground: Dict[int, GroundHitProfile] = {}
     for spec in GROUND_HIT_SPECS:
         durations, cmds, flags, ends = [], [], [], []
@@ -186,11 +268,97 @@ def stock_hit_reactions(program: bytes) -> StockHitReactions:
             air_end_control=_majority(air_ends, f'{name} end control'),
             land_end_control=_majority(land_ends, f'stock action ${spec.land_action:03X} end control'),
         )
-    return StockHitReactions(ground=ground, air=air)
+
+    knockdowns: Dict[int, KnockdownProfile] = {}
+    for spec in KNOCKDOWN_SPECS:
+        air_cmds_list, air_fl0, air_fll, air_ends = [], [], [], []
+        bounce_cmds_lists = [[] for _ in spec.bounce_actions]
+        bounce_fl0, bounce_fll, bounce_ends = [], [], []
+        settle_durs, settle_fl0, settle_ends = [], [], []
+        for fighter in compiler.STOCK_FIGHTER_IDS:
+            a_steps = compiler.stock_action_steps(program, fighter, spec.air_action)
+            air_cmds_list.append(tuple(
+                (idx, step['command'], step['operands'])
+                for idx, step in enumerate(a_steps) if step['command']
+            ))
+            air_fl0.append(a_steps[0]['flags'])
+            air_fll.append(a_steps[-1]['flags'])
+            air_ends.append(a_steps[-1]['control_a'] & 0xF0)
+
+            for b_idx, b_act in enumerate(spec.bounce_actions):
+                b_steps = compiler.stock_action_steps(program, fighter, b_act)
+                bounce_cmds_lists[b_idx].append((b_steps[0]['command'], b_steps[0]['operands']))
+                if b_idx == 0:
+                    bounce_fl0.append(b_steps[0]['flags'])
+                    bounce_fll.append(b_steps[-1]['flags'])
+                    bounce_ends.append(b_steps[-1]['control_a'] & 0xF0)
+
+            s_steps = compiler.stock_action_steps(program, fighter, spec.settle_action)
+            settle_durs.append(sum(step['duration'] for step in s_steps))
+            settle_fl0.append(s_steps[0]['flags'])
+            settle_ends.append(s_steps[-1]['control_a'] & 0xF0)
+
+        label = f'stock knockdown ${spec.state:03X}'
+        knockdowns[spec.state] = KnockdownProfile(
+            air_commands=_majority(air_cmds_list, f'{label} air commands'),
+            air_flags=_majority(air_fl0, f'{label} air flags'),
+            air_end_flags=_majority(air_fll, f'{label} air end flags'),
+            bounce_commands=tuple(
+                _majority(cmds, f'{label} bounce {b_idx} command')
+                for b_idx, cmds in enumerate(bounce_cmds_lists)
+            ),
+            bounce_flags=_majority(bounce_fl0, f'{label} bounce flags'),
+            bounce_end_flags=_majority(bounce_fll, f'{label} bounce end flags'),
+            settle_duration=_majority(settle_durs, f'{label} settle duration'),
+            settle_flags=_majority(settle_fl0, f'{label} settle flags'),
+            air_end_control=_majority(air_ends, f'{label} air end control'),
+            bounce_end_control=_majority(bounce_ends, f'{label} bounce end control'),
+            settle_end_control=_majority(settle_ends, f'{label} settle end control'),
+        )
+
+    wakeup_fl, wakeup_end = [], []
+    for fighter in compiler.STOCK_FIGHTER_IDS:
+        w_steps = compiler.stock_action_steps(program, fighter, compiler.ACT_WAKEUP_1)
+        wakeup_fl.append(w_steps[0]['flags'])
+        wakeup_end.append(w_steps[-1]['control_a'] & 0xF0)
+    wakeup = WakeupProfile(
+        flags=_majority(wakeup_fl, 'stock wake-up flags'),
+        end_control=_majority(wakeup_end, 'stock wake-up end control'),
+    )
+
+    sf_ops, sf_fl, sf_end = [], [], []
+    for fighter in compiler.STOCK_FIGHTER_IDS:
+        sf_steps = compiler.stock_action_steps(program, fighter, compiler.ACT_TECH_ROLL)
+        if sf_steps[0]['command'] == compiler.CMD_LAUNCH_ARC:
+            sf_ops.append(sf_steps[0]['operands'])
+        sf_fl.append(sf_steps[0]['flags'])
+        sf_end.append(sf_steps[-1]['control_a'] & 0xF0)
+    safe_fall = SafeFallProfile(
+        slide_operands=_majority(sf_ops, 'stock safe-fall slide'),
+        flags=_majority(sf_fl, 'stock safe-fall flags'),
+        end_control=_majority(sf_end, 'stock safe-fall end control'),
+    )
+
+    dz_fl, dz_snd, dz_end = [], [], []
+    for fighter in compiler.STOCK_FIGHTER_IDS:
+        dz_steps = compiler.stock_action_steps(program, fighter, compiler.ACT_DIZZY_LOOP)
+        dz_fl.append(dz_steps[0]['flags'])
+        dz_snd.append(dz_steps[0]['sound'])
+        dz_end.append(dz_steps[-1]['control_a'] & 0xF0)
+    dizzy = DizzyProfile(
+        flags=_majority(dz_fl, 'stock dizzy flags'),
+        sound=_majority(dz_snd, 'stock dizzy sound'),
+        end_control=_majority(dz_end, 'stock dizzy end control'),
+    )
+
+    return StockHitReactions(
+        ground=ground, air=air, knockdowns=knockdowns,
+        wakeup=wakeup, safe_fall=safe_fall, dizzy=dizzy,
+    )
 
 
 def _retime_final_step(steps: list[dict], target_duration: int, label: str) -> None:
-    """Adjust only the final step's duration so total hitstun matches stock KOF 2003."""
+    """Adjust only the final step's duration so total hitstun/ground time matches stock KOF 2003."""
     current = sum(step['duration'] for step in steps)
     delta = target_duration - current
     new_last = steps[-1]['duration'] + delta
@@ -202,6 +370,13 @@ def _retime_final_step(steps: list[dict], target_duration: int, label: str) -> N
 
 def _apply_end_control(steps: list[dict], end_control: int) -> None:
     steps[-1]['control_a'] = (steps[-1]['control_a'] & 0x0F) | (end_control & 0xF0)
+
+
+def _clear_boxes(steps: list[dict]) -> None:
+    for step in steps:
+        step['mask'] = 0x00
+        step['boxes'] = {}
+        step['control_a'] &= 0xF0
 
 
 def compile_ground_hit_action(fighter: E.FighterData, spec: GroundHitSpec,
@@ -249,10 +424,8 @@ def compile_air_hit_pair(fighter: E.FighterData, spec: AirHitSpec,
     )
     land_steps = S.decode_script(raw_land, 0)
     _retime_final_step(land_steps, profile.land_duration, f'{fighter.name} ${spec.land_action:03X}')
+    _clear_boxes(land_steps)
     for step in land_steps:
-        step['mask'] = 0x00
-        step['boxes'] = {}
-        step['control_a'] &= 0xF0
         step['flags'] = profile.invuln_flags
     _apply_end_control(land_steps, profile.land_end_control)
     return (
@@ -261,9 +434,110 @@ def compile_air_hit_pair(fighter: E.FighterData, spec: AirHitSpec,
     )
 
 
+def compile_knockdown_actions(fighter: E.FighterData, spec: KnockdownSpec,
+                              profile: KnockdownProfile) -> Dict[int, bytes]:
+    """Compile one knockdown's air fall, bounce(s) and ground settle scripts from verified SVC animations."""
+    out: Dict[int, bytes] = {}
+
+    air_anim = compiler._concat_svc_animations(fighter, spec.svc_air_anims)
+    air_frame_count = sum(1 for st in air_anim.steps if st.is_frame)
+    air_cmds: Dict[int, Tuple[int, bytes]] = {}
+    for step_idx, cmd_id, operands in profile.air_commands:
+        if step_idx < air_frame_count:
+            air_cmds[step_idx] = (cmd_id, operands)
+    raw_air = compiler.compile_animation_to_step_script(
+        air_anim, fighter, spec.air_action, loop=False, sound_map={},
+        step_commands=air_cmds, box_kinds=SVC_KNOCKDOWN_AIR_BOX_KINDS,
+    )
+    air_steps = S.decode_script(raw_air, 0)
+    for idx, step in enumerate(air_steps):
+        step['flags'] = profile.air_end_flags if idx == len(air_steps) - 1 else profile.air_flags
+    _apply_end_control(air_steps, profile.air_end_control)
+    out[spec.air_action] = b''.join(S.encode_step(step) for step in air_steps)
+
+    for b_act, b_anims, (b_cmd, b_ops) in zip(spec.bounce_actions, spec.svc_bounce_anims, profile.bounce_commands):
+        bounce_anim = compiler._concat_svc_animations(fighter, b_anims)
+        raw_bounce = compiler.compile_animation_to_step_script(
+            bounce_anim, fighter, b_act, loop=False, sound_map={},
+            step_commands={0: (b_cmd, b_ops)}, box_kinds=compiler.SVC_KO_AIR_KINDS,
+        )
+        bounce_steps = S.decode_script(raw_bounce, 0)
+        for idx, step in enumerate(bounce_steps):
+            step['flags'] = profile.bounce_end_flags if idx == len(bounce_steps) - 1 else profile.bounce_flags
+        _apply_end_control(bounce_steps, profile.bounce_end_control)
+        out[b_act] = b''.join(S.encode_step(step) for step in bounce_steps)
+
+    settle_anim = fighter.animations[spec.svc_settle_anim]
+    raw_settle = compiler.compile_animation_to_step_script(
+        settle_anim, fighter, spec.settle_action, loop=False, sound_map={},
+        stop_motion=True, box_kinds=compiler.SVC_KO_SETTLE_KINDS,
+    )
+    settle_steps = S.decode_script(raw_settle, 0)
+    _retime_final_step(settle_steps, profile.settle_duration, f'{fighter.name} ${spec.settle_action:03X}')
+    for step in settle_steps:
+        step['flags'] = profile.settle_flags
+    _apply_end_control(settle_steps, profile.settle_end_control)
+    out[spec.settle_action] = b''.join(S.encode_step(step) for step in settle_steps)
+
+    return out
+
+
+def compile_wakeup_action(fighter: E.FighterData, action_id: int, svc_anim: int,
+                          profile: WakeupProfile) -> bytes:
+    """Compile one boxless, invulnerable wake-up action ($059 from SVC $048 or $05A from SVC $049)."""
+    animation = fighter.animations[svc_anim]
+    raw = compiler.compile_animation_to_step_script(
+        animation, fighter, action_id, loop=False, sound_map={},
+        stop_motion=True, box_kinds=compiler.SVC_HURT_KINDS,
+    )
+    steps = S.decode_script(raw, 0)
+    _clear_boxes(steps)
+    for step in steps:
+        step['flags'] = profile.flags
+        step['sound'] = None
+        step['control_b'] &= 0x7F
+    _apply_end_control(steps, profile.end_control)
+    return b''.join(S.encode_step(step) for step in steps)
+
+
+def compile_safe_fall_action(fighter: E.FighterData, profile: SafeFallProfile,
+                             *, sound_word: Optional[int] = None) -> bytes:
+    """Compile Safe Fall / Break-Fall ($056 from SVC $045): boxless, invulnerable backward slide."""
+    animation = fighter.animations[0x45]
+    raw = compiler.compile_animation_to_step_script(
+        animation, fighter, compiler.ACT_TECH_ROLL, loop=False, sound_map={},
+        sound_override=sound_word,
+        step_commands={0: (compiler.CMD_LAUNCH_ARC, profile.slide_operands)},
+        box_kinds=compiler.SVC_HURT_KINDS,
+    )
+    steps = S.decode_script(raw, 0)
+    # 36/36 stock KOF 2003 fighters are boxless during $056; Guile's SVC $045 carries [1, 2] boxes.
+    _clear_boxes(steps)
+    for step in steps:
+        step['flags'] = profile.flags
+    _apply_end_control(steps, profile.end_control)
+    return b''.join(S.encode_step(step) for step in steps)
+
+
+def compile_dizzy_action(fighter: E.FighterData, profile: DizzyProfile) -> bytes:
+    """Compile Standing Dizzy Loop ($058 from SVC $047): vulnerable standing loop with stock $C08B sound."""
+    animation = fighter.animations[0x47]
+    raw = compiler.compile_animation_to_step_script(
+        animation, fighter, compiler.ACT_DIZZY_LOOP, loop=True, sound_map={},
+        sound_override=profile.sound, stop_motion=True,
+        box_kinds=compiler.SVC_HURT_KINDS,
+    )
+    steps = S.decode_script(raw, 0)
+    for step in steps:
+        step['flags'] = profile.flags
+    _apply_end_control(steps, profile.end_control)
+    return b''.join(S.encode_step(step) for step in steps)
+
+
 def compile_hit_reaction_actions(fighter: E.FighterData,
-                                 stock_hits: StockHitReactions) -> Dict[int, bytes]:
-    """Compile all 22 ground hit actions ($180..$195) and 8 air-hit actions ($216..$21D)."""
+                                 stock_hits: StockHitReactions,
+                                 *, safe_fall_voice: Optional[int] = None) -> Dict[int, bytes]:
+    """Compile ground/air hit reactions, knockdowns, wake-ups ($059/$05A), safe-fall ($056) and dizzy ($058)."""
     actions: Dict[int, bytes] = {}
     for spec in GROUND_HIT_SPECS:
         actions[spec.action] = compile_ground_hit_action(fighter, spec, stock_hits.ground[spec.action])
@@ -271,4 +545,11 @@ def compile_hit_reaction_actions(fighter: E.FighterData,
         air_script, land_script = compile_air_hit_pair(fighter, spec, stock_hits.air[spec.air_action])
         actions[spec.air_action] = air_script
         actions[spec.land_action] = land_script
+    for spec in KNOCKDOWN_SPECS:
+        if spec.state in stock_hits.knockdowns:
+            actions.update(compile_knockdown_actions(fighter, spec, stock_hits.knockdowns[spec.state]))
+    actions[compiler.ACT_WAKEUP_1] = compile_wakeup_action(fighter, compiler.ACT_WAKEUP_1, 0x48, stock_hits.wakeup)
+    actions[compiler.ACT_WAKEUP_2] = compile_wakeup_action(fighter, compiler.ACT_WAKEUP_2, 0x49, stock_hits.wakeup)
+    actions[compiler.ACT_TECH_ROLL] = compile_safe_fall_action(fighter, stock_hits.safe_fall, sound_word=safe_fall_voice)
+    actions[compiler.ACT_DIZZY_LOOP] = compile_dizzy_action(fighter, stock_hits.dizzy)
     return actions

@@ -240,5 +240,27 @@
     "length": 3584,
     "sha256": "f6db29d1e569c48e5d3d1e6b213d139b0c8ce09a5b09430d7620e58cc93a663c",
     "descriptor_address": 23370
+  },
+  {
+    "sample_id": 23,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "safe-fall",
+    "category": "voice",
+    "offset": 7458560,
+    "length": 3072,
+    "sha256": "4a5126c9e876a1967561c44e9c92abf43879ec653120e46afdc9654a27984445",
+    "descriptor_address": 23676
+  },
+  {
+    "sample_id": 24,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "safe-fall",
+    "category": "voice",
+    "offset": 6907392,
+    "length": 4096,
+    "sha256": "ef91a0911610f6f470de2ba629ce0fc7720bcdc4339b61f92e3f5988aed584e9",
+    "descriptor_address": 23430
   }
 ]

@@ -3,14 +3,16 @@
 Tests pass it wherever the build would pass the set read from the stock program by
 kof_compiler.stock_universal_pushbox_set. The values are made up; no game data.
 """
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import svc_solo_slice as svc  # noqa: E402
 import hit_reactions  # noqa: E402
-from kof_compiler import (AttackProfile, GroundMotion, StockGroundReference, StockJump,  # noqa: E402
-                          struct_pack_launch_arc)
+from kof_compiler import (AttackProfile, CMD_ACCEL_SET, CMD_BOUNCE_DUST, CMD_JUMP_ARC,  # noqa: E402
+                          CMD_JUMP_ARC_X, CMD_LAUNCH_ARC, GroundMotion, StockGroundReference,
+                          StockJump, struct_pack_accel, struct_pack_bounce_dust, struct_pack_launch_arc)
 import normal_attacks  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
 
@@ -92,10 +94,31 @@ STOCK_HIT_REACTIONS = hit_reactions.StockHitReactions(
         )
         for spec in hit_reactions.AIR_HIT_SPECS
     },
+    knockdowns={
+        spec.state: hit_reactions.KnockdownProfile(
+            air_commands=(
+                (0, CMD_JUMP_ARC_X, struct.pack('>hhh', -0x01C0, 0x0C80, -0x1800)) if spec.state in (0x120, 0x121)
+                else (0, CMD_LAUNCH_ARC, struct_pack_launch_arc(-0x0E00, 0x6800, 0x0700, -0x0800)),
+                (1, CMD_ACCEL_SET, struct_pack_accel(0, -0x0800)),
+            ),
+            air_flags=bytes((0x00, 0x03, 0x00, 0x08 if spec.state in (0x0FC, 0x0FD, 0x0FE, 0x0FF, 0x102, 0x103) else 0x0F)),
+            air_end_flags=bytes((0x00, 0x03, 0x00, 0x08 if spec.state in (0x0FE, 0x0FF) else 0x0F)),
+            bounce_commands=tuple(
+                (CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0, 0x0018)) if i == 0
+                else (CMD_JUMP_ARC, struct.pack('>hh', 0x0280, -0x0A00))
+                for i in range(len(spec.bounce_actions))
+            ),
+            bounce_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
+            bounce_end_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
+            settle_duration=13 if spec.next_state == 0x0D6 else 9,
+            settle_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
+        )
+        for spec in hit_reactions.KNOCKDOWN_SPECS
+    },
 )
-# Jumps play stock KOF 2003's shared takeoff and landing effects (Basic Combat 04) and ground
-# normals its swing sounds (Basic Combat 05), never a donor sound.
-STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound,
+# Jumps play stock KOF 2003's shared takeoff and landing effects (Basic Combat 04), ground
+# normals its swing sounds (Basic Combat 05), and dizzy its stock $C08B sound (Basic Combat 08).
+STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound, hit_reactions.STOCK_DIZZY_SOUND,
                  *(profile.sound for profile in STOCK_NORMALS.profiles.values())}
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP,
                                         STOCK_NORMALS, STOCK_HIT_REACTIONS)

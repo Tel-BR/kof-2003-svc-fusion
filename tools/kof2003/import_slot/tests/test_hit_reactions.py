@@ -40,10 +40,10 @@ def test_hit_reaction_states_are_verified_and_installed_in_round_tables():
         assert installed_handler == spec.canonical_handler
         assert installed_handler != stage_guard.FALLBACK_HANDLER
 
-    # $0F0 (standing hit by air normal) is installed; knockdown $0FE stays guarded for ticket 08.
+    # $0F0 (standing hit by air normal) and $0FE (hard knockdown, Basic Combat 08) are both installed.
     assert 0x0F0 in hits.GROUND_HIT_STATES
-    assert 0x0FE not in round_fighter.POSTURE_AND_TAG_STATES
-    assert int.from_bytes(state_blob[4 * 0x0FE:4 * 0x0FE + 4], 'big') == stage_guard.FALLBACK_HANDLER
+    assert 0x0FE in hits.KNOCKDOWN_STATES
+    assert int.from_bytes(state_blob[4 * 0x0FE:4 * 0x0FE + 4], 'big') == hits.reaction_handler(0x0FE)
 
 
 def test_ground_hit_reactions_match_kof_hitstun_pushback_and_flags():

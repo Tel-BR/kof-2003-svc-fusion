@@ -24,10 +24,12 @@ V1_SIZE = 0x800000
 TRIO_VOICE_MANIFEST = Path(__file__).with_name('trio_route_f.json')
 
 
-def trio_word(slot, role, category):
+def trio_word(slot, role, category, *, optional=False):
     entries = json.loads(TRIO_VOICE_MANIFEST.read_text(encoding='utf-8'))
     samples = [entry['sample_id'] for entry in entries
                if (entry['slot'], entry['role'], entry['category']) == (slot, role, category)]
+    if optional and not samples:
+        return None
     if len(samples) != 1 or not 1 <= samples[0] <= 0xFFE:
         raise ValueError(f'expected one Route F {role} {category} for slot ${slot:02X}')
     return 0xE000 | samples[0]
@@ -61,6 +63,11 @@ def trio_intro_word(slot):
 
 def trio_ko_word(slot):
     return trio_voice_word(slot, 'ko')
+
+
+def trio_safe_fall_voice(slot):
+    """The slot's break-fall ($0D5) Route F voice, or None when silent in SVC (Guile uses shared SFX)."""
+    return trio_word(slot, 'safe-fall', 'voice', optional=True)
 
 
 def private_path(path):

@@ -82,6 +82,14 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         **{anim: (False, [2, 3, 4]) for anim in (*range(0x100, 0x110), 0x118)},
         **{anim: (False, [3, 3]) for anim in (0x11C, 0x11D, 0x11E, 0x134)},
         0x117: (False, [3]),
+        # Knockdown, wake-up, safe-fall & dizzy (Basic Combat 08).
+        0x45: (False, [3, 3]),
+        0x47: (True, [8, 8, 8]),
+        0x48: (False, [4, 4, 4]),
+        0x49: (False, [4, 4, 4]),
+        **{anim: (False, [4, 4]) for anim in (0x120, 0x121, 0x122, 0x123, 0x124, 0x125, 0x126,
+                                              0x129, 0x12A, 0x133, 0x136, 0x138, 0x13A, 0x13C)},
+        0x14D: (False, [13]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -311,18 +319,18 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     assert (air[1]['command'], air[1]['operands']) == compiler.KO_FALL_GRAVITY_CMD
     # Stock KOF 2003 $19E emits no KO scream on DOWN; final K.O. voice ($3106) is dispatched in ticket 02.
     assert air[0]['sound'] is None
-    assert air[-1]['control_a'] & svc.END_HOLD
+    assert air[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD) == svc.END_RESTART
 
     bounce = decode_action(steps_blob, 0x19F)
     assert script_poses(0x19F) == poses_of(0x135) + poses_of(0x139)
     assert (bounce[0]['command'], bounce[0]['operands']) == compiler.KO_BOUNCE_CMD
-    assert bounce[-1]['control_a'] & svc.END_HOLD
+    assert bounce[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD) == svc.END_RESTART
 
     settle = decode_action(steps_blob, 0x1A0)
     assert script_poses(0x1A0) == poses_of(0x148)
     assert settle[0]['command'] == compiler.CMD_VELOCITY_ZERO
     assert sum(st['duration'] for st in settle) == 9
-    assert settle[-1]['control_a'] & svc.END_HOLD
+    assert settle[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD) == svc.END_RESTART
 
     for lie_act in (compiler.ACT_KO_LIE_FACEUP, compiler.ACT_KO_LIE_FACEDOWN, compiler.ACT_KO_LIE_ALT):
         assert script_poses(lie_act) == poses_of(0x148)

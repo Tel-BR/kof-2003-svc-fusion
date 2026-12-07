@@ -178,6 +178,28 @@ HIT_EXIT_FORBIDDEN_D8 = 0x08000001  # +$D8 bit 3 (hitstop active) | +$DB bit 0 (
 HIT_EXIT_FORBIDDEN_OBJ = 0x00000200  # +$0E bit 1 (step freeze)
 AIR_HIT_LAND_FRAMES = 3
 
+# Knockdown, wake-up, safe-fall and dizzy (Basic Combat 08).
+# Each entry maps base scenario name -> (allowed_kd_states, required_action_sets, next_state, next_action, min_pushback_px).
+KNOCKDOWN_SPECS = {
+    "kd-sweep": (frozenset({0x120}), ((0x210,), (0x211,), (0x212,)), 0x0D7, 0x059, 15.0),
+    "kd-air": (frozenset({0x0FA, 0x0FC, 0x100, 0x10C}),
+               ((0x19E, 0x1A4, 0x1B0, 0x1D4), (0x19F, 0x1A5, 0x1B1, 0x1D5), (0x1A0, 0x1A6, 0x1B2, 0x1D6)),
+               0x0D7, 0x059, 25.0),
+    "kd-hard": (frozenset({0x0FA, 0x0FE, 0x10C, 0x116}),
+                ((0x19E, 0x1AA, 0x1D4, 0x1F2), (0x19F, 0x1AB, 0x1D5, 0x1F3), (0x1A0, 0x1AC, 0x1D6, 0x1F4)),
+                0x0D7, 0x059, 25.0),
+    "kd-safe-fall": (frozenset({0x120}), ((0x210,),), 0x0D5, 0x056, 20.0),
+}
+KNOCKDOWN_GROUND_FRAMES = 9   # KOF 2003 unanimous face-up ground settle ($212, $1A0, $1F4)
+KNOCKDOWN_RECOVERY = 180
+DIZZY_STUN_BIT_DC = 0x00200000  # +$DD bit 5 (post-stun / dizzy immunity active)
+DIZZY_HITS = 9
+DIZZY_HIT_PERIOD = 68
+DIZZY_MIN_LOOP_FRAMES = 150
+DIZZY_RECOVERY = 360
+KO_SWEEP_PRE_HITS = 9
+KO_SWEEP_SCENARIOS = frozenset({"ko-sweep-p1", "ko-sweep-p2"})
+
 
 @dataclass(frozen=True)
 class KOSideConfig:
@@ -465,7 +487,7 @@ def read_ko_frames(text, first, last):
     return tuple(KOFrame(tick, *(int(field, 16) for field in cols)) for tick, cols in rows.items())
 
 
-def assess_ko(side_name, fighter, next_fighter, trace):
+def assess_ko(side_name, fighter, next_fighter, trace, *, min_ko_tick=None):
     """Verify KO fall ($0DA), lie-down ($0DC/$0DB/$0DD), team-change request, $03F entry and control."""
     side = SIDES[side_name]
     ko_side = KO_SIDES[side_name]
@@ -478,6 +500,8 @@ def assess_ko(side_name, fighter, next_fighter, trace):
     if ko_idx == 0 or trace[ko_idx - 1].hp <= 0:
         return Result("FAIL", "KO did not transition directly from positive HP to $0DA")
     ko_row = trace[ko_idx]
+    if min_ko_tick is not None and ko_row.tick < min_ko_tick:
+        return Result("FAIL", f"KO occurred at tick {ko_row.tick} before lethal sweep at tick {min_ko_tick}")
     if ko_row.hp != 0 or not (ko_row.def_flags_d8 & 0x40000000):
         return Result("FAIL", "KO bit set without zero HP and +$D8 bit 6")
     if ko_row.def_state != 0x0DA:
@@ -1261,6 +1285,210 @@ def hit_reaction_scenarios(fighter):
             yield Scenario(f"{base}{suffix}", hit_reaction_inputs(base, side_name, fighter))
 
 
+def knockdown_scenario(name):
+    """Return base knockdown scenario key if `name` is a Basic Combat 08 knockdown scenario, else None."""
+    base = name[:-3] if name.endswith("-p2") else name
+    return base if base in KNOCKDOWN_SPECS else None
+
+
+def dizzy_scenario(name):
+    return name in ("dizzy", "dizzy-p2")
+
+
+def knockdown_inputs(base, side_name, fighter):
+    """Build deterministic opponent-stimulus inputs for sweep, air knockdown, hard knockdown ($3104) or safe-fall."""
+    ko_side = KO_SIDES[side_name]
+    self_prefix = "p2" if side_name == "P2" else ""
+    opp_prefix = "" if side_name == "P2" else "p2"
+    opp_walk = ko_side.opponent_walk_btn
+    approach = fighter.opponent_approach_frames + ko_side.approach_extra
+    opp_down = f"{opp_prefix}down"
+    opp_c = f"{opp_prefix}c"
+    opp_d = f"{opp_prefix}d"
+    self_up = f"{self_prefix}up"
+    self_ab = f"{self_prefix}a+{self_prefix}b"
+    if base == "kd-sweep":
+        return ((approach + 10, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_d}"))
+    if base == "kd-air":
+        # Defender neutral-jumps into the stock opponent's anti-air launcher (P2 Kyo 623+C; P1 Ash 236236+C)
+        # so the knockdown triggers while airborne (pos_y >= 1 px) and recovers via $0D7 -> $000.
+        if side_name == "P1":
+            return ((approach + 20, opp_walk), (2, ""), (2, f"{self_up}+{opp_walk}"),
+                    (2, f"{self_up}+{opp_down}"), (2, f"{self_up}+{opp_down}+{opp_walk}+{opp_c}"))
+        return ((approach + 18, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_walk}"), (2, f"{self_up}+{opp_walk}"),
+                (2, f"{self_up}+{opp_down}"), (2, f"{self_up}+{opp_down}+{opp_walk}"), (2, f"{opp_walk}+{opp_c}"))
+    if base == "kd-hard":
+        # Stock opponent's hard knockdown firing $3006 -> $3104 (Route F hard-hit voice) via $10C:
+        # P2 Kyo ($1E) uses 623+C (Oniyaki); P1 Ash ($00) uses 236236+C (Thermidor).
+        if side_name == "P1":
+            return ((approach + 16, opp_walk), (2, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_walk}+{opp_c}"))
+        return ((approach + 22, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_walk}"), (2, opp_walk),
+                (2, opp_down), (2, f"{opp_down}+{opp_walk}"), (2, f"{opp_walk}+{opp_c}"))
+    if base == "kd-safe-fall":
+        # Sweep knockdown ($120), then tap A+B as the fighter descends within 32 px of the ground ($0D5).
+        # P2 Kyo's cr.D has 6f longer startup than P1 Ash's cr.D, so the descent window arrives 6f later on P1.
+        wait = 36 if side_name == "P1" else 30
+        return ((approach + 10, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_d}"), (wait, ""), (2, self_ab))
+    raise ValueError(f"unknown knockdown scenario: {base}")
+
+
+def dizzy_inputs(side_name, fighter):
+    """Build rapid heavy swings (no stun-drain pauses) that fill the stun gauge without KOing."""
+    ko_side = KO_SIDES[side_name]
+    opp_walk = ko_side.opponent_walk_btn
+    approach = fighter.opponent_approach_frames + ko_side.approach_extra + 4
+    runs = [(approach, opp_walk)]
+    if side_name == "P1":
+        # Stock P2 Kyo ($1E): walking standing-C swings every 68f fill stun on hit 8-9 with HP > 0.
+        opp_c = ko_side.opponent_attack_btn
+        for hit_num in range(DIZZY_HITS):
+            runs.append((1, opp_c))
+            if hit_num < DIZZY_HITS - 1:
+                runs.append((DIZZY_HIT_PERIOD - 1, opp_walk))
+        return tuple(runs)
+    # Stock P1 Ash ($00): running standing-D swings every 60f (40f wait + 1f tap + 2f gap + 16f run)
+    # deal higher stun per HP than standing C and fill stun before KO on all three fighters.
+    for hit_num in range(DIZZY_HITS):
+        runs.append((1, "d"))
+        if hit_num < DIZZY_HITS - 1:
+            runs.extend(((40, ""), (1, opp_walk), (2, ""), (16, opp_walk)))
+    return tuple(runs)
+
+
+def knockdown_and_dizzy_scenarios(fighter):
+    for base in KNOCKDOWN_SPECS:
+        for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+            yield Scenario(f"{base}{suffix}", knockdown_inputs(base, side_name, fighter))
+    for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+        yield Scenario(f"dizzy{suffix}", dizzy_inputs(side_name, fighter))
+
+
+def _check_idle_exit(frames, exit_idx, state_label):
+    """Verify clean transition to Standing Idle ($000) with hitstop/lock flags cleared."""
+    if exit_idx >= len(frames):
+        return Result("FAIL", f"{state_label} did not finish inside the probe")
+    after = frames[exit_idx]
+    if after.state != 0x000:
+        return Result("FAIL", f"{state_label} exited to ${after.state:03X}, expected $000")
+    if after.flags_d8 & HIT_EXIT_FORBIDDEN_D8 or after.object_flags & HIT_EXIT_FORBIDDEN_OBJ:
+        return Result("FAIL", f"{state_label} left hitstop/lock flags set on exit "
+                              f"(d8=${after.flags_d8:08X}, obj=${after.object_flags:08X})")
+    if frames[-1].state_action:
+        return Result("FAIL", "fighter still out of Standing Idle at the recovery deadline")
+    return None
+
+
+def assess_knockdown(name, trace):
+    """Verify knockdown fall/bounce/ground, wake-up ($0D7) or safe-fall ($0D5), recovery to $000 and P6 cleanup."""
+    base = knockdown_scenario(name)
+    allowed_states, req_action_sets, next_state, next_action, min_pushback_px = KNOCKDOWN_SPECS[base]
+    is_p2 = name.endswith("-p2")
+    push_sign = 1 if is_p2 else -1
+    before, *frames = trace
+
+    damage_idx = next((i for i, row in enumerate(frames) if row.hp < before.hp), None)
+    if damage_idx is None:
+        raise ValueError("the opponent's knockdown attack caused no damage")
+    loss = before.hp - frames[damage_idx].hp
+
+    entered = [i for i, row in enumerate(frames) if row.state in allowed_states]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames[max(0, damage_idx - 2):]))
+        want = "/".join(f"${s:03X}" for s in sorted(allowed_states))
+        return Result("FAIL", f"knockdown (-{loss} HP) never entered {want} (states {seen})")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"knockdown ${frames[entered[0]].state:03X} was interrupted")
+
+    kd_frames = [frames[i] for i in entered]
+    kd_state = kd_frames[0].state
+    if base == "kd-air" and (entered[0] == 0 or signed32(frames[entered[0] - 1].pos_y) < ONE_PIXEL):
+        return Result("FAIL", f"air knockdown ${kd_state:03X} started on the ground")
+    if any(row.state != kd_state for row in kd_frames):
+        return Result("FAIL", "knockdown switched state mid-fall")
+    actions_seen = tuple(dict.fromkeys(row.action for row in kd_frames))
+    if len(actions_seen) != len(req_action_sets) or any(
+            act not in allowed for act, allowed in zip(actions_seen, req_action_sets)):
+        got = "->".join(f"${a:03X}" for a in actions_seen)
+        return Result("FAIL", f"${kd_state:03X} played {got}, unexpected knockdown sequence")
+    if max(signed32(row.pos_y) for row in kd_frames) < ONE_PIXEL:
+        return Result("FAIL", f"${kd_state:03X} never lifted off the ground")
+    if len(req_action_sets) == 3:
+        ground_frames = sum(1 for row in kd_frames if row.action == actions_seen[2])
+        if ground_frames != KNOCKDOWN_GROUND_FRAMES:
+            return Result("FAIL", f"${kd_state:03X} ground settle lasted {ground_frames}f, "
+                                  f"expected {KNOCKDOWN_GROUND_FRAMES}f")
+
+    next_start = entered[-1] + 1
+    if next_start >= len(frames) or frames[next_start].state != next_state:
+        got_state = f"${frames[next_start].state:03X}" if next_start < len(frames) else "EOF"
+        return Result("FAIL", f"${kd_state:03X} exited to {got_state}, expected ${next_state:03X}")
+
+    follow = [i for i in range(next_start, len(frames)) if frames[i].state == next_state]
+    if follow != list(range(next_start, follow[-1] + 1)):
+        return Result("FAIL", f"recovery state ${next_state:03X} was interrupted")
+    follow_rows = [frames[i] for i in follow]
+    if any(row.action != next_action for row in follow_rows):
+        acts = ", ".join(f"${a:03X}" for a in dict.fromkeys(row.action for row in follow_rows))
+        return Result("FAIL", f"${next_state:03X} played {acts}, expected ${next_action:03X}")
+
+    exit_err = _check_idle_exit(frames, follow[-1] + 1, f"${next_state:03X}")
+    if exit_err is not None:
+        return exit_err
+
+    start_x = frames[max(0, entered[0] - 1)].pos_x
+    pushback_px = push_sign * signed32(follow_rows[-1].pos_x - start_x) / 65536
+    if pushback_px < min_pushback_px:
+        return Result("FAIL", f"{base} displacement {pushback_px:.2f} px < {min_pushback_px:.1f} px")
+
+    act_label = "->".join(f"${a:03X}" for a in actions_seen)
+    return Result("PASS", f"${kd_state:03X}/{act_label} ({len(kd_frames)}f) -> "
+                          f"${next_state:03X}/${next_action:03X} ({len(follow_rows)}f, push {pushback_px:.1f} px, "
+                          f"-{loss} HP) -> $000")
+
+
+def assess_dizzy(name, trace):
+    """Verify stun fill -> $0D8 stun launch -> $0D9 (wake-up + dizzy loop $058) -> $000 recovery."""
+    before, *frames = trace
+    if any(row.hp <= 0 for row in frames):
+        return Result("FAIL", "fighter was KO'd before completing dizzy recovery")
+
+    d8 = [i for i, row in enumerate(frames) if row.state == 0x0D8]
+    if not d8:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames))
+        return Result("FAIL", f"stun hits never entered $0D8 stun launch (states {seen})")
+    if d8 != list(range(d8[0], d8[-1] + 1)):
+        return Result("FAIL", "$0D8 stun launch was interrupted")
+
+    d9_start = d8[-1] + 1
+    if d9_start >= len(frames) or frames[d9_start].state != 0x0D9:
+        got = f"${frames[d9_start].state:03X}" if d9_start < len(frames) else "EOF"
+        return Result("FAIL", f"$0D8 exited to {got}, expected $0D9")
+    d9 = [i for i in range(d9_start, len(frames)) if frames[i].state == 0x0D9]
+    if d9 != list(range(d9_start, d9[-1] + 1)):
+        return Result("FAIL", "$0D9 dizzy state was interrupted")
+
+    d9_rows = [frames[i] for i in d9]
+    d9_actions = tuple(dict.fromkeys(row.action for row in d9_rows))
+    if len(d9_actions) != 2 or d9_actions[0] not in (0x059, 0x05A) or d9_actions[1] != 0x058:
+        got = "->".join(f"${a:03X}" for a in d9_actions)
+        return Result("FAIL", f"$0D9 played {got}, expected wake-up ($059/$05A) then dizzy loop $058")
+    loop_rows = [row for row in d9_rows if row.action == 0x058]
+    if len(loop_rows) < DIZZY_MIN_LOOP_FRAMES:
+        return Result("FAIL", f"$0D9 dizzy loop lasted {len(loop_rows)}f, expected {DIZZY_MIN_LOOP_FRAMES}+f")
+    if len({row.pose for row in loop_rows}) < 2:
+        return Result("FAIL", "$0D9 dizzy loop poses did not advance")
+    if not any(row.flags_dc & DIZZY_STUN_BIT_DC for row in d9_rows):
+        return Result("FAIL", "$0D9 never raised the post-stun bit (+$DC bit 0x200000)")
+
+    exit_err = _check_idle_exit(frames, d9[-1] + 1, "$0D9")
+    if exit_err is not None:
+        return exit_err
+
+    act_label = "->".join(f"${a:03X}" for a in d9_actions)
+    return Result("PASS", f"$0D8 ({len(d8)}f) -> $0D9/{act_label} ({len(d9_rows)}f, loop {len(loop_rows)}f) -> "
+                          f"$000 (HP {frames[-1].hp}/{before.hp})")
+
+
 def assess_hit_reaction(name, trace):
     """Verify standing, crouching or air hit reaction state, hitstun, pushback, next state and P6 flag cleanup."""
     base = hit_reaction_scenario(name)
@@ -1331,6 +1559,10 @@ def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, j
     """Classify one incident from its idle baseline through the released-input window."""
     if hit_reaction_scenario(name):
         return assess_hit_reaction(name, trace)
+    if knockdown_scenario(name):
+        return assess_knockdown(name, trace)
+    if dizzy_scenario(name):
+        return assess_dizzy(name, trace)
     if name.partition("-")[0] in WALK_STATES:
         return assess_walk(name, trace, walk_speed)
     if name.partition("-")[0] == "run":
@@ -1446,8 +1678,11 @@ def scenarios(fighter, *, mugen_run=None):
         *normal_scenarios(fighter),
         *aerial_normal_scenarios(fighter),
         *hit_reaction_scenarios(fighter),
+        *knockdown_and_dizzy_scenarios(fighter),
         Scenario("ko-p1", ()),
         Scenario("ko-p2", ()),
+        Scenario("ko-sweep-p1", ()),
+        Scenario("ko-sweep-p2", ()),
     )
 
 
@@ -1555,11 +1790,44 @@ def build_team_wipe_input_script(setup, lead, side_name="P1"):
     return "".join(lines), tick + 200
 
 
-def replay_ko(fighter, side_name, setup, candidate, output):
-    out = output / f"{fighter:02x}-ko-{side_name.lower()}"
+def build_ko_sweep_input_script(setup, fighter, side_name, *, include_control_probe=True):
+    """Build a KO script that chips down HP with 9 standing-C swings and finishes with a lethal cr.D sweep."""
+    config = FIGHTERS[fighter]
+    ko_side = KO_SIDES[side_name]
+    opp_prefix = "" if side_name == "P2" else "p2"
+    opp_down = f"{opp_prefix}down"
+    opp_d = f"{opp_prefix}d"
+    lines = [setup]
+    tick = START
+    approach = config.opponent_approach_frames + ko_side.approach_extra
+    lines.append(f"{tick}-{tick + approach - 1} {ko_side.opponent_walk_btn}\n")
+    tick += approach
+    for hit_num in range(KO_SWEEP_PRE_HITS):
+        lines.append(f"{tick}-{tick} {ko_side.opponent_attack_btn}\n")
+        tick += KO_HIT_PERIOD - KO_WALK_IN_FRAMES + KO_STUN_DRAIN_FRAMES.get(hit_num + 1, 0)
+        lines.append(f"{tick}-{tick + KO_WALK_IN_FRAMES - 1} {ko_side.opponent_walk_btn}\n")
+        tick += KO_WALK_IN_FRAMES
+    # Final lethal Crouching D sweep (down+d).
+    lines.append(f"{tick}-{tick + 1} {opp_down}\n")
+    tick += 2
+    lines.append(f"{tick}-{tick + 1} {opp_down}+{opp_d}\n")
+    if include_control_probe:
+        ctrl_start = tick + 65
+        ctrl_end = ctrl_start + 80
+        lines.append(f"{ctrl_start}-{ctrl_end} {ko_side.control_btn}\n")
+        end_frame = ctrl_end + 45
+    else:
+        end_frame = tick + 180
+    return "".join(lines), end_frame
+
+
+def replay_ko(fighter, side_name, setup, candidate, output, *, sweep=False):
+    label = f"ko-sweep-{side_name.lower()}" if sweep else f"ko-{side_name.lower()}"
+    out = output / f"{fighter:02x}-{label}"
     out.mkdir()
     script = out / "input.txt"
-    script_text, end_frame = build_ko_input_script(setup, fighter, side_name, include_control_probe=True)
+    builder = build_ko_sweep_input_script if sweep else build_ko_input_script
+    script_text, end_frame = builder(setup, fighter, side_name, include_control_probe=True)
     script.write_text(script_text, encoding="ascii")
 
     log = out / "probe.tsv"
@@ -1577,7 +1845,11 @@ def replay_ko(fighter, side_name, setup, candidate, output):
         raise ValueError(f"match did not start from imported {side_name} ${fighter:02X} Standing Idle")
     if before.inc_fighter != NEXT_TEAMMATE[fighter]:
         raise ValueError(f"unexpected {side_name} teammate ${before.inc_fighter:02X}")
-    return assess_ko(side_name, fighter, NEXT_TEAMMATE[fighter], trace)
+    min_ko_tick = None
+    if sweep:
+        sweep_line = next(line for line in reversed(script_text.splitlines()) if "down+" in line)
+        min_ko_tick = int(sweep_line.split("-", 1)[0])
+    return assess_ko(side_name, fighter, NEXT_TEAMMATE[fighter], trace, min_ko_tick=min_ko_tick)
 
 
 HELD_MASKS = {
@@ -1754,9 +2026,10 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         return replay_push(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in JUMP_PAIR_SCENARIOS:
         return replay_jump_pair(fighter, scenario, setup["P1"], candidate, output)
-    if scenario.name in ("ko-p1", "ko-p2"):
-        side_name = "P1" if scenario.name == "ko-p1" else "P2"
-        return replay_ko(fighter, side_name, setup[side_name], candidate, output)
+    if scenario.name in ("ko-p1", "ko-p2") or scenario.name in KO_SWEEP_SCENARIOS:
+        side_name = "P1" if scenario.name.endswith("-p1") else "P2"
+        return replay_ko(fighter, side_name, setup[side_name], candidate, output,
+                         sweep=scenario.name in KO_SWEEP_SCENARIOS)
     side_name = "P2" if scenario.name.endswith("-p2") else "P1"
     side = SIDES[side_name]
     out = output / f"{fighter:02x}-{scenario.name}"
@@ -1776,13 +2049,16 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
     aerial = aerial_normal_scenario(scenario.name)
     use_normal_probe = bool(normal or aerial)
     spec = normal_probe_spec(side_name) if use_normal_probe else probe_spec(side_name)
-    run_native(script, tick + RECOVERY, [], out / "native",
+    recovery = (DIZZY_RECOVERY if dizzy_scenario(scenario.name)
+                else KNOCKDOWN_RECOVERY if knockdown_scenario(scenario.name)
+                else RECOVERY)
+    run_native(script, tick + recovery, [], out / "native",
                player=candidate / "build" / "KOF 2003.exe", rom_path=candidate / "roms",
                runner=clean_native_run, verify=False,
                environment={"KOF_NATIVE_PROBE": spec, "KOF_NATIVE_PROBE_LOG": str(log),
                             "KOF_NATIVE_PROBE_FIRST": str(START - 1), "KOF_ROUTE_F_REPLAY": ""})
     reader = read_normal_frames if use_normal_probe else read_frames
-    trace = reader(log.read_text(encoding="ascii"), START - 1, tick + RECOVERY - 1)
+    trace = reader(log.read_text(encoding="ascii"), START - 1, tick + recovery - 1)
     before = trace[0]
     if before.state_action or before.held or before.pos_y or before.active != side.objects[0]:
         raise ValueError(f"match did not start from the imported {side_name}'s Standing Idle")

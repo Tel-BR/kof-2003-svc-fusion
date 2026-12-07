@@ -26,6 +26,7 @@ DONOR = PRIVATE / 'work/decryption-mame/results'
 SVC_PROGRAM = DONOR / 'svc-program-mame/maincpu.bin'
 SELECTION_ROMS = PRIVATE / 'work/special-ops-trio/cand-selection/roms'
 INTRO = 0x0370
+SAFE_FALL = 0x0056
 
 
 @pytest.fixture(scope='module')
@@ -56,16 +57,19 @@ def test_with_the_voice_intro_requests_one_route_f_sample_at_step_1(dhalsim):
     state, silent = dhalsim_round.round_tables(dhalsim, ground=GROUND_REFERENCE)
     voiced_state, voiced = dhalsim_round.round_tables(dhalsim, voice=True, ground=GROUND_REFERENCE)
     assert voiced_state == state
-    # One intro voice word plus one stretch effect per unique stretched normal script.
+    # One intro voice word, one safe-fall voice word ($0056), plus one stretch effect per unique stretched normal.
     stretch_offsets = {svc.word(voiced, 2 * action) for action in STRETCHES}
-    assert len(voiced) == len(silent) + 2 + 2 * len(stretch_offsets)
+    assert len(voiced) == len(silent) + 2 + 2 + 2 * len(stretch_offsets)
     scripts = sounds_by_action(voiced)
     assert [(i, s) for i, s in enumerate(scripts[INTRO]) if s is not None] == [(1, 0xE002)]
+    safe_fall = [step['sound'] for step in svc.decode_script(voiced, 2 * svc.word(voiced, 2 * SAFE_FALL))]
+    assert [(i, s) for i, s in enumerate(safe_fall) if s is not None] == [(0, 0xE017)]
     for action in STRETCHES:
         sounds = [step['sound'] for step in svc.decode_script(voiced, 2 * svc.word(voiced, 2 * action))]
         assert [s for s in sounds if s not in STOCK_EFFECTS] == [0xE00D]
     assert all(sound in STOCK_EFFECTS for action, sounds in scripts.items()
-               if action != INTRO and svc.word(voiced, 2 * action) not in stretch_offsets for sound in sounds)
+               if action not in (INTRO, SAFE_FALL)
+               and svc.word(voiced, 2 * action) not in stretch_offsets for sound in sounds)
 
 
 def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candidate():
@@ -83,7 +87,7 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
                               ground=GROUND_REFERENCE, extra_tiles=guile_tiles)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
-        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E011 E012 E013 E00D FFFF')
+        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E011 E012 E013 E017 E00D FFFF')
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * INTRO))
         assert len(intro) == 28 and sum(s['duration'] for s in intro) == 130

@@ -91,6 +91,7 @@ BOX_KIND_HURT_HIGH = 0x01   # head
 BOX_KIND_HURT_LOW  = 0x02   # body
 BOX_KIND_HURT_AIR  = 0x05   # the single hurt kind of every stock airborne jump action
 BOX_KIND_HURT_HOP  = 0x07   # stock short-hop aerial normal hurt kind during startup/active
+BOX_KIND_HURT_JUGGLE = 0x0C # stock hurt kind of a jugglable knockdown air fall (SVC box kind 7)
 BOX_KIND_HURT_REEL = 0x0E   # stock hurt kind of a non-jugglable air reel (SVC box kind 23)
 ATTACK_INDEX_DEFENSIVE = 0xFF
 
@@ -161,7 +162,9 @@ H_ROUND_ENTRY     = 0x0409CC  # State $0C0
 H_STANDBY_PARTNER = 0x040CF2  # State $0C1 (genuine KOF 2003 standby handler; 0x040C50 was historical spec typo)
 H_TEAMMATE_JUMP_OUT = 0x040D6C  # State $0C2 (genuine KOF 2003 teammate jump-out)
 H_GUARD_BREAK     = 0x03DAEA  # State $0D4
-H_SAFE_FALL_ROLL  = 0x03D720  # State $0D5 (Tech roll / Ukemi)
+H_SAFE_FALL_ROLL  = 0x03DB30  # State $0D5 (Tech roll / Safe Fall -> script $05 -> $03F59A; 36/36 stock)
+H_WAKEUP_FACEDOWN = 0x03DB52  # State $0D6 (Wake-up face-down -> script $06 -> $03F59A; 36/36 stock)
+H_WAKEUP_FACEUP   = 0x03DB80  # State $0D7 (Wake-up face-up -> script $07 -> $03F59A; 36/36 stock)
 H_STUN_LAUNCH     = 0x03DBAE  # State $0D8 (Dizzy entry)
 H_STUN_LOOP       = 0x03DBC6  # State $0D9 (Standing dizzy)
 H_KO_FALL         = 0x03DBF4  # State $0DA (KO fall reaction-script runner -> $03F572)
@@ -490,6 +493,9 @@ SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     0x50: 0x02A426, 0x51: 0x02A434, 0x59: 0x02A452, 0x5A: 0x02A460,   # close/far A, B
     0x62: 0x02A47E, 0x63: 0x02A48C, 0x6B: 0x02A4AA, 0x6C: 0x02A4B8,   # close/far C, D
     0x58: 0x02A5D6, 0x61: 0x02A5F0, 0x6A: 0x02A60A, 0x73: 0x02A624,   # crouching A, B, C, D
+    # Safe fall / break-fall ($45 via $02DE18) and standing dizzy loop ($47 via $0301B0/$030226; Basic Combat 08).
+    0x45: 0x02DE64,
+    0x47: 0x0301E2,
 }
 # (Table, entry that loads it into +$C2, phase request sites, first animation).
 SVC_GROUND_MOTION_TABLES = (
@@ -584,6 +590,51 @@ AIR_HIT_LAYOUT: Tuple[Tuple[int, int, int, str, int, int, int, int, bool], ...] 
     (0x124, 0x21A, 0x21B, 'Air Hit Flip Back', 0x11D, 0x134, 0x117, 0x44, False),
     (0x125, 0x21C, 0x21D, 'Hop Air Hit Flip Back', 0x11E, 0x134, 0x117, 0x45, True),
 )
+# Verified SVC knockdown & wake-up request sites in maincpu.bin (Basic Combat 08):
+# - $02D556: word 5 (+$0A) of $0AF5C4/$0AF5D0 (rx $1A..$23) requests wake-up $048 (face-up) or $049 (face-down).
+# - $02C85A handler (rx $40/$41 sweep): $02C85E/$02C924/$02C942/$02C982/$02C9B2 ($133/$135/$139/$148/$048).
+# - $02C56A handler (rx $36 CD front): $02C56E/$02C626/$02C644/$02C68C/$02C6BC ($129/$135/$139/$148/$048).
+# - $02C392 handler (rx $37 CD back): $02C396/$02C44E/$02C46C/$02C4AE/$02C4CC/$02C510/$02C540 ($12A..$14D/$049).
+SVC_WAKEUP_SITE = 0x02D556
+SVC_KNOCKDOWN_ALT_SITES = (0x02BDC8, 0x02BE7A, 0x02BEBE, 0x02BEDC, 0x02BF1C, 0x02BF4C)
+SVC_SWEEP_SITES = (0x02C85E, 0x02C924, 0x02C942, 0x02C982, 0x02C9B2)
+SVC_CD_BLOWBACK_SITES = (0x02C56E, 0x02C626, 0x02C644, 0x02C68C, 0x02C6BC)
+SVC_CD_BACK_SITES = (0x02C396, 0x02C44E, 0x02C46C, 0x02C4AE, 0x02C4CC, 0x02C510, 0x02C540)
+KNOCKDOWN_LAYOUT: Tuple[Tuple[int, int, Tuple[int, ...], int, str, Tuple[int, ...], Tuple[Tuple[int, ...], ...], int, int, int], ...] = (
+    # (state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, next_state)
+    (0x0FA, 0x19E, (0x19F,), 0x1A0, 'Knockdown Front', (0x11B, 0x11F), ((0x135, 0x139),), 0x148, 0x1A, 0x0D7),
+    (0x0FB, 0x1A1, (0x1A2,), 0x1A3, 'Knockdown Back', (0x11B, 0x121), ((0x136, 0x13A),), 0x14D, 0x1B, 0x0D6),
+    (0x0FC, 0x1A4, (0x1A5,), 0x1A6, 'Knockdown High Front', (0x11C, 0x123), ((0x135, 0x139),), 0x148, 0x1C, 0x0D7),
+    (0x0FD, 0x1A7, (0x1A8,), 0x1A9, 'Knockdown High Back', (0x11C, 0x124), ((0x136, 0x13A),), 0x14D, 0x1D, 0x0D6),
+    (0x0FE, 0x1AA, (0x1AB,), 0x1AC, 'Knockdown Hard Front', (0x11C, 0x120), ((0x135, 0x139),), 0x148, 0x1E, 0x0D7),
+    (0x0FF, 0x1AD, (0x1AE,), 0x1AF, 'Knockdown Hard Back', (0x11C, 0x122), ((0x136, 0x13A),), 0x14D, 0x1F, 0x0D6),
+    (0x100, 0x1B0, (0x1B1,), 0x1B2, 'Knockdown Low Front', (0x11D, 0x11F), ((0x135, 0x139),), 0x148, 0x20, 0x0D7),
+    (0x101, 0x1B3, (0x1B4,), 0x1B5, 'Knockdown Low Back', (0x11D, 0x121), ((0x136, 0x13A),), 0x14D, 0x21, 0x0D6),
+    (0x102, 0x1B6, (0x1B7,), 0x1B8, 'Knockdown Low High Front', (0x11E, 0x123), ((0x135, 0x139),), 0x148, 0x22, 0x0D7),
+    (0x103, 0x1B9, (0x1BA,), 0x1BB, 'Knockdown Low High Back', (0x11E, 0x124), ((0x136, 0x13A),), 0x14D, 0x23, 0x0D6),
+    (0x104, 0x1BC, (0x1BD,), 0x1BE, 'Knockdown Low Hard Front', (0x11E, 0x120), ((0x135, 0x139),), 0x148, 0x24, 0x0D7),
+    (0x105, 0x1BF, (0x1C0,), 0x1C1, 'Knockdown Low Hard Back', (0x11E, 0x122), ((0x136, 0x13A),), 0x14D, 0x25, 0x0D6),
+    (0x106, 0x1C2, (0x1C3,), 0x1C4, 'Knockdown Launch Front', (0x11D, 0x11F), ((0x135, 0x139),), 0x148, 0x26, 0x0D7),
+    (0x107, 0x1C5, (0x1C6,), 0x1C7, 'Knockdown Launch Back', (0x11D, 0x121), ((0x136, 0x13A),), 0x14D, 0x27, 0x0D6),
+    (0x108, 0x1C8, (0x1C9,), 0x1CA, 'Knockdown Pop-Up Front', (0x11E, 0x125), ((0x135, 0x139),), 0x148, 0x28, 0x0D7),
+    (0x109, 0x1CB, (0x1CC,), 0x1CD, 'Knockdown Pop-Up Back', (0x11E, 0x126), ((0x136, 0x13A),), 0x14D, 0x29, 0x0D6),
+    (0x10A, 0x1CE, (0x1CF,), 0x1D0, 'Knockdown Pop-Up Hard Front', (0x11E, 0x120), ((0x135, 0x139),), 0x148, 0x2A, 0x0D7),
+    (0x10B, 0x1D1, (0x1D2,), 0x1D3, 'Knockdown Pop-Up Hard Back', (0x11E, 0x122), ((0x136, 0x13A),), 0x14D, 0x2B, 0x0D6),
+    (0x10C, 0x1D4, (0x1D5,), 0x1D6, 'Knockdown Upper Front', (0x11B, 0x11F), ((0x135, 0x139),), 0x148, 0x2C, 0x0D7),
+    (0x10D, 0x1D7, (0x1D8,), 0x1D9, 'Knockdown Upper Back', (0x11B, 0x121), ((0x136, 0x13A),), 0x14D, 0x2D, 0x0D6),
+    (0x10E, 0x1DA, (0x1DB,), 0x1DC, 'Knockdown Upper High Front', (0x11C, 0x11F), ((0x135, 0x139),), 0x148, 0x2E, 0x0D7),
+    (0x10F, 0x1DD, (0x1DE,), 0x1DF, 'Knockdown Upper High Back', (0x11C, 0x121), ((0x136, 0x13A),), 0x14D, 0x2F, 0x0D6),
+    (0x110, 0x1E0, (0x1E1,), 0x1E2, 'Knockdown Upper Hard Front', (0x11C, 0x120), ((0x135, 0x139),), 0x148, 0x30, 0x0D7),
+    (0x111, 0x1E3, (0x1E4,), 0x1E5, 'Knockdown Upper Hard Back', (0x11C, 0x122), ((0x136, 0x13A),), 0x14D, 0x31, 0x0D6),
+    (0x112, 0x1E6, (0x1E7,), 0x1E8, 'Knockdown Steep Front', (0x11D, 0x11F), ((0x135, 0x139),), 0x148, 0x32, 0x0D7),
+    (0x113, 0x1E9, (0x1EA,), 0x1EB, 'Knockdown Steep Back', (0x11D, 0x121), ((0x136, 0x13A),), 0x14D, 0x33, 0x0D6),
+    (0x114, 0x1EC, (0x1ED,), 0x1EE, 'Knockdown Steep Hard Front', (0x11E, 0x120), ((0x135, 0x139),), 0x148, 0x34, 0x0D7),
+    (0x115, 0x1EF, (0x1F0,), 0x1F1, 'Knockdown Steep Hard Back', (0x11E, 0x122), ((0x136, 0x13A),), 0x14D, 0x35, 0x0D6),
+    (0x116, 0x1F2, (0x1F3,), 0x1F4, 'Blowback Knockdown Front', (0x129,), ((0x135, 0x139),), 0x148, 0x36, 0x0D7),
+    (0x117, 0x1F5, (0x1F6, 0x1F7), 0x1F8, 'Blowback Knockdown Back', (0x12A,), ((0x136, 0x13A), (0x138, 0x13C)), 0x14D, 0x37, 0x0D6),
+    (0x120, 0x210, (0x211,), 0x212, 'Sweep Knockdown Front', (0x133,), ((0x135, 0x139),), 0x148, 0x40, 0x0D7),
+    (0x121, 0x213, (0x214,), 0x215, 'Sweep Knockdown Back', (0x133,), ((0x135, 0x139),), 0x148, 0x41, 0x0D7),
+)
 # The guard family. Each start, hold and end picks its first number, or the number three
 # higher when the opponent's byte at +$EE exceeds 1. Defense belongs to the Basic Combat
 # stage; these numbers are listed so that no other state silently borrows them.
@@ -626,6 +677,14 @@ _EVIDENCE_GROUND_HIT = ('SVC shared reaction table $0AF4C0 (loaded at $02DF5C, r
                         '(Basic Combat ticket 07)')
 _EVIDENCE_AIR_HIT = ('SVC shared reaction table $0AF4C0 rx $42-$45 (requested at $02CF3A/$02CFD0/$02D00C: '
                      'launch/$134 flip/$117 land) reconfirmed live in MAME 0.289 (Basic Combat ticket 07)')
+_EVIDENCE_KNOCKDOWN = ('SVC shared reaction table $0AF4C0 rx $1A-$37/$40-$41 (handlers $02D3CC/$02D5CA/$02C56A/$02C392/$02C85A); '
+                       'bit-identical launch/sweep physics and 9f/13f ground time in KOF 2003 (Basic Combat ticket 08)')
+_EVIDENCE_WAKEUP = ('SVC shared knockdown table word 5 ($02D556, $02C9B2, $02C6BC, $02C540): '
+                    '$048 face-up and $049 face-down wake-up (Basic Combat ticket 08)')
+_EVIDENCE_SAFE_FALL = ('SVC break-fall $045 requested at $02DE64 inside $02DE18, measured live in MAME 0.289 '
+                       'for the trio (tickets 04 and 08); KOF 2003 $0D5 ($03DB30) backward slide')
+_EVIDENCE_DIZZY = ('SVC standing dizzy loop $047 requested at $0301E2/$030258; KOF 2003 $0D8 ($03DBAE) -> '
+                   '$0D9 ($03DBC6, $058 with stock $C08B) -> $000 (Basic Combat ticket 08)')
 
 
 # -----------------------------------------------------------------------------
@@ -805,9 +864,16 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
     add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45],
         **approved)
     add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT], [0x2C, 0x35])
-    add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45])
-    add(0x0D8, 'Stun Launch', H_STUN_LAUNCH, [ACT_HITSTUN_HEAVY], [0x2C, 0x31])
-    add(0x0D9, 'Standing Dizzy Loop', H_STUN_LOOP, [ACT_DIZZY_LOOP], [0x35], loop=True)
+    add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45],
+        evidence=_EVIDENCE_SAFE_FALL, **verified)
+    add(0x0D6, 'Wake-up Face-Down', H_WAKEUP_FACEDOWN, [ACT_WAKEUP_2], [0x49],
+        evidence=_EVIDENCE_WAKEUP, **verified)
+    add(0x0D7, 'Wake-up Face-Up', H_WAKEUP_FACEUP, [ACT_WAKEUP_1], [0x48],
+        evidence=_EVIDENCE_WAKEUP, **verified)
+    add(0x0D8, 'Stun Launch', H_STUN_LAUNCH, [0x19E, 0x19F, 0x1A0], [0x11B, 0x11F, 0x135, 0x139, 0x148],
+        evidence=_EVIDENCE_DIZZY, **verified)
+    add(0x0D9, 'Standing Dizzy Loop', H_STUN_LOOP, [ACT_DIZZY_LOOP], [0x47], loop=True,
+        evidence=_EVIDENCE_DIZZY, **verified)
     add(0x0DA, 'KO Fall', H_KO_FALL,
         [*sorted(KO_FALL_AIR_ACTIONS), *sorted(KO_FALL_BOUNCE_ACTIONS), *sorted(KO_FALL_SETTLE_ACTIONS)],
         [0x11B, 0x11F, 0x135, 0x139, 0x148],
@@ -826,6 +892,12 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(state, name, reaction_handler(state), [air_act, land_act], [svc_launch, svc_flip, svc_land],
             evidence=f'SVC rx ${svc_rx:02X} -> ${svc_launch:03X}/${svc_flip:03X}/${svc_land:03X}; '
                      f'{_EVIDENCE_AIR_HIT}', **verified)
+    # 17. Knockdown Reactions ($0FA..$117, $120..$121; Basic Combat 08)
+    for state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, _ in KNOCKDOWN_LAYOUT:
+        all_svc = [*svc_air, *(a for b in svc_bounces for a in b), svc_settle]
+        add(state, name, reaction_handler(state), [air_act, *bounce_acts, settle_act], all_svc,
+            evidence=f'SVC rx ${svc_rx:02X} -> {"/".join(f"${a:03X}" for a in all_svc)}; {_EVIDENCE_KNOCKDOWN}',
+            **verified)
 
     return m
 

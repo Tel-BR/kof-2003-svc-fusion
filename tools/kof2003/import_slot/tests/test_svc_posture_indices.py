@@ -143,6 +143,21 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
         off = svc.word(rom, rx_table + 2 * rx)
         assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(3)) == seq
         engine.update(seq)
+    # Verify knockdown & wake-up request sites ($02D556, sweep $02C85E.., CD $02C56E.. / $02C396..) and $0AF4C0 rows.
+    assert [svc.word(rom, compiler.SVC_WAKEUP_SITE + 2 * i) for i in range(3)] == [0x3968, 0x0A, displacement]
+    for site_group in (compiler.SVC_KNOCKDOWN_ALT_SITES, compiler.SVC_SWEEP_SITES,
+                       compiler.SVC_CD_BLOWBACK_SITES, compiler.SVC_CD_BACK_SITES):
+        for index, site in enumerate(site_group):
+            offset = 2 * index
+            expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
+            assert [svc.word(rom, site + 2 * i) for i in range(len(expected))] == expected
+    for spec in hits.KNOCKDOWN_SPECS:
+        off = svc.word(rom, rx_table + 2 * spec.svc_rx)
+        wakeup_anim = 0x48 if spec.next_state == 0x0D7 else 0x49
+        expected_seq = (*spec.svc_air_anims, *(a for b in spec.svc_bounce_anims for a in b),
+                        spec.svc_settle_anim, wakeup_anim)
+        assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(len(expected_seq))) == expected_seq
+        engine.update(expected_seq)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

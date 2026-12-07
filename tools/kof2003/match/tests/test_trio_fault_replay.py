@@ -837,3 +837,89 @@ def test_team_wipe_script_ends_three_bars_and_waits_for_each_replacement():
         assert following - lethal >= KO_REPLACEMENT_FRAMES
     # The final K.O. scream (up to ~103 frames) has room to finish after the last swing.
     assert end_frame - swings[-1] >= 150
+
+
+def test_knockdown_and_dizzy_scenario_names_and_assessment():
+    from match.trio_fault_replay import (
+        DIZZY_MIN_LOOP_FRAMES, DIZZY_STUN_BIT_DC, KNOCKDOWN_GROUND_FRAMES,
+        assess_dizzy, assess_knockdown, dizzy_scenario, knockdown_scenario,
+    )
+
+    assert knockdown_scenario("kd-sweep") == "kd-sweep"
+    assert knockdown_scenario("kd-sweep-p2") == "kd-sweep"
+    assert knockdown_scenario("kd-air") == "kd-air"
+    assert knockdown_scenario("kd-hard-p2") == "kd-hard"
+    assert knockdown_scenario("kd-safe-fall") == "kd-safe-fall"
+    assert knockdown_scenario("hit") is None
+    assert dizzy_scenario("dizzy") and dizzy_scenario("dizzy-p2")
+    assert not dizzy_scenario("kd-sweep")
+
+    def kd_capture(*, side="P1", kd_state=0x120, acts=(0x210, 0x211, 0x212), next_state=0x0D7,
+                   next_act=0x059, ground_f=KNOCKDOWN_GROUND_FRAMES, push_px=55.0, exit_d8=0, pre_y=0):
+        sign = 1 if side == "P2" else -1
+        obj = 0x101B00 if side == "P2" else 0x101080
+        rows = []
+        # 0..9 idle (or airborne if pre_y > 0); 10..29 air; 30..35 bounce; 36..36+ground_f-1 settle; then 20f next_state; then idle.
+        s0, s1 = 10, 30
+        s2 = 36 if len(acts) == 3 else s1
+        s3 = (s2 + ground_f) if len(acts) == 3 else s1
+        s4 = s3 + 20
+        for tick in range(s4 + 20):
+            st, ac, x, y, d8, hp = 0, 0, 200.0, (pre_y if tick == s0 - 1 else 0), 0, 112
+            if s0 <= tick < s1:
+                st, ac, y, hp = kd_state, acts[0], 25, 100
+                x = 200.0 + sign * push_px * 0.6 * (tick - s0 + 1) / (s1 - s0)
+            elif len(acts) == 3 and s1 <= tick < s2:
+                st, ac, y, hp = kd_state, acts[1], 5, 100
+                x = 200.0 + sign * push_px * 0.85
+            elif len(acts) == 3 and s2 <= tick < s3:
+                st, ac, y, hp = kd_state, acts[2], 0, 100
+                x = 200.0 + sign * push_px
+            elif s3 <= tick < s4:
+                st, ac, y, hp = next_state, next_act, 0, 100
+                x = 200.0 + sign * push_px
+            elif tick >= s4:
+                st, ac, y, hp = 0, 0, 0, 100
+                x = 200.0 + sign * push_px
+                d8 = exit_d8 if tick == s4 else 0
+            values = (255, obj, 0, 0x30, (st << 16) | ac, int(x * 65536) & 0xFFFFFFFF, y << 16,
+                      1, 0, 2, 0, d8, 0, 3, hp)
+            rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+        return read_frames("\n".join(rows), 0, s4 + 19)
+
+    assert assess_knockdown("kd-sweep", kd_capture()).status == "PASS"
+    assert assess_knockdown("kd-sweep-p2", kd_capture(side="P2")).status == "PASS"
+    assert assess_knockdown("kd-air", kd_capture(kd_state=0x0FA, acts=(0x19E, 0x19F, 0x1A0), pre_y=20)).status == "PASS"
+    assert assess_knockdown("kd-air", kd_capture(kd_state=0x0FA, acts=(0x19E, 0x19F, 0x1A0), pre_y=0)).status == "FAIL"
+    assert assess_knockdown("kd-hard", kd_capture(kd_state=0x0FE, acts=(0x1AA, 0x1AB, 0x1AC))).status == "PASS"
+    assert assess_knockdown("kd-safe-fall", kd_capture(acts=(0x210,), next_state=0x0D5, next_act=0x056)).status == "PASS"
+    assert assess_knockdown("kd-sweep", kd_capture(ground_f=3)).status == "FAIL"
+    assert assess_knockdown("kd-sweep", kd_capture(next_state=0x000, next_act=0x000)).status == "FAIL"
+    assert assess_knockdown("kd-sweep", kd_capture(exit_d8=0x08000000)).status == "FAIL"
+
+    def dizzy_capture(*, loop_f=DIZZY_MIN_LOOP_FRAMES + 20, stun_bit=DIZZY_STUN_BIT_DC, ko=False, exit_st=0):
+        rows = []
+        t_d8, t_wake, t_loop = 10, 40, 60
+        t_end = t_loop + loop_f
+        for tick in range(t_end + 15):
+            st, ac, pose, dc, hp = 0, 0, 0, 0, 30
+            if t_d8 <= tick < t_wake:
+                st, ac = 0x0D8, 0x19E
+            elif t_wake <= tick < t_loop:
+                st, ac, dc = 0x0D9, 0x059, stun_bit
+            elif t_loop <= tick < t_end:
+                st, ac, pose, dc = 0x0D9, 0x058, (tick // 8) % 3, stun_bit
+            elif tick >= t_end:
+                st, ac = exit_st, 0
+            if ko and tick >= t_d8:
+                hp = 0
+            values = (255, 0x101080, 0, 0x30, (st << 16) | ac, 200 << 16, 0,
+                      1, pose, 2, 0, 0, dc, 3, hp)
+            rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+        return read_frames("\n".join(rows), 0, t_end + 14)
+
+    assert assess_dizzy("dizzy", dizzy_capture()).status == "PASS"
+    assert assess_dizzy("dizzy", dizzy_capture(loop_f=20)).status == "FAIL"
+    assert assess_dizzy("dizzy", dizzy_capture(stun_bit=0)).status == "FAIL"
+    assert assess_dizzy("dizzy", dizzy_capture(ko=True)).status == "FAIL"
+    assert assess_dizzy("dizzy", dizzy_capture(exit_st=0x0D9)).status == "FAIL"

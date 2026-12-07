@@ -53,9 +53,9 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 22, 452)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 24, 492)
         descriptor = struct.Struct('<HBBB3xIII')
-        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(22)] == [
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(24)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
             (4, 0x30, 0), (5, 0x31, 0), (6, 0x32, 0),
             (7, 0x30, 0), (8, 0x30, 0), (9, 0x31, 0), (10, 0x31, 0), (11, 0x32, 0), (12, 0x32, 0),
@@ -63,6 +63,7 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
             (14, 0x30, 0), (15, 0x30, 0), (16, 0x30, 0),
             (17, 0x31, 0), (18, 0x31, 0), (19, 0x31, 0),
             (20, 0x32, 0), (21, 0x32, 0), (22, 0x32, 0),
+            (23, 0x31, 0), (24, 0x32, 0),
         ]
         # Dhalsim's stretch effect is read past V1, from the second donor V ROM.
         _, _, _, _, _, stretch_offset, stretch_length = descriptor.unpack_from(pack, 12 + 20 * 12)
