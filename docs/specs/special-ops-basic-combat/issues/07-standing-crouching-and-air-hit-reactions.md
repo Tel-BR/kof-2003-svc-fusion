@@ -1,7 +1,7 @@
 ---
 title: "Standing, crouching and air hit reactions"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: antigravity
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -29,7 +29,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li reagem a golpes recebidos em pé, agachados e n
 - [x] A lethal hit still leads to the KO path of tickets 01 and 02.
 - [x] Hit voices play through Route F, verified one reaction at a time.
 - [x] The handoff's regression battery stays green. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
-- [ ] Owner proof: side-by-side clips of standing, crouching and air reactions and their recovery, plus play in Rehearsal. Clips are kept under `private/`.
+- [x] Owner proof: side-by-side clips of standing, crouching and air reactions and their recovery, plus play in Rehearsal. Clips are kept under `private/`.
 - [x] Stage counts (T/E/R/I) are recorded in the Resolution.
 - [x] No game data or derived assets are committed outside `private/`.
 
@@ -40,7 +40,7 @@ _PT-BR:_
 - _[x] O golpe fatal continua levando ao KO dos tickets 01 e 02._
 - _[x] Vozes de apanhar pela Rota F, verificadas uma reação por vez._
 - _[x] Bateria do handoff verde, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
-- _[ ] Prova do dono: clipes lado a lado das reações em pé, agachado e no ar com a recuperação, e jogar no Ensaio. Clipes em `private/`._
+- _[x] Prova do dono: clipes lado a lado das reações em pé, agachado e no ar com a recuperação, e jogar no Ensaio. Clipes em `private/`._
 - _[x] Contagens T/E/R/I na resolução._
 - _[x] Nada dos jogos versionado fora de `private/`._
 
@@ -59,7 +59,7 @@ _PT-BR:_
   - `trio_fault_replay` (`--guile-mugen-run --chunli-mugen-run`): **`714/714 PASS`** (675 of ticket 06 plus the hit-reaction, KO and hop scenarios).
   - `python -m pytest tools/kof2003 tools/roadmap`: `953 passed, 26 skipped, 1 failed`. The one failure is `test_crop_adjuster.py::test_color_edit_loads_c_and_d_from_the_library_and_reopens`, a Tk/Tcl error (`tcl_findLibrary`) that appears only when the file runs after the other Tk tests; it passes alone and the file is untouched by this ticket.
   - `--agora` showed no other active ticket holding `rehearsal`, so `Jogar-Ensaio.cmd` now opens `private/work/basic-combat-hits/Jogar-Ensaio-Reacoes.ps1` (`cand-hits`); `cmd /c Jogar-Ensaio.cmd -Smoke` exits `0`.
-- **Owner proof (under `private/work/basic-combat-hits/clipes/`).** Side-by-side WebP clips, SVC MAME 0.289 beside `cand-hits`, with green hurtboxes, red attack boxes and yellow pushboxes: `guile-reacoes.webp`, `dhalsim-reacoes.webp`, `chunli-reacoes.webp` (standing light, standing heavy, crouching heavy and air hit with recovery) plus `*-reacoes.json` telemetry. Reaction frames after contact (SVC / Ensaio plus the contact frame): standing light `17 / 16+1`, standing and crouching heavy `29 / 28+1`. Pushback: standing light `29 / 32 px`, standing heavy `63 / 66 px`, crouching heavy `60..63 / 65 px`. The air reaction is shorter in KOF 2003 (Guile `50f / 43+1f`, `122 / 100 px`; Dhalsim `46f / 41+1f`; Chun-Li `51f / 43+1f`). Key frames were checked by eye. The owner's play session in Rehearsal is still to do.
+- **Owner proof (under `private/work/basic-combat-hits/clipes/`).** Side-by-side WebP clips, SVC MAME 0.289 beside `cand-hits`, with green hurtboxes, red attack boxes and yellow pushboxes: `guile-reacoes.webp`, `dhalsim-reacoes.webp`, `chunli-reacoes.webp` (standing light, standing heavy, crouching heavy and air hit with recovery) plus `*-reacoes.json` telemetry. Reaction frames after contact (SVC / Ensaio plus the contact frame): standing light `17 / 16+1`, standing and crouching heavy `29 / 28+1`. Pushback: standing light `29 / 32 px`, standing heavy `63 / 66 px`, crouching heavy `60..63 / 65 px`. The air reaction is shorter in KOF 2003 (Guile `50f / 43+1f`, `122 / 100 px`; Dhalsim `46f / 41+1f`; Chun-Li `51f / 43+1f`). Key frames were checked by eye. The owner approved the reactions on 2026-12-06 after the clips and the Rehearsal candidate.
 - **Code review (two axes).** Fixed: a stale compiler comment, a bare `0x0E` (now `BOX_KIND_HURT_REEL`), and two end-control assertions now require exactly `END_RESTART`. Known limits, left for ticket 10's final re-verification: replays drive 9 of the 26 installed reaction states (the back, super-heavy, stagger and crouch-by-air variants are verified by the compiler tests only); pushback is checked as a floor (10/20/25 px) and hitstun length on the compiled script rather than at runtime.
 - **Stage counts.** `T = 31` net new passing pytest cases (`922` → `953`) and `39` net new native replay scenarios (`675` → `714`). `E = 4` iterations after the first green (`hit-hop-air` input timing; KO stun-gauge pauses; team-wipe script and hit-voice expectations; code-review fixes). `R = 0` owner rejections. `I = 0` pending inferences.
 
@@ -71,7 +71,7 @@ _PT-BR:_
 - _**Golpe fatal.** `ko-p1`/`ko-p2` seguem `$0DA` → `$0DC` → `$03F` → controle para todos. Os scripts de KO usam dez golpes C em pé com pausas para a barra de tontura, e há um script de eliminação dos três lutadores. Achado para o ticket 08: após cerca de 7 golpes seguidos a barra enche e os importados deixam de reagir._
 - _**Áudio pela Rota F.** Nove vozes de apanhar (`sample_id` 14..22: `$3102` leve, `$3103` forte, `$3104` duro) declaradas em `trio_route_f.json`. `test_route_f_hits_runtime.py` `3/3`, `test_route_f_trio_runtime.py` `9/9` e `test_route_f_normals_runtime.py` `6/6`. A voz dura `$3104` está instalada, mas só toca em derrubadas (ticket 08)._
 - _**Bateria e atalho.** `idle_native_replay` `6/6`, `idle_proof` `16/16`, `intro_proof` `3/3` (três PNGs inspecionados), `trio_fault_replay` **`714/714`** e `pytest` `953 aprovados, 26 pulados, 1 falha` (erro de Tk/Tcl no `test_crop_adjuster.py`, só quando roda depois dos outros testes de Tk; passa sozinho e o arquivo não foi tocado). Sem outro ticket com `rehearsal`, `Jogar-Ensaio.cmd` agora abre o `cand-hits` e o `-Smoke` sai com `0`._
-- _**Prova do dono (`private/work/basic-combat-hits/clipes/`).** Clipes WebP lado a lado, SVC no MAME 0.289 e `cand-hits`, com caixas e telemetria JSON (em pé leve e forte, agachado forte e no ar, com recuperação). Quadros de reação após o contato (SVC / Ensaio mais o quadro do contato): leve `17 / 16+1`, forte `29 / 28+1`. A reação aérea do KOF 2003 é mais curta (Guile `50q / 43+1q`). O jogo do dono no Ensaio ainda falta._
+- _**Prova do dono (`private/work/basic-combat-hits/clipes/`).** Clipes WebP lado a lado, SVC no MAME 0.289 e `cand-hits`, com caixas e telemetria JSON (em pé leve e forte, agachado forte e no ar, com recuperação). Quadros de reação após o contato (SVC / Ensaio mais o quadro do contato): leve `17 / 16+1`, forte `29 / 28+1`. A reação aérea do KOF 2003 é mais curta (Guile `50q / 43+1q`). O dono aprovou as reações em 06/12/2026 após os clipes e o candidato do Ensaio._
 - _**Revisão de código.** Corrigidos: comentário velho do compilador, `0x0E` solto (agora `BOX_KIND_HURT_REEL`) e duas verificações de controle final mais rígidas. Limites conhecidos, para a reverificação final do ticket 10: os replays cobrem 9 dos 26 estados de reação instalados (variantes de costas, super forte, cambaleio e agachado-por-ar só passam pelos testes do compilador); o empurrão é conferido como piso e a duração do atordoamento no script compilado, não em execução._
 - _**Contagens.** `T = 31` casos de `pytest` novos (`922` → `953`) e `39` cenários de replay nativo novos (`675` → `714`); `E = 4` iterações após o primeiro verde; `R = 0`; `I = 0`._
 
