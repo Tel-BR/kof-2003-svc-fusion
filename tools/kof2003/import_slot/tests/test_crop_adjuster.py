@@ -29,9 +29,9 @@ def headless_app():
         app.destroy()
 
 
-def test_four_tabs_replace_the_mode_row(headless_app):
+def test_three_tabs_replace_the_mode_row(headless_app):
     app = headless_app
-    assert [label for _, label in MODES] == ["Grade", "Retrato grande", "Retrato de ordem", "Cores"]
+    assert [label for _, label in MODES] == ["Grade", "Retratos", "Cores"]
     assert [app.tabs.tab(frame, "text") for frame in app.tabs.tabs()] == [label for _, label in MODES]
     assert not hasattr(app, "mode_var")
 
@@ -48,14 +48,14 @@ def test_the_mode_key_cycles_the_tabs_in_order(headless_app):
         app.cycle_mode()
         seen.append(app.current_mode)
         assert app.tabs.select() == str(app.tab_frames[app.current_mode])
-    assert seen == ["victory", "order", "color", "head"]
+    assert seen == ["portrait", "color", "head"]
 
 
 def test_a_click_on_a_tab_opens_the_same_task_as_select_tab(headless_app):
     app = headless_app
-    app.tabs.select(app.tab_frames["order"])         # what a click does
+    app.tabs.select(app.tab_frames["portrait"])      # what a click does
     app.on_tab_changed()
-    assert app.current_mode == "order"
+    assert app.current_mode == "portrait"
 
 
 def test_labels_are_plain_text_without_emoji(headless_app):
@@ -111,20 +111,53 @@ def test_arrow_keys_still_move_the_crop_on_each_crop_tab(headless_app):
     app.on_arrow_key(1, 0)
     app.on_shift_arrow_key(0, 5)
     assert app.profiles["guile"]["head_crop"] == (11, 15, 22, 14)
-    app.select_tab("victory")
+    app.select_tab("portrait")
+    app.choose_portrait("victory")
     app.on_arrow_key(1, 0)
     app.on_shift_arrow_key(5, 0)
     assert app.profiles["guile"]["victory_crop_x"] == 46
-    app.select_tab("order")
+    assert app.profiles["guile"]["order_crop_x"] == 20
+    app.choose_portrait("order")
     app.on_arrow_key(-1, 0)
     assert app.profiles["guile"]["order_crop_x"] == 19
+    assert app.profiles["guile"]["victory_crop_x"] == 46
+
+
+def test_the_portraits_tab_shows_both_crops_and_the_buttons_follow_the_choice(headless_app):
+    from crop_adjuster import ACCENT
+    app = headless_app
+    app.select_tab("portrait")
+    assert app.kind_bar.winfo_manager() == "pack"
+    app.choose_portrait("order")
+    assert app.crop_kind == "order"
+    assert app.kind_buttons["order"].cget("bg") == ACCENT
+    assert app.kind_buttons["victory"].cget("bg") != ACCENT
+    assert "Retrato grande" in app.info_label.cget("text") and "Retrato de ordem" in app.info_label.cget("text")
+    with pytest.raises(ValueError):
+        app.choose_portrait("head")
+    app.select_tab("head")
+    assert app.crop_kind == "head" and app.kind_bar.winfo_manager() == ""
+
+
+def test_the_fighter_and_save_share_the_row_of_the_tabs(headless_app):
+    app = headless_app
+    header = app.tabs.master
+    assert app.fighter_combo.master.master is header
+
+
+def test_the_selected_tab_keeps_the_size_of_the_others(headless_app):
+    from tkinter import ttk
+    style = ttk.Style(app := headless_app)
+    name = "Editor.TNotebook.Tab"
+    assert str(style.lookup(name, "padding", ["selected"])) == str(style.lookup(name, "padding", []))
 
 
 def test_restore_reloads_the_saved_crop_on_a_crop_tab(headless_app):
     app = headless_app
     saved = dict(app.profiles["guile"])
     set_crops(app, "guile", head=(1, 1, 22, 14), victory_x=3, order_x=4)
-    app.select_tab("victory")
+    app.select_tab("portrait")
+    app.choose_portrait("victory")
     app.reset_current_mode()
     assert app.profiles["guile"]["victory_crop_x"] == saved["victory_crop_x"]
     assert app.profiles["guile"]["head_crop"] == saved["head_crop"]

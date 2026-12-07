@@ -15,7 +15,7 @@ Controls:
   removes it from the group. The HSB sliders shift hue, saturation and brightness of the whole
   group from its starting colors; Apply keeps the adjustment, Cancel or Esc restores it.
 - 1 / 2 / 3 or PageUp / PageDown: Switch character (Guile, Dhalsim, Chun-Li)
-- Tab: Switch tab (Grade, Retrato grande, Retrato de ordem, Cores)
+- Tab: Switch tab (Grade, Retratos, Cores). G / O: choose the large or the order portrait crop
 - Ctrl+S or Enter or Save button: Save current crop or the current fighter's private C/D palettes
 """
 from __future__ import annotations
@@ -59,11 +59,11 @@ FIGHTERS = [
     ("chunli", "Chun-Li (Slot $32)"),
 ]
 
-# One tab per task; the key is the editor's mode, the label is the tab text.
+# One tab per task; the key is the editor's mode, the label is the tab text. The large and the
+# order portrait share one tab because they crop the same sprite (see portrait_kind).
 MODES = [
     ("head", "Grade"),
-    ("victory", "Retrato grande"),
-    ("order", "Retrato de ordem"),
+    ("portrait", "Retratos"),
     ("color", "Cores"),
 ]
 
@@ -72,25 +72,50 @@ MODES = [
 CROP_PANEL_WIDTH = 380
 COLOR_PANEL_WIDTH = 470
 
-# Dark theme (text on these backgrounds is at least WCAG AA, 4.5:1).
-BG_WINDOW = "#1E1E24"
-BG_BAR = "#2A2A32"
-FG_TEXT = "#F3F4F6"
-FG_MUTED = "#B4B8C2"
+# Dark theme: three surface levels, one accent. Text on every surface is at least 4.5:1.
+BG_WINDOW = "#15151A"     # window
+BG_PANEL = "#1E1E25"      # content surfaces
+BG_RAISED = "#2B2B35"     # buttons, selected tab, fields
+BG_BAR = "#1A1A20"        # status bar
+CANVAS_BG = "#0F0F13"     # sprite stage
+BORDER = "#34343F"
+FG_TEXT = "#ECEDF1"
+FG_MUTED = "#A9AEBB"
+ACCENT = "#4ADE80"
+ACCENT_TEXT = "#06240F"   # text on the accent
+CROP_ACTIVE = "#38BDF8"
+CROP_IDLE = "#8B93A5"
+
+FONT_UI = ("Segoe UI", 10)
+FONT_BOLD = ("Segoe UI", 10, "bold")
+FONT_TAB = ("Segoe UI", 11, "bold")
+FONT_MONO = ("Consolas", 11, "bold")
+
+# Both portrait crops come from the same victory illustration: (profile key, width, height, name).
+PORTRAIT_CROPS = {
+    "victory": ("victory_crop_x", 112, 128, "Retrato grande"),
+    "order": ("order_crop_x", 32, 112, "Retrato de ordem"),
+}
+
+
+def lighten(hex_color: str, amount: float = 0.14) -> str:
+    """The hover shade of a '#RRGGBB' color."""
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02X%02X%02X" % tuple(round(c + (255 - c) * amount) for c in (r, g, b))
 
 
 class CropAdjusterApp(tk.Tk):
     # Swatch borders: the focused swatch (RGB sliders), the rest of the group, unselected.
     SWATCH_FOCUS = "#F59E0B"
     SWATCH_GROUP = "#38BDF8"
-    SWATCH_IDLE = "#1E1E24"
+    SWATCH_IDLE = BG_PANEL
 
     def __init__(self, *, assets_private: Path = PRIVATE, palette_storage: Path | None = None):
         super().__init__()
         self.title("KOF 2003 e SVC - Ajustador de Recorte e Cores")
         self.geometry("1280x860")
         self.minsize(1000, 700)
-        self.configure(bg="#1E1E24")
+        self.configure(bg=BG_WINDOW)
 
         self.assets_private = assets_private
         results = assets_private / "work/decryption-mame/results"
@@ -110,7 +135,8 @@ class CropAdjusterApp(tk.Tk):
         self.svc_gfx = self.graphics_path.read_bytes()
 
         self.current_fighter_idx = 0
-        self.current_mode = "head"  # the selected tab: 'head', 'victory', 'order', 'color'
+        self.current_mode = "head"  # the selected tab: 'head', 'portrait', 'color'
+        self.portrait_kind = "victory"  # which crop of the Retratos tab the arrow keys move
 
         # Color edit state
         storage = palette_storage or PALETTES_JSON.parent
@@ -185,41 +211,25 @@ class CropAdjusterApp(tk.Tk):
             )
 
     def build_ui(self):
-        # Top toolbar
-        toolbar = tk.Frame(self, bg="#2A2A32", pady=8, padx=12)
-        toolbar.pack(fill=tk.X, side=tk.TOP)
-
-        tk.Label(toolbar, text="Lutador:", fg="#E0E0E0", bg="#2A2A32", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.fighter_combo = ttk.Combobox(
-            toolbar,
-            values=[label for _, label in FIGHTERS],
-            state="readonly",
-            width=22,
-            font=("Segoe UI", 10),
-        )
-        self.fighter_combo.current(0)
-        self.fighter_combo.bind("<<ComboboxSelected>>", self.on_fighter_selected)
-        self.fighter_combo.pack(side=tk.LEFT, padx=(0, 16))
-
-        # Save button
-        save_btn = tk.Button(
-            toolbar,
-            text="Salvar (Enter)",
-            command=self.save_current_profile,
-            bg="#16A34A",
-            fg="#FFFFFF",
-            font=("Segoe UI", 10, "bold"),
-            relief=tk.FLAT,
-            padx=12,
-            pady=4,
-            cursor="hand2",
-        )
-        save_btn.pack(side=tk.RIGHT, padx=6)
-
-        # Tabs: each one lays out the content area below it (see apply_tab_layout).
+        self.configure(bg=BG_WINDOW)
+        for pattern, value in (("background", BG_RAISED), ("foreground", FG_TEXT),
+                               ("selectBackground", ACCENT), ("selectForeground", ACCENT_TEXT)):
+            self.option_add(f"*TCombobox*Listbox.{pattern}", value)
+        self.option_add("*TCombobox*Listbox.font", FONT_UI)
         self.apply_dark_tab_style()
-        self.tabs = ttk.Notebook(self, style="Editor.TNotebook", takefocus=False)
-        self.tabs.pack(fill=tk.X, side=tk.TOP, padx=12, pady=(10, 0))
+
+        # Status bar first, so a small window never clips it.
+        self.status_bar = tk.Label(
+            self, text="Pronto. Use as abas para ajustar recortes ou editar cores.",
+            fg=FG_MUTED, bg=BG_BAR, font=("Segoe UI", 9), anchor=tk.W, padx=16, pady=6,
+        )
+        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+
+        # One row: the tabs on the left, the fighter and Save on the right.
+        header = tk.Frame(self, bg=BG_WINDOW)
+        header.pack(fill=tk.X, side=tk.TOP, padx=16, pady=(12, 0))
+        self.tabs = ttk.Notebook(header, style="Editor.TNotebook", takefocus=False)
+        self.tabs.pack(side=tk.LEFT)
         self.tab_frames = {}
         for mode_key, mode_label in MODES:
             frame = tk.Frame(self.tabs, bg=BG_WINDOW, height=1)
@@ -227,106 +237,118 @@ class CropAdjusterApp(tk.Tk):
             self.tab_frames[mode_key] = frame
         self.tabs.bind("<<NotebookTabChanged>>", self.on_tab_changed)
 
-        # Main content area (Left: Full sprite; Right: Live preview or the Colors controls)
-        content = tk.Frame(self, bg="#1E1E24")
-        content.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 12))
-
-        # Left panel: Source Sprite
-        self.left_box = tk.LabelFrame(
-            content,
-            text=" Sprite de origem e área de corte ",
-            fg="#4ADE80",
-            bg="#25252D",
-            font=("Segoe UI", 10, "bold"),
-            padx=8,
-            pady=8,
+        actions = tk.Frame(header, bg=BG_WINDOW)
+        actions.pack(side=tk.RIGHT)
+        tk.Button(
+            actions, text="Salvar", command=self.save_current_profile, bg=ACCENT, fg=ACCENT_TEXT,
+            activeforeground=ACCENT_TEXT, font=FONT_BOLD, relief=tk.FLAT, bd=0, padx=20, pady=7, cursor="hand2",
+        ).pack(side=tk.RIGHT)
+        self.fighter_combo = ttk.Combobox(
+            actions, values=[label for _, label in FIGHTERS], state="readonly", width=20, font=FONT_UI,
         )
-        self.left_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.fighter_combo.current(0)
+        self.fighter_combo.bind("<<ComboboxSelected>>", self.on_fighter_selected)
+        self.fighter_combo.pack(side=tk.RIGHT, padx=(0, 12))
+        tk.Label(actions, text="Lutador", fg=FG_MUTED, bg=BG_WINDOW, font=FONT_UI).pack(side=tk.RIGHT, padx=(0, 8))
+        tk.Frame(self, bg=BORDER, height=1).pack(fill=tk.X, side=tk.TOP, padx=16)
 
-        self.source_canvas = tk.Canvas(self.left_box, bg="#141418", highlightthickness=0)
+        # Content: the sprite stage on the left, the controls of the open tab on the right.
+        content = tk.Frame(self, bg=BG_WINDOW)
+        content.pack(fill=tk.BOTH, expand=True, padx=16, pady=14)
+
+        self.left_box = tk.Frame(content, bg=BG_PANEL, padx=14, pady=12)
+        self.left_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
+        self.left_title = tk.Label(
+            self.left_box, text="Sprite de origem e área de corte", fg=FG_MUTED, bg=BG_PANEL,
+            font=FONT_BOLD, anchor=tk.W,
+        )
+        self.left_title.pack(fill=tk.X, pady=(0, 8))
+        self.source_canvas = tk.Canvas(self.left_box, bg=CANVAS_BG, highlightthickness=0)
         self.source_canvas.pack(fill=tk.BOTH, expand=True)
         self.source_canvas.bind("<Configure>", self.on_source_canvas_resized)
         self.source_canvas.bind("<Button-1>", self.on_source_canvas_click)
         self.source_canvas.bind("<Control-Button-1>", lambda e: self.on_source_canvas_click(e, add=True))
 
-        # Right panel: Previews & Info
-        self.right_box = tk.LabelFrame(
-            content,
-            text=" Visualização em tempo real ",
-            fg="#4ADE80",
-            bg="#25252D",
-            font=("Segoe UI", 10, "bold"),
-            padx=8,
-            pady=8,
-            width=CROP_PANEL_WIDTH,
-        )
-        self.right_box.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(6, 0))
+        self.right_box = tk.Frame(content, bg=BG_PANEL, padx=16, pady=14, width=CROP_PANEL_WIDTH)
+        self.right_box.pack(side=tk.RIGHT, fill=tk.Y)
         self.right_box.pack_propagate(False)
 
-        # Container 1: Crop controls panel
-        self.crop_panel = tk.Frame(self.right_box, bg="#25252D")
-
+        # Crop tabs: which portrait (Retratos only), the numbers, the live preview, the keys.
+        self.crop_panel = tk.Frame(self.right_box, bg=BG_PANEL)
+        self.kind_bar = tk.Frame(self.crop_panel, bg=BG_PANEL)
+        self.kind_buttons = {}
+        for kind, (_key, _w, _h, name) in PORTRAIT_CROPS.items():
+            button = tk.Button(
+                self.kind_bar, text=name, command=lambda k=kind: self.choose_portrait(k),
+                relief=tk.FLAT, bd=0, padx=12, pady=6, font=FONT_BOLD, cursor="hand2",
+            )
+            button.keep_style = True  # its colors follow the choice, not the hover
+            button.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 6) if kind == "victory" else 0)
+            self.kind_buttons[kind] = button
         self.info_label = tk.Label(
-            self.crop_panel,
-            text="Coordenadas:",
-            fg="#FFFFFF",
-            bg="#25252D",
-            font=("Consolas", 11, "bold"),
-            justify=tk.LEFT,
+            self.crop_panel, text="Coordenadas:", fg=FG_TEXT, bg=BG_PANEL, font=FONT_MONO,
+            justify=tk.LEFT, anchor=tk.W,
         )
-        self.info_label.pack(anchor=tk.W, pady=(0, 10))
-
-        self.preview_canvas = tk.Canvas(self.crop_panel, bg="#141418", width=340, height=360, highlightthickness=0)
-        self.preview_canvas.pack(pady=10)
-
-        help_text = (
-            "Atalhos do Teclado:\n"
-            " • Setas: Mover corte em 1 px\n"
-            " • Shift + Setas: Mover corte em 5 px\n"
-            " • Tab: Alternar aba\n"
-            " • PageUp / PageDown: Mudar lutador\n"
-            " • Enter ou Ctrl+S: Salvar no código\n"
-            " • R: Restaurar valores originais"
-        )
+        self.info_label.pack(fill=tk.X, pady=(0, 10))
+        self.preview_canvas = tk.Canvas(self.crop_panel, bg=CANVAS_BG, width=340, height=330, highlightthickness=0)
+        self.preview_canvas.pack(pady=6)
         self.help_lbl = tk.Label(
             self.crop_panel,
-            text=help_text,
-            fg=FG_MUTED,
-            bg="#1E1E24",
-            font=("Segoe UI", 9),
-            justify=tk.LEFT,
-            padx=8,
-            pady=8,
-            relief=tk.SUNKEN,
+            text=(
+                "Setas: mover o corte em 1 px (Shift: 5 px)\n"
+                "G / O: escolher o retrato grande ou de ordem\n"
+                "Tab: trocar de aba    PageUp / PageDown: lutador\n"
+                "Enter ou Ctrl+S: salvar    R: restaurar o salvo"
+            ),
+            fg=FG_MUTED, bg=BG_PANEL, font=("Segoe UI", 9), justify=tk.LEFT, anchor=tk.W, pady=6,
         )
-        self.help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
+        self.help_lbl.pack(fill=tk.X, side=tk.BOTTOM)
 
-        # Container 2: Color Edit panel
-        self.color_panel = tk.Frame(self.right_box, bg="#25252D")
+        # Colors tab controls
+        self.color_panel = tk.Frame(self.right_box, bg=BG_PANEL)
         self.build_color_edit_panel()
+        self.add_button_hover(self)
 
-        # Status bar
-        self.status_bar = tk.Label(
-            self,
-            text="Pronto. Use as abas para ajustar crops ou editar cores.",
-            fg=FG_MUTED,
-            bg="#18181B",
-            font=("Segoe UI", 9),
-            anchor=tk.W,
-            padx=12,
-            pady=4,
-        )
-        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+    def section(self, parent, title: str, color: str = FG_MUTED):
+        """A flat titled group: space and a heading, no frame around it."""
+        box = tk.Frame(parent, bg=BG_PANEL)
+        tk.Label(box, text=title, fg=color, bg=BG_PANEL, font=FONT_BOLD, anchor=tk.W).pack(fill=tk.X, pady=(0, 6))
+        return box
+
+    def add_button_hover(self, root):
+        """Buttons lighten under the pointer; a disabled one stays put."""
+        for widget in self.walk_widgets(root):
+            if isinstance(widget, tk.Button) and not getattr(widget, "keep_style", False):
+                widget.bind("<Enter>", self._hover_on, add="+")
+                widget.bind("<Leave>", self._hover_off, add="+")
+
+    def walk_widgets(self, widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from self.walk_widgets(child)
+
+    def _hover_on(self, event):
+        button = event.widget
+        if str(button.cget("state")) == tk.DISABLED:
+            return
+        button._rest_bg = str(button.cget("bg"))
+        button.config(bg=lighten(button._rest_bg))
+
+    def _hover_off(self, event):
+        button = event.widget
+        rest = getattr(button, "_rest_bg", None)
+        if rest:
+            button.config(bg=rest)
 
     def build_color_edit_panel(self):
         """Construct the dedicated Color Edit controls inside self.color_panel."""
         # Top title & variant selector
-        v_frame = tk.Frame(self.color_panel, bg="#25252D")
+        v_frame = tk.Frame(self.color_panel, bg=BG_PANEL)
         v_frame.pack(fill=tk.X, pady=(0, 8))
 
-        tk.Label(v_frame, text="Paleta em edição:", fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
+        tk.Label(v_frame, text="Paleta em edição:", fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
 
-        var_subframe = tk.Frame(v_frame, bg="#25252D")
+        var_subframe = tk.Frame(v_frame, bg=BG_PANEL)
         var_subframe.pack(fill=tk.X)
 
         self.color_variant_var = tk.StringVar(master=self, value="C")
@@ -337,24 +359,24 @@ class CropAdjusterApp(tk.Tk):
                 value=v_code,
                 variable=self.color_variant_var,
                 command=self.on_color_variant_changed,
-                bg="#25252D",
+                bg=BG_PANEL,
                 fg="#FFFFFF",
-                selectcolor="#1E1E24",
-                activebackground="#25252D",
+                selectcolor=BG_WINDOW,
+                activebackground=BG_PANEL,
                 activeforeground="#F59E0B",
                 font=("Segoe UI", 9, "bold" if v_code in ("C", "D") else "normal"),
             )
             rb.pack(side=tk.LEFT, padx=2)
 
         # Quick Copy buttons
-        copy_frame = tk.Frame(self.color_panel, bg="#25252D")
+        copy_frame = tk.Frame(self.color_panel, bg=BG_PANEL)
         copy_frame.pack(fill=tk.X, pady=(0, 8))
 
         self.btn_copy_a = tk.Button(
             copy_frame,
             text="Copiar da paleta A",
             command=lambda: self.copy_palette_from("A"),
-            bg="#374151",
+            bg=BG_RAISED,
             fg="#FFFFFF",
             font=("Segoe UI", 8),
             relief=tk.FLAT,
@@ -368,7 +390,7 @@ class CropAdjusterApp(tk.Tk):
             copy_frame,
             text="Copiar da paleta B",
             command=lambda: self.copy_palette_from("B"),
-            bg="#374151",
+            bg=BG_RAISED,
             fg="#FFFFFF",
             font=("Segoe UI", 8),
             relief=tk.FLAT,
@@ -379,7 +401,7 @@ class CropAdjusterApp(tk.Tk):
         self.btn_copy_b.pack(side=tk.LEFT, padx=4)
         tk.Button(
             copy_frame, text="Biblioteca de paletas…", command=self.open_palette_library,
-            bg="#374151", fg="#FFFFFF", font=("Segoe UI", 8),
+            bg=BG_RAISED, fg=FG_TEXT, font=("Segoe UI", 8),
             relief=tk.FLAT, padx=6, pady=2, cursor="hand2",
         ).pack(side=tk.LEFT, padx=4)
 
@@ -387,13 +409,13 @@ class CropAdjusterApp(tk.Tk):
         tk.Label(
             self.color_panel,
             text="Cartela de cores (índices 1 a 15):",
-            fg="#4ADE80",
-            bg="#25252D",
+            fg=ACCENT,
+            bg=BG_PANEL,
             font=("Segoe UI", 9, "bold"),
         ).pack(anchor=tk.W, pady=(4, 2))
 
         # Swatches frame (3 rows of 5)
-        self.swatches_frame = tk.Frame(self.color_panel, bg="#1E1E24", padx=6, pady=6, relief=tk.SUNKEN)
+        self.swatches_frame = tk.Frame(self.color_panel, bg=BG_PANEL, padx=0, pady=4, relief=tk.FLAT)
         self.swatches_frame.pack(fill=tk.X, pady=(0, 8))
 
         self.swatch_widgets = []
@@ -423,19 +445,11 @@ class CropAdjusterApp(tk.Tk):
         self.build_group_hsb_box()
 
         # Color Detail & Sliders Box
-        sliders_box = tk.LabelFrame(
-            self.color_panel,
-            text=" Ajuste fino de uma amostra — RGB555 (0 a 31) ",
-            fg="#F59E0B",
-            bg="#25252D",
-            font=("Segoe UI", 9, "bold"),
-            padx=8,
-            pady=6,
-        )
+        sliders_box = self.section(self.color_panel, "Ajuste fino de uma amostra (RGB, 0 a 31)", "#F59E0B")
         sliders_box.pack(fill=tk.X, pady=(0, 4))
 
         # Selected color indicator header
-        ind_frame = tk.Frame(sliders_box, bg="#25252D")
+        ind_frame = tk.Frame(sliders_box, bg=BG_PANEL)
         ind_frame.pack(fill=tk.X, pady=(0, 6))
 
         self.color_preview_box = tk.Label(
@@ -452,46 +466,46 @@ class CropAdjusterApp(tk.Tk):
             ind_frame,
             text="Índice #1\nNeoGeo: 0x0000",
             fg="#FFFFFF",
-            bg="#25252D",
+            bg=BG_PANEL,
             font=("Consolas", 10, "bold"),
             justify=tk.LEFT,
         )
         self.color_info_label.pack(side=tk.LEFT, anchor=tk.W)
 
         # 3 Sliders: R, G, B
-        slider_grid = tk.Frame(sliders_box, bg="#25252D")
+        slider_grid = tk.Frame(sliders_box, bg=BG_PANEL)
         slider_grid.pack(fill=tk.X)
 
         # Red
-        self.lbl_r = tk.Label(slider_grid, text="R (Vermelho):", fg="#EF4444", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_r = tk.Label(slider_grid, text="R (Vermelho):", fg="#EF4444", bg=BG_PANEL, font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
         self.lbl_r.grid(row=0, column=0, sticky="w", pady=2)
-        self.val_r = tk.Label(slider_grid, text="0", fg="#EF4444", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_r = tk.Label(slider_grid, text="0", fg="#EF4444", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_r.grid(row=0, column=1, sticky="w", pady=2)
         self.scale_r = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#EF4444",
-            activebackground="#EF4444", highlightthickness=0, command=lambda v: self.on_slider_moved(0, int(v))
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#EF4444",
+            activebackground="#EF4444", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(0, int(v))
         )
         self.scale_r.grid(row=0, column=2, sticky="ew", padx=(4, 0), pady=2)
 
         # Green
-        self.lbl_g = tk.Label(slider_grid, text="G (Verde):", fg="#22C55E", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_g = tk.Label(slider_grid, text="G (Verde):", fg="#22C55E", bg=BG_PANEL, font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
         self.lbl_g.grid(row=1, column=0, sticky="w", pady=2)
-        self.val_g = tk.Label(slider_grid, text="0", fg="#22C55E", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_g = tk.Label(slider_grid, text="0", fg="#22C55E", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_g.grid(row=1, column=1, sticky="w", pady=2)
         self.scale_g = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#22C55E",
-            activebackground="#22C55E", highlightthickness=0, command=lambda v: self.on_slider_moved(1, int(v))
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#22C55E",
+            activebackground="#22C55E", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(1, int(v))
         )
         self.scale_g.grid(row=1, column=2, sticky="ew", padx=(4, 0), pady=2)
 
         # Blue
-        self.lbl_b = tk.Label(slider_grid, text="B (Azul):", fg="#38BDF8", bg="#25252D", font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
+        self.lbl_b = tk.Label(slider_grid, text="B (Azul):", fg="#38BDF8", bg=BG_PANEL, font=("Segoe UI", 9, "bold"), width=12, anchor=tk.W)
         self.lbl_b.grid(row=2, column=0, sticky="w", pady=2)
-        self.val_b = tk.Label(slider_grid, text="0", fg="#38BDF8", bg="#25252D", font=("Consolas", 10, "bold"), width=3)
+        self.val_b = tk.Label(slider_grid, text="0", fg="#38BDF8", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_b.grid(row=2, column=1, sticky="w", pady=2)
         self.scale_b = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg="#25252D", fg="#38BDF8",
-            activebackground="#38BDF8", highlightthickness=0, command=lambda v: self.on_slider_moved(2, int(v))
+            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#38BDF8",
+            activebackground="#38BDF8", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(2, int(v))
         )
         self.scale_b.grid(row=2, column=2, sticky="ew", padx=(4, 0), pady=2)
 
@@ -508,45 +522,37 @@ class CropAdjusterApp(tk.Tk):
             self.color_panel,
             text=c_help_text,
             fg=FG_MUTED,
-            bg="#1E1E24",
+            bg=BG_WINDOW,
             font=("Segoe UI", 9),
             justify=tk.LEFT,
             anchor=tk.W,
             wraplength=COLOR_PANEL_WIDTH - 60,
             padx=8,
             pady=6,
-            relief=tk.SUNKEN,
+            relief=tk.FLAT,
         )
         c_help_lbl.pack(fill=tk.X, side=tk.BOTTOM, pady=4)
 
     def build_group_hsb_box(self):
         """Hue / saturation / brightness sliders that shift the selected swatch group together."""
-        box = tk.LabelFrame(
-            self.color_panel,
-            text=" Ajuste em grupo — Matiz, Saturação, Brilho ",
-            fg=self.SWATCH_GROUP,
-            bg="#25252D",
-            font=("Segoe UI", 9, "bold"),
-            padx=8,
-            pady=4,
-        )
-        box.pack(fill=tk.X, pady=(0, 8))
-        self.group_label = tk.Label(box, fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 9), anchor=tk.W, justify=tk.LEFT)
+        box = self.section(self.color_panel, "Ajuste em grupo: matiz, saturação, brilho", self.SWATCH_GROUP)
+        box.pack(fill=tk.X, pady=(0, 12))
+        self.group_label = tk.Label(box, fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 9), anchor=tk.W, justify=tk.LEFT)
         self.group_label.pack(fill=tk.X)
 
-        grid = tk.Frame(box, bg="#25252D")
+        grid = tk.Frame(box, bg=BG_PANEL)
         grid.pack(fill=tk.X)
         self.hsb_value_labels = []
         scales = []
         for row, (title, limit, unit) in enumerate(
             (("Matiz", HUE_LIMIT, "°"), ("Saturação", LEVEL_LIMIT, "%"), ("Brilho", LEVEL_LIMIT, "%"))
         ):
-            tk.Label(grid, text=title, fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 9, "bold"), width=10, anchor=tk.W).grid(row=row, column=0, sticky="w")
-            value = tk.Label(grid, text=f"0{unit}", fg="#E0E0E0", bg="#25252D", font=("Consolas", 10, "bold"), width=5, anchor=tk.E)
+            tk.Label(grid, text=title, fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 9, "bold"), width=10, anchor=tk.W).grid(row=row, column=0, sticky="w")
+            value = tk.Label(grid, text=f"0{unit}", fg=FG_TEXT, bg=BG_PANEL, font=("Consolas", 10, "bold"), width=5, anchor=tk.E)
             value.grid(row=row, column=1, sticky="e")
             scale = tk.Scale(
                 grid, from_=-limit, to=limit, orient=tk.HORIZONTAL, showvalue=0, resolution=1,
-                bg="#25252D", fg="#E0E0E0", activebackground=self.SWATCH_GROUP, highlightthickness=0,
+                bg=BG_PANEL, fg=FG_TEXT, activebackground=self.SWATCH_GROUP, highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT,
                 command=self.on_group_hsb_moved,
             )
             scale.grid(row=row, column=2, sticky="ew", padx=(6, 0))
@@ -557,22 +563,22 @@ class CropAdjusterApp(tk.Tk):
         self.scale_hue, self.scale_sat, self.scale_bri = scales
         self.hsb_scales = tuple(scales)
 
-        self.group_strip = tk.Canvas(box, height=30, bg="#1E1E24", highlightthickness=0)
+        self.group_strip = tk.Canvas(box, height=30, bg=BG_WINDOW, highlightthickness=0)
         self.group_strip.pack(fill=tk.X, pady=(4, 2))
 
-        actions = tk.Frame(box, bg="#25252D")
+        actions = tk.Frame(box, bg=BG_PANEL)
         actions.pack(fill=tk.X, pady=(2, 0))
         self.btn_group_apply = tk.Button(
-            actions, text="Aplicar", command=self.apply_group_adjustment, bg="#16A34A", fg="#FFFFFF",
+            actions, text="Aplicar", command=self.apply_group_adjustment, bg=ACCENT, fg=ACCENT_TEXT,
             disabledforeground="#8B909C", font=("Segoe UI", 9, "bold"), relief=tk.FLAT, padx=10, cursor="hand2",
         )
         self.btn_group_apply.pack(side=tk.LEFT)
         self.btn_group_cancel = tk.Button(
-            actions, text="Cancelar (Esc)", command=self.cancel_group_adjustment, bg="#374151", fg="#FFFFFF",
+            actions, text="Cancelar (Esc)", command=self.cancel_group_adjustment, bg=BG_RAISED, fg=FG_TEXT,
             disabledforeground="#8B909C", font=("Segoe UI", 9), relief=tk.FLAT, padx=10, cursor="hand2",
         )
         self.btn_group_cancel.pack(side=tk.LEFT, padx=6)
-        self.group_state_label = tk.Label(actions, fg=FG_MUTED, bg="#25252D", font=("Segoe UI", 8), anchor=tk.W, justify=tk.LEFT, wraplength=150)
+        self.group_state_label = tk.Label(actions, fg=FG_MUTED, bg=BG_PANEL, font=("Segoe UI", 8), anchor=tk.W, justify=tk.LEFT, wraplength=150)
         self.group_state_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
     def bind_keys(self):
@@ -595,6 +601,9 @@ class CropAdjusterApp(tk.Tk):
         self.bind("<Tab>", lambda e: self.cycle_mode())
         self.bind("<Return>", lambda e: self.save_current_profile())
         self.bind("<Control-s>", lambda e: self.save_current_profile())
+        for letter, kind in (("g", "victory"), ("o", "order")):
+            self.bind(f"<{letter}>", lambda e, k=kind: self.choose_portrait(k))
+            self.bind(f"<{letter.upper()}>", lambda e, k=kind: self.choose_portrait(k))
         self.bind("<r>", lambda e: self.reset_current_mode())
         self.bind("<R>", lambda e: self.reset_current_mode())
 
@@ -645,12 +654,47 @@ class CropAdjusterApp(tk.Tk):
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("Editor.TNotebook", background=BG_WINDOW, borderwidth=0, tabmargins=(0, 0, 0, 0))
-        style.configure("Editor.TNotebook.Tab", background=BG_BAR, foreground=FG_MUTED,
-                        padding=(18, 8), font=("Segoe UI", 10, "bold"), borderwidth=0)
+        flat = dict(lightcolor=BG_WINDOW, darkcolor=BG_WINDOW, bordercolor=BG_WINDOW)
+        style.configure("Editor.TNotebook", background=BG_WINDOW, borderwidth=0, tabmargins=(0, 0, 0, 0), **flat)
+        style.configure("Editor.TNotebook.Tab", background=BG_WINDOW, foreground=FG_MUTED, font=FONT_TAB,
+                        padding=(22, 10), borderwidth=0, focuscolor=BG_WINDOW, **flat)
+        # The selected tab keeps the same padding and no expansion, so it never shrinks (clam's default).
         style.map("Editor.TNotebook.Tab",
-                  background=[("selected", "#16A34A"), ("active", "#3B3B46")],
-                  foreground=[("selected", "#FFFFFF"), ("active", FG_TEXT)])
+                  background=[("selected", BG_RAISED), ("active", BG_PANEL)],
+                  foreground=[("selected", FG_TEXT), ("active", FG_TEXT)],
+                  padding=[("selected", (22, 10))],
+                  expand=[("selected", (0, 0, 0, 0))])
+        style.configure("TCombobox", fieldbackground=BG_RAISED, background=BG_RAISED, foreground=FG_TEXT,
+                        arrowcolor=FG_TEXT, bordercolor=BORDER, lightcolor=BG_RAISED, darkcolor=BG_RAISED,
+                        padding=6)
+        style.map("TCombobox", fieldbackground=[("readonly", BG_RAISED)], foreground=[("readonly", FG_TEXT)],
+                  selectbackground=[("readonly", BG_RAISED)], selectforeground=[("readonly", FG_TEXT)])
+        # The palette library window uses ttk widgets: same surfaces.
+        style.configure("TFrame", background=BG_WINDOW)
+        style.configure("TLabel", background=BG_WINDOW, foreground=FG_TEXT, font=FONT_UI)
+        style.configure("TButton", background=BG_RAISED, foreground=FG_TEXT, bordercolor=BORDER,
+                        lightcolor=BG_RAISED, darkcolor=BG_RAISED, padding=(12, 6), font=FONT_UI)
+        style.map("TButton", background=[("active", lighten(BG_RAISED))], foreground=[("disabled", "#8B909C")])
+
+    def choose_portrait(self, kind: str):
+        """Pick the large or the order portrait crop; the arrow keys then move that one."""
+        if kind not in PORTRAIT_CROPS:
+            raise ValueError(f"unknown portrait crop: {kind!r}")
+        self.portrait_kind = kind
+        if self.current_mode == "portrait":
+            self.refresh_display()
+
+    @property
+    def crop_kind(self) -> str:
+        """The crop the arrow keys move on a crop tab: 'head', 'victory' or 'order'."""
+        return "head" if self.current_mode == "head" else self.portrait_kind
+
+    def refresh_kind_bar(self):
+        for kind, button in self.kind_buttons.items():
+            active = kind == self.portrait_kind
+            button.config(bg=ACCENT if active else BG_RAISED, fg=ACCENT_TEXT if active else FG_TEXT,
+                          activebackground=ACCENT if active else lighten(BG_RAISED),
+                          activeforeground=ACCENT_TEXT if active else FG_TEXT)
 
     def cycle_fighter(self, direction: int):
         if not self.resolve_pending_adjustment("trocar de lutador"):
@@ -685,17 +729,17 @@ class CropAdjusterApp(tk.Tk):
     def move_crop(self, dx: int, dy: int):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         profile = self.profiles[fighter_key]
+        kind = self.crop_kind
 
-        if self.current_mode == "head":
+        if kind == "head":
             x, y, w, h = profile["head_crop"]
             idle = self.cached_idle[fighter_key]
             new_x = max(0, min(idle.width - w, x + dx))
             new_y = max(0, min(idle.height - h, y + dy))
             profile["head_crop"] = (new_x, new_y, w, h)
-        elif self.current_mode == "victory":
-            profile["victory_crop_x"] = max(0, profile["victory_crop_x"] + dx)
-        elif self.current_mode == "order":
-            profile["order_crop_x"] = max(0, profile["order_crop_x"] + dx)
+        else:
+            key = PORTRAIT_CROPS[kind][0]
+            profile[key] = max(0, profile[key] + dx)
 
         self.refresh_display()
 
@@ -969,14 +1013,14 @@ class CropAdjusterApp(tk.Tk):
             self.crop_panel.pack_forget()
             self.color_panel.pack(fill=tk.BOTH, expand=True)
             self.apply_tab_layout()
-            self.left_box.config(text=f" Pose parada de {profile['name']} - aba Cores ")
+            self.left_title.config(text=f" Pose parada de {profile['name']} - aba Cores ")
             self.refresh_color_edit_view()
         else:
             # Switch right panel
             self.color_panel.pack_forget()
             self.crop_panel.pack(fill=tk.BOTH, expand=True)
             self.apply_tab_layout()
-            self.left_box.config(text=" Sprite de origem e área de corte ")
+            self.left_title.config(text=" Sprite de origem e área de corte ")
             self.refresh_crop_view(fighter_key, profile, theme)
 
     def apply_tab_layout(self):
@@ -984,23 +1028,41 @@ class CropAdjusterApp(tk.Tk):
         width = COLOR_PANEL_WIDTH if self.current_mode == "color" else CROP_PANEL_WIDTH
         if int(self.right_box.cget("width")) != width:
             self.right_box.config(width=width)
+        if self.current_mode == "portrait":
+            if not self.kind_bar.winfo_manager():
+                self.kind_bar.pack(fill=tk.X, pady=(0, 14), before=self.info_label)
+            self.refresh_kind_bar()
+        else:
+            self.kind_bar.pack_forget()
+
+    def portrait_composite(self, fighter_key: str, profile: dict, crop_x: int, size: tuple) -> Image.Image:
+        """The victory illustration cropped at ``crop_x`` to ``size``, in its game colors."""
+        layers = self.cached_victory[fighter_key]
+        palettes = self.cached_palettes[fighter_key]["victory_rgb"]
+        comp = Image.new("RGBA", size, (0, 0, 0, 0))
+        for layer, palette, origin in zip(layers, palettes, (0, profile["victory_dx"])):
+            cropped = _aligned_crop(layer, origin, crop_x, size).copy()
+            cropped.putpalette(palette + [0] * (768 - len(palette)))
+            rgba = cropped.convert("RGBA")
+            comp.paste(rgba, (0, 0), rgba)
+        return comp
 
     def refresh_crop_view(self, fighter_key: str, profile: dict, theme):
-        # Update info text
-        if self.current_mode == "head":
+        kind = self.crop_kind
+        if kind == "head":
             x, y, w, h = profile["head_crop"]
-            self.info_label.config(text=f"Head Crop (Grade):\nX={x}, Y={y} (Tam: {w}×{h} px)")
-        elif self.current_mode == "victory":
-            x = profile["victory_crop_x"]
-            self.info_label.config(text=f"Retrato Grande (X):\nX={x} (Tam: 112×128 px)")
+            self.info_label.config(text=f"Grade\nX={x}  Y={y}  ({w}×{h} px)")
         else:
-            x = profile["order_crop_x"]
-            self.info_label.config(text=f"Retrato de Ordem (X):\nX={x} (Tam: 32×112 px)")
+            key, w, h, name = PORTRAIT_CROPS[kind]
+            other_key, other_w, other_h, other_name = PORTRAIT_CROPS["order" if kind == "victory" else "victory"]
+            self.info_label.config(
+                text=f"{name}: X={profile[key]} ({w}×{h} px)\n{other_name}: X={profile[other_key]} ({other_w}×{other_h} px)"
+            )
 
-        # Render Left: Source canvas
+        # Left: the full sprite with the crop rectangle(s)
         self.source_canvas.delete("all")
         scale = 3
-        if self.current_mode == "head":
+        if kind == "head":
             idle = self.cached_idle[fighter_key].copy()
             rgb_flat = self.cached_palettes[fighter_key]["grid_rgb"]
             full_rgb = rgb_flat + [0] * (768 - len(rgb_flat))
@@ -1023,7 +1085,6 @@ class CropAdjusterApp(tk.Tk):
 
             pals = self.cached_palettes[fighter_key]["victory_rgb"]
             comp = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-
             for l_idx, (layer, ox) in enumerate(zip(v_layers, (0, dx))):
                 l_img = layer.copy()
                 l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
@@ -1035,18 +1096,25 @@ class CropAdjusterApp(tk.Tk):
             self._src_photo = ImageTk.PhotoImage(disp, master=self)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
-            crop_x = profile["victory_crop_x"] if self.current_mode == "victory" else profile["order_crop_x"]
-            crop_w = 112 if self.current_mode == "victory" else 32
-            crop_h = 128 if self.current_mode == "victory" else 112
+            # Both crops on the one sprite: the idle one dashed underneath, the one being moved on top.
+            other = "order" if kind == "victory" else "victory"
+            for drawn in (other, kind):
+                key, w, h, name = PORTRAIT_CROPS[drawn]
+                active = drawn == kind
+                color = CROP_ACTIVE if active else CROP_IDLE
+                crop_x = profile[key]
+                bx0, by0 = 20 + crop_x * 2, 20
+                bx1, by1 = bx0 + w * 2, by0 + h * 2
+                style = {} if active else {"dash": (5, 4)}
+                self.source_canvas.create_rectangle(bx0, by0, bx1, by1, outline=color, width=2 if active else 1, **style)
+                self.source_canvas.create_text(
+                    bx0 + 6, by0 + 10 if active else by1 - 10, text=f"{name}  X={crop_x}",
+                    fill=color, anchor=tk.W, font=("Segoe UI", 9, "bold"),
+                )
 
-            bx0, by0 = 20 + crop_x * 2, 20
-            bx1, by1 = bx0 + crop_w * 2, by0 + crop_h * 2
-            self.source_canvas.create_rectangle(bx0, by0, bx1, by1, outline="#38BDF8", width=2)
-            self.source_canvas.create_text(bx0, by0 + 8, text=f"X={crop_x}", fill="#38BDF8", anchor=tk.W, font=("Segoe UI", 9, "bold"))
-
-        # Render Right: Live Preview
+        # Right: live preview
         self.preview_canvas.delete("all")
-        if self.current_mode == "head":
+        if kind == "head":
             x, y, w, h = profile["head_crop"]
             crop = self.cached_idle[fighter_key].crop((x, y, x + w, y + h))
             raw_pal = self.cached_palettes[fighter_key]["grid_raw"]
@@ -1063,50 +1131,26 @@ class CropAdjusterApp(tk.Tk):
             disp_cell = styled_cell.convert("RGBA").resize((24 * zoom, 16 * zoom), Image.NEAREST)
             self._cell_photo = ImageTk.PhotoImage(disp_cell, master=self)
 
-            self.preview_canvas.create_text(170, 30, text="Célula da Grade (Zoom 8x):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
+            self.preview_canvas.create_text(170, 30, text="Célula da grade (zoom 8x)", fill=FG_TEXT, font=FONT_BOLD)
             self.preview_canvas.create_image(170, 110, anchor=tk.CENTER, image=self._cell_photo)
             self.preview_canvas.create_text(
-                170, 190, text="Moldura Branca + Fundo Verde KOF\n+ Contorno Branco Automático",
-                fill="#4ADE80", justify=tk.CENTER, font=("Segoe UI", 9)
+                170, 190, text="Moldura branca, fundo verde KOF\ne contorno branco automático",
+                fill=FG_MUTED, justify=tk.CENTER, font=("Segoe UI", 9)
             )
-        elif self.current_mode == "victory":
-            v_layers = self.cached_victory[fighter_key]
-            dx = profile["victory_dx"]
-            crop_x = profile["victory_crop_x"]
-            cropped_layers = tuple(_aligned_crop(im, x, crop_x, (112, 128)) for im, x in zip(v_layers, (0, dx)))
-            pals = self.cached_palettes[fighter_key]["victory_rgb"]
-
-            comp = Image.new("RGBA", (112, 128), (0, 0, 0, 0))
-            for l_idx, (layer, ox) in enumerate(zip(cropped_layers, (0, dx))):
-                l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
-                l_img = layer.copy()
-                l_img.putpalette(l_rgb)
-                rgba = l_img.convert("RGBA")
-                comp.paste(rgba, (0, 0), rgba)
-
-            disp_p = comp.resize((112 * 2, 128 * 2), Image.NEAREST)
-            self._port_photo = ImageTk.PhotoImage(disp_p, master=self)
-            self.preview_canvas.create_text(170, 20, text="Retrato de Seleção (112×128):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
-            self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._port_photo)
         else:
-            v_layers = self.cached_victory[fighter_key]
-            dx = profile["victory_dx"]
-            crop_x = profile["order_crop_x"]
-            cropped_layers = tuple(_aligned_crop(im, x, crop_x, (32, 112)) for im, x in zip(v_layers, (0, dx)))
-            pals = self.cached_palettes[fighter_key]["victory_rgb"]
-
-            comp = Image.new("RGBA", (32, 112), (0, 0, 0, 0))
-            for l_idx, (layer, ox) in enumerate(zip(cropped_layers, (0, dx))):
-                l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
-                l_img = layer.copy()
-                l_img.putpalette(l_rgb)
-                rgba = l_img.convert("RGBA")
-                comp.paste(rgba, (0, 0), rgba)
-
-            disp_o = comp.resize((32 * 2, 112 * 2), Image.NEAREST)
-            self._order_photo = ImageTk.PhotoImage(disp_o, master=self)
-            self.preview_canvas.create_text(170, 20, text="Retrato de Ordem (32×112):", fill="#E0E0E0", font=("Segoe UI", 10, "bold"))
-            self.preview_canvas.create_image(170, 160, anchor=tk.CENTER, image=self._order_photo)
+            top = 14
+            for drawn, left in (("victory", 14), ("order", 258)):
+                key, w, h, name = PORTRAIT_CROPS[drawn]
+                image = self.portrait_composite(fighter_key, profile, profile[key], (w, h)).resize((w * 2, h * 2), Image.NEAREST)
+                photo = ImageTk.PhotoImage(image, master=self)
+                setattr(self, "_port_photo" if drawn == "victory" else "_order_photo", photo)
+                self.preview_canvas.create_image(left, top, anchor=tk.NW, image=photo)
+                if drawn == kind:
+                    self.preview_canvas.create_rectangle(left - 3, top - 3, left + w * 2 + 3, top + h * 2 + 3, outline=CROP_ACTIVE, width=2)
+                self.preview_canvas.create_text(
+                    left + w, top + 256 + 18, text=f"{name}\n{w}×{h}", fill=CROP_ACTIVE if drawn == kind else FG_MUTED,
+                    justify=tk.CENTER, font=("Segoe UI", 9, "bold" if drawn == kind else "normal"),
+                )
 
     def refresh_color_edit_view(self):
         """Full refresh for Color Edit mode: renders idle sprite with active palette and updates UI."""
@@ -1149,7 +1193,7 @@ class CropAdjusterApp(tk.Tk):
             info_header += " (Nativa do SVC — Somente Leitura)"
         else:
             info_header += " (KOF Extra — Totalmente Editável)"
-        self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill="#4ADE80", anchor=tk.W, font=("Segoe UI", 9, "bold"))
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill=ACCENT, anchor=tk.W, font=("Segoe UI", 9, "bold"))
         self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="Clique no sprite para escolher a cor; Ctrl+clique põe ou tira a cor do grupo.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
 
     def refresh_color_swatches(self):
@@ -1361,7 +1405,7 @@ class PaletteLibraryDialog(tk.Toplevel):
 
         body = ttk.Frame(self, padding=16)
         body.pack(fill=tk.BOTH, expand=True)
-        self.preview = tk.Label(body, bg="#25252D")
+        self.preview = tk.Label(body, bg=BG_PANEL)
         self.preview.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
         controls = ttk.Frame(body)
         controls.grid(row=0, column=1, sticky="new")
