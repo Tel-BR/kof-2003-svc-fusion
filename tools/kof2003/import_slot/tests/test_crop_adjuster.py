@@ -385,7 +385,11 @@ def test_apply_commits_the_group_and_cancel_restores_its_starting_values(tmp_pat
         app.cancel_group_adjustment()
         assert app.active_palettes["guile"]["C"] == GROUP_C
         assert app.group_hsb_values() == (0, 0, 0)
+        assert str(app.scale_r.cget("state")) == tk.DISABLED   # two swatches: RGB would make them equal
+        app.select_only_focus()
         assert str(app.scale_r.cget("state")) == tk.NORMAL
+        app.select_color_index(4)
+        app.select_color_index(6, add=True)
 
         app.set_group_hsb(-90, 40, -25)
         expected = list(app.active_palettes["guile"]["C"])
@@ -472,5 +476,125 @@ def test_a_group_edit_is_saved_reset_and_reopened(tmp_path, monkeypatch):
         reopened.refresh_display()
         assert reopened.swatch_widgets[0].cget("bg").upper() == neogeo_to_hex(applied[1]).upper()
         assert_preview_matches(reopened, applied, range(1, 16))
+    finally:
+        reopened.destroy()
+
+
+# --- Colors tab: one block of sliders at a time, any group of swatches -------------------------
+
+def test_the_colors_tab_shows_one_block_of_sliders_and_they_fit_the_window(tmp_path):
+    app = synthetic_app(tmp_path)
+    try:
+        app.deiconify()
+        app.update()
+        app.select_color_index(3)
+        app.update()
+        assert app.adjust_mode == "rgb" and app.rgb_box.winfo_ismapped() and not app.hsb_box.winfo_ismapped()
+        floor = app.right_box.winfo_rooty() + app.right_box.winfo_height()
+        for scale in (app.scale_r, app.scale_g, app.scale_b):
+            assert scale.winfo_ismapped() and scale.winfo_rooty() + scale.winfo_height() <= floor
+        app.select_color_index(5, add=True)
+        app.update()
+        assert app.adjust_mode == "hsb" and app.hsb_box.winfo_ismapped() and not app.rgb_box.winfo_ismapped()
+        for scale in app.hsb_scales:
+            assert scale.winfo_ismapped() and scale.winfo_rooty() + scale.winfo_height() <= floor
+    finally:
+        app.destroy()
+
+
+def test_selecting_several_swatches_turns_rgb_off_and_one_swatch_turns_it_back(tmp_path):
+    app = synthetic_app(tmp_path)
+    try:
+        app.select_color_index(2)
+        app.multi_select_var.set(True)                    # "Selecionar várias cores": no Ctrl needed
+        app.select_color_index(4, add=app.multi_select_var.get())
+        app.select_color_index(7, add=app.multi_select_var.get())
+        assert app.selected_indices == (2, 4, 7)
+        assert str(app.scale_r.cget("state")) == tk.DISABLED
+        assert str(app.adjust_buttons["rgb"].cget("state")) == tk.DISABLED
+        before = list(app.active_palettes["guile"]["C"])
+        app.on_slider_moved(0, 31)                       # RGB would turn all three the same: refused
+        app.nudge_active_slider(1)
+        assert app.active_palettes["guile"]["C"] == before
+        app.set_adjust_mode("rgb")
+        assert app.adjust_mode == "hsb"
+        app.select_color_index(4, add=True)               # deselect one, still a group
+        assert app.selected_indices == (2, 7)
+        app.select_only_focus()
+        assert len(app.selected_indices) == 1 and app.adjust_mode == "rgb"
+        assert str(app.scale_r.cget("state")) == tk.NORMAL
+        app.select_all_colors()
+        assert app.selected_indices == tuple(range(1, 16)) and app.adjust_mode == "hsb"
+    finally:
+        app.destroy()
+
+
+def test_a_group_built_by_hand_takes_hsb_without_being_saved(tmp_path):
+    app = synthetic_app(tmp_path)
+    try:
+        for index in (1, 5, 9):
+            app.select_color_index(index, add=index != 1)
+        app.set_group_hsb(60, 0, 0)
+        app.apply_group_adjustment()
+        words = app.active_palettes["guile"]["C"]
+        assert [words[i] for i in (1, 5, 9)] == [shift_word(GROUP_C[i], 60) for i in (1, 5, 9)]
+        assert [words[i] for i in (2, 3, 4)] == [GROUP_C[i] for i in (2, 3, 4)]
+        assert not hasattr(app, "saved_groups")
+    finally:
+        app.destroy()
+
+
+# --- backgrounds of the crops -----------------------------------------------------------------
+
+def test_background_choice_is_snapped_drawn_and_reset(headless_app):
+    from crop_backgrounds import to_hex, snap
+    app = headless_app
+    app.select_tab("head")
+    default = app.background_colors("guile", "head")
+    app.set_background(0, "#123456")
+    chosen = app.background_colors("guile", "head")[0]
+    assert chosen == snap((0x12, 0x34, 0x56)) and chosen != default[0]
+    assert app.bg_buttons[0].cget("bg") == to_hex(chosen)
+    app.select_tab("portrait")
+    app.choose_portrait("order")
+    app.set_background(0, "#FF0000")
+    app.set_background(1, "#0000FF")
+    top, bottom = app.background_colors("guile", "order")
+    assert top[0] > 200 and bottom[2] > 200
+    assert app.background_colors("guile", "victory") != (top, bottom)
+    assert [str(b.winfo_manager()) for b in app.bg_buttons] == ["pack", "pack"]
+    app.reset_background()
+    assert app.background_colors("guile", "order") == app.backgrounds.colors("guile", "order", app.team_rgb("guile"))
+    assert app.background_colors("guile", "head")[0] == chosen            # the head keeps its own
+    app.select_tab("head")
+    assert [str(b.winfo_manager()) for b in app.bg_buttons] == ["pack", ""]
+
+
+def test_the_head_preview_uses_the_chosen_background(headless_app):
+    from crop_backgrounds import snap
+    app = headless_app
+    app.select_tab("head")
+    app.set_background(0, "#C81E1E")
+    expected = snap((0xC8, 0x1E, 0x1E))
+    items = app.source_canvas.find_all()
+    fills = [app.source_canvas.itemcget(i, "fill") for i in items if app.source_canvas.type(i) == "rectangle"]
+    assert "#%02X%02X%02X" % expected in fills
+
+
+def test_saved_backgrounds_come_back_when_the_editor_reopens(tmp_path, monkeypatch):
+    monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda *a, **k: None)
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("portrait")
+        app.choose_portrait("victory")
+        app.set_background(0, "#204060")
+        app.set_background(1, "#802010")
+        chosen = app.background_colors("guile", "victory")
+        app.backgrounds.save(app.backgrounds_path)        # what Save writes beside the crops
+    finally:
+        app.destroy()
+    reopened = open_editor(tmp_path)
+    try:
+        assert reopened.background_colors("guile", "victory") == chosen
     finally:
         reopened.destroy()

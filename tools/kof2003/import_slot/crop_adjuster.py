@@ -26,7 +26,8 @@ from pathlib import Path
 import re
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from dataclasses import replace
+from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -37,7 +38,9 @@ sys.path.insert(0, str(HERE))
 
 from svc_extract import load_svc_rom
 from selection_source import render_idle, render_idle_frames, render_frame, _aligned_crop, PALETTE_BASE
-from selection_theme import get_theme, style_grid_cell, style_portrait_layers, style_order_layers, neogeo_to_rgb
+from selection_theme import get_theme, style_grid_cell, style_portrait_layers, style_order_layers, neogeo_to_rgb, rgb_to_neogeo
+import crop_backgrounds
+from crop_backgrounds import CropBackgrounds
 from custom_palettes import (
     rgb5_to_neogeo,
     neogeo_to_rgb5,
@@ -113,8 +116,8 @@ class CropAdjusterApp(tk.Tk):
     def __init__(self, *, assets_private: Path = PRIVATE, palette_storage: Path | None = None):
         super().__init__()
         self.title("KOF 2003 e SVC - Ajustador de Recorte e Cores")
-        self.geometry("1280x860")
-        self.minsize(1000, 700)
+        self.geometry("1280x880")
+        self.minsize(1000, 780)
         self.configure(bg=BG_WINDOW)
 
         self.assets_private = assets_private
@@ -141,6 +144,12 @@ class CropAdjusterApp(tk.Tk):
         # Color edit state
         storage = palette_storage or PALETTES_JSON.parent
         self.custom_palette_path = storage / "custom_palettes.json"
+        self.backgrounds_path = storage / crop_backgrounds.FILE_NAME
+        try:
+            self.backgrounds = CropBackgrounds.load(self.backgrounds_path)
+        except ValueError as exc:
+            messagebox.showerror("Fundos dos recortes", f"{exc}\nOs fundos voltam ao padrão.", parent=self)
+            self.backgrounds = CropBackgrounds(self.backgrounds_path)
         self.palette_library = PaletteLibrary(storage / "palette-library.json")
         try:
             self.custom_store = self.read_saved_colors()
@@ -152,6 +161,10 @@ class CropAdjusterApp(tk.Tk):
         self.selected_color_idx = 1       # 1..15, the swatch the RGB sliders edit
         self.selected_indices = (1,)      # the swatch group the HSB sliders shift
         self.group_adjustment = None      # GroupAdjustment while the HSB sliders are away from neutral
+        self.multi_select_var = tk.BooleanVar(master=self, value=False)  # a click toggles swatches
+        self.adjust_mode = "rgb"          # which sliders show: 'rgb' (one swatch) or 'hsb' (a group)
+        self._shown_adjust = None
+        self._was_single = True
         self.updating_hsb = False
         self.selected_rgb_channel = 0     # 0: R, 1: G, 2: B
         self.updating_sliders = False     # Guard against feedback loops
@@ -290,6 +303,21 @@ class CropAdjusterApp(tk.Tk):
             justify=tk.LEFT, anchor=tk.W,
         )
         self.info_label.pack(fill=tk.X, pady=(0, 10))
+        self.bg_bar = tk.Frame(self.crop_panel, bg=BG_PANEL)
+        self.bg_bar.pack(fill=tk.X, pady=(0, 8))
+        self.bg_label = tk.Label(self.bg_bar, text="Fundo", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI)
+        self.bg_buttons = []
+        for slot in (0, 1):
+            button = tk.Button(
+                self.bg_bar, command=lambda s=slot: self.choose_background(s),
+                relief=tk.FLAT, bd=0, padx=12, pady=5, font=FONT_BOLD, cursor="hand2",
+            )
+            button.keep_style = True  # shows the chosen color, so no hover shade
+            self.bg_buttons.append(button)
+        self.bg_reset = tk.Button(
+            self.bg_bar, text="Padrão", command=self.reset_background, bg=BG_RAISED, fg=FG_TEXT,
+            font=("Segoe UI", 9), relief=tk.FLAT, bd=0, padx=10, pady=5, cursor="hand2",
+        )
         self.preview_canvas = tk.Canvas(self.crop_panel, bg=CANVAS_BG, width=340, height=330, highlightthickness=0)
         self.preview_canvas.pack(pady=6)
         self.help_lbl = tk.Label(
@@ -425,9 +453,9 @@ class CropAdjusterApp(tk.Tk):
             box = tk.Label(
                 self.swatches_frame,
                 text=f"#{i}",
-                width=5,
-                height=2,
-                font=("Consolas", 8, "bold"),
+                width=6,
+                height=1,
+                font=("Consolas", 9, "bold"),
                 relief=tk.FLAT,
                 bd=0,
                 highlightthickness=3,
@@ -435,18 +463,50 @@ class CropAdjusterApp(tk.Tk):
                 cursor="hand2",
             )
             box.grid(row=r_idx, column=c_idx, padx=3, pady=3, sticky="nsew")
-            box.bind("<Button-1>", lambda e, idx=i: self.select_color_index(idx))
+            box.bind("<Button-1>", lambda e, idx=i: self.select_color_index(idx, add=self.multi_select_var.get()))
             box.bind("<Control-Button-1>", lambda e, idx=i: self.select_color_index(idx, add=True))
             self.swatch_widgets.append(box)
 
         for col in range(5):
             self.swatches_frame.columnconfigure(col, weight=1)
 
+        # Any group can be built: with "Selecionar várias" on, a click adds or removes a swatch.
+        pick = tk.Frame(self.color_panel, bg=BG_PANEL)
+        pick.pack(fill=tk.X, pady=(0, 10))
+        tk.Checkbutton(
+            pick, text="Selecionar várias cores", variable=self.multi_select_var, bg=BG_PANEL, fg=FG_TEXT,
+            selectcolor=BG_RAISED, activebackground=BG_PANEL, activeforeground=FG_TEXT, font=FONT_UI,
+            bd=0, highlightthickness=0, cursor="hand2",
+        ).pack(side=tk.LEFT)
+        tk.Button(
+            pick, text="Só a atual", command=self.select_only_focus, bg=BG_RAISED, fg=FG_TEXT,
+            font=("Segoe UI", 9), relief=tk.FLAT, bd=0, padx=8, pady=3, cursor="hand2",
+        ).pack(side=tk.RIGHT)
+        tk.Button(
+            pick, text="Todas", command=self.select_all_colors, bg=BG_RAISED, fg=FG_TEXT,
+            font=("Segoe UI", 9), relief=tk.FLAT, bd=0, padx=8, pady=3, cursor="hand2",
+        ).pack(side=tk.RIGHT, padx=(0, 6))
+
+        # One block of sliders at a time: RGB for one swatch, HSB for a group.
+        bar = tk.Frame(self.color_panel, bg=BG_PANEL)
+        bar.pack(fill=tk.X, pady=(0, 8))
+        self.adjust_buttons = {}
+        for mode, text in (("rgb", "Uma cor (RGB)"), ("hsb", "Grupo (HSB)")):
+            button = tk.Button(
+                bar, text=text, command=lambda m=mode: self.set_adjust_mode(m), relief=tk.FLAT, bd=0,
+                padx=12, pady=5, font=FONT_BOLD, cursor="hand2", disabledforeground="#8B909C",
+            )
+            button.keep_style = True
+            button.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 6) if mode == "rgb" else 0)
+            self.adjust_buttons[mode] = button
+        self.adjust_area = tk.Frame(self.color_panel, bg=BG_PANEL)
+        self.adjust_area.pack(fill=tk.X)
+
         self.build_group_hsb_box()
 
         # Color Detail & Sliders Box
-        sliders_box = self.section(self.color_panel, "Ajuste fino de uma amostra (RGB, 0 a 31)", "#F59E0B")
-        sliders_box.pack(fill=tk.X, pady=(0, 4))
+        sliders_box = self.section(self.adjust_area, "Ajuste fino de uma amostra (RGB, 0 a 31)", "#F59E0B")
+        self.rgb_box = sliders_box
 
         # Selected color indicator header
         ind_frame = tk.Frame(sliders_box, bg=BG_PANEL)
@@ -513,10 +573,9 @@ class CropAdjusterApp(tk.Tk):
 
         # Instructions / Help box
         c_help_text = (
-            "Clique escolhe a cor; Ctrl+clique põe ou tira do grupo.\n"
-            "Setas ←/→ mudam o canal RGB (Shift: 5); ↑/↓ trocam o canal.\n"
-            "C / D trocam a paleta. Esc cancela o ajuste em grupo.\n"
-            "Enter grava C e D no disco (não publica no Ensaio)."
+            "Ctrl+clique também liga e desliga uma cor do grupo.\n"
+            "Setas: esquerda e direita mudam o canal RGB (Shift: 5); cima e baixo trocam o canal.\n"
+            "C / D: paleta. Esc: cancelar o ajuste em grupo. Enter: salvar."
         )
         c_help_lbl = tk.Label(
             self.color_panel,
@@ -535,8 +594,8 @@ class CropAdjusterApp(tk.Tk):
 
     def build_group_hsb_box(self):
         """Hue / saturation / brightness sliders that shift the selected swatch group together."""
-        box = self.section(self.color_panel, "Ajuste em grupo: matiz, saturação, brilho", self.SWATCH_GROUP)
-        box.pack(fill=tk.X, pady=(0, 12))
+        box = self.section(self.adjust_area, "Ajuste em grupo: matiz, saturação, brilho", self.SWATCH_GROUP)
+        self.hsb_box = box
         self.group_label = tk.Label(box, fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 9), anchor=tk.W, justify=tk.LEFT)
         self.group_label.pack(fill=tk.X)
 
@@ -676,6 +735,51 @@ class CropAdjusterApp(tk.Tk):
                         lightcolor=BG_RAISED, darkcolor=BG_RAISED, padding=(12, 6), font=FONT_UI)
         style.map("TButton", background=[("active", lighten(BG_RAISED))], foreground=[("disabled", "#8B909C")])
 
+    # -------------------------------------------------------------------------
+    # Backgrounds of the crops
+    # -------------------------------------------------------------------------
+    def team_rgb(self, fighter_key: str):
+        return get_theme(self.profiles[fighter_key].get("team", "special_ops")).primary_rgb
+
+    def background_colors(self, fighter_key: str, kind: str):
+        """The colors behind a crop: one for the head cell, top and bottom for a portrait."""
+        return self.backgrounds.colors(fighter_key, kind, self.team_rgb(fighter_key))
+
+    def set_background(self, slot: int, color, kind: str | None = None):
+        """Choose a background color ('#RRGGBB' or an RGB tuple) for one slot of the open crop."""
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        kind = kind or self.crop_kind
+        rgb = crop_backgrounds.from_hex(color) if isinstance(color, str) else tuple(color)
+        self.backgrounds.set(fighter_key, kind, slot, rgb, self.team_rgb(fighter_key))
+        self.refresh_display()
+
+    def choose_background(self, slot: int):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        current = self.background_colors(fighter_key, self.crop_kind)[slot]
+        picked = colorchooser.askcolor(color=crop_backgrounds.to_hex(current), parent=self, title="Cor de fundo")
+        if picked and picked[1]:
+            self.set_background(slot, picked[1])
+
+    def reset_background(self):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        self.backgrounds.reset(fighter_key, self.crop_kind)
+        self.refresh_display()
+
+    def refresh_background_bar(self):
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        kind = self.crop_kind
+        colors = self.background_colors(fighter_key, kind)
+        labels = ("Cor",) if kind == "head" else ("Topo", "Base")
+        for widget in (self.bg_label, *self.bg_buttons, self.bg_reset):
+            widget.pack_forget()
+        self.bg_label.pack(side=tk.LEFT, padx=(0, 10))
+        for button, label, rgb in zip(self.bg_buttons, labels, colors):
+            hex_color = crop_backgrounds.to_hex(rgb)
+            ink = "#000000" if 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 128 else "#FFFFFF"
+            button.config(text=f"{label} {hex_color}", bg=hex_color, fg=ink, activebackground=hex_color, activeforeground=ink)
+            button.pack(side=tk.LEFT, padx=(0, 6))
+        self.bg_reset.pack(side=tk.RIGHT)
+
     def choose_portrait(self, kind: str):
         """Pick the large or the order portrait crop; the arrow keys then move that one."""
         if kind not in PORTRAIT_CROPS:
@@ -794,7 +898,8 @@ class CropAdjusterApp(tk.Tk):
         """A and B are read-only; per-swatch RGB waits while a group adjustment is pending."""
         is_custom = self.active_color_variant in ("C", "D")
         pending = self.has_pending_adjustment()
-        rgb_state = tk.NORMAL if is_custom and not pending else tk.DISABLED
+        single = len(self.selected_indices) == 1  # RGB would make every swatch of a group the same color
+        rgb_state = tk.NORMAL if is_custom and not pending and single else tk.DISABLED
         for scale in (self.scale_r, self.scale_g, self.scale_b):
             scale.config(state=rgb_state)
         custom_state = tk.NORMAL if is_custom else tk.DISABLED
@@ -803,6 +908,51 @@ class CropAdjusterApp(tk.Tk):
         pending_state = tk.NORMAL if pending else tk.DISABLED
         self.btn_group_apply.config(state=pending_state)
         self.btn_group_cancel.config(state=pending_state)
+        self.sync_adjust_panel()
+
+    def sync_adjust_panel(self):
+        """Show RGB (one swatch) or HSB (a group), never both; a group has no RGB."""
+        single = len(self.selected_indices) == 1
+        if not single:
+            self.adjust_mode = "hsb"
+        elif not self._was_single:
+            self.adjust_mode = "rgb"  # back to one swatch: its own RGB again
+        self._was_single = single
+        shown = self.adjust_mode
+        if shown != self._shown_adjust:
+            self.rgb_box.pack_forget()
+            self.hsb_box.pack_forget()
+            (self.rgb_box if shown == "rgb" else self.hsb_box).pack(fill=tk.X)
+            self._shown_adjust = shown
+        for mode, button in self.adjust_buttons.items():
+            active = mode == shown
+            button.config(
+                bg=ACCENT if active else BG_RAISED, fg=ACCENT_TEXT if active else FG_TEXT,
+                activebackground=ACCENT if active else lighten(BG_RAISED),
+                activeforeground=ACCENT_TEXT if active else FG_TEXT,
+                state=tk.DISABLED if (mode == "rgb" and not single) else tk.NORMAL,
+            )
+
+    def set_adjust_mode(self, mode: str):
+        if mode not in ("rgb", "hsb"):
+            raise ValueError(f"unknown adjust mode: {mode!r}")
+        if mode == "rgb" and len(self.selected_indices) != 1:
+            self.status_bar.config(text="Com várias cores selecionadas só o ajuste em grupo está disponível.")
+            return
+        self.adjust_mode = mode
+        self.sync_adjust_panel()
+
+    def select_all_colors(self):
+        self.set_color_group(tuple(range(1, 16)), self.selected_color_idx)
+
+    def select_only_focus(self):
+        self.set_color_group((self.selected_color_idx,), self.selected_color_idx)
+
+    def set_color_group(self, group: tuple, focus: int):
+        if group != self.selected_indices and not self.resolve_pending_adjustment("mudar o grupo de cores"):
+            return
+        self.selected_indices, self.selected_color_idx = group, focus
+        self.refresh_display()
 
     def set_color_variant(self, variant: str):
         if self.current_mode == "color" and variant in ("A", "B", "C", "D"):
@@ -945,6 +1095,9 @@ class CropAdjusterApp(tk.Tk):
         self.refresh_color_sliders_ui()
 
     def nudge_active_slider(self, delta: int):
+        if len(self.selected_indices) != 1:
+            self.status_bar.config(text="Com várias cores selecionadas, use o ajuste em grupo (HSB).")
+            return
         if self.has_pending_adjustment():
             self.status_bar.config(text="Aplique ou cancele o ajuste em grupo antes de editar uma cor em RGB.")
             return
@@ -959,7 +1112,7 @@ class CropAdjusterApp(tk.Tk):
         if self.updating_sliders:
             return
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        if self.active_color_variant not in ("C", "D") or self.has_pending_adjustment():
+        if self.active_color_variant not in ("C", "D") or self.has_pending_adjustment() or len(self.selected_indices) != 1:
             return
         self.group_adjustment = None  # a neutral group adjustment would start from stale colors
 
@@ -996,7 +1149,7 @@ class CropAdjusterApp(tk.Tk):
             pixel_val = idle.getpixel((px, py))
             if 1 <= pixel_val <= 15:
                 before = self.selected_indices, self.selected_color_idx
-                self.select_color_index(pixel_val, add=add)
+                self.select_color_index(pixel_val, add=add or self.multi_select_var.get())
                 if (self.selected_indices, self.selected_color_idx) != before:
                     self.status_bar.config(text=f"Cor do sprite: índice #{pixel_val}. Grupo: {self.group_text()}")
 
@@ -1034,9 +1187,14 @@ class CropAdjusterApp(tk.Tk):
             self.refresh_kind_bar()
         else:
             self.kind_bar.pack_forget()
+        if self.current_mode != "color":
+            self.refresh_background_bar()
 
-    def portrait_composite(self, fighter_key: str, profile: dict, crop_x: int, size: tuple) -> Image.Image:
-        """The victory illustration cropped at ``crop_x`` to ``size``, in its game colors."""
+    def portrait_composite(self, fighter_key: str, profile: dict, crop_x: int, size: tuple, background=None) -> Image.Image:
+        """The victory illustration cropped at ``crop_x`` to ``size``, in its game colors.
+
+        With ``background`` (top, bottom) the portrait sits on that gradient instead of being transparent.
+        """
         layers = self.cached_victory[fighter_key]
         palettes = self.cached_palettes[fighter_key]["victory_rgb"]
         comp = Image.new("RGBA", size, (0, 0, 0, 0))
@@ -1045,6 +1203,8 @@ class CropAdjusterApp(tk.Tk):
             cropped.putpalette(palette + [0] * (768 - len(palette)))
             rgba = cropped.convert("RGBA")
             comp.paste(rgba, (0, 0), rgba)
+        if background is not None:
+            comp = Image.alpha_composite(crop_backgrounds.gradient(*background, size), comp)
         return comp
 
     def refresh_crop_view(self, fighter_key: str, profile: dict, theme):
@@ -1070,6 +1230,8 @@ class CropAdjusterApp(tk.Tk):
 
             disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
             self._src_photo = ImageTk.PhotoImage(disp, master=self)
+            head_bg = crop_backgrounds.to_hex(self.background_colors(fighter_key, "head")[0])
+            self.source_canvas.create_rectangle(20, 20, 20 + disp.width, 20 + disp.height, fill=head_bg, outline="")
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             x, y, w, h = profile["head_crop"]
@@ -1094,10 +1256,17 @@ class CropAdjusterApp(tk.Tk):
 
             disp = comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST)
             self._src_photo = ImageTk.PhotoImage(disp, master=self)
+            other = "order" if kind == "victory" else "victory"
+            self._stage_backgrounds = []
+            for drawn in (other, kind):
+                key, w, h, _name = PORTRAIT_CROPS[drawn]
+                top, bottom = self.background_colors(fighter_key, drawn)
+                photo = ImageTk.PhotoImage(crop_backgrounds.gradient(top, bottom, (w * 2, h * 2)), master=self)
+                self._stage_backgrounds.append(photo)
+                self.source_canvas.create_image(20 + profile[key] * 2, 20, anchor=tk.NW, image=photo)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             # Both crops on the one sprite: the idle one dashed underneath, the one being moved on top.
-            other = "order" if kind == "victory" else "victory"
             for drawn in (other, kind):
                 key, w, h, name = PORTRAIT_CROPS[drawn]
                 active = drawn == kind
@@ -1118,7 +1287,9 @@ class CropAdjusterApp(tk.Tk):
             x, y, w, h = profile["head_crop"]
             crop = self.cached_idle[fighter_key].crop((x, y, x + w, y + h))
             raw_pal = self.cached_palettes[fighter_key]["grid_raw"]
-            styled_cell, new_pal_bytes = style_grid_cell(crop, raw_pal, theme)
+            head_rgb = self.background_colors(fighter_key, "head")[0]
+            themed = replace(theme, primary_color=rgb_to_neogeo(*head_rgb))  # the cell's background is the team color
+            styled_cell, new_pal_bytes = style_grid_cell(crop, raw_pal, themed)
 
             words = [int.from_bytes(new_pal_bytes[i:i + 2], "big") for i in range(0, 32, 2)]
             preview_rgb = []
@@ -1141,7 +1312,8 @@ class CropAdjusterApp(tk.Tk):
             top = 14
             for drawn, left in (("victory", 14), ("order", 258)):
                 key, w, h, name = PORTRAIT_CROPS[drawn]
-                image = self.portrait_composite(fighter_key, profile, profile[key], (w, h)).resize((w * 2, h * 2), Image.NEAREST)
+                backdrop = self.background_colors(fighter_key, drawn)
+                image = self.portrait_composite(fighter_key, profile, profile[key], (w, h), backdrop).resize((w * 2, h * 2), Image.NEAREST)
                 photo = ImageTk.PhotoImage(image, master=self)
                 setattr(self, "_port_photo" if drawn == "victory" else "_order_photo", photo)
                 self.preview_canvas.create_image(left, top, anchor=tk.NW, image=photo)
@@ -1194,7 +1366,7 @@ class CropAdjusterApp(tk.Tk):
         else:
             info_header += " (KOF Extra — Totalmente Editável)"
         self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill=ACCENT, anchor=tk.W, font=("Segoe UI", 9, "bold"))
-        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="Clique no sprite para escolher a cor; Ctrl+clique põe ou tira a cor do grupo.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="Clique no sprite para escolher a cor; com Selecionar várias (ou Ctrl) o clique liga e desliga.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
 
     def refresh_color_swatches(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -1233,7 +1405,7 @@ class CropAdjusterApp(tk.Tk):
         words = self.active_palettes[fighter_key][self.active_color_variant]
         count = len(self.selected_indices)
         self.group_label.config(
-            text=f"Grupo: {self.group_text()} ({colors_text(count)}) · Ctrl+clique põe ou tira"
+            text=f"Grupo: {self.group_text()} ({colors_text(count)})"
         )
         for (label, unit), value in zip(self.hsb_value_labels, self.group_hsb_values()):
             label.config(text=f"{value:+d}{unit}" if value else f"0{unit}")
@@ -1356,6 +1528,11 @@ class CropAdjusterApp(tk.Tk):
         text = re.sub(r'("order_crop_x":\s*)\d+', f'\\g<1>{ox}', text)
 
         filepath.write_text(text, encoding="utf-8")
+        try:
+            self.backgrounds.save(self.backgrounds_path)
+        except OSError as exc:
+            messagebox.showerror("Fundos dos recortes", str(exc), parent=self)
+            return
 
         # Automatically rebuild ROMs in the candidate so Jogar-Ensaio is immediately updated
         roms_msg = ""
@@ -1375,6 +1552,7 @@ class CropAdjusterApp(tk.Tk):
             f"• Head crop: ({hx}, {hy}, {hw}, {hh})\n"
             f"• Victory crop X: {vx}\n"
             f"• Order crop X: {ox}{roms_msg}\n\n"
+            "Os fundos escolhidos foram gravados no editor; o build do jogo ainda não os lê.\n\n"
             "Você já pode abrir o Jogar-Ensaio.cmd para conferir!",
         )
 

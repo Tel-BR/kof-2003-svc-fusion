@@ -42,3 +42,7 @@ O dono escolhe no Ajustador de Recorte a cor de fundo de cada recorte: uma cor a
 O dono decidiu que os fundos chegam ao jogo, não só à prévia, e que ele mesmo escolhe as duas cores do degradê, com o tema do time como sugestão inicial.
 
 Pergunta em aberto: o repositório não diz como o jogo pinta o fundo dos retratos, e uma paleta de 16 cores com índice transparente pode não comportar um degradê suave. Antes de construir, um agente descobre (pesquisa ou captura de tela do dono) se o fundo é desenhado fora das camadas do retrato ou faz parte da arte, e registra a resposta aqui.
+
+## Comments
+
+- 2026-12-07 (claude): The editor side was built at the owner's request, ahead of the open question: `crop_backgrounds.py` (colors snapped to the hardware, defaults from the team theme, vertical gradient, JSON `crop_backgrounds.json` beside the palette store), color buttons and a reset on the Grade and Retratos tabs, the chosen backgrounds drawn on the sprite stage and in the previews (the Grade preview paints the cell with the chosen color, as `style_grid_cell` does with the team color), and Save writing the file with the crops. **Not done:** the build does not read the file yet, so nothing reaches the Rehearsal candidate. The first, third and fourth criteria stay open (answer to the open question, undo and unsaved marker for a background change, Launch carrying it). Tests: `tests/test_crop_backgrounds.py` (no window needed, ran green on the agent VM) and three Tk tests in `tests/test_crop_adjuster.py` (not run, no Tk on the VM).
