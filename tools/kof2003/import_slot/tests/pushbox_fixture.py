@@ -104,13 +104,17 @@ STOCK_HIT_REACTIONS = hit_reactions.StockHitReactions(
             air_flags=bytes((0x00, 0x03, 0x00, 0x08 if spec.state in (0x0FC, 0x0FD, 0x0FE, 0x0FF, 0x102, 0x103) else 0x0F)),
             air_end_flags=bytes((0x00, 0x03, 0x00, 0x08 if spec.state in (0x0FE, 0x0FF) else 0x0F)),
             bounce_commands=tuple(
-                (CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0, 0x0018)) if i == 0
-                else (CMD_JUMP_ARC, struct.pack('>hh', 0x0280, -0x0A00))
+                ((0, CMD_BOUNCE_DUST, struct_pack_bounce_dust(0x0200, -0x0800, 0, 0x0018)),) if i == 0
+                else ((0, CMD_JUMP_ARC, struct.pack('>hh', 0x0280, -0x0A00)),)
                 for i in range(len(spec.bounce_actions))
             ),
             bounce_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
             bounce_end_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
-            settle_duration=13 if spec.next_state == 0x0D6 else 9,
+            settle_duration={
+                0x0F6: 17, 0x0F7: 21, 0x0F8: 17, 0x0F9: 21,
+                0x11C: 17, 0x11D: 21, 0x11E: 36, 0x11F: 32,
+                0x126: 20, 0x127: 24, 0x12C: 32,
+            }.get(spec.state, 13 if spec.next_state == 0x0D6 else 9),
             settle_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
         )
         for spec in hit_reactions.KNOCKDOWN_SPECS

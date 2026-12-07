@@ -179,18 +179,21 @@ HIT_EXIT_FORBIDDEN_OBJ = 0x00000200  # +$0E bit 1 (step freeze)
 AIR_HIT_LAND_FRAMES = 3
 
 # Knockdown, wake-up, safe-fall and dizzy (Basic Combat 08).
-# Each entry maps base scenario name -> (allowed_kd_states, required_action_sets, next_state, next_action, min_pushback_px).
+# Each entry maps base scenario name -> (allowed_kd_states, required_action_sets, next_state, next_action, min_pushback_px, settle_frames).
+KNOCKDOWN_GROUND_FRAMES = 9   # KOF 2003 unanimous face-up ground settle ($212, $1A0, $1F4)
 KNOCKDOWN_SPECS = {
-    "kd-sweep": (frozenset({0x120}), ((0x210,), (0x211,), (0x212,)), 0x0D7, 0x059, 15.0),
+    "kd-sweep": (frozenset({0x120}), ((0x210,), (0x211,), (0x212,)), 0x0D7, 0x059, 15.0, KNOCKDOWN_GROUND_FRAMES),
     "kd-air": (frozenset({0x0FA, 0x0FC, 0x100, 0x10C}),
                ((0x19E, 0x1A4, 0x1B0, 0x1D4), (0x19F, 0x1A5, 0x1B1, 0x1D5), (0x1A0, 0x1A6, 0x1B2, 0x1D6)),
-               0x0D7, 0x059, 25.0),
+               0x0D7, 0x059, 25.0, KNOCKDOWN_GROUND_FRAMES),
     "kd-hard": (frozenset({0x0FA, 0x0FE, 0x10C, 0x116}),
                 ((0x19E, 0x1AA, 0x1D4, 0x1F2), (0x19F, 0x1AB, 0x1D5, 0x1F3), (0x1A0, 0x1AC, 0x1D6, 0x1F4)),
-                0x0D7, 0x059, 25.0),
-    "kd-safe-fall": (frozenset({0x120}), ((0x210,),), 0x0D5, 0x056, 20.0),
+                0x0D7, 0x059, 25.0, KNOCKDOWN_GROUND_FRAMES),
+    "kd-red-kick": (frozenset({0x0F7}), ((0x198,), (0x199,)), 0x0D6, 0x05A, 0.0, 21),
+    "kd-air-slam": (frozenset({0x11C}), ((0x205,), (0x206,), (0x207,)), 0x0D7, 0x059, 15.0, 17),
+    "kd-safe-fall": (frozenset({0x120}), ((0x210,),), 0x0D5, 0x056, 20.0, None),
 }
-KNOCKDOWN_GROUND_FRAMES = 9   # KOF 2003 unanimous face-up ground settle ($212, $1A0, $1F4)
+KNOCKDOWN_P1_ONLY = frozenset({"kd-red-kick", "kd-air-slam"})
 KNOCKDOWN_RECOVERY = 180
 DIZZY_STUN_BIT_DC = 0x00200000  # +$DD bit 5 (post-stun / dizzy immunity active)
 DIZZY_HITS = 9
@@ -1324,6 +1327,20 @@ def knockdown_inputs(base, side_name, fighter):
             return ((approach + 16, opp_walk), (2, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_walk}+{opp_c}"))
         return ((approach + 22, opp_walk), (2, opp_down), (2, f"{opp_down}+{opp_walk}"), (2, opp_walk),
                 (2, opp_down), (2, f"{opp_down}+{opp_walk}"), (2, f"{opp_walk}+{opp_c}"))
+    if base == "kd-red-kick":
+        # Stock P2 Kyo ($1E) R.E.D. Kick (4214+B) -> $0F7 ($198 -> $199 21f) -> $0D6/$05A -> $000.
+        # Defender taps A+B during the fall to verify hard knockdown denies Safe Fall ($0D5).
+        opp_back = "p2right"
+        opp_b = f"{opp_prefix}b"
+        return ((approach + 16, opp_walk), (2, opp_back), (2, opp_down),
+                (2, f"{opp_down}+{opp_back}"), (3, f"{opp_back}+{opp_b}"),
+                (28, ""), (2, self_ab), (6, ""), (2, self_ab))
+    if base == "kd-air-slam":
+        # Both neutral-jump and stock P2 Kyo ($1E) lands air Down+C -> $11C ($205->$206->$207 17f) -> $0D7/$059 -> $000.
+        # Defender taps A+B during descent to verify hard knockdown denies Safe Fall ($0D5).
+        opp_up = f"{opp_prefix}up"
+        return ((approach + 24, opp_walk), (2, ""), (2, f"{self_up}+{opp_up}"),
+                (6, ""), (3, f"{opp_down}+{opp_c}"), (18, ""), (2, self_ab), (6, ""), (2, self_ab))
     if base == "kd-safe-fall":
         # Sweep knockdown ($120), then tap A+B as the fighter descends within 32 px of the ground ($0D5).
         # P2 Kyo's cr.D has 6f longer startup than P1 Ash's cr.D, so the descent window arrives 6f later on P1.
@@ -1357,7 +1374,8 @@ def dizzy_inputs(side_name, fighter):
 
 def knockdown_and_dizzy_scenarios(fighter):
     for base in KNOCKDOWN_SPECS:
-        for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+        sides = (("", "P1"),) if base in KNOCKDOWN_P1_ONLY else (("", "P1"), ("-p2", "P2"))
+        for suffix, side_name in sides:
             yield Scenario(f"{base}{suffix}", knockdown_inputs(base, side_name, fighter))
     for suffix, side_name in (("", "P1"), ("-p2", "P2")):
         yield Scenario(f"dizzy{suffix}", dizzy_inputs(side_name, fighter))
@@ -1381,7 +1399,7 @@ def _check_idle_exit(frames, exit_idx, state_label):
 def assess_knockdown(name, trace):
     """Verify knockdown fall/bounce/ground, wake-up ($0D7) or safe-fall ($0D5), recovery to $000 and P6 cleanup."""
     base = knockdown_scenario(name)
-    allowed_states, req_action_sets, next_state, next_action, min_pushback_px = KNOCKDOWN_SPECS[base]
+    allowed_states, req_action_sets, next_state, next_action, min_pushback_px, settle_frames = KNOCKDOWN_SPECS[base]
     is_p2 = name.endswith("-p2")
     push_sign = 1 if is_p2 else -1
     before, *frames = trace
@@ -1401,7 +1419,7 @@ def assess_knockdown(name, trace):
 
     kd_frames = [frames[i] for i in entered]
     kd_state = kd_frames[0].state
-    if base == "kd-air" and (entered[0] == 0 or signed32(frames[entered[0] - 1].pos_y) < ONE_PIXEL):
+    if base in ("kd-air", "kd-air-slam") and (entered[0] == 0 or signed32(frames[entered[0] - 1].pos_y) < ONE_PIXEL):
         return Result("FAIL", f"air knockdown ${kd_state:03X} started on the ground")
     if any(row.state != kd_state for row in kd_frames):
         return Result("FAIL", "knockdown switched state mid-fall")
@@ -1412,11 +1430,11 @@ def assess_knockdown(name, trace):
         return Result("FAIL", f"${kd_state:03X} played {got}, unexpected knockdown sequence")
     if max(signed32(row.pos_y) for row in kd_frames) < ONE_PIXEL:
         return Result("FAIL", f"${kd_state:03X} never lifted off the ground")
-    if len(req_action_sets) == 3:
-        ground_frames = sum(1 for row in kd_frames if row.action == actions_seen[2])
-        if ground_frames != KNOCKDOWN_GROUND_FRAMES:
+    if settle_frames is not None:
+        ground_frames = sum(1 for row in kd_frames if row.action == actions_seen[-1])
+        if ground_frames != settle_frames:
             return Result("FAIL", f"${kd_state:03X} ground settle lasted {ground_frames}f, "
-                                  f"expected {KNOCKDOWN_GROUND_FRAMES}f")
+                                  f"expected {settle_frames}f")
 
     next_start = entered[-1] + 1
     if next_start >= len(frames) or frames[next_start].state != next_state:

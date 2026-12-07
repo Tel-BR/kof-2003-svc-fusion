@@ -155,7 +155,7 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
         off = svc.word(rom, rx_table + 2 * spec.svc_rx)
         wakeup_anim = 0x48 if spec.next_state == 0x0D7 else 0x49
         expected_seq = (*spec.svc_air_anims, *(a for b in spec.svc_bounce_anims for a in b),
-                        spec.svc_settle_anim, wakeup_anim)
+                        *spec.svc_settle_anims, wakeup_anim)
         assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(len(expected_seq))) == expected_seq
         engine.update(expected_seq)
     for state, spec in compiler.build_universal_state_matrix().items():

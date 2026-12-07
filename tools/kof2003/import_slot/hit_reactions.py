@@ -97,7 +97,7 @@ class KnockdownSpec:
     name: str
     svc_air_anims: Tuple[int, ...]
     svc_bounce_anims: Tuple[Tuple[int, ...], ...]
-    svc_settle_anim: int
+    svc_settle_anims: Tuple[int, ...]
     svc_rx: int
     next_state: int
 
@@ -116,7 +116,9 @@ AIR_HIT_SPECS: Tuple[AirHitSpec, ...] = tuple(
 
 KNOCKDOWN_SPECS: Tuple[KnockdownSpec, ...] = tuple(
     KnockdownSpec(state, air_act, bounce_acts, settle_act, reaction_handler(state), name,
-                  svc_air, svc_bounces, svc_settle, svc_rx, next_state)
+                  svc_air, svc_bounces,
+                  svc_settle if isinstance(svc_settle, tuple) else (svc_settle,),
+                  svc_rx, next_state)
     for state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, next_state
     in compiler.KNOCKDOWN_LAYOUT
 )
@@ -165,14 +167,16 @@ class AirHitProfile:
 @dataclass(frozen=True)
 class KnockdownProfile:
     """Stock KOF 2003 knockdown air arc, bounce dust/arc commands, settle timing and flags."""
-    air_commands: Tuple[Tuple[int, int, bytes], ...]   # (step_index, cmd_id, operands)
+    air_commands: Tuple[Tuple[int, int, bytes], ...]                   # (step_index, cmd_id, operands)
     air_flags: bytes
     air_end_flags: bytes
-    bounce_commands: Tuple[Tuple[int, bytes], ...]     # one (cmd_id, operands) per bounce action
+    bounce_commands: Tuple[Tuple[Tuple[int, int, bytes], ...], ...]    # per bounce action: ((step_idx, cmd_id, ops), ...)
     bounce_flags: bytes
     bounce_end_flags: bytes
     settle_duration: int
     settle_flags: bytes
+    settle_commands: Tuple[Tuple[int, int, bytes], ...] = ((0, compiler.CMD_VELOCITY_ZERO, b''),)
+    settle_end_flags: Optional[bytes] = None
     air_end_control: int = S.END_RESTART | S.LOOP_POINT
     bounce_end_control: int = S.END_RESTART | S.LOOP_POINT
     settle_end_control: int = S.END_RESTART
@@ -217,6 +221,13 @@ def _majority(values: Iterable, what: str):
     if 2 * count <= sum(counts.values()):
         raise ValueError(f'no majority for {what}: {counts.most_common(3)}')
     return value
+
+
+def _extract_step_commands(steps: list[dict]) -> Tuple[Tuple[int, int, bytes], ...]:
+    return tuple(
+        (idx, step['command'], step['operands'])
+        for idx, step in enumerate(steps) if step['command']
+    )
 
 
 def stock_hit_reactions(program: bytes) -> StockHitReactions:
@@ -270,24 +281,24 @@ def stock_hit_reactions(program: bytes) -> StockHitReactions:
         )
 
     knockdowns: Dict[int, KnockdownProfile] = {}
+    default_invuln = bytes((0x00, 0x03, 0x00, 0x0F))
     for spec in KNOCKDOWN_SPECS:
+        has_air = spec.air_action != spec.settle_action
         air_cmds_list, air_fl0, air_fll, air_ends = [], [], [], []
         bounce_cmds_lists = [[] for _ in spec.bounce_actions]
         bounce_fl0, bounce_fll, bounce_ends = [], [], []
-        settle_durs, settle_fl0, settle_ends = [], [], []
+        settle_durs, settle_cmds_list, settle_fl0, settle_fll, settle_ends = [], [], [], [], []
         for fighter in compiler.STOCK_FIGHTER_IDS:
-            a_steps = compiler.stock_action_steps(program, fighter, spec.air_action)
-            air_cmds_list.append(tuple(
-                (idx, step['command'], step['operands'])
-                for idx, step in enumerate(a_steps) if step['command']
-            ))
-            air_fl0.append(a_steps[0]['flags'])
-            air_fll.append(a_steps[-1]['flags'])
-            air_ends.append(a_steps[-1]['control_a'] & 0xF0)
+            if has_air:
+                a_steps = compiler.stock_action_steps(program, fighter, spec.air_action)
+                air_cmds_list.append(_extract_step_commands(a_steps))
+                air_fl0.append(a_steps[0]['flags'])
+                air_fll.append(a_steps[-1]['flags'])
+                air_ends.append(a_steps[-1]['control_a'] & 0xF0)
 
             for b_idx, b_act in enumerate(spec.bounce_actions):
                 b_steps = compiler.stock_action_steps(program, fighter, b_act)
-                bounce_cmds_lists[b_idx].append((b_steps[0]['command'], b_steps[0]['operands']))
+                bounce_cmds_lists[b_idx].append(_extract_step_commands(b_steps))
                 if b_idx == 0:
                     bounce_fl0.append(b_steps[0]['flags'])
                     bounce_fll.append(b_steps[-1]['flags'])
@@ -295,24 +306,28 @@ def stock_hit_reactions(program: bytes) -> StockHitReactions:
 
             s_steps = compiler.stock_action_steps(program, fighter, spec.settle_action)
             settle_durs.append(sum(step['duration'] for step in s_steps))
+            settle_cmds_list.append(_extract_step_commands(s_steps))
             settle_fl0.append(s_steps[0]['flags'])
+            settle_fll.append(s_steps[-1]['flags'])
             settle_ends.append(s_steps[-1]['control_a'] & 0xF0)
 
         label = f'stock knockdown ${spec.state:03X}'
         knockdowns[spec.state] = KnockdownProfile(
-            air_commands=_majority(air_cmds_list, f'{label} air commands'),
-            air_flags=_majority(air_fl0, f'{label} air flags'),
-            air_end_flags=_majority(air_fll, f'{label} air end flags'),
+            air_commands=_majority(air_cmds_list, f'{label} air commands') if has_air else (),
+            air_flags=_majority(air_fl0, f'{label} air flags') if has_air else default_invuln,
+            air_end_flags=_majority(air_fll, f'{label} air end flags') if has_air else default_invuln,
             bounce_commands=tuple(
                 _majority(cmds, f'{label} bounce {b_idx} command')
                 for b_idx, cmds in enumerate(bounce_cmds_lists)
             ),
-            bounce_flags=_majority(bounce_fl0, f'{label} bounce flags'),
-            bounce_end_flags=_majority(bounce_fll, f'{label} bounce end flags'),
+            bounce_flags=_majority(bounce_fl0, f'{label} bounce flags') if bounce_fl0 else default_invuln,
+            bounce_end_flags=_majority(bounce_fll, f'{label} bounce end flags') if bounce_fll else default_invuln,
             settle_duration=_majority(settle_durs, f'{label} settle duration'),
             settle_flags=_majority(settle_fl0, f'{label} settle flags'),
-            air_end_control=_majority(air_ends, f'{label} air end control'),
-            bounce_end_control=_majority(bounce_ends, f'{label} bounce end control'),
+            settle_commands=_majority(settle_cmds_list, f'{label} settle commands'),
+            settle_end_flags=_majority(settle_fll, f'{label} settle end flags'),
+            air_end_control=_majority(air_ends, f'{label} air end control') if has_air else (S.END_RESTART | S.LOOP_POINT),
+            bounce_end_control=_majority(bounce_ends, f'{label} bounce end control') if bounce_ends else (S.END_RESTART | S.LOOP_POINT),
             settle_end_control=_majority(settle_ends, f'{label} settle end control'),
         )
 
@@ -434,32 +449,41 @@ def compile_air_hit_pair(fighter: E.FighterData, spec: AirHitSpec,
     )
 
 
+def _step_commands_for(commands: Tuple[Tuple[int, int, bytes], ...],
+                       frame_count: int) -> Dict[int, Tuple[int, bytes]]:
+    return {
+        step_idx: (cmd_id, operands)
+        for step_idx, cmd_id, operands in commands
+        if step_idx < frame_count
+    }
+
+
 def compile_knockdown_actions(fighter: E.FighterData, spec: KnockdownSpec,
                               profile: KnockdownProfile) -> Dict[int, bytes]:
     """Compile one knockdown's air fall, bounce(s) and ground settle scripts from verified SVC animations."""
     out: Dict[int, bytes] = {}
 
-    air_anim = compiler._concat_svc_animations(fighter, spec.svc_air_anims)
-    air_frame_count = sum(1 for st in air_anim.steps if st.is_frame)
-    air_cmds: Dict[int, Tuple[int, bytes]] = {}
-    for step_idx, cmd_id, operands in profile.air_commands:
-        if step_idx < air_frame_count:
-            air_cmds[step_idx] = (cmd_id, operands)
-    raw_air = compiler.compile_animation_to_step_script(
-        air_anim, fighter, spec.air_action, loop=False, sound_map={},
-        step_commands=air_cmds, box_kinds=SVC_KNOCKDOWN_AIR_BOX_KINDS,
-    )
-    air_steps = S.decode_script(raw_air, 0)
-    for idx, step in enumerate(air_steps):
-        step['flags'] = profile.air_end_flags if idx == len(air_steps) - 1 else profile.air_flags
-    _apply_end_control(air_steps, profile.air_end_control)
-    out[spec.air_action] = b''.join(S.encode_step(step) for step in air_steps)
+    if spec.air_action != spec.settle_action:
+        air_anim = compiler._concat_svc_animations(fighter, spec.svc_air_anims)
+        air_frame_count = sum(1 for st in air_anim.steps if st.is_frame)
+        air_cmds = _step_commands_for(profile.air_commands, air_frame_count)
+        raw_air = compiler.compile_animation_to_step_script(
+            air_anim, fighter, spec.air_action, loop=False, sound_map={},
+            step_commands=air_cmds, box_kinds=SVC_KNOCKDOWN_AIR_BOX_KINDS,
+        )
+        air_steps = S.decode_script(raw_air, 0)
+        for idx, step in enumerate(air_steps):
+            step['flags'] = profile.air_end_flags if idx == len(air_steps) - 1 else profile.air_flags
+        _apply_end_control(air_steps, profile.air_end_control)
+        out[spec.air_action] = b''.join(S.encode_step(step) for step in air_steps)
 
-    for b_act, b_anims, (b_cmd, b_ops) in zip(spec.bounce_actions, spec.svc_bounce_anims, profile.bounce_commands):
+    for b_act, b_anims, b_cmds_spec in zip(spec.bounce_actions, spec.svc_bounce_anims, profile.bounce_commands):
         bounce_anim = compiler._concat_svc_animations(fighter, b_anims)
+        bounce_frame_count = sum(1 for st in bounce_anim.steps if st.is_frame)
+        bounce_cmds = _step_commands_for(b_cmds_spec, bounce_frame_count)
         raw_bounce = compiler.compile_animation_to_step_script(
             bounce_anim, fighter, b_act, loop=False, sound_map={},
-            step_commands={0: (b_cmd, b_ops)}, box_kinds=compiler.SVC_KO_AIR_KINDS,
+            step_commands=bounce_cmds, box_kinds=compiler.SVC_KO_AIR_KINDS,
         )
         bounce_steps = S.decode_script(raw_bounce, 0)
         for idx, step in enumerate(bounce_steps):
@@ -467,15 +491,23 @@ def compile_knockdown_actions(fighter: E.FighterData, spec: KnockdownSpec,
         _apply_end_control(bounce_steps, profile.bounce_end_control)
         out[b_act] = b''.join(S.encode_step(step) for step in bounce_steps)
 
-    settle_anim = fighter.animations[spec.svc_settle_anim]
+    settle_anim = (
+        fighter.animations[spec.svc_settle_anims[0]]
+        if len(spec.svc_settle_anims) == 1
+        else compiler._concat_svc_animations(fighter, spec.svc_settle_anims)
+    )
+    settle_frame_count = sum(1 for st in settle_anim.steps if st.is_frame)
+    settle_cmds = _step_commands_for(profile.settle_commands, settle_frame_count)
     raw_settle = compiler.compile_animation_to_step_script(
         settle_anim, fighter, spec.settle_action, loop=False, sound_map={},
-        stop_motion=True, box_kinds=compiler.SVC_KO_SETTLE_KINDS,
+        stop_motion=not settle_cmds, step_commands=settle_cmds,
+        box_kinds=compiler.SVC_KO_SETTLE_KINDS,
     )
     settle_steps = S.decode_script(raw_settle, 0)
     _retime_final_step(settle_steps, profile.settle_duration, f'{fighter.name} ${spec.settle_action:03X}')
-    for step in settle_steps:
-        step['flags'] = profile.settle_flags
+    settle_end_flags = profile.settle_end_flags if profile.settle_end_flags is not None else profile.settle_flags
+    for idx, step in enumerate(settle_steps):
+        step['flags'] = settle_end_flags if idx == len(settle_steps) - 1 else profile.settle_flags
     _apply_end_control(settle_steps, profile.settle_end_control)
     out[spec.settle_action] = b''.join(S.encode_step(step) for step in settle_steps)
 

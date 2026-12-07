@@ -62,6 +62,7 @@ CMD_LAUNCH_ARC   = 0x1A   # 8 bytes operands: vx (s16), x_scale (u16), vy (s16),
 # vy - g/2 (vy 8.8 px/frame, g = -ay << 4 in 16.16); every later frame rises by g less.
 CMD_JUMP_ARC     = 0x16   # 4 bytes operands: vy (s16), ay (s16); neutral jumps
 CMD_JUMP_ARC_X   = 0x0A   # 6 bytes operands: vx (s16), vy (s16), ay (s16); directional jumps
+CMD_BOUNCE_LAUNCH = 0x0B  # 10 bytes operands: vx, vy, ay, dust xy, effect id; slam bounce
 
 def struct_pack_launch_arc(vx_fixed: int, x_scale: int, vy_fixed: int, ay_fixed: int) -> bytes:
     """Pack CMD_LAUNCH_ARC operands: signed vx, unsigned x_scale, signed vy, signed ay."""
@@ -600,8 +601,13 @@ SVC_KNOCKDOWN_ALT_SITES = (0x02BDC8, 0x02BE7A, 0x02BEBE, 0x02BEDC, 0x02BF1C, 0x0
 SVC_SWEEP_SITES = (0x02C85E, 0x02C924, 0x02C942, 0x02C982, 0x02C9B2)
 SVC_CD_BLOWBACK_SITES = (0x02C56E, 0x02C626, 0x02C644, 0x02C68C, 0x02C6BC)
 SVC_CD_BACK_SITES = (0x02C396, 0x02C44E, 0x02C46C, 0x02C4AE, 0x02C4CC, 0x02C510, 0x02C540)
-KNOCKDOWN_LAYOUT: Tuple[Tuple[int, int, Tuple[int, ...], int, str, Tuple[int, ...], Tuple[Tuple[int, ...], ...], int, int, int], ...] = (
+KNOCKDOWN_LAYOUT: Tuple[Tuple[int, int, Tuple[int, ...], int, str, Tuple[int, ...], Tuple[Tuple[int, ...], ...], Any, int, int], ...] = (
     # (state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, next_state)
+    # 2-step no-bounce hard knockdowns ($0F6-$0F9; $197 shared with $0DC, $199 shared with $0DB).
+    (0x0F6, 0x196, (), 0x197, 'Hard Knockdown Face-Up', (0x113, 0x135, 0x139), (), 0x149, 0x16, 0x0D7),
+    (0x0F7, 0x198, (), 0x199, 'Hard Knockdown Face-Down', (0x114, 0x138, 0x13C), (), 0x14E, 0x17, 0x0D6),
+    (0x0F8, 0x19A, (), 0x19B, 'Hard Knockdown Back Face-Up', (0x115, 0x135, 0x139), (), 0x149, 0x18, 0x0D7),
+    (0x0F9, 0x19C, (), 0x19D, 'Hard Knockdown Back Face-Down', (0x116, 0x138, 0x13C), (), 0x14E, 0x19, 0x0D6),
     (0x0FA, 0x19E, (0x19F,), 0x1A0, 'Knockdown Front', (0x11B, 0x11F), ((0x135, 0x139),), 0x148, 0x1A, 0x0D7),
     (0x0FB, 0x1A1, (0x1A2,), 0x1A3, 'Knockdown Back', (0x11B, 0x121), ((0x136, 0x13A),), 0x14D, 0x1B, 0x0D6),
     (0x0FC, 0x1A4, (0x1A5,), 0x1A6, 'Knockdown High Front', (0x11C, 0x123), ((0x135, 0x139),), 0x148, 0x1C, 0x0D7),
@@ -632,8 +638,25 @@ KNOCKDOWN_LAYOUT: Tuple[Tuple[int, int, Tuple[int, ...], int, str, Tuple[int, ..
     (0x115, 0x1EF, (0x1F0,), 0x1F1, 'Knockdown Steep Hard Back', (0x11E, 0x122), ((0x136, 0x13A),), 0x14D, 0x35, 0x0D6),
     (0x116, 0x1F2, (0x1F3,), 0x1F4, 'Blowback Knockdown Front', (0x129,), ((0x135, 0x139),), 0x148, 0x36, 0x0D7),
     (0x117, 0x1F5, (0x1F6, 0x1F7), 0x1F8, 'Blowback Knockdown Back', (0x12A,), ((0x136, 0x13A), (0x138, 0x13C)), 0x14D, 0x37, 0x0D6),
+    # Hard knockdowns ($118-$11F; actions $1F9-$20F intentionally shared with $0DA KO Fall).
+    (0x118, 0x1F9, (0x1FA,), 0x1FB, 'Hard Knockdown High Arc Front', (0x12B, 0x12D), ((0x137, 0x13B),), 0x146, 0x38, 0x0D7),
+    (0x119, 0x1FC, (0x1FD,), 0x1FE, 'Hard Knockdown High Arc Back', (0x12B, 0x12D), ((0x136, 0x13A),), 0x14B, 0x39, 0x0D6),
+    (0x11A, 0x1FF, (0x200,), 0x201, 'Hard Knockdown High Launch Front', (0x12C, 0x12E, 0x12D), ((0x137, 0x13B),), 0x146, 0x3A, 0x0D7),
+    (0x11B, 0x202, (0x203,), 0x204, 'Hard Knockdown High Launch Back', (0x12C, 0x12E, 0x12D), ((0x136, 0x13A),), 0x14B, 0x3B, 0x0D6),
+    (0x11C, 0x205, (0x206,), 0x207, 'Hard Knockdown Air Slam Front', (0x12F,), ((0x137, 0x13B),), 0x149, 0x3C, 0x0D7),
+    (0x11D, 0x208, (0x209, 0x20A), 0x20B, 'Hard Knockdown Air Slam Back', (0x130,), ((0x136, 0x13A), (0x138, 0x13C)), 0x14E, 0x3D, 0x0D6),
+    (0x11E, 0x20C, (), 0x20D, 'Hard Knockdown Slide Front', (0x131,), (), (0x13D, 0x148), 0x3E, 0x0D7),
+    (0x11F, 0x20E, (), 0x20F, 'Hard Knockdown Slide Back', (0x132,), (), (0x13E, 0x14D), 0x3F, 0x0D6),
     (0x120, 0x210, (0x211,), 0x212, 'Sweep Knockdown Front', (0x133,), ((0x135, 0x139),), 0x148, 0x40, 0x0D7),
     (0x121, 0x213, (0x214,), 0x215, 'Sweep Knockdown Back', (0x133,), ((0x135, 0x139),), 0x148, 0x41, 0x0D7),
+    # Ground collapse, bounce/throw hard knockdowns and slide ($126-$12C).
+    (0x126, 0x21E, (), 0x21E, 'Hard Knockdown Collapse Front', (), (), (0x13F, 0x146), 0x46, 0x0D7),
+    (0x127, 0x21F, (), 0x21F, 'Hard Knockdown Collapse Back', (), (), (0x140, 0x14B), 0x47, 0x0D6),
+    (0x128, 0x220, (0x221,), 0x222, 'Hard Knockdown Bounce Front', (0x141, 0x139), ((0x135, 0x139),), 0x146, 0x48, 0x0D7),
+    (0x129, 0x223, (0x224,), 0x225, 'Hard Knockdown Bounce Back', (0x142, 0x13C), ((0x138, 0x13C),), 0x14B, 0x49, 0x0D6),
+    (0x12A, 0x226, (0x227,), 0x228, 'Hard Knockdown Throw Front', (0x143,), ((0x135, 0x139),), 0x146, 0x4A, 0x0D7),
+    (0x12B, 0x229, (0x22A,), 0x22B, 'Hard Knockdown Throw Back', (0x144,), ((0x138, 0x13C),), 0x14B, 0x4B, 0x0D6),
+    (0x12C, 0x22C, (), 0x22D, 'Safe-Fall Knockdown Slide Back', (0x145,), (), (0x13E, 0x14B), 0x4C, 0x0D6),
 )
 # The guard family. Each start, hold and end picks its first number, or the number three
 # higher when the opponent's byte at +$EE exceeds 1. Defense belongs to the Basic Combat
@@ -677,8 +700,8 @@ _EVIDENCE_GROUND_HIT = ('SVC shared reaction table $0AF4C0 (loaded at $02DF5C, r
                         '(Basic Combat ticket 07)')
 _EVIDENCE_AIR_HIT = ('SVC shared reaction table $0AF4C0 rx $42-$45 (requested at $02CF3A/$02CFD0/$02D00C: '
                      'launch/$134 flip/$117 land) reconfirmed live in MAME 0.289 (Basic Combat ticket 07)')
-_EVIDENCE_KNOCKDOWN = ('SVC shared reaction table $0AF4C0 rx $1A-$37/$40-$41 (handlers $02D3CC/$02D5CA/$02C56A/$02C392/$02C85A); '
-                       'bit-identical launch/sweep physics and 9f/13f ground time in KOF 2003 (Basic Combat ticket 08)')
+_EVIDENCE_KNOCKDOWN = ('SVC shared reaction table $0AF4C0 rx $16-$3F/$40-$41/$46-$4C (handlers $02D3CC/$02D5CA/$02C56A/$02C392/$02C85A); '
+                       'bit-identical launch/sweep/hard-knockdown physics and ground timing in KOF 2003 (Basic Combat ticket 08)')
 _EVIDENCE_WAKEUP = ('SVC shared knockdown table word 5 ($02D556, $02C9B2, $02C6BC, $02C540): '
                     '$048 face-up and $049 face-down wake-up (Basic Combat ticket 08)')
 _EVIDENCE_SAFE_FALL = ('SVC break-fall $045 requested at $02DE64 inside $02DE18, measured live in MAME 0.289 '
@@ -878,9 +901,9 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         [*sorted(KO_FALL_AIR_ACTIONS), *sorted(KO_FALL_BOUNCE_ACTIONS), *sorted(KO_FALL_SETTLE_ACTIONS)],
         [0x11B, 0x11F, 0x135, 0x139, 0x148],
         evidence=_EVIDENCE_KO, **verified)
-    add(0x0DB, 'KO Lie-Down Face-Down', H_KO_LIE_FACEDOWN, [ACT_KO_LIE_FACEDOWN], [0x148],
+    add(0x0DB, 'KO Lie-Down Face-Down', H_KO_LIE_FACEDOWN, [ACT_KO_LIE_FACEDOWN], [0x14E],
         evidence=_EVIDENCE_KO, **verified)
-    add(0x0DC, 'KO Lie-Down Face-Up', H_KO_LIE_FACEUP, [ACT_KO_LIE_FACEUP], [0x148],
+    add(0x0DC, 'KO Lie-Down Face-Up', H_KO_LIE_FACEUP, [ACT_KO_LIE_FACEUP], [0x149],
         evidence=_EVIDENCE_KO, **verified)
     add(0x0DD, 'KO Lie-Down Alt', H_KO_LIE_ALT, [ACT_KO_LIE_ALT], [0x148],
         evidence=_EVIDENCE_KO, **verified)
@@ -892,10 +915,12 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(state, name, reaction_handler(state), [air_act, land_act], [svc_launch, svc_flip, svc_land],
             evidence=f'SVC rx ${svc_rx:02X} -> ${svc_launch:03X}/${svc_flip:03X}/${svc_land:03X}; '
                      f'{_EVIDENCE_AIR_HIT}', **verified)
-    # 17. Knockdown Reactions ($0FA..$117, $120..$121; Basic Combat 08)
+    # 17. Knockdown Reactions ($0F6..$11F, $120..$121, $126..$12C; Basic Combat 08)
     for state, air_act, bounce_acts, settle_act, name, svc_air, svc_bounces, svc_settle, svc_rx, _ in KNOCKDOWN_LAYOUT:
-        all_svc = [*svc_air, *(a for b in svc_bounces for a in b), svc_settle]
-        add(state, name, reaction_handler(state), [air_act, *bounce_acts, settle_act], all_svc,
+        settle_anims = svc_settle if isinstance(svc_settle, tuple) else (svc_settle,)
+        all_svc = [*svc_air, *(a for b in svc_bounces for a in b), *settle_anims]
+        acts = [settle_act] if air_act == settle_act else [air_act, *bounce_acts, settle_act]
+        add(state, name, reaction_handler(state), acts, all_svc,
             evidence=f'SVC rx ${svc_rx:02X} -> {"/".join(f"${a:03X}" for a in all_svc)}; {_EVIDENCE_KNOCKDOWN}',
             **verified)
 

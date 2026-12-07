@@ -859,10 +859,10 @@ def test_knockdown_and_dizzy_scenario_names_and_assessment():
         sign = 1 if side == "P2" else -1
         obj = 0x101B00 if side == "P2" else 0x101080
         rows = []
-        # 0..9 idle (or airborne if pre_y > 0); 10..29 air; 30..35 bounce; 36..36+ground_f-1 settle; then 20f next_state; then idle.
+        # 0..9 idle (or airborne if pre_y > 0); 10..29 air; optional 6f bounce; optional ground_f settle; then 20f next_state; then idle.
         s0, s1 = 10, 30
         s2 = 36 if len(acts) == 3 else s1
-        s3 = (s2 + ground_f) if len(acts) == 3 else s1
+        s3 = (s2 + ground_f) if len(acts) >= 2 else s1
         s4 = s3 + 20
         for tick in range(s4 + 20):
             st, ac, x, y, d8, hp = 0, 0, 200.0, (pre_y if tick == s0 - 1 else 0), 0, 112
@@ -872,8 +872,8 @@ def test_knockdown_and_dizzy_scenario_names_and_assessment():
             elif len(acts) == 3 and s1 <= tick < s2:
                 st, ac, y, hp = kd_state, acts[1], 5, 100
                 x = 200.0 + sign * push_px * 0.85
-            elif len(acts) == 3 and s2 <= tick < s3:
-                st, ac, y, hp = kd_state, acts[2], 0, 100
+            elif len(acts) >= 2 and s2 <= tick < s3:
+                st, ac, y, hp = kd_state, acts[-1], 0, 100
                 x = 200.0 + sign * push_px
             elif s3 <= tick < s4:
                 st, ac, y, hp = next_state, next_act, 0, 100
@@ -892,6 +892,10 @@ def test_knockdown_and_dizzy_scenario_names_and_assessment():
     assert assess_knockdown("kd-air", kd_capture(kd_state=0x0FA, acts=(0x19E, 0x19F, 0x1A0), pre_y=20)).status == "PASS"
     assert assess_knockdown("kd-air", kd_capture(kd_state=0x0FA, acts=(0x19E, 0x19F, 0x1A0), pre_y=0)).status == "FAIL"
     assert assess_knockdown("kd-hard", kd_capture(kd_state=0x0FE, acts=(0x1AA, 0x1AB, 0x1AC))).status == "PASS"
+    assert assess_knockdown("kd-red-kick", kd_capture(kd_state=0x0F7, acts=(0x198, 0x199), next_state=0x0D6, next_act=0x05A, ground_f=21, push_px=0.0)).status == "PASS"
+    assert assess_knockdown("kd-red-kick", kd_capture(kd_state=0x0F7, acts=(0x198, 0x199), next_state=0x0D5, next_act=0x056, ground_f=21, push_px=0.0)).status == "FAIL"
+    assert assess_knockdown("kd-air-slam", kd_capture(kd_state=0x11C, acts=(0x205, 0x206, 0x207), ground_f=17, pre_y=20)).status == "PASS"
+    assert assess_knockdown("kd-air-slam", kd_capture(kd_state=0x11C, acts=(0x205, 0x206, 0x207), ground_f=17, pre_y=0)).status == "FAIL"
     assert assess_knockdown("kd-safe-fall", kd_capture(acts=(0x210,), next_state=0x0D5, next_act=0x056)).status == "PASS"
     assert assess_knockdown("kd-sweep", kd_capture(ground_f=3)).status == "FAIL"
     assert assess_knockdown("kd-sweep", kd_capture(next_state=0x000, next_act=0x000)).status == "FAIL"

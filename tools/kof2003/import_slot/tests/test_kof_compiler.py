@@ -378,7 +378,7 @@ def test_compile_fighter_complete_with_specials():
     rom = E.load_svc_rom(SVC_ROM_PATH)
     guile = E.extract_fighter(rom, 19)
     compiled_g = C.compile_fighter(guile, pushbox_set=PUSHBOX_SET)
-    assert compiled_g.total_actions == 357
+    assert compiled_g.total_actions == 379
     assert 0x00A0 in compiled_g.actions  # Sonic Boom A
     assert 0x00A1 in compiled_g.actions  # Sonic Boom C
     assert 0x00A7 in compiled_g.actions  # Somersault Kick B
@@ -386,7 +386,7 @@ def test_compile_fighter_complete_with_specials():
 
     hugo = E.extract_fighter(rom, 26)
     compiled_h = C.compile_fighter(hugo, pushbox_set=PUSHBOX_SET)
-    assert compiled_h.total_actions == 351
+    assert compiled_h.total_actions == 373
     assert 0x00A0 in compiled_h.actions  # Giant Palm Bomber Light
     assert 0x00A2 in compiled_h.actions  # Monster Lariat Light
     assert 0x00A5 in compiled_h.actions  # Moonsault Leap

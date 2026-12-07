@@ -30,7 +30,7 @@ def test_knockdown_wakeup_safefall_and_dizzy_states_are_verified_and_installed()
 
     expected_states = (
         0x0D5, 0x0D6, 0x0D7, 0x0D8, 0x0D9,
-        *range(0x0FA, 0x118), 0x120, 0x121,
+        *range(0x0F6, 0x122), *range(0x126, 0x12D),
     )
     for state in expected_states:
         assert state in round_fighter.POSTURE_AND_TAG_STATES, f'${state:03X} missing'
@@ -137,7 +137,24 @@ def test_stock_knockdowns_and_trio_compiled_actions_match_real_roms():
         assert dz_kinds == {compiler.BOX_KIND_HURT_HIGH, compiler.BOX_KIND_HURT_LOW}
         assert dz[0]['sound'] == 0xC08B
 
+        # Hard knockdown $0F7 (R.E.D. Kick): 2-step no-bounce ($198 -> $199, shared with $0DB KO lie face-down).
+        rk_air = decode_action(steps_blob, 0x198)
+        rk_settle = decode_action(steps_blob, 0x199)
+        assert rk_air[0]['command'] == compiler.CMD_VELOCITY_ZERO
+        assert rk_air[4]['command'] == compiler.CMD_JUMP_ARC_X
+        assert sum(s['duration'] for s in rk_settle) == 21
+        assert rk_settle[0]['command'] == compiler.CMD_VELOCITY_ZERO
+
+        # Hard knockdown $11C (Kyo air Down+C): 3-step ($205 -> $206 -> $207, shared with $0DA KO fall).
+        ac_air = decode_action(steps_blob, 0x205)
+        ac_bounce = decode_action(steps_blob, 0x206)
+        ac_settle = decode_action(steps_blob, 0x207)
+        assert ac_air[0]['command'] == compiler.CMD_VELOCITY_SET
+        assert ac_bounce[0]['command'] == compiler.CMD_BOUNCE_LAUNCH
+        assert sum(s['duration'] for s in ac_settle) == 17
+        assert ac_settle[0]['command'] == compiler.CMD_VELOCITY_ZERO
+
         # No vertical flip bit ($2000) leaks into any knockdown/wake-up/safe-fall/dizzy layer.
-        for act in (0x056, 0x058, 0x059, 0x05A, 0x19E, 0x1A1, 0x1AA, 0x1F2, 0x1F5, 0x210, 0x213):
+        for act in (0x056, 0x058, 0x059, 0x05A, 0x198, 0x199, 0x19E, 0x1A1, 0x1AA, 0x1F2, 0x1F5, 0x205, 0x206, 0x207, 0x210, 0x213):
             decoded = decode_action(steps_blob, act)
             assert all(not (layer[0] & 0x2000) for step in decoded for layer in step['layers'])

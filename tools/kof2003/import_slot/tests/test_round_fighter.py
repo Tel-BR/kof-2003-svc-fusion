@@ -87,9 +87,18 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x47: (True, [8, 8, 8]),
         0x48: (False, [4, 4, 4]),
         0x49: (False, [4, 4, 4]),
-        **{anim: (False, [4, 4]) for anim in (0x120, 0x121, 0x122, 0x123, 0x124, 0x125, 0x126,
-                                              0x129, 0x12A, 0x133, 0x136, 0x138, 0x13A, 0x13C)},
+        **{anim: (False, [4, 4]) for anim in (
+            0x113, 0x114, 0x115, 0x116,
+            0x120, 0x121, 0x122, 0x123, 0x124, 0x125, 0x126,
+            0x129, 0x12A, 0x12B, 0x12C, 0x12D, 0x12E, 0x12F, 0x130, 0x131, 0x132,
+            0x133, 0x136, 0x137, 0x138, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E,
+            0x13F, 0x140, 0x141, 0x142, 0x143, 0x144, 0x145,
+        )},
+        0x146: (False, [9]),
+        0x149: (False, [17]),
+        0x14B: (False, [13]),
         0x14D: (False, [13]),
+        0x14E: (False, [21]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -332,8 +341,9 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     assert sum(st['duration'] for st in settle) == 9
     assert settle[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD) == svc.END_RESTART
 
-    for lie_act in (compiler.ACT_KO_LIE_FACEUP, compiler.ACT_KO_LIE_FACEDOWN, compiler.ACT_KO_LIE_ALT):
-        assert script_poses(lie_act) == poses_of(0x148)
+    assert script_poses(compiler.ACT_KO_LIE_FACEUP) == poses_of(0x148)
+    assert script_poses(compiler.ACT_KO_LIE_FACEDOWN) == poses_of(0x14E)
+    assert script_poses(compiler.ACT_KO_LIE_ALT) == poses_of(0x148)
 
     assert script_poses(compiler.ACT_TAG_KO_NEXT_ENTRY) == poses_of(0x05)
     land = decode_action(steps_blob, compiler.ACT_TAG_KO_NEXT_LAND)

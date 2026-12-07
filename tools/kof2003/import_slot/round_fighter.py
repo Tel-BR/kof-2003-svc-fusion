@@ -102,14 +102,16 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     actions.update(normal_attacks.compile_aerial_normal_actions(
         fighter, ground.jump, ground.normals, attack_sound_map_fn=attack_sound_map,
         move_sounds=move_sounds))
-    # Populate the 36 KO fallback scripts first so the 32 measured knockdown states overwrite their own actions.
+    # Populate the 36 KO fallback scripts first so the 51 measured knockdown states overwrite their
+    # own actions (including $197/$199 shared with $0DC/$0DB and $1F9-$20F shared with $0DA).
     actions.update(compiler.compile_ko_action_scripts(fighter))
     actions.update(hit_reactions.compile_hit_reaction_actions(
         fighter, ground.hit_reactions, safe_fall_voice=safe_fall_voice))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
-        if (state == 0x0DA or state in jump_motion.JUMP_STATES or state in normal_attacks.AERIAL_NORMALS
+        if (state in (0x0DA, 0x0DB, 0x0DC) or state in jump_motion.JUMP_STATES
+                or state in normal_attacks.AERIAL_NORMALS
                 or state in hit_reactions.ALL_HIT_REACTION_STATES
                 or state in hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES):
             continue
