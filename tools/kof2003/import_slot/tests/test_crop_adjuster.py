@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from crop_adjuster import CropAdjusterApp, FIGHTERS, MODES, color_preview
+from editor_harness import open_editor, set_crops
 from custom_palettes import neogeo_to_rgb5, rgb5_to_neogeo
 from palette_library import PaletteLibrary
 
@@ -21,35 +22,131 @@ GRAPHICS = ASSETS / "work/decryption-mame/results/svc-assets-mame/sprites.bin"
 
 @pytest.fixture
 def headless_app():
-    if not PROGRAM.exists() or not GRAPHICS.exists():
-        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor()
     try:
-        app = CropAdjusterApp(assets_private=ASSETS)
-        app.withdraw()
         yield app
+    finally:
         app.destroy()
-    except Exception as e:
-        pytest.skip(f"Tkinter environment not available: {e}")
 
 
-def test_crop_adjuster_modes(headless_app):
+def test_four_tabs_replace_the_mode_row(headless_app):
     app = headless_app
-    mode_keys = [k for k, _ in MODES]
-    assert "color" in mode_keys
-    assert "head" in mode_keys
-    assert "victory" in mode_keys
-    assert "order" in mode_keys
+    assert [label for _, label in MODES] == ["Grade", "Retrato grande", "Retrato de ordem", "Cores"]
+    assert [app.tabs.tab(frame, "text") for frame in app.tabs.tabs()] == [label for _, label in MODES]
+    assert not hasattr(app, "mode_var")
 
-    for mode in mode_keys:
-        app.mode_var.set(mode)
-        app.on_mode_changed()
+    for mode, _ in MODES:
+        assert app.select_tab(mode)
         assert app.current_mode == mode
+        assert app.tabs.select() == str(app.tab_frames[mode])
+
+
+def test_the_mode_key_cycles_the_tabs_in_order(headless_app):
+    app = headless_app
+    seen = []
+    for _ in MODES:
+        app.cycle_mode()
+        seen.append(app.current_mode)
+        assert app.tabs.select() == str(app.tab_frames[app.current_mode])
+    assert seen == ["victory", "order", "color", "head"]
+
+
+def test_a_click_on_a_tab_opens_the_same_task_as_select_tab(headless_app):
+    app = headless_app
+    app.tabs.select(app.tab_frames["order"])         # what a click does
+    app.on_tab_changed()
+    assert app.current_mode == "order"
+
+
+def test_labels_are_plain_text_without_emoji(headless_app):
+    app = headless_app
+    for mode, _ in MODES:
+        app.select_tab(mode)
+        app.update_idletasks()
+        for widget in walk(app):
+            if isinstance(widget, (tk.Label, tk.Button, tk.Radiobutton, tk.LabelFrame)):
+                text = str(widget.cget("text"))
+                assert all(ord(ch) < 0x2190 or ch in "…•—×" for ch in text), text   # no arrows, ticks, pictographs
+    app.select_tab("color")
+    app.select_color_index(1)
+    app.select_color_index(2, add=True)
+    assert [box.cget("text") for box in app.swatch_widgets[:3]] == ["+1", "[2]", "#3"]
+
+
+def walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from walk(child)
+
+
+def test_colors_tab_gives_the_sprite_the_room_and_crop_tabs_keep_their_panel(headless_app):
+    from crop_adjuster import COLOR_PANEL_WIDTH, CROP_PANEL_WIDTH
+    app = headless_app
+    app.select_tab("head")
+    assert int(app.right_box.cget("width")) == CROP_PANEL_WIDTH
+    app.select_tab("color")
+    assert int(app.right_box.cget("width")) == COLOR_PANEL_WIDTH
+    assert COLOR_PANEL_WIDTH > CROP_PANEL_WIDTH
+    assert app.color_panel.winfo_manager() == "pack" and app.crop_panel.winfo_manager() == ""
+
+
+def test_the_colors_sprite_zooms_to_fit_its_canvas(headless_app):
+    app = headless_app
+    app.select_tab("color")
+    idle = app.cached_idle["guile"]
+    assert app.color_sprite_scale(idle) == 3          # canvas not on screen yet
+    app.source_canvas.config(width=900, height=640)
+    app.deiconify()
+    app.update()
+    fitted = app.color_sprite_scale(idle)
+    assert fitted >= 3
+    assert idle.width * fitted <= app.source_canvas.winfo_width()
+    assert idle.height * fitted <= app.source_canvas.winfo_height()
+
+
+def test_arrow_keys_still_move_the_crop_on_each_crop_tab(headless_app):
+    app = headless_app
+    set_crops(app, "guile", head=(10, 10, 22, 14), victory_x=40, order_x=20)
+    app.select_tab("head")
+    app.on_arrow_key(1, 0)
+    app.on_shift_arrow_key(0, 5)
+    assert app.profiles["guile"]["head_crop"] == (11, 15, 22, 14)
+    app.select_tab("victory")
+    app.on_arrow_key(1, 0)
+    app.on_shift_arrow_key(5, 0)
+    assert app.profiles["guile"]["victory_crop_x"] == 46
+    app.select_tab("order")
+    app.on_arrow_key(-1, 0)
+    assert app.profiles["guile"]["order_crop_x"] == 19
+
+
+def test_restore_reloads_the_saved_crop_on_a_crop_tab(headless_app):
+    app = headless_app
+    saved = dict(app.profiles["guile"])
+    set_crops(app, "guile", head=(1, 1, 22, 14), victory_x=3, order_x=4)
+    app.select_tab("victory")
+    app.reset_current_mode()
+    assert app.profiles["guile"]["victory_crop_x"] == saved["victory_crop_x"]
+    assert app.profiles["guile"]["head_crop"] == saved["head_crop"]
+
+
+def test_a_pending_group_adjustment_keeps_the_colors_tab_when_cancelled(headless_app, monkeypatch):
+    app = headless_app
+    app.select_tab("color")
+    app.set_color_variant("C")
+    app.set_group_hsb(90, 0, 0)
+    monkeypatch.setattr("crop_adjuster.messagebox.askyesnocancel", lambda *a, **k: None)
+    assert app.select_tab("head") is False
+    assert app.current_mode == "color"
+    assert app.tabs.select() == str(app.tab_frames["color"])
+    monkeypatch.setattr("crop_adjuster.messagebox.askyesnocancel", lambda *a, **k: False)
+    assert app.select_tab("head") is True
+    assert app.current_mode == "head"
 
 
 def test_color_edit_palette_manipulation(headless_app):
     app = headless_app
-    app.mode_var.set("color")
-    app.on_mode_changed()
+    app.select_tab("color")
 
     fighter_key = FIGHTERS[0][0]  # guile
     app.set_color_variant("C")
@@ -81,16 +178,9 @@ def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeyp
     monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda *args, **kwargs: None)
     monkeypatch.setattr("crop_adjuster.simpledialog.askstring", lambda *args, **kwargs: "Azul retocada")
 
+    app = open_editor(tmp_path)
     try:
-        app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
-    except tk.TclError as exc:
-        if "no display name" in str(exc):
-            pytest.skip(f"Tkinter unavailable: {exc}")
-        raise
-    try:
-        app.withdraw()
-        app.mode_var.set("color")
-        app.on_mode_changed()
+        app.select_tab("color")
         dialog = app.open_palette_library()
         dialog.preset.set("Vermelha")
         dialog.refresh_preview()
@@ -113,9 +203,8 @@ def test_color_edit_loads_c_and_d_from_the_library_and_reopens(tmp_path, monkeyp
     finally:
         app.destroy()
 
-    reopened = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
+    reopened = open_editor(tmp_path)
     try:
-        reopened.withdraw()
         assert tuple(reopened.active_palettes["guile"]["C"]) == red
         assert neogeo_to_rgb5(reopened.active_palettes["guile"]["D"][1])[0] == 17
     finally:
@@ -140,16 +229,11 @@ def test_saving_one_fighter_keeps_the_other_and_says_it_is_not_yet_in_the_rehear
     save_custom_palettes({"guile": guile}, tmp_path / "custom_palettes.json")
     messages = []
     monkeypatch.setattr("crop_adjuster.messagebox.showinfo", lambda title, text, **kwargs: messages.append(text))
+    app = open_editor(tmp_path)
     try:
-        app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
-    except tk.TclError as exc:
-        pytest.skip(f"Tkinter unavailable: {exc}")
-    try:
-        app.withdraw()
         assert app.active_palettes["guile"]["C"] == guile["C"]
         assert app.active_palettes["guile"]["D"] == guile["D"]
-        app.mode_var.set("color")
-        app.on_mode_changed()
+        app.select_tab("color")
         app.current_fighter_idx = 1                      # Dhalsim
         app.set_color_variant("C")
         app.copy_palette_from("A")
@@ -182,13 +266,8 @@ def synthetic_app(tmp_path):
     path = tmp_path / "custom_palettes.json"
     if not path.exists():
         save_custom_palettes({"guile": {"C": GROUP_C, "D": GROUP_D}}, path)
-    try:
-        app = CropAdjusterApp(assets_private=ASSETS, palette_storage=tmp_path)
-    except tk.TclError as exc:
-        pytest.skip(f"Tkinter unavailable: {exc}")
-    app.withdraw()
-    app.mode_var.set("color")
-    app.on_mode_changed()
+    app = open_editor(tmp_path)
+    app.select_tab("color")
     app.set_color_variant("C")
     return app
 
@@ -197,12 +276,13 @@ def assert_preview_matches(app, words, indices):
     """The Standing Idle preview shows each index in the hardware's RGB levels."""
     pixels = app.cached_idle["guile"].tobytes()
     width = app.cached_idle["guile"].width
+    scale = app.color_sprite_scale(app.cached_idle["guile"])
     checked = [i for i in indices if i in pixels]
     assert checked, "none of these indices is drawn in the Standing Idle frame"
     for index in checked:
         spot = pixels.index(index)
         x, y = spot % width, spot // width
-        assert app.color_preview_image.getpixel((x * 3, y * 3))[:3] == neogeo_to_rgb24(words[index])
+        assert app.color_preview_image.getpixel((x * scale, y * scale))[:3] == neogeo_to_rgb24(words[index])
 
 
 def answer_pending(monkeypatch, answer):

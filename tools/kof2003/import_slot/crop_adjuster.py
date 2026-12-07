@@ -15,7 +15,7 @@ Controls:
   removes it from the group. The HSB sliders shift hue, saturation and brightness of the whole
   group from its starting colors; Apply keeps the adjustment, Cancel or Esc restores it.
 - 1 / 2 / 3 or PageUp / PageDown: Switch character (Guile, Dhalsim, Chun-Li)
-- Tab: Switch mode (Head Crop, Victory Crop, Order Crop, Color Edit)
+- Tab: Switch tab (Grade, Retrato grande, Retrato de ordem, Cores)
 - Ctrl+S or Enter or Save button: Save current crop or the current fighter's private C/D palettes
 """
 from __future__ import annotations
@@ -59,12 +59,24 @@ FIGHTERS = [
     ("chunli", "Chun-Li (Slot $32)"),
 ]
 
+# One tab per task; the key is the editor's mode, the label is the tab text.
 MODES = [
-    ("head", "Grade (22×14)"),
-    ("victory", "Retrato Grande (X)"),
-    ("order", "Retrato Ordem (X)"),
-    ("color", "🎨 Color Edit (Cores C e D)"),
+    ("head", "Grade"),
+    ("victory", "Retrato grande"),
+    ("order", "Retrato de ordem"),
+    ("color", "Cores"),
 ]
+
+# Width of the right-hand panel: the crop tabs keep it narrow, the Colors tab gives the
+# controls room and leaves the rest of the window to the sprite.
+CROP_PANEL_WIDTH = 380
+COLOR_PANEL_WIDTH = 470
+
+# Dark theme (text on these backgrounds is at least WCAG AA, 4.5:1).
+BG_WINDOW = "#1E1E24"
+BG_BAR = "#2A2A32"
+FG_TEXT = "#F3F4F6"
+FG_MUTED = "#B4B8C2"
 
 
 class CropAdjusterApp(tk.Tk):
@@ -75,9 +87,9 @@ class CropAdjusterApp(tk.Tk):
 
     def __init__(self, *, assets_private: Path = PRIVATE, palette_storage: Path | None = None):
         super().__init__()
-        self.title("KOF 2003 × SVC — Ajuste Interativo de Crops & Color Edit")
-        self.geometry("1060x820")
-        self.minsize(860, 640)
+        self.title("KOF 2003 e SVC - Ajustador de Recorte e Cores")
+        self.geometry("1280x860")
+        self.minsize(1000, 700)
         self.configure(bg="#1E1E24")
 
         self.assets_private = assets_private
@@ -98,7 +110,7 @@ class CropAdjusterApp(tk.Tk):
         self.svc_gfx = self.graphics_path.read_bytes()
 
         self.current_fighter_idx = 0
-        self.current_mode = "head"  # 'head', 'victory', 'order', 'color'
+        self.current_mode = "head"  # the selected tab: 'head', 'victory', 'order', 'color'
 
         # Color edit state
         storage = palette_storage or PALETTES_JSON.parent
@@ -189,28 +201,10 @@ class CropAdjusterApp(tk.Tk):
         self.fighter_combo.bind("<<ComboboxSelected>>", self.on_fighter_selected)
         self.fighter_combo.pack(side=tk.LEFT, padx=(0, 16))
 
-        tk.Label(toolbar, text="Modo de Ajuste:", fg="#E0E0E0", bg="#2A2A32", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.mode_var = tk.StringVar(master=self, value="head")
-        for mode_key, mode_label in MODES:
-            rb = tk.Radiobutton(
-                toolbar,
-                text=mode_label,
-                value=mode_key,
-                variable=self.mode_var,
-                command=self.on_mode_changed,
-                bg="#2A2A32",
-                fg="#FFFFFF",
-                selectcolor="#1E1E24",
-                activebackground="#2A2A32",
-                activeforeground="#4ADE80",
-                font=("Segoe UI", 9),
-            )
-            rb.pack(side=tk.LEFT, padx=4)
-
         # Save button
         save_btn = tk.Button(
             toolbar,
-            text="💾 Salvar Alterações (Enter)",
+            text="Salvar (Enter)",
             command=self.save_current_profile,
             bg="#16A34A",
             fg="#FFFFFF",
@@ -222,14 +216,25 @@ class CropAdjusterApp(tk.Tk):
         )
         save_btn.pack(side=tk.RIGHT, padx=6)
 
-        # Main content area (Left: Full sprite; Right: Live preview or Color Edit controls)
+        # Tabs: each one lays out the content area below it (see apply_tab_layout).
+        self.apply_dark_tab_style()
+        self.tabs = ttk.Notebook(self, style="Editor.TNotebook", takefocus=False)
+        self.tabs.pack(fill=tk.X, side=tk.TOP, padx=12, pady=(10, 0))
+        self.tab_frames = {}
+        for mode_key, mode_label in MODES:
+            frame = tk.Frame(self.tabs, bg=BG_WINDOW, height=1)
+            self.tabs.add(frame, text=mode_label)
+            self.tab_frames[mode_key] = frame
+        self.tabs.bind("<<NotebookTabChanged>>", self.on_tab_changed)
+
+        # Main content area (Left: Full sprite; Right: Live preview or the Colors controls)
         content = tk.Frame(self, bg="#1E1E24")
-        content.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+        content.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 12))
 
         # Left panel: Source Sprite
         self.left_box = tk.LabelFrame(
             content,
-            text=" Sprite de Origem & Área de Corte ",
+            text=" Sprite de origem e área de corte ",
             fg="#4ADE80",
             bg="#25252D",
             font=("Segoe UI", 10, "bold"),
@@ -240,19 +245,20 @@ class CropAdjusterApp(tk.Tk):
 
         self.source_canvas = tk.Canvas(self.left_box, bg="#141418", highlightthickness=0)
         self.source_canvas.pack(fill=tk.BOTH, expand=True)
+        self.source_canvas.bind("<Configure>", self.on_source_canvas_resized)
         self.source_canvas.bind("<Button-1>", self.on_source_canvas_click)
         self.source_canvas.bind("<Control-Button-1>", lambda e: self.on_source_canvas_click(e, add=True))
 
         # Right panel: Previews & Info
         self.right_box = tk.LabelFrame(
             content,
-            text=" Visualização em Tempo Real (Padrão KOF 2003) ",
+            text=" Visualização em tempo real ",
             fg="#4ADE80",
             bg="#25252D",
             font=("Segoe UI", 10, "bold"),
             padx=8,
             pady=8,
-            width=380,
+            width=CROP_PANEL_WIDTH,
         )
         self.right_box.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(6, 0))
         self.right_box.pack_propagate(False)
@@ -277,7 +283,7 @@ class CropAdjusterApp(tk.Tk):
             "Atalhos do Teclado:\n"
             " • Setas: Mover corte em 1 px\n"
             " • Shift + Setas: Mover corte em 5 px\n"
-            " • Tab: Alternar modo de ajuste\n"
+            " • Tab: Alternar aba\n"
             " • PageUp / PageDown: Mudar lutador\n"
             " • Enter ou Ctrl+S: Salvar no código\n"
             " • R: Restaurar valores originais"
@@ -285,7 +291,7 @@ class CropAdjusterApp(tk.Tk):
         self.help_lbl = tk.Label(
             self.crop_panel,
             text=help_text,
-            fg="#9CA3AF",
+            fg=FG_MUTED,
             bg="#1E1E24",
             font=("Segoe UI", 9),
             justify=tk.LEFT,
@@ -303,7 +309,7 @@ class CropAdjusterApp(tk.Tk):
         self.status_bar = tk.Label(
             self,
             text="Pronto. Use as abas para ajustar crops ou editar cores.",
-            fg="#A1A1AA",
+            fg=FG_MUTED,
             bg="#18181B",
             font=("Segoe UI", 9),
             anchor=tk.W,
@@ -318,7 +324,7 @@ class CropAdjusterApp(tk.Tk):
         v_frame = tk.Frame(self.color_panel, bg="#25252D")
         v_frame.pack(fill=tk.X, pady=(0, 8))
 
-        tk.Label(v_frame, text="Paleta em Edição:", fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
+        tk.Label(v_frame, text="Paleta em edição:", fg="#E0E0E0", bg="#25252D", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
 
         var_subframe = tk.Frame(v_frame, bg="#25252D")
         var_subframe.pack(fill=tk.X)
@@ -346,7 +352,7 @@ class CropAdjusterApp(tk.Tk):
 
         self.btn_copy_a = tk.Button(
             copy_frame,
-            text="📋 Copiar da Cor A",
+            text="Copiar da paleta A",
             command=lambda: self.copy_palette_from("A"),
             bg="#374151",
             fg="#FFFFFF",
@@ -360,7 +366,7 @@ class CropAdjusterApp(tk.Tk):
 
         self.btn_copy_b = tk.Button(
             copy_frame,
-            text="📋 Copiar da Cor B",
+            text="Copiar da paleta B",
             command=lambda: self.copy_palette_from("B"),
             bg="#374151",
             fg="#FFFFFF",
@@ -380,7 +386,7 @@ class CropAdjusterApp(tk.Tk):
         # Swatches grid title
         tk.Label(
             self.color_panel,
-            text="Cartela de Cores (Índices 1 a 15):",
+            text="Cartela de cores (índices 1 a 15):",
             fg="#4ADE80",
             bg="#25252D",
             font=("Segoe UI", 9, "bold"),
@@ -501,12 +507,12 @@ class CropAdjusterApp(tk.Tk):
         c_help_lbl = tk.Label(
             self.color_panel,
             text=c_help_text,
-            fg="#9CA3AF",
+            fg=FG_MUTED,
             bg="#1E1E24",
             font=("Segoe UI", 9),
             justify=tk.LEFT,
             anchor=tk.W,
-            wraplength=340,
+            wraplength=COLOR_PANEL_WIDTH - 60,
             padx=8,
             pady=6,
             relief=tk.SUNKEN,
@@ -557,16 +563,16 @@ class CropAdjusterApp(tk.Tk):
         actions = tk.Frame(box, bg="#25252D")
         actions.pack(fill=tk.X, pady=(2, 0))
         self.btn_group_apply = tk.Button(
-            actions, text="✔ Aplicar", command=self.apply_group_adjustment, bg="#16A34A", fg="#FFFFFF",
-            disabledforeground="#6B7280", font=("Segoe UI", 9, "bold"), relief=tk.FLAT, padx=10, cursor="hand2",
+            actions, text="Aplicar", command=self.apply_group_adjustment, bg="#16A34A", fg="#FFFFFF",
+            disabledforeground="#8B909C", font=("Segoe UI", 9, "bold"), relief=tk.FLAT, padx=10, cursor="hand2",
         )
         self.btn_group_apply.pack(side=tk.LEFT)
         self.btn_group_cancel = tk.Button(
-            actions, text="✖ Cancelar (Esc)", command=self.cancel_group_adjustment, bg="#374151", fg="#FFFFFF",
-            disabledforeground="#6B7280", font=("Segoe UI", 9), relief=tk.FLAT, padx=10, cursor="hand2",
+            actions, text="Cancelar (Esc)", command=self.cancel_group_adjustment, bg="#374151", fg="#FFFFFF",
+            disabledforeground="#8B909C", font=("Segoe UI", 9), relief=tk.FLAT, padx=10, cursor="hand2",
         )
         self.btn_group_cancel.pack(side=tk.LEFT, padx=6)
-        self.group_state_label = tk.Label(actions, fg="#9CA3AF", bg="#25252D", font=("Segoe UI", 8), anchor=tk.W, justify=tk.LEFT, wraplength=150)
+        self.group_state_label = tk.Label(actions, fg=FG_MUTED, bg="#25252D", font=("Segoe UI", 8), anchor=tk.W, justify=tk.LEFT, wraplength=150)
         self.group_state_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
     def bind_keys(self):
@@ -579,6 +585,10 @@ class CropAdjusterApp(tk.Tk):
         self.bind("<Shift-Right>", lambda e: self.on_shift_arrow_key(5, 0))
         self.bind("<Shift-Up>", lambda e: self.on_shift_arrow_key(0, -5))
         self.bind("<Shift-Down>", lambda e: self.on_shift_arrow_key(0, 5))
+
+        for sequence, step in (("Left", (-1, 0)), ("Right", (1, 0)), ("Up", (0, -1)), ("Down", (0, 1))):
+            self.tabs.bind(f"<{sequence}>", lambda e, d=step: (self.on_arrow_key(*d), "break")[1])
+            self.tabs.bind(f"<Shift-{sequence}>", lambda e, d=step: (self.on_shift_arrow_key(d[0] * 5, d[1] * 5), "break")[1])
 
         self.bind("<Prior>", lambda e: self.cycle_fighter(-1))
         self.bind("<Next>", lambda e: self.cycle_fighter(1))
@@ -603,13 +613,44 @@ class CropAdjusterApp(tk.Tk):
         self.current_fighter_idx = requested
         self.refresh_display()
 
-    def on_mode_changed(self):
-        requested = self.mode_var.get()
-        if requested != self.current_mode and not self.resolve_pending_adjustment("sair do Color Edit"):
-            self.mode_var.set(self.current_mode)
-            return
-        self.current_mode = requested
+    def select_tab(self, mode: str) -> bool:
+        """Open the tab for ``mode`` ('head', 'victory', 'order' or 'color').
+
+        Returns False when the owner chose to keep a pending group adjustment, so the tab stays.
+        """
+        if mode not in self.tab_frames:
+            raise ValueError(f"unknown tab: {mode!r}")
+        if mode != self.current_mode and not self.resolve_pending_adjustment("sair da aba Cores"):
+            self.show_current_tab()
+            return False
+        self.current_mode = mode
+        self.show_current_tab()
         self.refresh_display()
+        return True
+
+    def show_current_tab(self):
+        frame = self.tab_frames[self.current_mode]
+        if self.tabs.select() != str(frame):
+            self.tabs.select(frame)
+        self.focus_set()  # keep the arrow keys on the editor, not on the tab strip
+
+    def on_tab_changed(self, event=None):
+        """A mouse click (or Ctrl+Tab) moved the tab strip; follow it through select_tab."""
+        index = self.tabs.index(self.tabs.select())
+        self.select_tab(MODES[index][0])
+
+    def apply_dark_tab_style(self):
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("Editor.TNotebook", background=BG_WINDOW, borderwidth=0, tabmargins=(0, 0, 0, 0))
+        style.configure("Editor.TNotebook.Tab", background=BG_BAR, foreground=FG_MUTED,
+                        padding=(18, 8), font=("Segoe UI", 10, "bold"), borderwidth=0)
+        style.map("Editor.TNotebook.Tab",
+                  background=[("selected", "#16A34A"), ("active", "#3B3B46")],
+                  foreground=[("selected", "#FFFFFF"), ("active", FG_TEXT)])
 
     def cycle_fighter(self, direction: int):
         if not self.resolve_pending_adjustment("trocar de lutador"):
@@ -619,13 +660,9 @@ class CropAdjusterApp(tk.Tk):
         self.refresh_display()
 
     def cycle_mode(self):
-        if not self.resolve_pending_adjustment("sair do Color Edit"):
-            return
         mode_keys = [k for k, _ in MODES]
         idx = (mode_keys.index(self.current_mode) + 1) % len(mode_keys)
-        self.current_mode = mode_keys[idx]
-        self.mode_var.set(self.current_mode)
-        self.refresh_display()
+        self.select_tab(mode_keys[idx])
 
     def on_arrow_key(self, dx: int, dy: int):
         if self.current_mode == "color":
@@ -906,8 +943,8 @@ class CropAdjusterApp(tk.Tk):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         idle = self.cached_idle[fighter_key]
 
-        scale = 3
-        ox, oy = 30, 20
+        scale = self.color_sprite_scale(idle)
+        ox, oy = self.COLOR_SPRITE_ORIGIN
         px = (event.x - ox) // scale
         py = (event.y - oy) // scale
 
@@ -931,14 +968,22 @@ class CropAdjusterApp(tk.Tk):
             # Switch right panel
             self.crop_panel.pack_forget()
             self.color_panel.pack(fill=tk.BOTH, expand=True)
-            self.left_box.config(text=f" Sprite Idle — {profile['name']} [Modo Color Edit] ")
+            self.apply_tab_layout()
+            self.left_box.config(text=f" Pose parada de {profile['name']} - aba Cores ")
             self.refresh_color_edit_view()
         else:
             # Switch right panel
             self.color_panel.pack_forget()
             self.crop_panel.pack(fill=tk.BOTH, expand=True)
-            self.left_box.config(text=" Sprite de Origem & Área de Corte ")
+            self.apply_tab_layout()
+            self.left_box.config(text=" Sprite de origem e área de corte ")
             self.refresh_crop_view(fighter_key, profile, theme)
+
+    def apply_tab_layout(self):
+        """Each tab claims its own space: Colors gives the sprite the window, controls on the right."""
+        width = COLOR_PANEL_WIDTH if self.current_mode == "color" else CROP_PANEL_WIDTH
+        if int(self.right_box.cget("width")) != width:
+            self.right_box.config(width=width)
 
     def refresh_crop_view(self, fighter_key: str, profile: dict, theme):
         # Update info text
@@ -1070,16 +1115,33 @@ class CropAdjusterApp(tk.Tk):
         self.refresh_color_swatches()
         self.refresh_color_sliders_ui()
 
+    COLOR_SPRITE_ORIGIN = (30, 20)
+    COLOR_SPRITE_MARGIN = (60, 80)  # room left for the origin and the two caption lines
+
+    def color_sprite_scale(self, idle) -> int:
+        """Whole-number zoom that fits the sprite in the canvas; 3 until the canvas is on screen."""
+        width, height = self.source_canvas.winfo_width(), self.source_canvas.winfo_height()
+        if width <= 1 or height <= 1:
+            return 3
+        fit = min((width - self.COLOR_SPRITE_MARGIN[0]) // idle.width,
+                  (height - self.COLOR_SPRITE_MARGIN[1]) // idle.height)
+        return max(1, min(fit, 8))
+
+    def on_source_canvas_resized(self, event):
+        if self.current_mode == "color" and (event.width, event.height) != getattr(self, "_canvas_size", None):
+            self._canvas_size = (event.width, event.height)
+            self.refresh_color_sprite_on_canvas()
+
     def refresh_color_sprite_on_canvas(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         idle = self.cached_idle[fighter_key]
         words = self.active_palettes[fighter_key][self.active_color_variant]
-        scale = 3
+        scale = self.color_sprite_scale(idle)
         self.color_preview_image = color_preview(idle, words, scale)
         self._src_photo = ImageTk.PhotoImage(self.color_preview_image, master=self)
 
         self.source_canvas.delete("all")
-        ox, oy = 30, 20
+        ox, oy = self.COLOR_SPRITE_ORIGIN
         self.source_canvas.create_image(ox, oy, anchor=tk.NW, image=self._src_photo)
 
         info_header = f"Pose Parada — Exibindo Paleta {self.active_color_variant}"
@@ -1088,7 +1150,7 @@ class CropAdjusterApp(tk.Tk):
         else:
             info_header += " (KOF Extra — Totalmente Editável)"
         self.source_canvas.create_text(ox, oy + idle.height * scale + 14, text=info_header, fill="#4ADE80", anchor=tk.W, font=("Segoe UI", 9, "bold"))
-        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="💡 Clique no sprite para escolher a cor; Ctrl+clique põe ou tira a cor do grupo.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
+        self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="Clique no sprite para escolher a cor; Ctrl+clique põe ou tira a cor do grupo.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
 
     def refresh_color_swatches(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -1103,9 +1165,9 @@ class CropAdjusterApp(tk.Tk):
             fg_color = "#000000" if luminance > 128 else "#FFFFFF"
 
             if i == self.selected_color_idx:
-                border_color, label = self.SWATCH_FOCUS, f"▶{i}"
+                border_color, label = self.SWATCH_FOCUS, f"[{i}]"
             elif i in self.selected_indices:
-                border_color, label = self.SWATCH_GROUP, f"✓{i}"
+                border_color, label = self.SWATCH_GROUP, f"+{i}"
             else:
                 border_color, label = self.SWATCH_IDLE, f"#{i}"
 
@@ -1258,11 +1320,11 @@ class CropAdjusterApp(tk.Tk):
             try:
                 import subprocess
                 subprocess.run([sys.executable, str(prepare_script)], check=True, capture_output=True)
-                roms_msg = "\n✓ ROMs do Ensaio atualizadas automaticamente!"
+                roms_msg = "\nROMs do Ensaio atualizadas automaticamente."
             except Exception as e:
                 roms_msg = f"\n(Aviso ao atualizar ROMs: {e})"
 
-        self.status_bar.config(text=f"✓ Salvo em selection_{fighter_key}.py! [Head: ({hx},{hy}), Vic: {vx}, Ord: {ox}] {roms_msg.strip()}")
+        self.status_bar.config(text=f"Salvo em selection_{fighter_key}.py! [Head: ({hx},{hy}), Vic: {vx}, Ord: {ox}] {roms_msg.strip()}")
         messagebox.showinfo(
             "Corte Salvo",
             f"Configurações de {fighter_key.upper()} salvas com sucesso em:\n{filepath.name}\n\n"
@@ -1359,7 +1421,7 @@ class PaletteLibraryDialog(tk.Toplevel):
         name = self.preset.get()
         self.editor.apply_library_palette(variant, self.items[name])
         self.refresh_preview()
-        self.notice.config(text=f'Paleta "{name}" carregada em {variant}. Use Salvar no Color Edit para gravar.')
+        self.notice.config(text=f'Paleta "{name}" carregada em {variant}. Use Salvar na aba Cores para gravar.')
 
     def save_current(self):
         variant = self.editor.active_color_variant
