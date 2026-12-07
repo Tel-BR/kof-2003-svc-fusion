@@ -27,7 +27,7 @@ import re
 import sys
 import tkinter as tk
 from dataclasses import replace
-from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -39,6 +39,7 @@ sys.path.insert(0, str(HERE))
 from svc_extract import load_svc_rom
 from selection_source import render_idle, render_idle_frames, render_frame, _aligned_crop, PALETTE_BASE
 from selection_theme import get_theme, style_grid_cell, style_portrait_layers, style_order_layers, neogeo_to_rgb, rgb_to_neogeo
+import color_picker
 import crop_backgrounds
 from crop_backgrounds import CropBackgrounds
 from custom_palettes import (
@@ -93,6 +94,7 @@ FONT_UI = ("Segoe UI", 10)
 FONT_BOLD = ("Segoe UI", 10, "bold")
 FONT_TAB = ("Segoe UI", 11, "bold")
 FONT_MONO = ("Consolas", 11, "bold")
+SLIDER_TRACK = "#3A3A47"  # the groove of every slider: lighter than the panel so the handle and the groove read
 VARIANT_THUMB = (84, 84)  # largest size of a palette thumbnail in the Colors tab
 
 # Both portrait crops come from the same victory illustration: (profile key, width, height, name).
@@ -100,6 +102,14 @@ PORTRAIT_CROPS = {
     "victory": ("victory_crop_x", 112, 128, "Retrato grande"),
     "order": ("order_crop_x", 32, 112, "Retrato de ordem"),
 }
+
+
+def styled_scale(parent, color, **options):
+    """A horizontal slider whose handle (the widget's bg) is ``color`` and whose groove is visible."""
+    return tk.Scale(
+        parent, orient=tk.HORIZONTAL, showvalue=0, bg=color, activebackground=lighten(color), troughcolor=SLIDER_TRACK,
+        highlightthickness=0, bd=0, sliderrelief=tk.FLAT, sliderlength=22, width=14, **options,
+    )
 
 
 def lighten(hex_color: str, amount: float = 0.14) -> str:
@@ -160,6 +170,7 @@ class CropAdjusterApp(tk.Tk):
             return
         self.active_color_variant = "C"   # 'A', 'B', 'C', 'D'
         self.selected_color_idx = 1       # 1..15, the swatch the RGB sliders edit
+        self.range_anchor = 1             # where a Shift range starts: the last plain click
         self.selected_indices = (1,)      # the swatch group the HSB sliders shift
         self.group_adjustment = None      # GroupAdjustment while the HSB sliders are away from neutral
         self.multi_select_var = tk.BooleanVar(master=self, value=False)  # a click toggles swatches
@@ -282,6 +293,8 @@ class CropAdjusterApp(tk.Tk):
         self.source_canvas.bind("<Configure>", self.on_source_canvas_resized)
         self.source_canvas.bind("<Button-1>", self.on_source_canvas_click)
         self.source_canvas.bind("<Control-Button-1>", lambda e: self.on_source_canvas_click(e, add=True))
+        self.source_canvas.bind("<Shift-Button-1>", lambda e: self.on_source_canvas_click(e, span=True))
+        self.source_canvas.bind("<Control-Shift-Button-1>", lambda e: self.on_source_canvas_click(e, add=True, span=True))
 
         self.right_box = tk.Frame(content, bg=BG_PANEL, padx=16, pady=14, width=CROP_PANEL_WIDTH)
         self.right_box.pack(side=tk.RIGHT, fill=tk.Y)
@@ -306,7 +319,7 @@ class CropAdjusterApp(tk.Tk):
         self.info_label.pack(fill=tk.X, pady=(0, 10))
         self.bg_bar = tk.Frame(self.crop_panel, bg=BG_PANEL)
         self.bg_bar.pack(fill=tk.X, pady=(0, 8))
-        self.bg_label = tk.Label(self.bg_bar, text="Fundo", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI)
+        self.bg_label = tk.Label(self.bg_bar, text="Fundo (todos os cortes)", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI)
         self.bg_buttons = []
         for slot in (0, 1):
             button = tk.Button(
@@ -432,6 +445,8 @@ class CropAdjusterApp(tk.Tk):
             box.grid(row=r_idx, column=c_idx, padx=3, pady=3, sticky="nsew")
             box.bind("<Button-1>", lambda e, idx=i: self.select_color_index(idx, add=self.multi_select_var.get()))
             box.bind("<Control-Button-1>", lambda e, idx=i: self.select_color_index(idx, add=True))
+            box.bind("<Shift-Button-1>", lambda e, idx=i: self.select_color_range(idx))
+            box.bind("<Control-Shift-Button-1>", lambda e, idx=i: self.select_color_range(idx, keep=True))
             self.swatch_widgets.append(box)
 
         for col in range(5):
@@ -487,6 +502,8 @@ class CropAdjusterApp(tk.Tk):
             relief=tk.SOLID,
             bd=2,
         )
+        self.color_preview_box.config(cursor="hand2")
+        self.color_preview_box.bind("<Button-1>", lambda e: self.choose_swatch_color())
         self.color_preview_box.pack(side=tk.LEFT, padx=(0, 10))
 
         self.color_info_label = tk.Label(
@@ -508,10 +525,7 @@ class CropAdjusterApp(tk.Tk):
         self.lbl_r.grid(row=0, column=0, sticky="w", pady=2)
         self.val_r = tk.Label(slider_grid, text="0", fg="#EF4444", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_r.grid(row=0, column=1, sticky="w", pady=2)
-        self.scale_r = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#EF4444",
-            activebackground="#EF4444", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(0, int(v))
-        )
+        self.scale_r = styled_scale(slider_grid, "#EF4444", from_=0, to=31, command=lambda v: self.on_slider_moved(0, int(v)))
         self.scale_r.grid(row=0, column=2, sticky="ew", padx=(4, 0), pady=2)
 
         # Green
@@ -519,10 +533,7 @@ class CropAdjusterApp(tk.Tk):
         self.lbl_g.grid(row=1, column=0, sticky="w", pady=2)
         self.val_g = tk.Label(slider_grid, text="0", fg="#22C55E", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_g.grid(row=1, column=1, sticky="w", pady=2)
-        self.scale_g = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#22C55E",
-            activebackground="#22C55E", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(1, int(v))
-        )
+        self.scale_g = styled_scale(slider_grid, "#22C55E", from_=0, to=31, command=lambda v: self.on_slider_moved(1, int(v)))
         self.scale_g.grid(row=1, column=2, sticky="ew", padx=(4, 0), pady=2)
 
         # Blue
@@ -530,19 +541,16 @@ class CropAdjusterApp(tk.Tk):
         self.lbl_b.grid(row=2, column=0, sticky="w", pady=2)
         self.val_b = tk.Label(slider_grid, text="0", fg="#38BDF8", bg=BG_PANEL, font=("Consolas", 10, "bold"), width=3)
         self.val_b.grid(row=2, column=1, sticky="w", pady=2)
-        self.scale_b = tk.Scale(
-            slider_grid, from_=0, to=31, orient=tk.HORIZONTAL, showvalue=0, bg=BG_PANEL, fg="#38BDF8",
-            activebackground="#38BDF8", highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT, command=lambda v: self.on_slider_moved(2, int(v))
-        )
+        self.scale_b = styled_scale(slider_grid, "#38BDF8", from_=0, to=31, command=lambda v: self.on_slider_moved(2, int(v)))
         self.scale_b.grid(row=2, column=2, sticky="ew", padx=(4, 0), pady=2)
 
         slider_grid.columnconfigure(2, weight=1)
 
         # Instructions / Help box
         c_help_text = (
-            "Ctrl+clique também liga e desliga uma cor do grupo.\n"
-            "Setas: esquerda e direita mudam o canal RGB (Shift: 5); cima e baixo trocam o canal.\n"
-            "C / D: paleta. Esc: cancelar o ajuste em grupo. Enter: salvar."
+            "Ctrl+clique liga/desliga; Shift+clique pega o intervalo.\n"
+            "Quadro grande: seletor com conta-gotas. Setas: valor/canal.\n"
+            "C / D: paleta. Esc: cancelar o grupo. Enter: salvar."
         )
         c_help_lbl = tk.Label(
             self.color_panel,
@@ -576,11 +584,7 @@ class CropAdjusterApp(tk.Tk):
             tk.Label(grid, text=title, fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 9, "bold"), width=10, anchor=tk.W).grid(row=row, column=0, sticky="w")
             value = tk.Label(grid, text=f"0{unit}", fg=FG_TEXT, bg=BG_PANEL, font=("Consolas", 10, "bold"), width=5, anchor=tk.E)
             value.grid(row=row, column=1, sticky="e")
-            scale = tk.Scale(
-                grid, from_=-limit, to=limit, orient=tk.HORIZONTAL, showvalue=0, resolution=1,
-                bg=BG_PANEL, fg=FG_TEXT, activebackground=self.SWATCH_GROUP, highlightthickness=0, bd=0, troughcolor=BG_WINDOW, sliderrelief=tk.FLAT,
-                command=self.on_group_hsb_moved,
-            )
+            scale = styled_scale(grid, self.SWATCH_GROUP, from_=-limit, to=limit, resolution=1, command=self.on_group_hsb_moved)
             scale.grid(row=row, column=2, sticky="ew", padx=(6, 0))
             scale.bind("<Double-Button-1>", lambda e, s=scale: self.reset_one_hsb_slider(s))
             self.hsb_value_labels.append((value, unit))
@@ -713,23 +717,37 @@ class CropAdjusterApp(tk.Tk):
         return self.backgrounds.colors(fighter_key, kind, self.team_rgb(fighter_key))
 
     def set_background(self, slot: int, color, kind: str | None = None):
-        """Choose a background color ('#RRGGBB' or an RGB tuple) for one slot of the open crop."""
+        """Choose a background color ('#RRGGBB' or an RGB tuple) for one slot of the open crop.
+
+        The crops share their backgrounds: the head cell takes the portraits' top color, and the large
+        and order portraits share top and bottom, so a change shows in every preview at once.
+        """
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         kind = kind or self.crop_kind
         rgb = crop_backgrounds.from_hex(color) if isinstance(color, str) else tuple(color)
-        self.backgrounds.set(fighter_key, kind, slot, rgb, self.team_rgb(fighter_key))
+        team = self.team_rgb(fighter_key)
+        targets = [("victory", slot), ("order", slot)] if kind != "head" else [("head", 0), ("victory", 0), ("order", 0)]
+        if kind != "head" and slot == 0:
+            targets.append(("head", 0))
+        for target_kind, target_slot in targets:
+            self.backgrounds.set(fighter_key, target_kind, target_slot, rgb, team)
         self.refresh_display()
+
+    def ask_color(self, initial_hex: str, title: str):
+        """The color picker (with eyedropper); '#RRGGBB' or None. A seam for tests."""
+        return color_picker.ask_color(self, initial_hex, title, snap=crop_backgrounds.snap)
 
     def choose_background(self, slot: int):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         current = self.background_colors(fighter_key, self.crop_kind)[slot]
-        picked = colorchooser.askcolor(color=crop_backgrounds.to_hex(current), parent=self, title="Cor de fundo")
-        if picked and picked[1]:
-            self.set_background(slot, picked[1])
+        picked = self.ask_color(crop_backgrounds.to_hex(current), "Cor de fundo")
+        if picked:
+            self.set_background(slot, picked)
 
     def reset_background(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        self.backgrounds.reset(fighter_key, self.crop_kind)
+        for kind in crop_backgrounds.SLOTS:
+            self.backgrounds.reset(fighter_key, kind)
         self.refresh_display()
 
     def refresh_background_bar(self):
@@ -999,6 +1017,20 @@ class CropAdjusterApp(tk.Tk):
         if group != current and not self.resolve_pending_adjustment("mudar o grupo de cores"):
             return
         self.selected_indices, self.selected_color_idx = group, focus
+        if not add:
+            self.range_anchor = idx  # a plain click starts a Shift range
+        self.refresh_display()
+
+    def select_color_range(self, idx: int, keep: bool = False):
+        """Shift+click: every swatch from the last plain click to ``idx`` (``keep``: added to the group)."""
+        if not 1 <= idx <= 15:
+            return
+        anchor = self.range_anchor if 1 <= self.range_anchor <= 15 else self.selected_color_idx
+        span = tuple(range(min(anchor, idx), max(anchor, idx) + 1))
+        group = tuple(sorted(set(self.selected_indices) | set(span))) if keep else span
+        if group != self.selected_indices and not self.resolve_pending_adjustment("mudar o grupo de cores"):
+            return
+        self.selected_indices, self.selected_color_idx = group, idx
         self.refresh_display()
 
     # -------------------------------------------------------------------------
@@ -1146,7 +1178,28 @@ class CropAdjusterApp(tk.Tk):
         # Fast partial refresh: update preview box and canvas without recreating entire panel
         self.refresh_display_color_edit_fast()
 
-    def on_source_canvas_click(self, event, add: bool = False):
+    def set_swatch_color(self, rgb):
+        """Give the open swatch the console color nearest to ``rgb`` (C or D, one swatch, no pending group)."""
+        if self.active_color_variant not in ("C", "D") or len(self.selected_indices) != 1 or self.has_pending_adjustment():
+            self.status_bar.config(text="Abra a paleta C ou D e escolha uma só cor (sem ajuste em grupo pendente).")
+            return False
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        self.group_adjustment = None
+        self.active_palettes[fighter_key][self.active_color_variant][self.selected_color_idx] = rgb_to_neogeo(*rgb)
+        self.refresh_display()
+        return True
+
+    def choose_swatch_color(self):
+        if self.active_color_variant not in ("C", "D"):
+            self.status_bar.config(text="A e B são só para consulta; abra C ou D para trocar uma cor.")
+            return
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        word = self.active_palettes[fighter_key][self.active_color_variant][self.selected_color_idx]
+        picked = self.ask_color(neogeo_to_hex(word), f"Cor do índice #{self.selected_color_idx}")
+        if picked:
+            self.set_swatch_color(crop_backgrounds.from_hex(picked))
+
+    def on_source_canvas_click(self, event, add: bool = False, span: bool = False):
         if self.current_mode != "color":
             return
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
@@ -1161,7 +1214,10 @@ class CropAdjusterApp(tk.Tk):
             pixel_val = idle.getpixel((px, py))
             if 1 <= pixel_val <= 15:
                 before = self.selected_indices, self.selected_color_idx
-                self.select_color_index(pixel_val, add=add or self.multi_select_var.get())
+                if span:
+                    self.select_color_range(pixel_val, keep=add)
+                else:
+                    self.select_color_index(pixel_val, add=add or self.multi_select_var.get())
                 if (self.selected_indices, self.selected_color_idx) != before:
                     self.status_bar.config(text=f"Cor do sprite: índice #{pixel_val}. Grupo: {self.group_text()}")
 

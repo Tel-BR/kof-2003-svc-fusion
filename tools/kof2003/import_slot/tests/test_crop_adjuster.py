@@ -660,3 +660,80 @@ def test_library_dialog_is_a_gallery_of_thumbnails(tmp_path):
         dialog.destroy()
     finally:
         app.destroy()
+
+
+def test_backgrounds_are_shared_between_grid_and_portraits(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("portrait")
+        app.choose_portrait("order")
+        app.set_background(0, "#204060")
+        app.set_background(1, "#802010")
+        colors = {kind: app.background_colors("guile", kind) for kind in ("head", "victory", "order")}
+        assert colors["victory"] == colors["order"]
+        assert colors["head"][0] == colors["order"][0]
+        app.select_tab("head")
+        app.set_background(0, "#C81E1E")
+        assert app.background_colors("guile", "victory")[0] == app.background_colors("guile", "head")[0]
+        app.reset_background()
+        assert app.background_colors("guile", "order") == crop_backgrounds_defaults(app)
+    finally:
+        app.destroy()
+
+
+def crop_backgrounds_defaults(app):
+    import crop_backgrounds
+    return crop_backgrounds.default_colors("order", app.team_rgb("guile"))
+
+
+def test_shift_click_selects_the_range_and_ctrl_shift_adds_it(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("color")
+        app.select_color_index(3)
+        app.select_color_range(7)
+        assert app.selected_indices == (3, 4, 5, 6, 7)
+        app.select_color_range(1)  # the anchor stays the plain click
+        assert app.selected_indices == (1, 2, 3)
+        app.select_color_index(10)
+        app.select_color_range(12, keep=True)
+        assert app.selected_indices == (1, 2, 3, 10, 11, 12)
+    finally:
+        app.destroy()
+
+
+def test_big_swatch_opens_the_picker_and_sets_the_console_color(tmp_path, monkeypatch):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("color")
+        app.open_variant("C")
+        app.select_color_index(2)
+        monkeypatch.setattr(app, "ask_color", lambda initial, title: "#F80000")
+        app.choose_swatch_color()
+        r5, g5, b5 = neogeo_to_rgb5(app.active_palettes["guile"]["C"][2])
+        assert r5 >= 30 and g5 == 0 and b5 == 0
+        app.open_variant("A")
+        before = list(app.active_palettes["guile"]["A"])
+        app.choose_swatch_color()
+        assert app.active_palettes["guile"]["A"] == before
+    finally:
+        app.destroy()
+
+
+def test_slider_handle_is_not_the_panel_color(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    from crop_adjuster import BG_PANEL
+    app = open_editor(tmp_path)
+    try:
+        for scale in (app.scale_r, app.scale_g, app.scale_b, *app.hsb_scales):
+            assert str(scale.cget("bg")).upper() != BG_PANEL.upper()
+            assert str(scale.cget("troughcolor")).upper() != str(scale.cget("bg")).upper()
+    finally:
+        app.destroy()
