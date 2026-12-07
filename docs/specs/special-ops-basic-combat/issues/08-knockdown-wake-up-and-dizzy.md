@@ -49,3 +49,17 @@ _PT-BR:_
 After a sweep in SVC MAME 0.289, the three donors used `$45` at A+B on touchdown, via `$02DE18`. The animation occupied 7 frames on Guile, 16 on Chun-Li and 29 on Dhalsim. The corresponding no-input control continued through knockdown and wake-up. These captures are in `private/work/basic-combat-air/runs/svc-*-ukemi-*`. See [ticket 04](04-air-movement-with-collision-boxes.md#resolution--resolução) for the distinction between this recovery and KOF 2003 Emergency Evasion.
 
 _PT-BR: Após uma rasteira no SVC em MAME 0.289, os três doadores entraram em `$45` com A+B no pouso, via `$02DE18`. A animação durou 7 quadros no Guile, 16 na Chun-Li e 29 no Dhalsim. O controle sem A+B seguiu para queda e levantar. As capturas ficam em `private/work/basic-combat-air/runs/svc-*-ukemi-*`. O [ticket 04](04-air-movement-with-collision-boxes.md#resolution--resolução) registra a relação entre essa recuperação e a esquiva livre do KOF 2003._
+
+### 2026-12-06 — Hit-reaction baseline and findings from ticket 07
+
+Start from `private/work/basic-combat-hits/cand-hits` (`271-pd.bin` SHA-256 `a1e603014d60cb89...`, `route-f.bin` SHA-256 `4c0263f9e327239a...`). Standing, crouching and air flinches are installed with KOF 2003's unanimous hitstun (11f light and air-normal, 19f heavy, 23f super-heavy, 33f stagger) and the uniform KOF 2003 defence rows. Three findings belong to this ticket:
+
+- **`$0FE` knockdown stays guarded.** Per the owner decision, ticket 07 does not install the knockdown state `$0FE`. Hits that knock down still need the measured fall, wake-up and the hard-hit voice (`$3104`, Route F "hard" slot) from this ticket.
+- **Stun gauge / dizzy.** In the KO replay, about 7 rapid standing-C hits fill the stun gauge (`+$DC` bit `0x200000`, member flag `0x40`). After that the imported fighters stop reacting and fall back to `$000`. Ticket 07's KO scripts pause after the 3rd, 6th and 8th swing (100f) so the gauge drains. The dizzy state itself is this ticket's work.
+- **Emergency Evasion candidate.** SVC air-flip animation `$134` (used by `$122..$125`) is a possible candidate for an adapted KOF 2003 Emergency Evasion (roll) animation. Evaluate it together with the SVC `$45` recovery recorded above.
+
+_PT-BR: Parta de `private/work/basic-combat-hits/cand-hits` (`271-pd.bin` `a1e603014d60cb89...`, `route-f.bin` `4c0263f9e327239a...`). As reações em pé, agachado e no ar estão instaladas com o atordoamento unânime do KOF 2003 (11q leve e aéreo normal, 19q forte, 23q super forte, 33q cambaleio) e as linhas de defesa padrão do KOF 2003. Três achados são deste ticket:_
+
+- _**`$0FE` (derrubada) continua guardado.** Por decisão do dono, o ticket 07 não instala o estado `$0FE`. Os golpes que derrubam ainda precisam da queda, do levantar e da voz de golpe duro (`$3104`, slot "hard" da Rota F) medidos aqui._
+- _**Barra de tontura.** No replay de KO, cerca de 7 golpes C seguidos enchem a barra (`+$DC` bit `0x200000`, indicador `0x40`). Depois disso os lutadores importados deixam de reagir e voltam a `$000`. Os scripts de KO do ticket 07 fazem pausa de 100q após o 3º, 6º e 8º golpe para a barra esvaziar. O estado tonto em si é trabalho deste ticket._
+- _**Candidata à Esquiva de Emergência.** A animação de salto mortal do SVC `$134` (usada em `$122..$125`) é candidata a uma Esquiva de Emergência (rolamento) adaptada do KOF 2003. Avaliar junto com a recuperação `$45` do SVC registrada acima._

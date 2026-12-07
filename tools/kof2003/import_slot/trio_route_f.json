@@ -141,5 +141,104 @@
     "length": 5376,
     "sha256": "e0c55853e098eb93b33b5d19027ed624be5cb99205b89fe3d0d8b6afaba050a3",
     "descriptor_address": 26592
+  },
+  {
+    "sample_id": 14,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "hit-light",
+    "category": "voice",
+    "offset": 7483392,
+    "length": 1792,
+    "sha256": "e406a381203cc8f5bbf9de353fa09247d425735315458872f7d5787243b78fb0",
+    "descriptor_address": 23484
+  },
+  {
+    "sample_id": 15,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "hit-heavy",
+    "category": "voice",
+    "offset": 7485184,
+    "length": 2816,
+    "sha256": "dbb8821ac44b0d014f50ce92084e4b253fa3de7552a4076169c1b7ea2f644b44",
+    "descriptor_address": 23478
+  },
+  {
+    "sample_id": 16,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "hit-hard",
+    "category": "voice",
+    "offset": 5953792,
+    "length": 6400,
+    "sha256": "a30f6f4fdb49e9ae6157dd2900824cffebbcd9b824b35ef563c52c082ca50402",
+    "descriptor_address": 23490
+  },
+  {
+    "sample_id": 17,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "hit-light",
+    "category": "voice",
+    "offset": 7450624,
+    "length": 2048,
+    "sha256": "ccae45962e2b79cceef70f4695462b0c054e3381e69472dd141c8a7e1ebe1a25",
+    "descriptor_address": 23634
+  },
+  {
+    "sample_id": 18,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "hit-heavy",
+    "category": "voice",
+    "offset": 7452672,
+    "length": 2816,
+    "sha256": "299612dca1fb1bab372272bfa9be494d745fdb2ea198bbd69e5566cb96472469",
+    "descriptor_address": 23640
+  },
+  {
+    "sample_id": 19,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "hit-hard",
+    "category": "voice",
+    "offset": 6953216,
+    "length": 4096,
+    "sha256": "c10f1e7b0c587f3814dbb281256a818595e37a78aef5f3db24aa2416d539b97c",
+    "descriptor_address": 23700
+  },
+  {
+    "sample_id": 20,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "hit-light",
+    "category": "voice",
+    "offset": 6893312,
+    "length": 3328,
+    "sha256": "16e9dd5cc735476e87d9abcea3c67b037d72655cfbcf6637333ac84b6972f32e",
+    "descriptor_address": 23292
+  },
+  {
+    "sample_id": 21,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "hit-heavy",
+    "category": "voice",
+    "offset": 6900224,
+    "length": 3840,
+    "sha256": "da4349038a4e36b83bb6b0ad3a020bfb840d92237cb28ce816e2546cc6c13329",
+    "descriptor_address": 23298
+  },
+  {
+    "sample_id": 22,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "hit-hard",
+    "category": "voice",
+    "offset": 6896640,
+    "length": 3584,
+    "sha256": "f6db29d1e569c48e5d3d1e6b213d139b0c8ce09a5b09430d7620e58cc93a663c",
+    "descriptor_address": 23370
   }
 ]

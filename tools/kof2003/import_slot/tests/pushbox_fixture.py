@@ -8,7 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import svc_solo_slice as svc  # noqa: E402
-from kof_compiler import AttackProfile, GroundMotion, StockGroundReference, StockJump  # noqa: E402
+import hit_reactions  # noqa: E402
+from kof_compiler import (AttackProfile, GroundMotion, StockGroundReference, StockJump,  # noqa: E402
+                          struct_pack_launch_arc)
 import normal_attacks  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
 
@@ -62,10 +64,38 @@ STOCK_NORMALS = normal_attacks.StockNormals(
     damage_offsets={index: 1 for index in ALL_NORMAL_INDICES},
     wide={index: 9 for index in ALL_NORMAL_INDICES},
     defence=20,
-    thresholds={fighter: bytes([40 + fighter % 7, 41, 42, 43]) for fighter in normal_attacks.ORIGINAL_IDS})
+    thresholds={fighter: bytes([40 + fighter % 7, 41, 42, 43]) for fighter in normal_attacks.ORIGINAL_IDS},
+    small_defence=bytes((0x11, 0x27, 0x01, 0x23)),
+    small_guard=bytes((0x0C, 0x01, 0x10, 0x05)))
+_GROUND_HIT_DURATIONS = {
+    0x180: 11, 0x181: 11, 0x182: 19, 0x183: 19, 0x184: 23, 0x185: 23,
+    0x186: 11, 0x187: 11, 0x188: 19, 0x189: 19, 0x18A: 23, 0x18B: 23,
+    0x18C: 11, 0x18D: 11, 0x18E: 19, 0x18F: 19, 0x190: 11, 0x191: 11,
+    0x192: 11, 0x193: 11, 0x194: 33, 0x195: 33,
+}
+STOCK_HIT_REACTIONS = hit_reactions.StockHitReactions(
+    ground={
+        spec.action: hit_reactions.GroundHitProfile(
+            duration=_GROUND_HIT_DURATIONS[spec.action],
+            pushback_operands=struct_pack_launch_arc(-0x0700 if _GROUND_HIT_DURATIONS[spec.action] == 11 else -0x0D80,
+                                                     0x6A00, 0, 0),
+            flags=bytes((0x00, 0x03, 0x00, 0x00)),
+        )
+        for spec in hit_reactions.GROUND_HIT_SPECS
+    },
+    air={
+        spec.air_action: hit_reactions.AirHitProfile(
+            launch_operands=struct_pack_launch_arc(-0x0480, 0x7D00, 0x0700, -0x08C0),
+            jugglable_flags=bytes((0x00, 0x03, 0x00, 0x08)),
+            invuln_flags=bytes((0x00, 0x03, 0x00, 0x0F)),
+            land_duration=3,
+        )
+        for spec in hit_reactions.AIR_HIT_SPECS
+    },
+)
 # Jumps play stock KOF 2003's shared takeoff and landing effects (Basic Combat 04) and ground
 # normals its swing sounds (Basic Combat 05), never a donor sound.
 STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound,
                  *(profile.sound for profile in STOCK_NORMALS.profiles.values())}
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP,
-                                        STOCK_NORMALS)
+                                        STOCK_NORMALS, STOCK_HIT_REACTIONS)

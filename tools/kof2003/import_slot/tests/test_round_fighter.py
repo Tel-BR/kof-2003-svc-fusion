@@ -78,6 +78,10 @@ def _synthetic_fighter() -> svc_extract.FighterData:
                                               0x62, 0x63, 0x6A, 0x6B, 0x6C, 0x73)},
         # Aerial normals (Basic Combat 06): neutral/forward/back rise & fall A, B, C, D.
         **{anim: (False, [2, 3]) for _, _, anims in compiler.SVC_AIR_NORMAL_TABLES for anim in anims},
+        # Hit reactions (Basic Combat 07): ground ($100..$10F, $118) & air ($11B..$11E, $134, $117).
+        **{anim: (False, [2, 3, 4]) for anim in (*range(0x100, 0x110), 0x118)},
+        **{anim: (False, [3, 3]) for anim in (0x11C, 0x11D, 0x11E, 0x134)},
+        0x117: (False, [3]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):

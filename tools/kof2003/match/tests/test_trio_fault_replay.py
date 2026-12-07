@@ -115,7 +115,7 @@ def test_quick_shift_spends_stock_and_leaves_the_same_fighter_locked():
 
 
 @pytest.mark.parametrize("name,state,held,hp", [
-    ("roll", 0x30, 0x30, 100), ("hit", 0xE8, 0, 87),
+    ("roll", 0x30, 0x30, 100),
 ])
 def test_lock_is_persistent_nonidle_state_even_with_idle_action(name, state, held, hp):
     changes = [(1, dict(held=held, state=state, hp=hp)), (2, dict(held=0))]
@@ -710,3 +710,130 @@ def test_assess_aerial_normal_checks_jump_attack_landing_and_contact():
                                 targets, DEFENCES, JUMP_STOCK).status == "FAIL"
     assert assess_aerial_normal("air-hit-n-c", air_capture(attack_action=0x085, attack_steps=(4, 2, 40, 4, 2), hit=17, loss=9),
                                 targets, DEFENCES, JUMP_STOCK).status == "FAIL"
+
+
+def test_hit_reaction_scenario_names_and_assessment():
+    from match.trio_fault_replay import assess_hit_reaction, hit_reaction_scenario
+
+    assert hit_reaction_scenario("hit") == "hit"
+    assert hit_reaction_scenario("hit-p2") == "hit"
+    assert hit_reaction_scenario("hit-crouch-light-p2") == "hit-crouch-light"
+    assert hit_reaction_scenario("hit-from-air") == "hit-from-air"
+    assert hit_reaction_scenario("hit-air-p2") == "hit-air"
+    assert hit_reaction_scenario("hit-hop-air") == "hit-hop-air"
+    assert hit_reaction_scenario("air-hit-n-c") is None
+    assert hit_reaction_scenario("ko-p1") is None
+
+    def hit_capture(*, side="P1", state=0x0E8, action=0x188, land_action=None, next_state=0x000,
+                    push_px=50.0, frames_in=25, y_px=0, exit_d8=0, exit_obj=2, hp_loss=12):
+        sign = 1 if side == "P2" else -1
+        obj = 0x101B00 if side == "P2" else 0x101080
+        rows = []
+        for tick in range(80):
+            st, ac, x, y, d8, of, hp = 0, 0, 200.0, 0, 0, 2, 112
+            if 10 <= tick < 10 + frames_in:
+                st, ac = state, action
+                frac = (tick - 10 + 1) / frames_in
+                x = 200.0 + sign * push_px * frac
+                y = y_px if land_action else 0
+                d8 = 0x00000001
+                hp = 112 - hp_loss
+            elif land_action and 10 + frames_in <= tick < 10 + frames_in + 3:
+                st, ac = state, land_action
+                x = 200.0 + sign * push_px
+                y = 0
+                d8 = 0x00000001
+                hp = 112 - hp_loss
+            elif tick >= 10 + frames_in + (3 if land_action else 0):
+                st = next_state if tick < 55 else 0
+                ac = 0x035 if st == 0x005 else 0
+                x = 200.0 + sign * push_px
+                d8 = exit_d8 if tick == 10 + frames_in + (3 if land_action else 0) else 0
+                of = exit_obj if tick == 10 + frames_in + (3 if land_action else 0) else 2
+                hp = 112 - hp_loss
+            values = (255, obj, 0, 0x30, (st << 16) | ac, int(x * 65536) & 0xFFFFFFFF, y << 16,
+                      1, 0, of, 0, d8, 0, 3, hp)
+            rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+        return read_frames("\n".join(rows), 0, 79)
+
+    assert assess_hit_reaction("hit", hit_capture()).status == "PASS"
+    assert assess_hit_reaction("hit-p2", hit_capture(side="P2")).status == "PASS"
+    assert assess_hit_reaction("hit-crouch", hit_capture(state=0x0EE, action=0x18E, next_state=0x005)).status == "PASS"
+    assert assess_hit_reaction("hit-air", hit_capture(state=0x122, action=0x216, land_action=0x217, y_px=30)).status == "PASS"
+    assert assess_hit_reaction("hit-hop-air-p2", hit_capture(side="P2", state=0x123, action=0x218, land_action=0x219, y_px=25)).status == "PASS"
+    # Guard returning straight to $000 fails.
+    assert assess_hit_reaction("hit", hit_capture(state=0x000, action=0x000, push_px=0.0)).status == "FAIL"
+    # Zero pushback fails.
+    assert assess_hit_reaction("hit", hit_capture(push_px=0.0)).status == "FAIL"
+    # Crouching hit exiting to $000 instead of $005 fails.
+    assert assess_hit_reaction("hit-crouch", hit_capture(state=0x0EE, action=0x18E, next_state=0x000)).status == "FAIL"
+    # Uncleared P6 hitstop/lock flags on exit fail.
+    assert assess_hit_reaction("hit", hit_capture(exit_d8=0x08000000)).status == "FAIL"
+    assert assess_hit_reaction("hit", hit_capture(exit_d8=0x00000001)).status == "FAIL"
+    assert assess_hit_reaction("hit", hit_capture(exit_obj=0x00000202)).status == "FAIL"
+
+
+def expand_inputs(runs):
+    """Per-frame button sets of a (count, buttons) input sequence."""
+    return [set(filter(None, buttons.split("+"))) for count, buttons in runs for _ in range(count)]
+
+
+@pytest.mark.parametrize(("side_name", "own", "opp"), [("P1", "", "p2"), ("P2", "p2", "")])
+def test_hit_hop_air_presses_a_on_the_first_airborne_frame_and_meets_it_with_crouching_c(side_name, own, opp):
+    from match.trio_fault_replay import hit_reaction_inputs
+
+    frames = expand_inputs(hit_reaction_inputs("hit-hop-air", side_name, FIGHTERS[0x30]))
+    tap = next(index for index, held in enumerate(frames) if f"{own}up" in held)
+    # One frame of up makes a hop; a button pressed during the prejump would turn it into a full jump.
+    assert sum(f"{own}up" in held for held in frames) == 1
+    presses = [index - tap for index, held in enumerate(frames) if f"{own}a" in held]
+    assert presses == [6]
+    # The opponent's crouching C goes down on the tap frame, for four frames.
+    assert [index - tap for index, held in enumerate(frames) if f"{opp}c" in held] == [0, 1, 2, 3]
+    assert all(f"{opp}down" in held for held in frames[tap:])
+
+
+@pytest.mark.parametrize("fighter", [0x30, 0x31, 0x32])
+@pytest.mark.parametrize("side_name", ["P1", "P2"])
+def test_ko_script_swings_ten_times_and_lets_the_stun_gauge_drain(fighter, side_name):
+    from match.trio_fault_replay import (
+        KO_HITS, KO_HIT_PERIOD, KO_SIDES, KO_STUN_DRAIN_FRAMES, KO_WALK_IN_FRAMES, START, build_ko_input_script,
+    )
+
+    text, end_frame = build_ko_input_script("setup\n", fighter, side_name, include_control_probe=False)
+    ko_side = KO_SIDES[side_name]
+    swings = [int(line.split()[0].split("-")[0]) for line in text.splitlines()[1:]
+              if line.split()[1] == ko_side.opponent_attack_btn]
+    assert len(swings) == KO_HITS == 10
+    walks = [line for line in text.splitlines()[1:] if line.split()[1] == ko_side.opponent_walk_btn]
+    assert len(walks) == KO_HITS  # the approach plus one walk-in before each later swing
+    assert swings[0] > START
+    gaps = [later - earlier for earlier, later in zip(swings, swings[1:])]
+    drained = [KO_HIT_PERIOD + KO_STUN_DRAIN_FRAMES.get(number, 0) for number in range(1, KO_HITS)]
+    assert gaps == drained
+    # Every swing is preceded by a walk-in that closes the heavy pushback.
+    assert KO_WALK_IN_FRAMES >= 34
+    assert end_frame == swings[-1] + 180
+
+
+def test_team_wipe_script_ends_three_bars_and_waits_for_each_replacement():
+    from match.trio_fault_replay import (
+        KO_HITS, KO_REPLACEMENT_FRAMES, KO_SIDES, build_ko_input_script, build_team_wipe_input_script,
+    )
+
+    ko_side = KO_SIDES["P1"]
+    text, end_frame = build_team_wipe_input_script("setup\n", 0x31)
+    swings = [int(line.split()[0].split("-")[0]) for line in text.splitlines()[1:]
+              if line.split()[1] == ko_side.opponent_attack_btn]
+    assert len(swings) == 3 * KO_HITS
+    single, _ = build_ko_input_script("setup\n", 0x31, "P1", include_control_probe=False)
+    single_swings = [int(line.split()[0].split("-")[0]) for line in single.splitlines()[1:]
+                     if line.split()[1] == ko_side.opponent_attack_btn]
+    first_bar = [swing - swings[0] for swing in swings[:KO_HITS]]
+    assert first_bar == [swing - single_swings[0] for swing in single_swings]
+    # After each lethal swing the next bar starts only once the fall and the teammate's entry are over.
+    for number in (1, 2):
+        lethal, following = swings[number * KO_HITS - 1], swings[number * KO_HITS]
+        assert following - lethal >= KO_REPLACEMENT_FRAMES
+    # The final K.O. scream (up to ~103 frames) has room to finish after the last swing.
+    assert end_frame - swings[-1] >= 150

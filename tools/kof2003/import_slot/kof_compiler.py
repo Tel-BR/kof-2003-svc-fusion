@@ -91,6 +91,7 @@ BOX_KIND_HURT_HIGH = 0x01   # head
 BOX_KIND_HURT_LOW  = 0x02   # body
 BOX_KIND_HURT_AIR  = 0x05   # the single hurt kind of every stock airborne jump action
 BOX_KIND_HURT_HOP  = 0x07   # stock short-hop aerial normal hurt kind during startup/active
+BOX_KIND_HURT_REEL = 0x0E   # stock hurt kind of a non-jugglable air reel (SVC box kind 23)
 ATTACK_INDEX_DEFENSIVE = 0xFF
 
 # SVC box kind -> stock KOF 2003 kind, by context (Basic Combat 03). Kinds are mapped by the
@@ -167,9 +168,16 @@ H_KO_FALL         = 0x03DBF4  # State $0DA (KO fall reaction-script runner -> $0
 H_KO_LIE_FACEDOWN = 0x03DC06  # State $0DB (KO lie-down face-down -> $03FFBC)
 H_KO_LIE_FACEUP   = 0x03DC1E  # State $0DC (KO lie-down face-up -> $03FFBC)
 H_KO_LIE_ALT      = 0x03DC36  # State $0DD (KO lie-down alternate -> $03FFBC)
-H_KNOCKDOWN_BOUNCE= 0x03E012  # State $0E0
-H_KNOCKDOWN_LIE   = 0x03E0A0  # State $0E2
-H_WAKEUP          = 0x03E150  # State $0E4
+# Uniform KOF 2003 reaction-script handler block ($0E0..$14B step by $12 from $03DC4E -> $03F59A).
+H_HIT_BASE        = 0x03DC4E
+H_HIT_STRIDE      = 0x12
+
+
+def reaction_handler(state: int) -> int:
+    """Canonical KOF 2003 reaction-script handler address for states $0E0..$14B."""
+    if not 0x0E0 <= state <= 0x14B:
+        raise ValueError(f'state ${state:03X} is outside the uniform reaction handler block')
+    return H_HIT_BASE + (state - 0x0E0) * H_HIT_STRIDE
 
 # -----------------------------------------------------------------------------
 # Action IDs
@@ -379,7 +387,7 @@ KO_FALL_BOUNCE_ACTIONS = frozenset({
     0x206, 0x20A, 0x237,
 })
 KO_FALL_SETTLE_ACTIONS = frozenset({
-    0x180, 0x1A0, 0x1A3, 0x1A6, 0x1A9, 0x1AC, 0x1AF, 0x1B2, 0x1B5, 0x1B8,
+    0x1A0, 0x1A3, 0x1A6, 0x1A9, 0x1AC, 0x1AF, 0x1B2, 0x1B5, 0x1B8,
     0x1BB, 0x1BE, 0x1C1, 0x1CA, 0x1CD, 0x1D0, 0x1D3, 0x1D6, 0x1D9, 0x1DC,
     0x1DF, 0x1E2, 0x1E5, 0x1EE, 0x1F1, 0x1F4, 0x1F8, 0x1FB, 0x1FE, 0x201,
     0x204, 0x207, 0x20B, 0x20D, 0x20F, 0x238,
@@ -538,6 +546,44 @@ SVC_ENGINE_KO_SITES: Dict[int, Tuple[int, int]] = {
     0x139: (0x02D4E6, 6),  # KO bounce: move.w $6(a0),$72(a4)
     0x148: (0x02D526, 8),  # KO lie-down: move.w $8(a0),$72(a4)
 }
+# Shared SVC reaction animation offset table ($0AF4C0, loaded into +$C2(a4) at $02DF5C) and the
+# ground ($02BA82) and air ($02CF3A/$02CFD0/$02D00C) hit reaction request sites (Basic Combat 07).
+SVC_REACTION_ANIM_TABLE = 0x0AF4C0
+SVC_REACTION_TABLE_LOAD = 0x02DF5C
+SVC_GROUND_HIT_SITE = 0x02BA82
+SVC_AIR_HIT_SITES = (0x02CF3A, 0x02CFD0, 0x02D00C)
+GROUND_HIT_LAYOUT: Tuple[Tuple[int, int, str, int, int, int], ...] = (
+    # (state, action, name, svc_anim, svc_rx, next_state)
+    (0x0E0, 0x180, 'Stand Hit High Light', 0x100, 0x00, 0x000),
+    (0x0E1, 0x181, 'Stand Hit High Light Back', 0x101, 0x01, 0x000),
+    (0x0E2, 0x182, 'Stand Hit High Heavy', 0x102, 0x02, 0x000),
+    (0x0E3, 0x183, 'Stand Hit High Heavy Back', 0x103, 0x03, 0x000),
+    (0x0E4, 0x184, 'Stand Hit High Super', 0x103, 0x03, 0x000),
+    (0x0E5, 0x185, 'Stand Hit High Super Back', 0x103, 0x03, 0x000),
+    (0x0E6, 0x186, 'Stand Hit Low Light', 0x104, 0x04, 0x000),
+    (0x0E7, 0x187, 'Stand Hit Low Light Back', 0x105, 0x05, 0x000),
+    (0x0E8, 0x188, 'Stand Hit Low Heavy', 0x106, 0x06, 0x000),
+    (0x0E9, 0x189, 'Stand Hit Low Heavy Back', 0x107, 0x07, 0x000),
+    (0x0EA, 0x18A, 'Stand Hit Low Super', 0x107, 0x07, 0x000),
+    (0x0EB, 0x18B, 'Stand Hit Low Super Back', 0x107, 0x07, 0x000),
+    (0x0EC, 0x18C, 'Crouch Hit Light', 0x108, 0x08, 0x005),
+    (0x0ED, 0x18D, 'Crouch Hit Light Back', 0x109, 0x09, 0x005),
+    (0x0EE, 0x18E, 'Crouch Hit Heavy', 0x10A, 0x0A, 0x005),
+    (0x0EF, 0x18F, 'Crouch Hit Heavy Back', 0x10B, 0x0B, 0x005),
+    (0x0F0, 0x190, 'Stand Hit By Air', 0x10C, 0x0C, 0x000),
+    (0x0F1, 0x191, 'Stand Hit By Air Back', 0x10D, 0x0D, 0x000),
+    (0x0F2, 0x192, 'Crouch Hit By Air', 0x10E, 0x0E, 0x005),
+    (0x0F3, 0x193, 'Crouch Hit By Air Back', 0x10F, 0x0F, 0x005),
+    (0x0F4, 0x194, 'Stand Stagger', 0x118, 0x14, 0x000),
+    (0x0F5, 0x195, 'Stand Stagger Back', 0x118, 0x14, 0x000),
+)
+AIR_HIT_LAYOUT: Tuple[Tuple[int, int, int, str, int, int, int, int, bool], ...] = (
+    # (state, air_action, land_action, name, svc_launch, svc_flip, svc_land, svc_rx, jugglable)
+    (0x122, 0x216, 0x217, 'Air Hit Flip', 0x11B, 0x134, 0x117, 0x42, False),
+    (0x123, 0x218, 0x219, 'Hop Air Hit Flip', 0x11C, 0x134, 0x117, 0x43, True),
+    (0x124, 0x21A, 0x21B, 'Air Hit Flip Back', 0x11D, 0x134, 0x117, 0x44, False),
+    (0x125, 0x21C, 0x21D, 'Hop Air Hit Flip Back', 0x11E, 0x134, 0x117, 0x45, True),
+)
 # The guard family. Each start, hold and end picks its first number, or the number three
 # higher when the opponent's byte at +$EE exceeds 1. Defense belongs to the Basic Combat
 # stage; these numbers are listed so that no other state silently borrows them.
@@ -575,6 +621,11 @@ _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright S
 _EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C4 '
                 '(SVC_ENGINE_KO_SITES $02D3D0/$02D466/$02D4C8/$02D4E6/$02D526), '
                 'reconfirmed live in MAME 0.289 (Basic Combat ticket 01)')
+_EVIDENCE_GROUND_HIT = ('SVC shared reaction table $0AF4C0 (loaded at $02DF5C, requested at $02BA82) '
+                        'reconfirmed live in MAME 0.289; KOF 2003 hitstun & pushback via $03F59A '
+                        '(Basic Combat ticket 07)')
+_EVIDENCE_AIR_HIT = ('SVC shared reaction table $0AF4C0 rx $42-$45 (requested at $02CF3A/$02CFD0/$02D00C: '
+                     'launch/$134 flip/$117 land) reconfirmed live in MAME 0.289 (Basic Combat ticket 07)')
 
 
 # -----------------------------------------------------------------------------
@@ -747,7 +798,7 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
     for s in range(0x063, 0x070):
         add(s, f'Unused Universal Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
-    # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0C2, $0D4, $0D5, $0D8, $0D9, $0E0, $0E2, $0E4)
+    # 15. Key Reaction & Lifecycle Handlers ($0C0, $0C1, $0C2, $0D4, $0D5, $0D8, $0D9; the hit reactions $0E0.. are registered by hit_reactions)
     add(0x0C0, 'Round Intro / Entry', H_ROUND_ENTRY, [0x370, 0x371], [348, 352, 0x47, 0x00])
     add(0x0C1, 'Standby Team Partner Standby', H_STANDBY_PARTNER, [ACT_TEAMMATE_STANDBY], [0x00], loop=True,
         **approved)
@@ -767,9 +818,14 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         evidence=_EVIDENCE_KO, **verified)
     add(0x0DD, 'KO Lie-Down Alt', H_KO_LIE_ALT, [ACT_KO_LIE_ALT], [0x148],
         evidence=_EVIDENCE_KO, **verified)
-    add(0x0E0, 'Knockdown Ground Bounce', H_KNOCKDOWN_BOUNCE, [ACT_WAKEUP_1], [0x32, 0x30])
-    add(0x0E2, 'Knockdown Lying Face-Down', H_KNOCKDOWN_LIE, [ACT_WAKEUP_2], [0x33, 0x30])
-    add(0x0E4, 'Wakeup Recovery', H_WAKEUP, [ACT_WAKEUP_1, ACT_WAKEUP_2], [0x34, 0x22])
+    # 16. Standing, Crouching & Air Hit Reactions ($0E0..$0F5, $122..$125; Basic Combat 07)
+    for state, action, name, svc_anim, svc_rx, _ in GROUND_HIT_LAYOUT:
+        add(state, name, reaction_handler(state), [action], [svc_anim],
+            evidence=f'SVC rx ${svc_rx:02X} -> ${svc_anim:03X}; {_EVIDENCE_GROUND_HIT}', **verified)
+    for state, air_act, land_act, name, svc_launch, svc_flip, svc_land, svc_rx, _ in AIR_HIT_LAYOUT:
+        add(state, name, reaction_handler(state), [air_act, land_act], [svc_launch, svc_flip, svc_land],
+            evidence=f'SVC rx ${svc_rx:02X} -> ${svc_launch:03X}/${svc_flip:03X}/${svc_land:03X}; '
+                     f'{_EVIDENCE_AIR_HIT}', **verified)
 
     return m
 
@@ -1027,13 +1083,16 @@ class StockGroundReference:
     pushboxes: bytes
     motion: GroundMotion
     jump: StockJump
-    normals: Any = None   # normal_attacks.StockNormals (Basic Combat 05)
+    normals: Any = None        # normal_attacks.StockNormals (Basic Combat 05)
+    hit_reactions: Any = None  # hit_reactions.StockHitReactions (Basic Combat 07)
 
 
 def stock_ground_reference(program: bytes) -> StockGroundReference:
+    import hit_reactions   # imports this module
     import normal_attacks  # imports this module
     return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program),
-                                stock_jump_motion(program), normal_attacks.stock_normals(program))
+                                stock_jump_motion(program), normal_attacks.stock_normals(program),
+                                hit_reactions.stock_hit_reactions(program))
 
 
 def stock_universal_pushbox_set(program: bytes) -> bytes:

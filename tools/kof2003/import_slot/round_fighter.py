@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import hit_reactions
 import jump_motion
 import kof_compiler as compiler
 import match_install as match
@@ -15,9 +16,10 @@ import svc_solo_slice as svc
 
 
 # Standing Idle, ground movement, Neutral Crouch, the four jumps, ground and aerial normals,
-# tag choreography and KO/team entry.
+# tag choreography, KO/team entry, and standing/crouching/air hit reactions.
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
-                          *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD)
+                          *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD,
+                          *hit_reactions.ALL_HIT_REACTION_STATES)
 
 
 def attack_sound_map(animation, move_sounds):
@@ -38,20 +40,28 @@ def attack_sound_map(animation, move_sounds):
     return {cue: move_sounds[cue] for cue in cues}
 
 
-def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, move_sounds=None, voice):
+def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=None, move_sounds=None, voice):
     """Declare every Route F request the slot can make and, when voiced, its universal voices.
 
     attack_voices is the (light, heavy) pair the stock $7100/$7101 swing dispatcher plays after
     $3014 (rows 0 and 1 of the $3100 tables): every normal speaks, as stock KOF 2003 does.
+    hit_voices is the (light, heavy, hard) triple dispatched via $3102/$3103/$3104 on unblocked
+    hits (rows 2, 3 and 4 of the $3100 tables, including the short damage grunt heard on DOWN).
     """
     light, heavy = attack_voices if attack_voices is not None else (None, None)
-    declared = [intro, ko, light, heavy, *sorted(set((move_sounds or {}).values()) - {None})]
+    hit_light, hit_heavy, hit_hard = hit_voices if hit_voices is not None else (None, None, None)
+    declared = [intro, ko, light, heavy, hit_light, hit_heavy, hit_hard,
+                *sorted(set((move_sounds or {}).values()) - {None})]
     blob = b''.join(word.to_bytes(2, 'big') for word in declared if word is not None) + b'\xff\xff'
     meta = {'at': fixed + 0x2C04}
     voices = {}
     if voice and attack_voices is not None:
         voices[str(match.VOICE_SLOT_ATTACK_LIGHT)] = light
         voices[str(match.VOICE_SLOT_ATTACK_HEAVY)] = heavy
+    if voice and hit_voices is not None:
+        voices[str(match.VOICE_SLOT_HIT_LIGHT)] = hit_light
+        voices[str(match.VOICE_SLOT_HIT_HEAVY)] = hit_heavy
+        voices[str(match.VOICE_SLOT_HIT_HARD)] = hit_hard
     if voice and ko is not None:
         voices[str(match.VOICE_SLOT_KO)] = ko
         voices[str(match.VOICE_SLOT_KO_ALT)] = ko
@@ -81,19 +91,23 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
         raise ValueError(f'unmeasured locomotion physics for state {names}: keep guarded until Basic Combat')
     if ground.normals is None:
         raise ValueError('the stock reference has no ground normals')
+    if ground.hit_reactions is None:
+        raise ValueError('the stock reference has no hit reactions')
     handlers = stage_guard.default_state_handlers(match.STATE_ENTRIES)
     actions = {compiler.ACT_PUSHBOX_SET: ground.pushboxes}
     actions.update(jump_motion.compile_jump_actions(fighter, ground.jump))
     actions.update(normal_attacks.compile_aerial_normal_actions(
         fighter, ground.jump, ground.normals, attack_sound_map_fn=attack_sound_map,
         move_sounds=move_sounds))
+    actions.update(hit_reactions.compile_hit_reaction_actions(fighter, ground.hit_reactions))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
         if state == 0x0DA:
             actions.update(compiler.compile_ko_action_scripts(fighter))
             continue
-        if state in jump_motion.JUMP_STATES or state in normal_attacks.AERIAL_NORMALS:
+        if (state in jump_motion.JUMP_STATES or state in normal_attacks.AERIAL_NORMALS
+                or state in hit_reactions.ALL_HIT_REACTION_STATES):
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
@@ -182,8 +196,8 @@ def round_palettes(program, table, saved=None):
 
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
-                  ground, ko_sound_word=None, attack_voices=None, move_sounds=None, saved_palettes=None,
-                  mugen_run=None):
+                  ground, ko_sound_word=None, attack_voices=None, hit_voices=None, move_sounds=None,
+                  saved_palettes=None, mugen_run=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
@@ -236,8 +250,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     # No fighter-specific command handlers are installed for the pre-fight stage.
     callbacks = match.handlers.RTS_TARGET.to_bytes(4, 'big') * match.handlers.STUB_ROUTINES
     sound_blob, sound_meta = sound_declaration(fixed, intro=sound_word, ko=ko_sound_word,
-                                               attack_voices=attack_voices, move_sounds=move_sounds,
-                                               voice=voice)
+                                               attack_voices=attack_voices, hit_voices=hit_voices,
+                                               move_sounds=move_sounds, voice=voice)
     files = {
         'state': (state, {'at': fixed}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),

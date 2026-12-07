@@ -46,6 +46,15 @@ def trio_attack_voices(slot):
     return trio_voice_word(slot, 'attack-light'), trio_voice_word(slot, 'attack-heavy')
 
 
+def trio_hit_voices(slot):
+    """The slot's light ($3102), heavy ($3103) and hard ($3104) hit-reaction voices."""
+    return (
+        trio_voice_word(slot, 'hit-light'),
+        trio_voice_word(slot, 'hit-heavy'),
+        trio_voice_word(slot, 'hit-hard'),
+    )
+
+
 def trio_intro_word(slot):
     return trio_voice_word(slot, 'intro')
 

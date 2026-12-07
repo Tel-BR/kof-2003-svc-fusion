@@ -15,7 +15,8 @@ from match.intro_proof import Frame, INTRO_STATE_ACTION, PROBES, match_frames
 from match.probe_log import read_log
 from match.run import ROOT, run_native
 from match.trio_fault_replay import (
-    START, build_ko_input_script, ko_probe_spec, match_setup, read_ko_frames,
+    KO_HITS, NEXT_TEAMMATE, START, build_ko_input_script, build_team_wipe_input_script, ko_probe_spec,
+    match_setup, read_ko_frames,
 )
 
 FRAMES = 5500
@@ -26,6 +27,8 @@ P2_PROBES = '0x107d3c:4,0x101b1e:2,0x101b20:4'
 VOICES = {0x30: (1, 7, 29), 0x31: (2, 5, 71), 0x32: (3, 20, 31)}
 # Route F KO voice sample_id and ADPCM-A page count (verified in MAME 0.289).
 KO_VOICES = {0x30: (4, 55), 0x31: (5, 63), 0x32: (6, 42)}
+# Route F hit voice sample_ids ($3102 light, $3103 heavy, $3104 hard), from trio_route_f.json.
+HIT_VOICES = {0x30: (14, 15, 16), 0x31: (17, 18, 19), 0x32: (20, 21, 22)}
 ROUTE_B_RANGES = {(0xCDAA, 0xCDC6), (0xC060, 0xC06E), (0x4EDA, 0x4F11), (0xCAAB, 0xCAC9)}
 
 
@@ -179,7 +182,8 @@ def test_normal_menu_intro_plays_one_voice_per_active_side_and_preserves_stock_a
 
 @pytest.mark.parametrize('slot', [0x30, 0x31, 0x32], ids=['guile', 'dhalsim', 'chun-li'])
 def test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio(slot):
-    """On DOWN (teammate alive), match stock KOF 2003: no KO scream plays and stock audio stays intact."""
+    """On DOWN (teammate alive), match stock KOF 2003: every standing C speaks the heavy hit voice, the
+    lethal one included, but no KO scream plays and the stock audio stays intact."""
     if not (configured := os.getenv('KOF_ROUTE_F_TRIO_CANDIDATE')):
         pytest.skip('set KOF_ROUTE_F_TRIO_CANDIDATE and KOF_ROUTE_F_TRIO_CONTROL to private builds')
     candidate = Path(configured).resolve(strict=True)
@@ -234,7 +238,12 @@ def test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio(slot):
         assert [event[1:] for event in intro_events] == [
             (str(intro_sample), 'p1', 'voice', 'play'), (str(intro_sample), 'p1', 'voice', 'end'),
         ]
-        assert len(events) == 2
+        # Ash's standing C is a heavy hit: each of the ten hits, the lethal one included, plays $3103 once.
+        hit_sample = HIT_VOICES[slot][1]
+        hit_events = [event for event in events if event[1] == str(hit_sample)]
+        assert [event[2:] for event in hit_events] == [('p1', 'voice', 'play'), ('p1', 'voice', 'end')] * KO_HITS
+        assert len(events) == 2 + 2 * KO_HITS
+        hit_windows = [(int(play[0]), int(end[0])) for play, end in zip(hit_events[::2], hit_events[1::2])]
 
         # Against the --unvoiced ROM control: every stock ADPCM key-on and YM2610 register
         # write matches on the exact same frame with identical port/register/value.
@@ -246,12 +255,12 @@ def test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio(slot):
         assert not ROUTE_B_RANGES.intersection((key.start, key.end) for key in stock_keys if key.engine == 'A')
 
         # Against the same ROMs without route-f.bin: exact Z80 clocks match and the WAV is
-        # byte-identical outside the intro voice window (including across the entire DOWN fall).
+        # byte-identical outside the intro and hit voice windows (including across the entire DOWN fall).
         assert after == silent_writes
         intro_window = (int(intro_events[0][0]), int(intro_events[1][0]))
         assert_centered_voice_windows(
-            silent / 'mix.wav', mixed / 'mix.wav', [intro_window],
-            total_frames=end_frame,
+            silent / 'mix.wav', mixed / 'mix.wav', [intro_window, *hit_windows],
+            total_frames=end_frame, allow_clamp=True,
         )
 
 
@@ -259,23 +268,15 @@ def test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio(slot):
     (0x31, 0x30), (0x32, 0x31), (0x30, 0x32),
 ], ids=['guile', 'dhalsim', 'chun-li'])
 def test_final_ko_plays_one_route_f_scream_per_fighter_via_3106(lead_slot, last_slot):
-    """Across a 3-KO team wipe, both DOWNs stay silent on KO voice and final K.O. plays $3106 via Route F."""
+    """Across a 3-KO team wipe every standing C speaks the heavy hit voice, both DOWNs stay silent on the KO
+    voice and the final K.O. plays $3106 via Route F."""
     if not (configured := os.getenv('KOF_ROUTE_F_TRIO_CANDIDATE')):
         pytest.skip('set KOF_ROUTE_F_TRIO_CANDIDATE and KOF_ROUTE_F_TRIO_CONTROL to private builds')
     candidate = Path(configured).resolve(strict=True)
     assert candidate.is_relative_to((ROOT / 'private').resolve())
 
-    lines = [match_setup(candidate / f'round-intro-{lead_slot:02x}.txt', side='P1')]
-    tick = START
-    lines.append(f'{tick}-{tick + 20} p2left\n')
-    tick += 21
-    for _ in range(32):
-        lines.append(f'{tick}-{tick} p2c\n')
-        tick += 48
-        lines.append(f'{tick}-{tick + 8} p2left\n')
-        tick += 9
-    end_frame = tick + 120
-    script_text = ''.join(lines)
+    script_text, end_frame = build_team_wipe_input_script(
+        match_setup(candidate / f'round-intro-{lead_slot:02x}.txt', side='P1'), lead_slot)
 
     def run_one(roms, output):
         script = output.with_suffix('.txt')
@@ -317,8 +318,20 @@ def test_final_ko_plays_one_route_f_scream_per_fighter_via_3106(lead_slot, last_
         ko_sample, pages = KO_VOICES[last_slot]
         intro_events = [event for event in events if event[1] == str(intro_sample)]
         ko_events = [event for event in events if event[1] == str(ko_sample)]
-        # Exactly one intro voice and one final K.O. scream (zero KO screams during KO 1 and KO 2 DOWNs).
-        assert len(events) == 4
+        # Exactly one intro voice and one final K.O. scream (zero KO screams during KO 1 and KO 2 DOWNs),
+        # between the heavy hit voices of the standing Cs. Each DOWN's lethal hit speaks too, but the final
+        # K.O. scream takes the place of the last fighter's lethal hit voice, as in stock KOF 2003.
+        order = [lead_slot, NEXT_TEAMMATE[lead_slot], NEXT_TEAMMATE[NEXT_TEAMMATE[lead_slot]]]
+        assert order[-1] == last_slot
+        hit_samples = [HIT_VOICES[slot][1] for slot in order]
+        hit_events = [event for event in events if int(event[1]) in hit_samples]
+        assert [event[1:] for event in hit_events] == [
+            (str(sample), 'p1', 'voice', kind)
+            for sample, hits in zip(hit_samples, (KO_HITS, KO_HITS, KO_HITS - 1))
+            for _ in range(hits) for kind in ('play', 'end')
+        ]
+        assert len(events) == 4 + len(hit_events)
+        hit_windows = [(int(play[0]), int(end[0])) for play, end in zip(hit_events[::2], hit_events[1::2])]
         assert [event[1:] for event in intro_events] == [
             (str(intro_sample), 'p1', 'voice', 'play'), (str(intro_sample), 'p1', 'voice', 'end'),
         ]
@@ -334,6 +347,6 @@ def test_final_ko_plays_one_route_f_scream_per_fighter_via_3106(lead_slot, last_
         ]
         intro_window = (int(intro_events[0][0]), int(intro_events[1][0]))
         assert_centered_voice_windows(
-            silent / 'mix.wav', mixed / 'mix.wav', [intro_window, (ko_start, ko_end)],
+            silent / 'mix.wav', mixed / 'mix.wav', [intro_window, *hit_windows, (ko_start, ko_end)],
             total_frames=end_frame, allow_clamp=True,
         )

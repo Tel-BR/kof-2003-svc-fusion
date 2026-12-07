@@ -83,7 +83,7 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
                               ground=GROUND_REFERENCE, extra_tiles=guile_tiles)
         fighter = match.load_declaration(dhalsim_out / 'declaration.json')
         assert fighter.slot == 0x31
-        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E00D FFFF')
+        assert fighter.blobs['sound'] == bytes.fromhex('E002 E005 E009 E00A E011 E012 E013 E00D FFFF')
         steps = fighter.blobs['steps']
         intro = svc.decode_script(steps, 2 * svc.word(steps, 2 * INTRO))
         assert len(intro) == 28 and sum(s['duration'] for s in intro) == 130

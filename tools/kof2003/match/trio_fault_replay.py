@@ -37,6 +37,11 @@ KO_ENTRY_LAND_FRAMES = 3
 KO_ENTRY_TOTAL_FRAMES = KO_ENTRY_AIR_FRAMES + KO_ENTRY_LAND_FRAMES
 KO_CONTROL_RETURN_FRAME = KO_ENTRY_TOTAL_FRAMES + 1
 KO_FALL_MIN_FRAMES = 30
+KO_HITS = 10
+KO_HIT_PERIOD = 68  # frames from one standing-C swing to the next
+KO_WALK_IN_FRAMES = 34
+KO_REPLACEMENT_FRAMES = 150  # after a lethal swing: the fall, the teammate's entry and its first control
+KO_STUN_DRAIN_FRAMES = {3: 100, 6: 100, 8: 100}  # extra wait before the swing that follows the Nth
 KO_FALL_MAX_FRAMES = 110
 # Walk (ticket 03). Each scenario holds the direction this long; the walk must cover all but
 # the entry frame at the measured speed. The engine keeps the fighters at most 256 px apart
@@ -157,6 +162,21 @@ AIR_TIMING_CASES = (
 AIR_TIMING_SPEC = {name: (kind, direction, button, mode) for name, kind, direction, button, mode in AIR_TIMING_CASES}
 AIR_LAND_STATE = 0x017
 AIR_LAND_ACTION = 0x006
+
+# Standing, crouching and air hit reactions (Basic Combat 07).
+# Each entry maps base scenario name -> (allowed_states, expected_actions, next_state, min_pushback_px, air_land_actions).
+HIT_REACTION_SPECS = {
+    "hit": (frozenset({0x0E2, 0x0E8}), frozenset({0x182, 0x188}), 0x000, 20.0, ()),
+    "hit-light": (frozenset({0x0E0, 0x0E6}), frozenset({0x180, 0x186}), 0x000, 10.0, ()),
+    "hit-from-air": (frozenset({0x0F0}), frozenset({0x190}), 0x000, 10.0, ()),
+    "hit-crouch": (frozenset({0x0EE}), frozenset({0x18E}), 0x005, 20.0, ()),
+    "hit-crouch-light": (frozenset({0x0EC}), frozenset({0x18C}), 0x005, 10.0, ()),
+    "hit-air": (frozenset({0x122}), frozenset({0x216}), 0x000, 25.0, (0x217,)),
+    "hit-hop-air": (frozenset({0x123}), frozenset({0x218}), 0x000, 25.0, (0x219,)),
+}
+HIT_EXIT_FORBIDDEN_D8 = 0x08000001  # +$D8 bit 3 (hitstop active) | +$DB bit 0 (hitstun lock)
+HIT_EXIT_FORBIDDEN_OBJ = 0x00000200  # +$0E bit 1 (step freeze)
+AIR_HIT_LAND_FRAMES = 3
 
 
 @dataclass(frozen=True)
@@ -1187,8 +1207,130 @@ def assess_normal(name, trace, targets, defences, rears):
     return Result("PASS", f"${state:03X}/${target.action:03X} steps {groups}, {contact}")
 
 
+def hit_reaction_scenario(name):
+    """Return base hit-reaction scenario key if `name` is a Basic Combat 07 hit scenario, else None."""
+    base = name[:-3] if name.endswith("-p2") else name
+    return base if base in HIT_REACTION_SPECS else None
+
+
+def hit_reaction_inputs(base, side_name, fighter):
+    """Build deterministic opponent-stimulus inputs for one standing, crouching or air hit scenario."""
+    ko_side = KO_SIDES[side_name]
+    self_prefix = "p2" if side_name == "P2" else ""
+    opp_prefix = "" if side_name == "P2" else "p2"
+    opp_walk = ko_side.opponent_walk_btn
+    approach = fighter.opponent_approach_frames + ko_side.approach_extra
+    self_down = f"{self_prefix}down"
+    self_up = f"{self_prefix}up"
+    self_a = f"{self_prefix}a"
+    opp_down = f"{opp_prefix}down"
+    opp_up = f"{opp_prefix}up"
+    opp_a = f"{opp_prefix}a"
+    opp_b = f"{opp_prefix}b"
+    opp_c = f"{opp_prefix}c"
+    if base == "hit":
+        return ((approach, opp_walk), (1, opp_c))
+    if base == "hit-light":
+        return ((approach + 10, opp_walk), (1, opp_a))
+    if base == "hit-from-air":
+        # Opponent walks into jump-in spacing, jumps forward, and presses C on descent to trigger $0F0.
+        jump_fwd = f"{opp_up}+{opp_walk}"
+        return ((max(1, approach - 12), opp_walk), (4, ""), (8, jump_fwd), (14, ""), (1, opp_c))
+    if base == "hit-crouch":
+        return ((approach + 12, opp_walk), (12, self_down), (1, f"{self_down}+{opp_down}+{opp_c}"), (48, self_down))
+    if base == "hit-crouch-light":
+        return ((approach + 10, opp_walk), (12, self_down), (1, f"{self_down}+{opp_down}+{opp_b}"), (36, self_down))
+    if base == "hit-air":
+        # Push-contact spacing: defender neutral jumps, opponent anti-airs with crouching C (heavy $21) on early rise.
+        return ((approach + 22, opp_walk), (4, ""), (1, self_up), (6, f"{self_up}+{opp_down}+{opp_c}"), (2, ""))
+    if base == "hit-hop-air":
+        # Tap hop (1f up) and press A on the first airborne frame (+6), like the stock early hop aerial: a
+        # button pressed during the prejump would turn the hop into a full jump ($072, hurt kind $05). The
+        # hop aerial's startup/active hurtbox kind is BOX_KIND_HURT_HOP ($07), which stock selects air
+        # hit $123 for. The opponent anti-airs with crouching C pressed on the tap frame, so its active
+        # frames meet the hop aerial during that startup/active window.
+        crouch_c = f"{opp_down}+{opp_c}"
+        return ((approach + 22, opp_walk), (4, ""), (1, f"{self_up}+{crouch_c}"), (3, crouch_c),
+                (2, opp_down), (1, f"{self_a}+{opp_down}"), (6, opp_down))
+    raise ValueError(f"unknown hit reaction scenario: {base}")
+
+
+def hit_reaction_scenarios(fighter):
+    for base in HIT_REACTION_SPECS:
+        for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+            yield Scenario(f"{base}{suffix}", hit_reaction_inputs(base, side_name, fighter))
+
+
+def assess_hit_reaction(name, trace):
+    """Verify standing, crouching or air hit reaction state, hitstun, pushback, next state and P6 flag cleanup."""
+    base = hit_reaction_scenario(name)
+    allowed_states, allowed_actions, next_state, min_pushback_px, air_land_actions = HIT_REACTION_SPECS[base]
+    is_p2 = name.endswith("-p2")
+    push_sign = 1 if is_p2 else -1  # P1 is pushed left (-X); P2 is pushed right (+X).
+    before, *frames = trace
+
+    damage_idx = next((i for i, row in enumerate(frames) if row.hp < before.hp), None)
+    if damage_idx is None:
+        raise ValueError("the opponent's attack caused no damage")
+    loss = before.hp - frames[damage_idx].hp
+
+    entered = [i for i, row in enumerate(frames) if row.state in allowed_states]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames[max(0, damage_idx - 2):]))
+        want = "/".join(f"${s:03X}" for s in sorted(allowed_states))
+        return Result("FAIL", f"hit (-{loss} HP) never entered {want} (states {seen})")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"hit reaction ${frames[entered[0]].state:03X} was interrupted")
+
+    reaction = [frames[i] for i in entered]
+    state = reaction[0].state
+    if any(row.state != state for row in reaction):
+        return Result("FAIL", "reaction switched state mid-hitstun")
+
+    actions_seen = list(dict.fromkeys(row.action for row in reaction))
+    if air_land_actions:
+        if len(actions_seen) != 2 or actions_seen[0] not in allowed_actions or actions_seen[1] not in air_land_actions:
+            got = " -> ".join(f"${a:03X}" for a in actions_seen)
+            return Result("FAIL", f"air hit ${state:03X} played {got}, expected air flip then landing")
+        if max(signed32(row.pos_y) for row in reaction) < ONE_PIXEL:
+            return Result("FAIL", f"air hit ${state:03X} never remained airborne")
+        land_frames = sum(1 for row in reaction if row.action == actions_seen[1])
+        if land_frames != AIR_HIT_LAND_FRAMES:
+            return Result("FAIL", f"air hit landing lasted {land_frames}f, expected {AIR_HIT_LAND_FRAMES}f")
+    else:
+        if len(actions_seen) != 1 or actions_seen[0] not in allowed_actions:
+            got = ", ".join(f"${a:03X}" for a in actions_seen)
+            return Result("FAIL", f"${state:03X} played {got}, expected {[f'${a:03X}' for a in sorted(allowed_actions)]}")
+
+    start_x = frames[max(0, entered[0] - 1)].pos_x
+    end_x = reaction[-1].pos_x
+    pushback_px = push_sign * signed32(end_x - start_x) / 65536
+    if pushback_px < min_pushback_px:
+        return Result("FAIL", f"${state:03X} pushback {pushback_px:.2f} px < {min_pushback_px:.1f} px")
+
+    exit_idx = entered[-1] + 1
+    if exit_idx >= len(frames):
+        return Result("FAIL", f"${state:03X} did not finish inside the probe")
+    after = frames[exit_idx]
+    if after.state != next_state:
+        return Result("FAIL", f"${state:03X} exited to ${after.state:03X}, expected ${next_state:03X}")
+    if after.flags_d8 & HIT_EXIT_FORBIDDEN_D8 or after.object_flags & HIT_EXIT_FORBIDDEN_OBJ:
+        return Result("FAIL", f"${state:03X} left hitstop/lock flags set on exit "
+                              f"(d8=${after.flags_d8:08X}, obj=${after.object_flags:08X})")
+    if frames[-1].state_action:
+        return Result("FAIL", "fighter still out of Standing Idle at the recovery deadline")
+    if frames[-1].flags_d8 & HIT_EXIT_FORBIDDEN_D8 or frames[-1].object_flags & HIT_EXIT_FORBIDDEN_OBJ:
+        return Result("FAIL", "hitstop/lock flags remained set at recovery deadline")
+
+    act_label = "->".join(f"${a:03X}" for a in actions_seen)
+    return Result("PASS", f"${state:03X}/{act_label} ({len(reaction)}f, push {pushback_px:.1f} px, "
+                          f"-{loss} HP) -> ${next_state:03X}")
+
+
 def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, jump=None, mugen_run=None):
     """Classify one incident from its idle baseline through the released-input window."""
+    if hit_reaction_scenario(name):
+        return assess_hit_reaction(name, trace)
     if name.partition("-")[0] in WALK_STATES:
         return assess_walk(name, trace, walk_speed)
     if name.partition("-")[0] == "run":
@@ -1303,7 +1445,7 @@ def scenarios(fighter, *, mugen_run=None):
         Scenario("roll", ((1, "a+b"),)),
         *normal_scenarios(fighter),
         *aerial_normal_scenarios(fighter),
-        Scenario("hit", ((fighter.opponent_approach_frames, "p2left"), (1, "p2c"))),
+        *hit_reaction_scenarios(fighter),
         Scenario("ko-p1", ()),
         Scenario("ko-p2", ()),
     )
@@ -1349,8 +1491,27 @@ def match_setup(script, *, side="P1"):
     return "".join(lines)
 
 
+def ko_swing_lines(tick, ko_side):
+    """Ten standing-C swings that end one fighter's 112 HP bar; return (lines, tick of the lethal swing).
+
+    With uniform KOF 2003 defence ($11) and real heavy pushback (~63 px), stock Ash's standing C deals
+    11-13 HP per hit, so ten hits end the bar for all three fighters on both sides. The walk-in is long
+    enough to close the pushback even against the corner, so no swing whiffs. KOF 2003 also fills a stun
+    gauge with every hit and, once it is full, the defender stops reacting (the dizzy state, Basic Combat
+    08), so the opponent pauses after the 3rd, 6th and 8th swings to let it drain.
+    """
+    lines = []
+    for hit_num in range(KO_HITS):
+        lines.append(f"{tick}-{tick} {ko_side.opponent_attack_btn}\n")
+        if hit_num < KO_HITS - 1:
+            tick += KO_HIT_PERIOD - KO_WALK_IN_FRAMES + KO_STUN_DRAIN_FRAMES.get(hit_num + 1, 0)
+            lines.append(f"{tick}-{tick + KO_WALK_IN_FRAMES - 1} {ko_side.opponent_walk_btn}\n")
+            tick += KO_WALK_IN_FRAMES
+    return lines, tick
+
+
 def build_ko_input_script(setup, fighter, side_name, *, include_control_probe=True):
-    """Build a 9-hit standing-C KO input script for `fighter` on `side_name` and return (text, end_frame)."""
+    """Build a standing-C KO input script for `fighter` on `side_name` and return (text, end_frame)."""
     config = FIGHTERS[fighter]
     ko_side = KO_SIDES[side_name]
     lines = [setup]
@@ -1358,13 +1519,8 @@ def build_ko_input_script(setup, fighter, side_name, *, include_control_probe=Tr
     approach = config.opponent_approach_frames + ko_side.approach_extra
     lines.append(f"{tick}-{tick + approach - 1} {ko_side.opponent_walk_btn}\n")
     tick += approach
-    # 9 standing C hits from stock Ash reduce 112 HP to 0 cleanly without hitting the incoming partner.
-    for hit_num in range(9):
-        lines.append(f"{tick}-{tick} {ko_side.opponent_attack_btn}\n")
-        if hit_num < 8:
-            tick += 50
-            lines.append(f"{tick}-{tick + 5} {ko_side.opponent_walk_btn}\n")
-            tick += 6
+    swings, tick = ko_swing_lines(tick, ko_side)
+    lines.extend(swings)
     if include_control_probe:
         # Hold down across the KO-replacement landing so the incoming teammate obeys on frame 21, then release.
         ctrl_start = tick + 65
@@ -1374,6 +1530,29 @@ def build_ko_input_script(setup, fighter, side_name, *, include_control_probe=Tr
     else:
         end_frame = tick + 180
     return "".join(lines), end_frame
+
+
+def build_team_wipe_input_script(setup, lead, side_name="P1"):
+    """Build a script in which standing C ends all three fighters of `side_name`, led by `lead`.
+
+    Each fighter takes the KO script's ten swings; after the lethal one the opponent waits out the fall
+    and the teammate's entry, then walks back in. Returns (text, end_frame).
+    """
+    ko_side = KO_SIDES[side_name]
+    lines = [setup]
+    tick = START
+    approach = FIGHTERS[lead].opponent_approach_frames + ko_side.approach_extra
+    lines.append(f"{tick}-{tick + approach - 1} {ko_side.opponent_walk_btn}\n")
+    tick += approach
+    for number in range(3):
+        swings, tick = ko_swing_lines(tick, ko_side)
+        lines.extend(swings)
+        if number < 2:
+            tick += KO_REPLACEMENT_FRAMES
+            lines.append(f"{tick}-{tick + KO_WALK_IN_FRAMES - 1} {ko_side.opponent_walk_btn}\n")
+            tick += KO_WALK_IN_FRAMES
+    # The longest final K.O. scream (Dhalsim's, ~103 frames) starts up to 35 frames after the last swing.
+    return "".join(lines), tick + 200
 
 
 def replay_ko(fighter, side_name, setup, candidate, output):

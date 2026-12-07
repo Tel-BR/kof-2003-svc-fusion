@@ -153,7 +153,9 @@ def test_slot_rows_follow_the_match_install_layout():
                     assert row[index] == damage[index] + STOCK_NORMALS.damage_offsets[index]
                 else:
                     assert row[index] == STOCK_NORMALS.properties[address][index]
-        assert all(entries[f'small action table {number}'] == bytes(4) for number in range(len(tables.SMALL_TABLES)))
+        assert entries['small action table 0'] == STOCK_NORMALS.small_defence
+        assert entries['small action table 1'] == STOCK_NORMALS.small_guard
+        assert all(entries[f'small action table {number}'] == bytes(4) for number in range(2, len(tables.SMALL_TABLES)))
         close = normals.svc_close_thresholds(program, table)
         assert entries['pair matrix row'] == close * match.ID_COUNT
         for fighter in normals.ORIGINAL_IDS:

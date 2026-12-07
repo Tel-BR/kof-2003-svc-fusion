@@ -95,6 +95,7 @@ KOF_MAX_HP = 0x70
 # relocate_action_tables.TABLES, by original address.
 REACTION, DAMAGE, ALT_DAMAGE = 0x706A2, 0x70FE2, 0x71922
 KOF_DEFENCE_TABLE = tables.SMALL_TABLES[0][0]
+KOF_GUARD_TABLE = tables.SMALL_TABLES[1][0]
 STOCK_FIGHTER_IDS = compiler.STOCK_FIGHTER_IDS
 ORIGINAL_IDS = range(0x25)
 ID_COUNT = 64
@@ -195,6 +196,8 @@ class StockNormals:
     wide: Mapping[int, int]                          # attack index -> wide table byte
     defence: int                                     # stock +$2D
     thresholds: Mapping[int, bytes]                  # stock attacker -> its A, B, C, D row
+    small_defence: bytes = bytes((0x11, 0x27, 0x01, 0x23))  # SMALL_TABLES[0] ($77A22): +$2D,+$2F,+$39,+$38
+    small_guard: bytes = bytes((0x0C, 0x01, 0x10, 0x05))    # SMALL_TABLES[1] ($77AB6): +$2E,+$37,+$36,+$35
 
 
 def _active_slots(step: dict, boxes: Dict[int, bytes]) -> set:
@@ -264,8 +267,17 @@ def stock_normals(program: bytes) -> StockNormals:
     wide = {index: _mode((program[tables.WIDE_TABLE + tables.WIDE_ROW_SIZE * fighter + index]
                               for fighter in STOCK_FIGHTER_IDS), f'wide table index {index}')
             for index in indices}
-    defence = _mode((program[KOF_DEFENCE_TABLE + 4 * fighter] for fighter in STOCK_FIGHTER_IDS),
-                        'stock defence')
+    small_defence = bytes(
+        _mode((program[KOF_DEFENCE_TABLE + 4 * fighter + pos] for fighter in STOCK_FIGHTER_IDS),
+              f'stock SMALL_TABLES[0] byte {pos}')
+        for pos in range(4)
+    )
+    small_guard = bytes(
+        _mode((program[KOF_GUARD_TABLE + 4 * fighter + pos] for fighter in STOCK_FIGHTER_IDS),
+              f'stock SMALL_TABLES[1] byte {pos}')
+        for pos in range(4)
+    )
+    defence = small_defence[0]
     thresholds = {}
     for fighter in ORIGINAL_IDS:
         base = tables.MATRIX + fighter * tables.OLD_MATRIX_STRIDE
@@ -273,7 +285,8 @@ def stock_normals(program: bytes) -> StockNormals:
         if len(rows) != 1:
             raise ValueError(f'stock fighter ${fighter:02X} close distances vary by opponent')
         thresholds[fighter] = rows.pop()
-    return StockNormals(profiles, properties, offsets, wide, defence, thresholds)
+    return StockNormals(profiles, properties, offsets, wide, defence, thresholds,
+                        small_defence=small_defence, small_guard=small_guard)
 
 
 # --- the slot's rows ----------------------------------------------------------------------
@@ -356,8 +369,8 @@ def compile_aerial_normal_actions(fighter, stock_jump: compiler.StockJump, stock
 def slot_rows(svc_program: bytes, table: int, stock: StockNormals) -> bytes:
     """The slot's rows resource, in match_install._action_entries order.
 
-    Only the normals' attack indices are filled; the defence bytes, which only matter when the
-    imported fighter is hit, stay zero until its reactions are adapted.
+    Fills the normals' attack indices and the uniform KOF 2003 defence/guard bytes
+    (SMALL_TABLES[0..1], Basic Combat 07); SMALL_TABLES[2..5] remain zero.
     """
     damage = {row.index: row.kof_damage for row in damage_table(svc_program, table, stock)}
     out = bytearray()
@@ -371,7 +384,7 @@ def slot_rows(svc_program: bytes, table: int, stock: StockNormals) -> bytes:
             else:
                 row[index] = stock.properties[address][index]
         out += row
-    out += bytes(4 * len(tables.SMALL_TABLES))
+    out += stock.small_defence + stock.small_guard + bytes(4 * (len(tables.SMALL_TABLES) - 2))
     wide = bytearray(tables.WIDE_ROW_SIZE)
     for index in damage:
         wide[index] = stock.wide[index]

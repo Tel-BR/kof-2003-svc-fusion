@@ -12,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
 
+import hit_reactions as hits  # noqa: E402
 import kof_compiler as compiler  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
@@ -125,6 +126,23 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
             expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
             assert [svc.word(rom, site + 2 * i) for i in range(len(expected))] == expected
             engine.add(anim)
+    # Verify the shared SVC reaction animation table ($0AF4C0) and its ground/air request sites.
+    rx_table = hits.SVC_REACTION_ANIM_TABLE
+    assert svc.word(rom, hits.SVC_REACTION_TABLE_LOAD) == 0x41F9
+    assert svc.long(rom, hits.SVC_REACTION_TABLE_LOAD + 2) == rx_table
+    assert [svc.word(rom, hits.SVC_GROUND_HIT_SITE + 2 * i) for i in range(2)] == [0x3950, displacement]
+    for rx, anim in hits.SVC_GROUND_RX_ANIMS.items():
+        off = svc.word(rom, rx_table + 2 * rx)
+        assert svc.word(rom, rx_table + off) == anim
+        engine.add(anim)
+    for index, site in enumerate(hits.SVC_AIR_HIT_SITES):
+        offset = 2 * index
+        expected = [0x3950, displacement] if index == 0 else [0x3968, offset, displacement]
+        assert [svc.word(rom, site + 2 * i) for i in range(len(expected))] == expected
+    for rx, seq in hits.SVC_AIR_RX_ANIMS.items():
+        off = svc.word(rom, rx_table + 2 * rx)
+        assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(3)) == seq
+        engine.update(seq)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

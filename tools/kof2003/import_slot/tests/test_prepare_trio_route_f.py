@@ -53,13 +53,16 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 13, 272)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 22, 452)
         descriptor = struct.Struct('<HBBB3xIII')
-        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(13)] == [
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(22)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
             (4, 0x30, 0), (5, 0x31, 0), (6, 0x32, 0),
             (7, 0x30, 0), (8, 0x30, 0), (9, 0x31, 0), (10, 0x31, 0), (11, 0x32, 0), (12, 0x32, 0),
             (13, 0x31, 1),
+            (14, 0x30, 0), (15, 0x30, 0), (16, 0x30, 0),
+            (17, 0x31, 0), (18, 0x31, 0), (19, 0x31, 0),
+            (20, 0x32, 0), (21, 0x32, 0), (22, 0x32, 0),
         ]
         # Dhalsim's stretch effect is read past V1, from the second donor V ROM.
         _, _, _, _, _, stretch_offset, stretch_length = descriptor.unpack_from(pack, 12 + 20 * 12)
@@ -88,6 +91,8 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert int.from_bytes(out_pd[match.VOICE_DISPATCH_CAP:match.VOICE_DISPATCH_CAP + 2], 'big') == 0x003F
         ko_words = {0x30: 0xE004, 0x31: 0xE005, 0x32: 0xE006}
         attack_words = {0x30: (0xE007, 0xE008), 0x31: (0xE009, 0xE00A), 0x32: (0xE00B, 0xE00C)}
+        hit_words = {0x30: (0xE00E, 0xE00F, 0xE010), 0x31: (0xE011, 0xE012, 0xE013),
+                     0x32: (0xE014, 0xE015, 0xE016)}
         for row in range(match.VOICE_SLOTS):
             expected_dst = match.VOICE_TABLE_DEST + row * 2 * match.ID_COUNT
             assert int.from_bytes(out_pd[match.VOICE_POINTER_TABLE + 4 * row:match.VOICE_POINTER_TABLE + 4 * row + 4], 'big') == expected_dst
@@ -96,9 +101,13 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
             for slot, word in ko_words.items():
                 got = int.from_bytes(out_pd[expected_dst + 2 * slot:expected_dst + 2 * slot + 2], 'big')
                 light, heavy = attack_words[slot]
+                hit_light, hit_heavy, hit_hard = hit_words[slot]
                 assert got == {match.VOICE_SLOT_KO: word, match.VOICE_SLOT_KO_ALT: word,
                                match.VOICE_SLOT_ATTACK_LIGHT: light,
-                               match.VOICE_SLOT_ATTACK_HEAVY: heavy}.get(row, 0)
+                               match.VOICE_SLOT_ATTACK_HEAVY: heavy,
+                               match.VOICE_SLOT_HIT_LIGHT: hit_light,
+                               match.VOICE_SLOT_HIT_HEAVY: hit_heavy,
+                               match.VOICE_SLOT_HIT_HARD: hit_hard}.get(row, 0)
 
 
 def test_prepare_rejects_output_outside_private(tmp_path):

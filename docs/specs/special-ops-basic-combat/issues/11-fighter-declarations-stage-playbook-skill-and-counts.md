@@ -36,3 +36,11 @@ _PT-BR:_
 - _[ ] A Skill da etapa usa revelação progressiva e links clicáveis `file://`._
 - _[ ] O registro central de contagens traz T/E/R/I do Combate Básico por lutador e do trabalho compartilhado, somados das resoluções dos tickets._
 - _[ ] O mapa do trio Operações Especiais marca a etapa como concluída, com links para o roteiro, a skill e o registro._
+
+## Comments
+
+### 2026-12-06 — Hit-reaction facts for the declarations (from ticket 07)
+
+Evidence for the Fighter Declarations lives in ticket 07's Resolution: reaction states `$0E0`, `$0E2`, `$0E6`, `$0E8`, `$0EC`, `$0EE`, `$0F0`, `$122`, `$123` (hit-hop air) per fighter, the SVC animation ids behind them, the three Route F hit voices per fighter (`sample_id` 14..22: light `$3102`, heavy `$3103`, hard `$3104`) and `$0FE` left guarded for ticket 08. Findings to carry into the playbook: the stun gauge fills after about 7 rapid hits and stops reactions until ticket 08's dizzy state exists; SVC animation `$134` is a candidate for a future Emergency Evasion; the SVC air flip lasts about six frames longer than the KOF 2003 air reaction (measured `50f` vs `44f` on Guile, see ticket 07's clips telemetry).
+
+_PT-BR: A evidência para as Declarações dos Lutadores está na Resolução do ticket 07: estados de reação `$0E0`, `$0E2`, `$0E6`, `$0E8`, `$0EC`, `$0EE`, `$0F0`, `$122`, `$123` (golpe no ar durante hop) por lutador, as animações do SVC por trás deles, as três vozes de apanhar da Rota F por lutador (`sample_id` 14..22: leve `$3102`, forte `$3103`, duro `$3104`) e o `$0FE` deixado guardado para o ticket 08. Achados para o roteiro: a barra de tontura enche após cerca de 7 golpes seguidos e interrompe as reações até o estado tonto do ticket 08 existir; a animação `$134` do SVC é candidata a uma futura Esquiva de Emergência; o salto mortal aéreo do SVC dura cerca de seis quadros a mais que a reação aérea do KOF 2003 (medido `50q` contra `44q` no Guile, veja a telemetria dos clipes no ticket 07)._

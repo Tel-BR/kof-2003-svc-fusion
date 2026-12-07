@@ -107,6 +107,9 @@ VOICE_TABLE_DEST = 0x0BA300                  # 16 x 64 words (0x800 bytes), afte
 # $7100/$7101 (light/heavy normals) play swing $3014, then row 0/1 ($3100/$3101) for the fighter ($018E6E).
 VOICE_SLOT_ATTACK_LIGHT = 0                  # $3100: light attack voice, after the $7100 swing
 VOICE_SLOT_ATTACK_HEAVY = 1                  # $3101: heavy attack voice, after the $7101 swing
+VOICE_SLOT_HIT_LIGHT = 2                     # $3102: light hit-reaction voice ($3004 -> $018B2A)
+VOICE_SLOT_HIT_HEAVY = 3                     # $3103: heavy hit-reaction / DOWN voice ($3005 -> $018B72)
+VOICE_SLOT_HIT_HARD = 4                      # $3104: hard / launch hit-reaction voice ($3006 -> $018BBA)
 VOICE_SLOT_KO = 6                            # $3106: round-ending final K.O. scream ($0194E8/$019528)
 VOICE_SLOT_KO_ALT = 15                       # $310F: round-ending final K.O. scream on state $0DD
 
