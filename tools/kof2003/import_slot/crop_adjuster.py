@@ -73,7 +73,7 @@ MODES = [
 
 # Width of the right-hand panel: the crop tabs keep it narrow, the Colors tab gives the
 # controls room and leaves the rest of the window to the sprite.
-CROP_PANEL_WIDTH = 380
+CROP_PANEL_WIDTH = 410
 COLOR_PANEL_WIDTH = 470
 
 # Dark theme: three surface levels, one accent. Text on every surface is at least 4.5:1.
@@ -102,6 +102,15 @@ PORTRAIT_CROPS = {
     "victory": ("victory_crop_x", 112, 128, "Retrato grande"),
     "order": ("order_crop_x", 32, 112, "Retrato de ordem"),
 }
+
+
+def sprite_rgba(image, rgb_flat):
+    """A palette sprite in the colors of ``rgb_flat`` with index 0 transparent, as the game draws it."""
+    colored = image.copy()
+    colored.putpalette(list(rgb_flat) + [0] * (768 - len(rgb_flat)))
+    rgba = colored.convert("RGBA")
+    rgba.putalpha(Image.frombytes("L", image.size, bytes(255 if value else 0 for value in image.tobytes())))
+    return rgba
 
 
 def styled_scale(parent, color, **options):
@@ -319,7 +328,7 @@ class CropAdjusterApp(tk.Tk):
         self.info_label.pack(fill=tk.X, pady=(0, 10))
         self.bg_bar = tk.Frame(self.crop_panel, bg=BG_PANEL)
         self.bg_bar.pack(fill=tk.X, pady=(0, 8))
-        self.bg_label = tk.Label(self.bg_bar, text="Fundo (todos os cortes)", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI)
+        self.bg_label = tk.Label(self.bg_bar, text="Fundo", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI)
         self.bg_buttons = []
         for slot in (0, 1):
             button = tk.Button(
@@ -332,7 +341,7 @@ class CropAdjusterApp(tk.Tk):
             self.bg_bar, text="Padrão", command=self.reset_background, bg=BG_RAISED, fg=FG_TEXT,
             font=("Segoe UI", 9), relief=tk.FLAT, bd=0, padx=10, pady=5, cursor="hand2",
         )
-        self.preview_canvas = tk.Canvas(self.crop_panel, bg=CANVAS_BG, width=340, height=330, highlightthickness=0)
+        self.preview_canvas = tk.Canvas(self.crop_panel, bg=CANVAS_BG, width=376, height=330, highlightthickness=0)
         self.preview_canvas.pack(pady=6)
         self.help_lbl = tk.Label(
             self.crop_panel,
@@ -717,20 +726,11 @@ class CropAdjusterApp(tk.Tk):
         return self.backgrounds.colors(fighter_key, kind, self.team_rgb(fighter_key))
 
     def set_background(self, slot: int, color, kind: str | None = None):
-        """Choose a background color ('#RRGGBB' or an RGB tuple) for one slot of the open crop.
-
-        The crops share their backgrounds: the head cell takes the portraits' top color, and the large
-        and order portraits share top and bottom, so a change shows in every preview at once.
-        """
+        """Choose a background color ('#RRGGBB' or an RGB tuple) for one slot of a crop (the open one by default)."""
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         kind = kind or self.crop_kind
         rgb = crop_backgrounds.from_hex(color) if isinstance(color, str) else tuple(color)
-        team = self.team_rgb(fighter_key)
-        targets = [("victory", slot), ("order", slot)] if kind != "head" else [("head", 0), ("victory", 0), ("order", 0)]
-        if kind != "head" and slot == 0:
-            targets.append(("head", 0))
-        for target_kind, target_slot in targets:
-            self.backgrounds.set(fighter_key, target_kind, target_slot, rgb, team)
+        self.backgrounds.set(fighter_key, kind, slot, rgb, self.team_rgb(fighter_key))
         self.refresh_display()
 
     def ask_color(self, initial_hex: str, title: str):
@@ -746,8 +746,7 @@ class CropAdjusterApp(tk.Tk):
 
     def reset_background(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
-        for kind in crop_backgrounds.SLOTS:
-            self.backgrounds.reset(fighter_key, kind)
+        self.backgrounds.reset(fighter_key, self.crop_kind)
         self.refresh_display()
 
     def refresh_background_bar(self):
@@ -1267,10 +1266,8 @@ class CropAdjusterApp(tk.Tk):
         palettes = self.cached_palettes[fighter_key]["victory_rgb"]
         comp = Image.new("RGBA", size, (0, 0, 0, 0))
         for layer, palette, origin in zip(layers, palettes, (0, profile["victory_dx"])):
-            cropped = _aligned_crop(layer, origin, crop_x, size).copy()
-            cropped.putpalette(palette + [0] * (768 - len(palette)))
-            rgba = cropped.convert("RGBA")
-            comp.paste(rgba, (0, 0), rgba)
+            rgba = sprite_rgba(_aligned_crop(layer, origin, crop_x, size), palette)
+            comp.alpha_composite(rgba)
         if background is not None:
             comp = Image.alpha_composite(crop_backgrounds.gradient(*background, size), comp)
         return comp
@@ -1287,16 +1284,13 @@ class CropAdjusterApp(tk.Tk):
                 text=f"{name}: X={profile[key]} ({w}×{h} px)\n{other_name}: X={profile[other_key]} ({other_w}×{other_h} px)"
             )
 
-        # Left: the full sprite with the crop rectangle(s)
+        # Left: the full sprite with the crop rectangle(s), as large as the canvas allows
         self.source_canvas.delete("all")
-        scale = 3
         if kind == "head":
-            idle = self.cached_idle[fighter_key].copy()
-            rgb_flat = self.cached_palettes[fighter_key]["grid_rgb"]
-            full_rgb = rgb_flat + [0] * (768 - len(rgb_flat))
-            idle.putpalette(full_rgb)
-
-            disp = idle.convert("RGBA").resize((idle.width * scale, idle.height * scale), Image.NEAREST)
+            idle = self.cached_idle[fighter_key]
+            scale = self.crop_scale(idle.width, idle.height, 3)
+            sprite = sprite_rgba(idle, self.cached_palettes[fighter_key]["grid_rgb"])
+            disp = sprite.resize((idle.width * scale, idle.height * scale), Image.NEAREST)
             self._src_photo = ImageTk.PhotoImage(disp, master=self)
             head_bg = crop_backgrounds.to_hex(self.background_colors(fighter_key, "head")[0])
             self.source_canvas.create_rectangle(20, 20, 20 + disp.width, 20 + disp.height, fill=head_bg, outline="")
@@ -1312,26 +1306,23 @@ class CropAdjusterApp(tk.Tk):
             dx = profile["victory_dx"]
             total_w = max(v_layers[0].width, v_layers[1].width + dx)
             total_h = max(v_layers[0].height, v_layers[1].height)
+            scale = self.crop_scale(total_w, total_h, 2)
 
             pals = self.cached_palettes[fighter_key]["victory_rgb"]
             comp = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-            for l_idx, (layer, ox) in enumerate(zip(v_layers, (0, dx))):
-                l_img = layer.copy()
-                l_rgb = pals[l_idx] + [0] * (768 - len(pals[l_idx]))
-                l_img.putpalette(l_rgb)
-                rgba = l_img.convert("RGBA")
-                comp.paste(rgba, (ox, 0), rgba)
+            for layer, palette, ox in zip(v_layers, pals, (0, dx)):
+                comp.alpha_composite(sprite_rgba(layer, palette), (ox, 0))
 
-            disp = comp.resize((comp.width * 2, comp.height * 2), Image.NEAREST)
+            disp = comp.resize((comp.width * scale, comp.height * scale), Image.NEAREST)
             self._src_photo = ImageTk.PhotoImage(disp, master=self)
             other = "order" if kind == "victory" else "victory"
             self._stage_backgrounds = []
             for drawn in (other, kind):
                 key, w, h, _name = PORTRAIT_CROPS[drawn]
                 top, bottom = self.background_colors(fighter_key, drawn)
-                photo = ImageTk.PhotoImage(crop_backgrounds.gradient(top, bottom, (w * 2, h * 2)), master=self)
+                photo = ImageTk.PhotoImage(crop_backgrounds.gradient(top, bottom, (w * scale, h * scale)), master=self)
                 self._stage_backgrounds.append(photo)
-                self.source_canvas.create_image(20 + profile[key] * 2, 20, anchor=tk.NW, image=photo)
+                self.source_canvas.create_image(20 + profile[key] * scale, 20, anchor=tk.NW, image=photo)
             self.source_canvas.create_image(20, 20, anchor=tk.NW, image=self._src_photo)
 
             # Both crops on the one sprite: the idle one dashed underneath, the one being moved on top.
@@ -1340,8 +1331,8 @@ class CropAdjusterApp(tk.Tk):
                 active = drawn == kind
                 color = CROP_ACTIVE if active else CROP_IDLE
                 crop_x = profile[key]
-                bx0, by0 = 20 + crop_x * 2, 20
-                bx1, by1 = bx0 + w * 2, by0 + h * 2
+                bx0, by0 = 20 + crop_x * scale, 20
+                bx1, by1 = bx0 + w * scale, by0 + h * scale
                 style = {} if active else {"dash": (5, 4)}
                 self.source_canvas.create_rectangle(bx0, by0, bx1, by1, outline=color, width=2 if active else 1, **style)
                 self.source_canvas.create_text(
@@ -1349,48 +1340,60 @@ class CropAdjusterApp(tk.Tk):
                     fill=color, anchor=tk.W, font=("Segoe UI", 9, "bold"),
                 )
 
-        # Right: live preview
+        # Right: live preview, enlarged and at the real size
         self.preview_canvas.delete("all")
         if kind == "head":
             x, y, w, h = profile["head_crop"]
             crop = self.cached_idle[fighter_key].crop((x, y, x + w, y + h))
             raw_pal = self.cached_palettes[fighter_key]["grid_raw"]
             head_rgb = self.background_colors(fighter_key, "head")[0]
-            themed = replace(theme, primary_color=rgb_to_neogeo(*head_rgb))  # the cell's background is the team color
+            themed = replace(theme, primary_color=rgb_to_neogeo(*head_rgb))  # the cell's background is the chosen color
             styled_cell, new_pal_bytes = style_grid_cell(crop, raw_pal, themed)
 
             words = [int.from_bytes(new_pal_bytes[i:i + 2], "big") for i in range(0, 32, 2)]
             preview_rgb = []
-            for w in words:
-                preview_rgb.extend(neogeo_to_rgb(w))
+            for word in words:
+                preview_rgb.extend(neogeo_to_rgb(word))
             preview_rgb += [0] * (768 - len(preview_rgb))
 
             styled_cell.putpalette(preview_rgb)
+            cell = styled_cell.convert("RGBA")
             zoom = 8
-            disp_cell = styled_cell.convert("RGBA").resize((24 * zoom, 16 * zoom), Image.NEAREST)
-            self._cell_photo = ImageTk.PhotoImage(disp_cell, master=self)
+            self._cell_photo = ImageTk.PhotoImage(cell.resize((24 * zoom, 16 * zoom), Image.NEAREST), master=self)
+            self._cell_real = ImageTk.PhotoImage(cell, master=self)
 
-            self.preview_canvas.create_text(170, 30, text="Célula da grade (zoom 8x)", fill=FG_TEXT, font=FONT_BOLD)
-            self.preview_canvas.create_image(170, 110, anchor=tk.CENTER, image=self._cell_photo)
+            self.preview_canvas.create_text(188, 18, text="Célula da grade (ampliada 8x)", fill=FG_TEXT, font=FONT_BOLD)
+            self.preview_canvas.create_image(188, 100, anchor=tk.CENTER, image=self._cell_photo)
+            self.preview_canvas.create_text(188, 190, text="Tamanho real (24×16)", fill=FG_TEXT, font=FONT_BOLD)
+            self.preview_canvas.create_image(188, 222, anchor=tk.CENTER, image=self._cell_real)
             self.preview_canvas.create_text(
-                170, 190, text="Moldura branca, fundo verde KOF\ne contorno branco automático",
+                188, 285, text="Moldura branca, fundo na cor escolhida\ne contorno branco automático",
                 fill=FG_MUTED, justify=tk.CENTER, font=("Segoe UI", 9)
             )
         else:
-            top = 14
-            for drawn, left in (("victory", 14), ("order", 258)):
-                key, w, h, name = PORTRAIT_CROPS[drawn]
-                backdrop = self.background_colors(fighter_key, drawn)
-                image = self.portrait_composite(fighter_key, profile, profile[key], (w, h), backdrop).resize((w * 2, h * 2), Image.NEAREST)
-                photo = ImageTk.PhotoImage(image, master=self)
-                setattr(self, "_port_photo" if drawn == "victory" else "_order_photo", photo)
-                self.preview_canvas.create_image(left, top, anchor=tk.NW, image=photo)
-                if drawn == kind:
-                    self.preview_canvas.create_rectangle(left - 3, top - 3, left + w * 2 + 3, top + h * 2 + 3, outline=CROP_ACTIVE, width=2)
-                self.preview_canvas.create_text(
-                    left + w, top + 256 + 18, text=f"{name}\n{w}×{h}", fill=CROP_ACTIVE if drawn == kind else FG_MUTED,
-                    justify=tk.CENTER, font=("Segoe UI", 9, "bold" if drawn == kind else "normal"),
-                )
+            key, w, h, name = PORTRAIT_CROPS[kind]
+            backdrop = self.background_colors(fighter_key, kind)
+            image = self.portrait_composite(fighter_key, profile, profile[key], (w, h), backdrop)
+            zoom, top = 2, 14
+            self._port_photo = ImageTk.PhotoImage(image.resize((w * zoom, h * zoom), Image.NEAREST), master=self)
+            self._port_real = ImageTk.PhotoImage(image, master=self)
+            left = 8
+            real_left = left + w * zoom + 18
+            self.preview_canvas.create_image(left, top, anchor=tk.NW, image=self._port_photo)
+            self.preview_canvas.create_rectangle(left - 3, top - 3, left + w * zoom + 3, top + h * zoom + 3, outline=CROP_ACTIVE, width=2)
+            self.preview_canvas.create_image(real_left, top, anchor=tk.NW, image=self._port_real)
+            self.preview_canvas.create_text(real_left, top + h + 14, text="tamanho real", fill=FG_MUTED, anchor=tk.W, font=("Segoe UI", 9))
+            self.preview_canvas.create_text(
+                left + w * zoom // 2, top + h * zoom + 22, text=f"{name}  {w}×{h}  (ampliado {zoom}x)",
+                fill=CROP_ACTIVE, font=("Segoe UI", 9, "bold"),
+            )
+
+    def crop_scale(self, width: int, height: int, fallback: int) -> int:
+        """Whole-number zoom that fits a ``width`` x ``height`` sprite in the left canvas; ``fallback`` until it is on screen."""
+        canvas_w, canvas_h = self.source_canvas.winfo_width(), self.source_canvas.winfo_height()
+        if canvas_w <= 1 or canvas_h <= 1:
+            return fallback
+        return max(1, min((canvas_w - 40) // width, (canvas_h - 60) // height, 8))
 
     def refresh_color_edit_view(self):
         """Full refresh for Color Edit mode: renders idle sprite with active palette and updates UI."""
@@ -1412,9 +1415,15 @@ class CropAdjusterApp(tk.Tk):
         return max(1, min(fit, 8))
 
     def on_source_canvas_resized(self, event):
-        if self.current_mode == "color" and (event.width, event.height) != getattr(self, "_canvas_size", None):
-            self._canvas_size = (event.width, event.height)
+        if (event.width, event.height) == getattr(self, "_canvas_size", None):
+            return
+        self._canvas_size = (event.width, event.height)
+        if self.current_mode == "color":
             self.refresh_color_sprite_on_canvas()
+        else:
+            fighter_key = FIGHTERS[self.current_fighter_idx][0]
+            profile = self.profiles[fighter_key]
+            self.refresh_crop_view(fighter_key, profile, get_theme(profile.get("team", "special_ops")))
 
     def refresh_color_sprite_on_canvas(self):
         fighter_key = FIGHTERS[self.current_fighter_idx][0]

@@ -662,30 +662,52 @@ def test_library_dialog_is_a_gallery_of_thumbnails(tmp_path):
         app.destroy()
 
 
-def test_backgrounds_are_shared_between_grid_and_portraits(tmp_path):
+def test_each_crop_keeps_its_own_background_and_reset_only_clears_the_open_one(tmp_path):
     if not PROGRAM.is_file() or not GRAPHICS.is_file():
         pytest.skip("bring your own decrypted SVC ROMs under private/")
+    import crop_backgrounds
     app = open_editor(tmp_path)
     try:
-        app.select_tab("portrait")
-        app.choose_portrait("order")
-        app.set_background(0, "#204060")
-        app.set_background(1, "#802010")
-        colors = {kind: app.background_colors("guile", kind) for kind in ("head", "victory", "order")}
-        assert colors["victory"] == colors["order"]
-        assert colors["head"][0] == colors["order"][0]
         app.select_tab("head")
         app.set_background(0, "#C81E1E")
-        assert app.background_colors("guile", "victory")[0] == app.background_colors("guile", "head")[0]
+        app.select_tab("portrait")
+        app.choose_portrait("victory")
+        app.set_background(0, "#204060")
+        app.choose_portrait("order")
+        app.set_background(1, "#802010")
+        assert app.background_colors("guile", "head")[0] == crop_backgrounds.snap((200, 30, 30))
+        assert app.background_colors("guile", "victory")[0] == crop_backgrounds.snap((32, 64, 96))
+        assert app.background_colors("guile", "order")[0] != app.background_colors("guile", "victory")[0]
         app.reset_background()
-        assert app.background_colors("guile", "order") == crop_backgrounds_defaults(app)
+        assert app.background_colors("guile", "order") == crop_backgrounds.default_colors("order", app.team_rgb("guile"))
+        assert app.background_colors("guile", "victory")[0] == crop_backgrounds.snap((32, 64, 96))
     finally:
         app.destroy()
 
 
-def crop_backgrounds_defaults(app):
-    import crop_backgrounds
-    return crop_backgrounds.default_colors("order", app.team_rgb("guile"))
+def test_sprite_rgba_makes_index_zero_transparent_in_every_layer():
+    from crop_adjuster import sprite_rgba
+    sprite = Image.frombytes("P", (3, 1), bytes((0, 1, 2)))
+    rgba = sprite_rgba(sprite, [9, 9, 9, 10, 20, 30, 40, 50, 60])
+    assert rgba.getpixel((0, 0))[3] == 0
+    assert rgba.getpixel((1, 0)) == (10, 20, 30, 255)
+    assert rgba.getpixel((2, 0)) == (40, 50, 60, 255)
+
+
+def test_chosen_background_shows_behind_the_sprite_and_both_victory_layers_are_drawn(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        profile = app.profiles["guile"]
+        app.set_background(0, "#FF0000", kind="victory")
+        app.set_background(1, "#FF0000", kind="victory")
+        image = app.portrait_composite("guile", profile, profile["victory_crop_x"], (112, 128), app.background_colors("guile", "victory"))
+        assert image.getpixel((0, 0))[:3] != (0, 0, 0)  # the gradient, not an opaque layer, is at the corner
+        bare = app.portrait_composite("guile", profile, profile["victory_crop_x"], (112, 128))
+        assert bare.getbbox() is not None and bare.getpixel((0, 0))[3] == 0  # no backdrop: the corner is empty
+    finally:
+        app.destroy()
 
 
 def test_shift_click_selects_the_range_and_ctrl_shift_adds_it(tmp_path):
