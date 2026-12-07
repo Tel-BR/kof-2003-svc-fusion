@@ -93,6 +93,7 @@ FONT_UI = ("Segoe UI", 10)
 FONT_BOLD = ("Segoe UI", 10, "bold")
 FONT_TAB = ("Segoe UI", 11, "bold")
 FONT_MONO = ("Consolas", 11, "bold")
+VARIANT_THUMB = (84, 84)  # largest size of a palette thumbnail in the Colors tab
 
 # Both portrait crops come from the same victory illustration: (profile key, width, height, name).
 PORTRAIT_CROPS = {
@@ -370,77 +371,43 @@ class CropAdjusterApp(tk.Tk):
 
     def build_color_edit_panel(self):
         """Construct the dedicated Color Edit controls inside self.color_panel."""
-        # Top title & variant selector
-        v_frame = tk.Frame(self.color_panel, bg=BG_PANEL)
-        v_frame.pack(fill=tk.X, pady=(0, 8))
-
-        tk.Label(v_frame, text="Paleta em edição:", fg=FG_TEXT, bg=BG_PANEL, font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 4))
-
-        var_subframe = tk.Frame(v_frame, bg=BG_PANEL)
-        var_subframe.pack(fill=tk.X)
-
+        # The four palettes as thumbnails of the Standing Idle: a click opens that palette.
         self.color_variant_var = tk.StringVar(master=self, value="C")
-        for v_code, v_title in [("A", "A (SVC)"), ("B", "B (SVC)"), ("C", "C (KOF)"), ("D", "D (KOF)")]:
-            rb = tk.Radiobutton(
-                var_subframe,
-                text=v_title,
-                value=v_code,
-                variable=self.color_variant_var,
-                command=self.on_color_variant_changed,
-                bg=BG_PANEL,
-                fg="#FFFFFF",
-                selectcolor=BG_WINDOW,
-                activebackground=BG_PANEL,
-                activeforeground="#F59E0B",
-                font=("Segoe UI", 9, "bold" if v_code in ("C", "D") else "normal"),
-            )
-            rb.pack(side=tk.LEFT, padx=2)
+        tiles = tk.Frame(self.color_panel, bg=BG_PANEL)
+        tiles.pack(fill=tk.X, pady=(0, 10))
+        self.variant_tiles = {}
+        self._tile_photos = {}
+        self._tile_static = {}
+        for column, (code, title) in enumerate((("A", "A  SVC"), ("B", "B  SVC"), ("C", "C  KOF"), ("D", "D  KOF"))):
+            tile = tk.Frame(tiles, bg=BG_RAISED, highlightthickness=2, highlightbackground=BG_PANEL, cursor="hand2", padx=4, pady=4)
+            tile.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column < 3 else 0)
+            tiles.columnconfigure(column, weight=1, uniform="tile")
+            picture = tk.Label(tile, bg=BG_RAISED, bd=0)
+            picture.pack()
+            caption = tk.Label(tile, text=title, bg=BG_RAISED, fg=FG_TEXT, font=("Segoe UI", 9, "bold"))
+            caption.pack(pady=(2, 0))
+            for widget in (tile, picture, caption):
+                widget.bind("<Button-1>", lambda e, v=code: self.open_variant(v))
+            self.variant_tiles[code] = (tile, picture, caption)
 
-        # Quick Copy buttons
-        copy_frame = tk.Frame(self.color_panel, bg=BG_PANEL)
-        copy_frame.pack(fill=tk.X, pady=(0, 8))
-
-        self.btn_copy_a = tk.Button(
-            copy_frame,
-            text="Copiar da paleta A",
-            command=lambda: self.copy_palette_from("A"),
-            bg=BG_RAISED,
-            fg="#FFFFFF",
-            font=("Segoe UI", 8),
-            relief=tk.FLAT,
-            padx=6,
-            pady=2,
-            cursor="hand2",
-        )
-        self.btn_copy_a.pack(side=tk.LEFT, padx=(0, 4))
-
-        self.btn_copy_b = tk.Button(
-            copy_frame,
-            text="Copiar da paleta B",
-            command=lambda: self.copy_palette_from("B"),
-            bg=BG_RAISED,
-            fg="#FFFFFF",
-            font=("Segoe UI", 8),
-            relief=tk.FLAT,
-            padx=6,
-            pady=2,
-            cursor="hand2",
-        )
-        self.btn_copy_b.pack(side=tk.LEFT, padx=4)
+        # The library is the main way to bring a saved palette in: a wide, accented button.
         tk.Button(
-            copy_frame, text="Biblioteca de paletas…", command=self.open_palette_library,
-            bg=BG_RAISED, fg=FG_TEXT, font=("Segoe UI", 8),
-            relief=tk.FLAT, padx=6, pady=2, cursor="hand2",
-        ).pack(side=tk.LEFT, padx=4)
+            self.color_panel, text="Biblioteca de paletas…", command=self.open_palette_library,
+            bg=ACCENT, fg=ACCENT_TEXT, activeforeground=ACCENT_TEXT, font=FONT_BOLD, relief=tk.FLAT, bd=0,
+            pady=7, cursor="hand2",
+        ).pack(fill=tk.X, pady=(0, 8))
 
-        # Swatches grid title
-        tk.Label(
-            self.color_panel,
-            text="Cartela de cores (índices 1 a 15):",
-            fg=ACCENT,
-            bg=BG_PANEL,
-            font=("Segoe UI", 9, "bold"),
-        ).pack(anchor=tk.W, pady=(4, 2))
+        # Quick actions on the open palette
+        copy_frame = tk.Frame(self.color_panel, bg=BG_PANEL)
+        copy_frame.pack(fill=tk.X, pady=(0, 10))
+        small = dict(bg=BG_RAISED, fg=FG_TEXT, font=("Segoe UI", 9), relief=tk.FLAT, bd=0, padx=8, pady=4,
+                     cursor="hand2", disabledforeground="#8B909C")
+        self.btn_copy_a = tk.Button(copy_frame, text="Copiar de A", command=lambda: self.copy_palette_from("A"), **small)
+        self.btn_copy_a.pack(side=tk.LEFT, padx=(0, 6))
+        self.btn_copy_b = tk.Button(copy_frame, text="Copiar de B", command=lambda: self.copy_palette_from("B"), **small)
+        self.btn_copy_b.pack(side=tk.LEFT)
+        self.btn_revert_default = tk.Button(copy_frame, text="Reverter ao padrão", command=self.revert_palette_to_default, **small)
+        self.btn_revert_default.pack(side=tk.RIGHT)
 
         # Swatches frame (3 rows of 5)
         self.swatches_frame = tk.Frame(self.color_panel, bg=BG_PANEL, padx=0, pady=4, relief=tk.FLAT)
@@ -903,7 +870,7 @@ class CropAdjusterApp(tk.Tk):
         for scale in (self.scale_r, self.scale_g, self.scale_b):
             scale.config(state=rgb_state)
         custom_state = tk.NORMAL if is_custom else tk.DISABLED
-        for widget in (self.btn_copy_a, self.btn_copy_b, *self.hsb_scales):
+        for widget in (self.btn_copy_a, self.btn_copy_b, self.btn_revert_default, *self.hsb_scales):
             widget.config(state=custom_state)
         pending_state = tk.NORMAL if pending else tk.DISABLED
         self.btn_group_apply.config(state=pending_state)
@@ -952,6 +919,51 @@ class CropAdjusterApp(tk.Tk):
         if group != self.selected_indices and not self.resolve_pending_adjustment("mudar o grupo de cores"):
             return
         self.selected_indices, self.selected_color_idx = group, focus
+        self.refresh_display()
+
+    def open_variant(self, variant: str):
+        """A click on a palette thumbnail."""
+        if variant in ("A", "B", "C", "D"):
+            self.color_variant_var.set(variant)
+            self.on_color_variant_changed()
+
+    def refresh_variant_tiles(self):
+        """Redraw the four thumbnails; A and B never change, so they are drawn once per fighter."""
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        idle = self.cached_idle[fighter_key]
+        for code, (tile, picture, caption) in self.variant_tiles.items():
+            photo = self._tile_static.get((fighter_key, code))
+            if photo is None:
+                image = color_preview(idle, self.active_palettes[fighter_key][code], 1)
+                image.thumbnail(VARIANT_THUMB, Image.Resampling.NEAREST)
+                photo = ImageTk.PhotoImage(image, master=self)
+                if code in ("A", "B"):
+                    self._tile_static[(fighter_key, code)] = photo
+            self._tile_photos[code] = photo
+            picture.config(image=photo)
+            active = code == self.active_color_variant
+            tile.config(highlightbackground=ACCENT if active else BG_PANEL)
+            caption.config(fg=ACCENT if active else FG_TEXT)
+
+    def revert_palette_to_default(self):
+        """C goes back to the SVC's A and D to the SVC's B, after the owner confirms."""
+        variant = self.active_color_variant
+        if variant not in ("C", "D"):
+            return
+        fighter_key = FIGHTERS[self.current_fighter_idx][0]
+        source = "A" if variant == "C" else "B"
+        if not self.resolve_pending_adjustment("reverter a paleta"):
+            return
+        name = self.profiles[fighter_key]["name"]
+        if not messagebox.askyesno(
+            "Reverter paleta",
+            f"Voltar a paleta {variant} de {name} ao padrão, a paleta {source} da SVC?\n\n"
+            f"As edições da paleta {variant} que não foram salvas serão perdidas.",
+            parent=self,
+        ):
+            return
+        self.active_palettes[fighter_key][variant] = list(self.active_palettes[fighter_key][source])
+        self.status_bar.config(text=f"Paleta {variant} de {name} voltou ao padrão ({source} da SVC). Salve para gravar.")
         self.refresh_display()
 
     def set_color_variant(self, variant: str):
@@ -1369,6 +1381,7 @@ class CropAdjusterApp(tk.Tk):
         self.source_canvas.create_text(ox, oy + idle.height * scale + 32, text="Clique no sprite para escolher a cor; com Selecionar várias (ou Ctrl) o clique liga e desliga.", fill="#9CA3AF", anchor=tk.W, font=("Segoe UI", 8))
 
     def refresh_color_swatches(self):
+        self.refresh_variant_tiles()
         fighter_key = FIGHTERS[self.current_fighter_idx][0]
         words = self.active_palettes[fighter_key][self.active_color_variant]
 
@@ -1570,47 +1583,78 @@ def color_preview(idle, words, scale):
 
 
 class PaletteLibraryDialog(tk.Toplevel):
+    """Saved palettes of one fighter as a gallery of thumbnails: click one, then load it in C or D."""
+
+    THUMB = (88, 88)
+    COLUMNS = 3
+
     def __init__(self, editor: CropAdjusterApp, fighter: str):
         super().__init__(editor)
+        self.configure(bg=BG_WINDOW)
         self.editor = editor
         self.fighter = fighter
         self.library = editor.palette_library
         self.items = {}
+        self.tiles = {}
+        self._thumbs = []
         self.preview_image = None
-        self.title(f"Biblioteca de paletas — {editor.profiles[fighter]['name']}")
+        self.title(f"Biblioteca de paletas - {editor.profiles[fighter]['name']}")
         self.transient(editor)
         self.resizable(False, False)
 
-        body = ttk.Frame(self, padding=16)
+        body = tk.Frame(self, bg=BG_WINDOW, padx=16, pady=16)
         body.pack(fill=tk.BOTH, expand=True)
-        self.preview = tk.Label(body, bg=BG_PANEL)
-        self.preview.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
-        controls = ttk.Frame(body)
-        controls.grid(row=0, column=1, sticky="new")
 
-        ttk.Label(controls, text="Paletas guardadas").pack(anchor=tk.W)
+        left = tk.Frame(body, bg=BG_WINDOW)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
+        tk.Label(left, text="Paletas guardadas", fg=FG_MUTED, bg=BG_WINDOW, font=FONT_BOLD, anchor=tk.W).pack(fill=tk.X, pady=(0, 6))
+        shell = tk.Frame(left, bg=BG_PANEL)
+        shell.pack(fill=tk.BOTH, expand=True)
+        self.gallery = tk.Canvas(shell, bg=BG_PANEL, width=self.COLUMNS * (self.THUMB[0] + 30), height=360, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(shell, orient=tk.VERTICAL, command=self.gallery.yview)
+        self.gallery.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.gallery.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.gallery_inner = tk.Frame(self.gallery, bg=BG_PANEL, padx=8, pady=8)
+        self.gallery.create_window((0, 0), window=self.gallery_inner, anchor="nw")
+        self.gallery_inner.bind("<Configure>", lambda e: self.gallery.configure(scrollregion=self.gallery.bbox("all")))
+        self.gallery.bind("<Enter>", lambda e: self.gallery.bind_all("<MouseWheel>", self.on_wheel))
+        self.gallery.bind("<Leave>", lambda e: self.gallery.unbind_all("<MouseWheel>"))
+
+        right = tk.Frame(body, bg=BG_WINDOW, width=260)
+        right.grid(row=0, column=1, sticky="new")
+        self.preview = tk.Label(right, bg=BG_PANEL)
+        self.preview.pack(fill=tk.X, pady=(0, 10))
         self.preset = tk.StringVar(master=self)
-        self.picker = ttk.Combobox(controls, state="readonly", width=33, textvariable=self.preset)
-        self.picker.pack(fill=tk.X, pady=(4, 8))
-        self.picker.bind("<<ComboboxSelected>>", lambda _event: self.refresh_preview())
-
-        slots = ttk.Frame(controls)
+        self.selected_name = tk.Label(right, textvariable=self.preset, fg=FG_TEXT, bg=BG_WINDOW, font=FONT_BOLD, wraplength=250, anchor=tk.W, justify=tk.LEFT)
+        self.selected_name.pack(fill=tk.X, pady=(0, 8))
+        slots = tk.Frame(right, bg=BG_WINDOW)
         slots.pack(fill=tk.X, pady=(0, 10))
         self.load_buttons = {}
         for variant in ("C", "D"):
             button = ttk.Button(slots, text=f"Carregar em {variant}", command=lambda v=variant: self.load_variant(v))
-            button.pack(side=tk.LEFT, padx=(0, 6))
+            button.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 6) if variant == "C" else 0)
             self.load_buttons[variant] = button
-        self.save_button = ttk.Button(controls, command=self.save_current)
+        self.save_button = ttk.Button(right, command=self.save_current)
         self.save_button.pack(fill=tk.X, pady=(0, 6))
         if fighter == "guile":
-            ttk.Button(controls, text="Importar pacote Guile XI…", command=self.import_pack).pack(fill=tk.X)
-        self.notice = ttk.Label(controls, wraplength=255)
-        self.notice.pack(anchor=tk.W, pady=(12, 0))
+            ttk.Button(right, text="Importar pacote Guile XI…", command=self.import_pack).pack(fill=tk.X)
+        self.notice = tk.Label(right, fg=FG_MUTED, bg=BG_WINDOW, font=("Segoe UI", 9), wraplength=250, anchor=tk.W, justify=tk.LEFT)
+        self.notice.pack(fill=tk.X, pady=(12, 0))
         self.reload()
         self.update_idletasks()
         if editor.winfo_viewable():
             self.grab_set()
+
+    def on_wheel(self, event):
+        self.gallery.yview_scroll(int(-event.delta / 120), "units")
+
+    def destroy(self):
+        try:
+            self.gallery.unbind_all("<MouseWheel>")
+        except tk.TclError:
+            pass
+        super().destroy()
 
     def reload(self, preferred=None):
         try:
@@ -1618,21 +1662,58 @@ class PaletteLibraryDialog(tk.Toplevel):
         except (OSError, ValueError) as exc:
             self.notice.config(text=str(exc))
             self.items = {}
-        self.picker.config(values=tuple(self.items))
+        self.build_gallery()
         self.preset.set(preferred if preferred in self.items else next(iter(self.items), ""))
         self.refresh_preview()
+
+    def build_gallery(self):
+        for child in self.gallery_inner.winfo_children():
+            child.destroy()
+        self.tiles, self._thumbs = {}, []
+        if not self.items:
+            tk.Label(self.gallery_inner, text="Nenhuma paleta guardada ainda.", fg=FG_MUTED, bg=BG_PANEL, font=FONT_UI).grid(row=0, column=0, padx=8, pady=8)
+            return
+        idle = self.editor.cached_idle[self.fighter]
+        for position, (name, words) in enumerate(self.items.items()):
+            image = color_preview(idle, words, 1)
+            image.thumbnail(self.THUMB, Image.Resampling.NEAREST)
+            photo = ImageTk.PhotoImage(image, master=self)
+            self._thumbs.append(photo)
+            tile = tk.Frame(self.gallery_inner, bg=BG_RAISED, highlightthickness=2, highlightbackground=BG_PANEL, cursor="hand2", padx=4, pady=4)
+            tile.grid(row=position // self.COLUMNS, column=position % self.COLUMNS, padx=4, pady=4, sticky="n")
+            picture = tk.Label(tile, image=photo, bg=BG_RAISED, bd=0)
+            picture.pack()
+            caption = tk.Label(tile, text=name, bg=BG_RAISED, fg=FG_TEXT, font=("Segoe UI", 9), wraplength=self.THUMB[0] + 8, width=12)
+            caption.pack(pady=(2, 0))
+            for widget in (tile, picture, caption):
+                widget.bind("<Button-1>", lambda e, n=name: self.select(n))
+                widget.bind("<Double-Button-1>", lambda e, n=name: self.select_and_load(n))
+            self.tiles[name] = tile
+
+    def select(self, name):
+        self.preset.set(name)
+        self.refresh_preview()
+
+    def select_and_load(self, name):
+        """Double click: load it in the palette that is open in the editor, when that one is C or D."""
+        self.select(name)
+        variant = self.editor.active_color_variant
+        if variant in ("C", "D"):
+            self.load_variant(variant)
 
     def refresh_preview(self):
         words = self.items.get(self.preset.get())
         for button in self.load_buttons.values():
             button.config(state=tk.NORMAL if words else tk.DISABLED)
+        for name, tile in self.tiles.items():
+            tile.config(highlightbackground=ACCENT if name == self.preset.get() else BG_PANEL)
         variant = self.editor.active_color_variant
         self.save_button.config(
             text=f"Guardar {variant} na biblioteca…",
             state=tk.NORMAL if variant in ("C", "D") else tk.DISABLED,
         )
         # Keep a fixed preview area when opening a fighter with an empty library.
-        image = Image.new("RGBA", (220, 250))
+        image = Image.new("RGBA", (240, 250))
         if words:
             idle = color_preview(self.editor.cached_idle[self.fighter], words, 2)
             image.alpha_composite(idle, ((image.width - idle.width) // 2, (image.height - idle.height) // 2))

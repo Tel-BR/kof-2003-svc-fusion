@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from crop_adjuster import CropAdjusterApp, FIGHTERS, MODES, color_preview
+from crop_adjuster import ACCENT, CropAdjusterApp, FIGHTERS, MODES, color_preview
 from editor_harness import open_editor, set_crops
 from custom_palettes import neogeo_to_rgb5, rgb5_to_neogeo
 from palette_library import PaletteLibrary
@@ -598,3 +598,65 @@ def test_saved_backgrounds_come_back_when_the_editor_reopens(tmp_path, monkeypat
         assert reopened.background_colors("guile", "victory") == chosen
     finally:
         reopened.destroy()
+
+
+def test_palette_tiles_replace_the_radios_and_open_each_palette(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("color")
+        assert set(app.variant_tiles) == {"A", "B", "C", "D"}
+        app.open_variant("D")
+        assert app.active_color_variant == "D"
+        tile, _, caption = app.variant_tiles["D"]
+        assert str(tile.cget("highlightbackground")) == ACCENT
+        assert str(app.variant_tiles["C"][0].cget("highlightbackground")) != ACCENT
+        app.open_variant("A")
+        assert app.btn_revert_default.cget("state") == "disabled"
+    finally:
+        app.destroy()
+
+
+def test_revert_to_default_asks_first_and_copies_a_into_c_and_b_into_d(tmp_path, monkeypatch):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("color")
+        palettes = app.active_palettes["guile"]
+        palettes["C"] = [0x4F00] * 16
+        palettes["D"] = [0x100F] * 16
+        app.open_variant("C")
+        monkeypatch.setattr("crop_adjuster.messagebox.askyesno", lambda *a, **k: False)
+        app.revert_palette_to_default()
+        assert palettes["C"] == [0x4F00] * 16  # declined: nothing changes
+        monkeypatch.setattr("crop_adjuster.messagebox.askyesno", lambda *a, **k: True)
+        app.revert_palette_to_default()
+        assert palettes["C"] == palettes["A"]
+        app.open_variant("D")
+        app.revert_palette_to_default()
+        assert palettes["D"] == palettes["B"]
+    finally:
+        app.destroy()
+
+
+def test_library_dialog_is_a_gallery_of_thumbnails(tmp_path):
+    if not PROGRAM.is_file() or not GRAPHICS.is_file():
+        pytest.skip("bring your own decrypted SVC ROMs under private/")
+    library = PaletteLibrary(tmp_path / "palette-library.json")
+    library.save("guile", "Vermelha", (0x4F00,) * 16)
+    library.save("guile", "Azul", (0x100F,) * 16)
+    app = open_editor(tmp_path)
+    try:
+        app.select_tab("color")
+        dialog = app.open_palette_library()
+        assert set(dialog.tiles) == {"Vermelha", "Azul"}
+        dialog.select("Azul")
+        assert dialog.preset.get() == "Azul"
+        app.open_variant("D")
+        dialog.select_and_load("Vermelha")
+        assert tuple(app.active_palettes["guile"]["D"]) == (0x4F00,) * 16
+        dialog.destroy()
+    finally:
+        app.destroy()
