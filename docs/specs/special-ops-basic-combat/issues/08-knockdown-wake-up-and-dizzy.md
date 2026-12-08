@@ -1,7 +1,7 @@
 ---
 title: "Knockdown, wake-up and dizzy"
 triage: ready-for-agent
-status: open
+status: closed
 assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
@@ -29,7 +29,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li caem com rasteiras e golpes no ar, ficam no ch�
 - [x] The handoff's regression battery stays green. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
 - [x] Owner proof: side-by-side clips of each reaction and its recovery, plus play in Rehearsal. Clips are kept under `private/`. Owner approved the clips and the `cand-kd` play test on 2026-12-07; dizzy could not be exercised in play because the game CPU rarely lands the hits (see the 2026-12-07 comment).
 - [x] Hard knockdown: hits with the hard-knockdown property (for example Kyo's air Down+C and the R.E.D. Kick) throw the fighter to the ground with no recovery option, and the fighter then takes the ground posture the owner calls the stance. Red first, then the same recovery and next-state checks as the other knockdowns.
-- [ ] Received grabs: a fighter that is grabbed is held under the passive rule the opponent imposes, and leaves the grab at the intended next state. Red first, for each fighter on both sides.
+- [x] ~~Received grabs~~ moved to [ticket 13](13-received-grabs-from-every-kof-throw.md) by owner decision on 2026-12-07 (every stock throw, special grab and super grab). Original wording: a fighter that is grabbed is held under the passive rule the opponent imposes, and leaves the grab at the intended next state. Red first, for each fighter on both sides.
 - [x] Rehearsal player 2 controls: player 2 can be played from the keyboard (arrow keys for directions and Z, X, C, V for A, B, C, D, chosen by the owner on 2026-12-07), so dizzy and the new reactions can be tested in play against a human opponent.
 - [x] Stage counts (T/E/R/I) are recorded in the Resolution.
 - [x] No game data or derived assets are committed outside `private/`.
@@ -43,7 +43,7 @@ _PT-BR:_
 - _[x] Bateria do handoff verde, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
 - _[x] Prova do dono: clipes lado a lado de cada reação e da recuperação, e jogar no Ensaio. Clipes em `private/`. O dono aprovou os clipes e o teste do `cand-kd` em 07/12/2026; a tontura não pôde ser exercitada em jogo porque a CPU do jogo raramente acerta os golpes (ver o comentário de 07/12/2026)._
 - _[x] Queda dura: golpes com a propriedade de queda dura (por exemplo o Baixo+C aéreo do Kyo e o R.E.D. Kick) jogam o lutador no chão sem opção de recuperação, e ele assume a postura de chão que o dono chama de stance. Teste vermelho primeiro, depois as mesmas verificações de recuperação e estado seguinte das outras quedas._
-- _[ ] Agarrões sofridos: o lutador agarrado fica sujeito à regra passiva imposta pelo oponente e sai do agarrão para o estado seguinte esperado. Teste vermelho primeiro, para cada lutador nos dois lados._
+- _[x] ~~Agarrões sofridos~~ transferido para o [ticket 13](13-received-grabs-from-every-kof-throw.md) por decisão do dono em 07/12/2026 (todos os agarrões normais, especiais e supers). Texto original: o lutador agarrado fica sujeito à regra passiva imposta pelo oponente e sai do agarrão para o estado seguinte esperado. Teste vermelho primeiro, para cada lutador nos dois lados._
 - _[x] Controles do player 2 no Ensaio: o player 2 pode ser jogado pelo teclado (setas para as direções e Z, X, C, V para A, B, C, D, escolhidos pelo dono em 07/12/2026), para testar tontura e as novas reações contra um oponente humano._
 - _[x] Contagens T/E/R/I na resolução._
 - _[x] Nada dos jogos versionado fora de `private/`._
@@ -82,6 +82,8 @@ _PT-BR:_
 - _**Contagens.** `T = 8` novos casos de `pytest` e `36` novos cenários de replay nativo (`714` → `750`); `E = 4` iterações após o primeiro verde; `R = 0` (aguardando revisão do dono); `I = 0`._
 
 - **Player 2 keyboard controls.** `manual_keys.py` now writes the Player 2 keyboard lines next to the owner's Player 1 keys (arrows for directions, Z/X/C/V for A/B/C/D), red first in `test_manual_keys.py` (4 tests pass). The native player was rebuilt as `private/work/basic-combat-kd/cand-kd-p2` from a private runtime copy (`runtime-p2`, only `window_sdl.c` differs from `cand-idle-integrated`, by exactly the 8 Player 2 lines). Its ROM images are the same 20/20 hashes as `cand-kd-hard`, so game behaviour is unchanged. `Jogar-Ensaio.cmd` (`Jogar-Ensaio-Quedas.ps1`) now opens `cand-kd-p2`. Not yet played by the owner: P1 keeps Space/A/S/D and the numeric keypad; P2 uses the arrows and Z, X, C, V.
+- **Received grabs moved out.** The owner widened received grabs to every stock throw, special grab and super grab, and moved them to [ticket 13](13-received-grabs-from-every-kof-throw.md). The red `grab-c`/`grab-d` scenarios and the throw-victim findings recorded below are its starting point. Ticket 08 closes with its other criteria met.
+- _PT-BR: Agarrões sofridos transferidos para o ticket 13 por decisão do dono (todos os agarrões normais, especiais e supers); os cenários vermelhos e os achados abaixo são o ponto de partida. O ticket 08 fecha com os demais critérios cumpridos._
 - _PT-BR: Controles do player 2: o `manual_keys.py` agora grava o teclado do player 2 ao lado das teclas do player 1 do dono (setas e Z/X/C/V), com teste vermelho primeiro (4 testes passam). O player nativo foi recompilado como `cand-kd-p2` com ROMs idênticas (20/20 hashes) às do `cand-kd-hard`, e o `Jogar-Ensaio.cmd` abre esse candidato. Falta o dono jogar._
 
 ## Comments

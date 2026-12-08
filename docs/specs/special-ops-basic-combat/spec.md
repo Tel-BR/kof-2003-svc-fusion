@@ -60,7 +60,7 @@ Throws, specials and projectiles, supers and Leader Super, full KOF system mecha
 
 The scope and proof decisions are recorded in the [Basic Combat Wayfinder ticket](../../wayfinder/special-ops-trio/tickets/17-basic-combat-stage.md#resolution--resolução). The KO measurement ticket can run independently of this specification. Its findings are a prerequisite of the KO delivery. The implementation tickets are under [`issues/`](issues/). Each one brings its own verified Route F sounds.
 
-[Ticket 12](issues/12-aerial-commands-and-throws.md) tracks the trio's aerial command attacks, Chun-Li's hop adjustment and wall jump, and the air throws for Chun-Li and Guile after Basic Combat closes.
+[Ticket 12](issues/12-aerial-commands-and-throws.md) tracks the trio's aerial command attacks, Chun-Li's hop adjustment and wall jump, and the air throws for Chun-Li and Guile after Basic Combat closes. [Ticket 13](issues/13-received-grabs-from-every-kof-throw.md) tracks the trio receiving every stock KOF 2003 throw, special grab and super grab, with KOF mechanics and SVC universal victim poses.
 
 ## Português (Brasil)
 
@@ -114,4 +114,4 @@ Arremessos, especiais e projéteis, supers e Leader Super, mecânicas completas 
 
 ### Acompanhamento do repertório aéreo do trio
 
-O [ticket 12](issues/12-aerial-commands-and-throws.md) reúne os ataques aéreos de comando do trio, o ajuste do hop e o salto na parede da Chun-Li e os arremessos aéreos de Chun-Li e Guile para depois do fechamento do Combate Básico.
+O [ticket 12](issues/12-aerial-commands-and-throws.md) reúne os ataques aéreos de comando do trio, o ajuste do hop e o salto na parede da Chun-Li e os arremessos aéreos de Chun-Li e Guile para depois do fechamento do Combate Básico. O [ticket 13](issues/13-received-grabs-from-every-kof-throw.md) reúne os agarrões sofridos pelo trio em todos os agarrões normais, especiais e supers dos originais do KOF 2003, com a mecânica do KOF e as poses universais de vítima do SVC.
