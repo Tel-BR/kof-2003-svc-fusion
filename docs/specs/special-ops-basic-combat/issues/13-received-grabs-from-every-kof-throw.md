@@ -32,6 +32,10 @@ _PT-BR: Guile, Dhalsim e Chun-Li podem ser agarrados por todos os agarrões norm
 - [ ] Owner proof: side-by-side clips (stock KOF 2003 victim against the imported victim) for a representative throw of each choreography family, plus play in Rehearsal with player 2 on the keyboard. Clips are kept under `private/`.
 - [ ] The handoff regression battery stays green, two builds give 20 identical ROM hashes, and the Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
 - [ ] No game data or derived assets are committed outside `private/`.
+- [ ] Bug (owner, 2026-12-08): sprites turned 90° in received grabs are badly placed; some are far off their stock position.
+- [ ] Bug (owner, 2026-12-08): Whip's half-circle back + A put the imported fighter in an unmapped state, leaving it in `$000`/the guard handler.
+- [ ] Bug (owner, 2026-12-08): the imported fighters cannot be hit by the Quick Shift attack, neither by the fighter who triggers it nor by the incoming one.
+- [ ] Bug (owner, 2026-12-08): pain and button voices do not follow KOF 2003. The imported fighters shout on every button press, which KOF does not do; the decision behind it read the stock data wrongly.
 
 _PT-BR:_
 
@@ -45,6 +49,10 @@ _PT-BR:_
 - _[ ] Prova do dono: clipes lado a lado (vítima original do KOF 2003 contra a vítima importada) de um agarrão representativo de cada família de coreografia, e jogar no Ensaio com o player 2 no teclado. Clipes em `private/`._
 - _[ ] Bateria de regressão do handoff verde, 20 hashes de ROM iguais em duas montagens e atalho do Ensaio reapontado conforme o passo 5 do `parallel-work.md`._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+- _[ ] Bug (dono, 08/12/2026): sprites girados 90° nos agarrões sofridos ficam mal posicionados; alguns ficam bem longe da posição do original._
+- _[ ] Bug (dono, 08/12/2026): a meia-lua para trás + A da Whip levou o importado a um estado não mapeado, deixando-o em `$000`/no tratador de guarda._
+- _[ ] Bug (dono, 08/12/2026): os importados não estão preparados para levar o golpe do Quick Shift, nem do lutador que o aciona nem do que entra._
+- _[ ] Bug (dono, 08/12/2026): os gritos de dor e de botão não seguem o KOF 2003. Os importados gritam a cada botão apertado, o que o KOF não faz; a decisão por trás disso leu errado os dados originais._
 
 ## Starting facts / Fatos de partida
 
@@ -83,4 +91,17 @@ _PT-BR: Método: paleta de posturas, não linhas por agarrão (direção do dono
 - **Pending.** The full regression battery is running on `cand-grab2`. Still to do: side-by-side clips for the owner, the owner's play test, two-axis code review, time-over and attacker-hit release cases, and the thrower-side escape `$0D2`/`$0D3` for when the trio gets throws (ticket 12).
 
 _PT-BR: Progresso da implementação no `cand-grab3`: 188 estados de vítima, 201 coreografias, escape e `$130` instalados; 1.621 dos 1.645 passos reaproveitam as reações do lutador com as viradas do KOF e 24 usam poses do SVC por grupo de postura (decisões do agente listadas acima para revisão). As cópias viradas ocupam a posição do quadro sem virar (complemento da ADR 0009). Vermelho → verde nos dois lados para agarrões, escapes, agarrões especiais do Iori e KO no meio do agarrão; 20/20 hashes; `Jogar-Ensaio.cmd` abre o `cand-grab3`. Pendente: bateria completa (rodando), clipes lado a lado, teste do dono, revisão de código, soltura por tempo esgotado e por atacante atingido, e o escape do lado de quem agarra para o ticket 12._
+
+### 2026-12-08 — Owner play test of `cand-grab3`: not approved, four bugs
+
+The owner played `cand-grab3` and recorded four bugs (new acceptance criteria above), to be fixed in a new conversation. Starting points:
+
+- **90° sprites.** Victim steps whose source is a horizontal or diagonal reaction frame (knockdown airborne, lying) are placed with that frame's own offsets plus KOF's flips. Stock KOF places its own frames with the step's attacker-relative command `$04`; SVC frames have other anchors, so the same `(dx, dy)` can land far away. Compare per step against the stock contact sheets (`private/work/received-grabs/kof/mame/snapruns/grabs_XX.png`) and the native proof sheets (`private/work/received-grabs/proof/`). The in-place rule for upside-down steps (ADR 0009 addendum) is one case of this anchor problem.
+- **Whip half-circle back + A.** The inventory lists Whip's grabs: command grab index 4 → victim state `$206` (never seen live) and grab-hits `$204`-`$208`. Find the state the trio actually enters (probe the replay) and why it is outside the installed set; the inventory's `pending_live` list (43 entries) is where similar gaps hide.
+- **Quick Shift hits.** The Quick Shift attack of the outgoing and the incoming fighter puts the victim in reaction states that are not installed. Measure them on stock fighters and install them like the other reactions.
+- **Voices.** `round_fighter.sound_declaration` states that every normal speaks through the `$7100`/`$7101` swing dispatcher (rows 0 and 1 of the `$3100` tables), as decided in tickets 05 and 07. The owner reports stock KOF does not shout on every press, so re-measure when stock KOF 2003 plays attack and pain voices (which moves, which probability or condition) before changing the universal voice slots.
+
+The regression battery on `cand-grab2` (same mechanics, before the flip fix) finished with no failures.
+
+_PT-BR: O dono jogou o `cand-grab3` e registrou quatro bugs (novos critérios acima), a corrigir numa nova conversa. Pontos de partida: (1) sprites girados 90°: passos cuja fonte é um quadro de reação deitado ou na diagonal usam os deslocamentos do próprio quadro mais as viradas do KOF; o KOF posiciona os seus quadros pelo comando `$04`, e os quadros do SVC têm outra âncora; comparar passo a passo com as folhas originais e as do Ensaio; (2) meia-lua para trás + A da Whip: o inventário lista `$206` (nunca visto ao vivo) e `$204`-`$208`; descobrir o estado em que o trio entra e por que está fora do conjunto instalado (ver também os 43 itens de `pending_live`); (3) golpe do Quick Shift: medir nos originais os estados de reação que ele causa e instalá-los; (4) vozes: `sound_declaration` faz todo normal falar pelo despachante `$7100`/`$7101`, decisão dos tickets 05 e 07; remedir quando o KOF 2003 toca vozes de ataque e de dor antes de mudar os slots universais. A bateria de regressão no `cand-grab2` terminou sem falhas._
 
