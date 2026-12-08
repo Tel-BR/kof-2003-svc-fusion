@@ -200,18 +200,41 @@ DIZZY_HITS = 9
 DIZZY_HIT_PERIOD = 68
 DIZZY_MIN_LOOP_FRAMES = 150
 DIZZY_RECOVERY = 360
-# Received grabs (Basic Combat 08): stock KOF 2003 throw victim. The opponent's close forward+C ($17C) or
-# forward+D ($17D) throw holds the victim on the attacker's animation, throws it and it wakes up face-up.
-# base name -> (victim state, held action, (thrown action, landed action), hold frames, thrown frames, landed frames).
+# Received grabs (ticket 13): stock KOF 2003 throw victims. The stock opponent's close forward+C or
+# forward+D throw holds the victim on the attacker's choreography, throws it and it wakes up face-up.
+# P1 is thrown by P2 Kyo ($17C/$17D: $28C 72f, then $1C3 and $1C4, wake-up); P2 by P1 Iori ($17E/$17F:
+# $28E 38f, then knockdown $0FA and wake-up). (base, side) -> (victim state, held action, held frames,
+# follow-up actions in the victim state, knockdown state before the wake-up or None, next state after the
+# grab: $0D7 wake-up, or $000 for a grab that releases the victim standing).
+# Command grabs (P2 side only, against P1 Iori): 632146+A -> $20A ($31A 45f, $328, no damage, then $000);
+# 63214+B -> $209 ($319 36f, then $220/$221/$222 and wake-up). Stock references from the ticket 13 inventory.
 GRAB_SPECS = {
-    "grab-c": (0x17C, 0x28C, (0x1C3, 0x1C4), 72, 9, 9),
-    "grab-d": (0x17D, 0x28C, (0x1C3, 0x1C4), 72, 9, 9),
+    ("grab-c", "P1"): (0x17C, 0x28C, 72, (0x1C3, 0x1C4), None, 0x0D7),
+    ("grab-d", "P1"): (0x17D, 0x28C, 72, (0x1C3, 0x1C4), None, 0x0D7),
+    ("grab-c", "P2"): (0x17E, 0x28E, 38, (), 0x0FA, 0x0D7),
+    ("grab-d", "P2"): (0x17F, 0x28E, 38, (), 0x0FA, 0x0D7),
+    ("cmd-grab-a", "P2"): (0x20A, 0x31A, 45, (0x328,), None, 0x000),
+    ("cmd-grab-b", "P2"): (0x209, 0x319, 36, (0x220, 0x221, 0x222), None, 0x0D7),
 }
+GRAB_BASES = ("grab-c", "grab-d")
+COMMAND_GRABS = {"cmd-grab-a": ("6 3 2 1 4 6", "a"), "cmd-grab-b": ("6 3 2 1 4", "b")}
+# Throw escape: the victim taps back + the throw's button inside the escape window (stock: 5-20f after
+# the throw input) and plays $0D0 (C) / $0D1 (D), action $05D for 32 frames, with no damage, then $000.
+ESCAPE_SPECS = {"escape-c": (0x0D0, "c"), "escape-d": (0x0D1, "d")}
+ESCAPE_ACTION = 0x05D
+ESCAPE_FRAMES = 32
+ESCAPE_TAP_DELAY = 8
 GRAB_NEXT_STATE = 0x0D7
 GRAB_NEXT_ACTION = 0x059  # wake-up keeps each fighter's approved SVC $048 timing (ticket 08)
 GRAB_RECOVERY = 260
 KO_SWEEP_PRE_HITS = 9
 KO_SWEEP_SCENARIOS = frozenset({"ko-sweep-p1", "ko-sweep-p2"})
+# KO during a throw (ticket 13): chip HP, then the stock opponent's lethal close forward+C. The victim is
+# held in its throw state until the lethal frame, then leaves on the KO path (Kyo $17C -> $0DA -> $0DC;
+# Iori $17E -> $0FA -> $0DA -> $0DC) to the KO lie-down and the next teammate's entry.
+KO_THROW_SCENARIOS = {"ko-throw-p1": 0x17C, "ko-throw-p2": 0x17E}
+KO_THROW_WALK_FRAMES = 40
+KNOCKDOWN_FALL_STATES = frozenset({*range(0x0F6, 0x122), *range(0x126, 0x12D)})
 
 
 @dataclass(frozen=True)
@@ -529,6 +552,15 @@ def assess_ko(side_name, fighter, next_fighter, trace, *, min_ko_tick=None):
     if any(trace[i].def_state != 0x0DA for i in range(ko_idx, lie_idx)):
         return Result("FAIL", "defeated fighter left $0DA before reaching lie-down")
 
+    return _assess_ko_lie_and_entry(side_name, next_fighter, trace, lie_idx,
+                                    f"KO $0DA ({fall_frames}f) -> ")
+
+
+def _assess_ko_lie_and_entry(side_name, next_fighter, trace, lie_idx, prefix, *, either_side=False):
+    """KO lie-down with the team-change request, hidden body, $03F entry of the next teammate and control."""
+    side = SIDES[side_name]
+    ko_side = KO_SIDES[side_name]
+    incoming_obj = side.objects[1]
     lie_row = trace[lie_idx]
     lie_state = lie_row.def_state
     if not (lie_row.def_flags_dc & 0x00000800):
@@ -547,9 +579,10 @@ def assess_ko(side_name, fighter, next_fighter, trace, *, min_ko_tick=None):
     if entry_row.inc_state != 0x03F:
         return Result("FAIL", f"incoming teammate entered ${entry_row.inc_state:03X} instead of $03F")
 
-    expected_start_x = lie_row.def_x_px + ko_side.entry_offset_sign * KO_ENTRY_OFFSET_PX
-    if entry_row.inc_x_px != expected_start_x:
-        return Result("FAIL", f"$03F started at X={entry_row.inc_x_px}, expected {expected_start_x}")
+    signs = (1, -1) if either_side else (ko_side.entry_offset_sign,)
+    starts = [lie_row.def_x_px + sign * KO_ENTRY_OFFSET_PX for sign in signs]
+    if entry_row.inc_x_px not in starts:
+        return Result("FAIL", f"$03F started at X={entry_row.inc_x_px}, expected {' or '.join(map(str, starts))}")
 
     for offset in range(KO_ENTRY_AIR_FRAMES):
         row = trace[entry_idx + offset]
@@ -571,7 +604,32 @@ def assess_ko(side_name, fighter, next_fighter, trace, *, min_ko_tick=None):
         return Result("FAIL", f"incoming teammate did not obey down on frame {KO_CONTROL_RETURN_FRAME} (got ${control_row.inc_state:03X})")
     if trace[-1].inc_state != 0x000 or trace[-1].active != incoming_obj:
         return Result("FAIL", "incoming teammate did not recover to Standing Idle after releasing down")
-    return Result("PASS", f"KO $0DA ({fall_frames}f) -> ${lie_state:03X} -> $03F (20f) -> $000 -> control (f21)")
+    return Result("PASS", f"{prefix}${lie_state:03X} -> $03F (20f) -> $000 -> control (f21)")
+
+
+def assess_ko_throw(side_name, fighter, next_fighter, trace, victim_state):
+    """KO inside a throw: HP reaches 0 in the victim state, the choreography finishes, the KO branch
+    (lie-down directly or through a knockdown) leads to the KO lie-down and the next teammate."""
+    if any(not row.live for row in trace):
+        return Result("FAIL", "round live flag dropped with a teammate still alive")
+    ko_idx = next((i for i, row in enumerate(trace) if row.member_flags & 0x80), None)
+    if ko_idx is None:
+        raise ValueError("opponent attacks never reduced HP to KO")
+    # The lethal damage comes during the hold: the victim is in the throw state until the KO frame,
+    # where the engine moves it onto the KO path.
+    if ko_idx == 0 or trace[ko_idx - 1].def_state != victim_state:
+        return Result("FAIL", f"KO did not come while held in the throw state ${victim_state:03X}")
+    lie_idx = next((i for i in range(ko_idx + 1, len(trace)) if trace[i].def_state in KO_LIE_STATES), None)
+    if lie_idx is None:
+        seen = ", ".join(f"${v:03X}" for v in dict.fromkeys(row.def_state for row in trace[ko_idx:]))
+        return Result("FAIL", f"KO in ${victim_state:03X} never reached a KO lie-down (states {seen})")
+    path = [victim_state, *dict.fromkeys(row.def_state for row in trace[ko_idx:lie_idx])]
+    if any(state not in (0x0DA, *KNOCKDOWN_FALL_STATES) for state in path[1:]):
+        return Result("FAIL", "KO branch passed through " + ", ".join(f"${v:03X}" for v in path))
+    # A thrown body may lie facing away from the thrower, so the teammate may enter from either side,
+    # always 320 px from the body.
+    return _assess_ko_lie_and_entry(side_name, next_fighter, trace, lie_idx,
+                                    "KO in " + " -> ".join(f"${v:03X}" for v in path) + " -> ", either_side=True)
 
 
 def signed32(value):
@@ -1305,18 +1363,33 @@ def knockdown_scenario(name):
 
 
 def grab_scenario(name):
-    """Return the base received-grab key if `name` is a Basic Combat 08 received-grab scenario, else None."""
+    """Return the base received-grab key if `name` is a ticket 13 received-grab or escape scenario, else None."""
     base = name[:-3] if name.endswith("-p2") else name
-    return base if base in GRAB_SPECS else None
+    return base if base in GRAB_BASES or base in ESCAPE_SPECS or base in COMMAND_GRABS else None
 
 
 def grab_inputs(base, side_name, fighter):
-    """Stock opponent walks up and throws: P2 Kyo (forward+C or D) against P1, P1 Ash against P2."""
+    """Stock opponent walks up and throws: P2 Kyo against P1, P1 Iori against P2 (forward + C or D).
+
+    For an escape the victim then taps back + the same button inside the escape window."""
     ko_side = KO_SIDES[side_name]
     opp_prefix = "" if side_name == "P2" else "p2"
-    button = f"{opp_prefix}{base[-1]}"
-    return ((fighter.opponent_approach_frames + ko_side.approach_extra + 90, ko_side.opponent_walk_btn),
-            (1, ""), (4, f"{ko_side.opponent_walk_btn}+{button}"))
+    self_prefix = "p2" if side_name == "P2" else ""
+    if base in COMMAND_GRABS:  # P1 Iori facing right: 6 = right, 4 = left
+        motion, button = COMMAND_GRABS[base]
+        names = {"6": "right", "3": "down+right", "2": "down", "1": "down+left", "4": "left"}
+        runs = [(fighter.opponent_approach_frames + ko_side.approach_extra + 90, ko_side.opponent_walk_btn), (1, "")]
+        runs += [(2, names[d]) for d in motion.split()]
+        runs[-1] = (2, f"{runs[-1][1]}+{button}")
+        return tuple(runs)
+    button = ESCAPE_SPECS[base][1] if base in ESCAPE_SPECS else base[-1]
+    runs = [(fighter.opponent_approach_frames + ko_side.approach_extra + 90, ko_side.opponent_walk_btn),
+            (1, ""), (4, f"{ko_side.opponent_walk_btn}+{opp_prefix}{button}")]
+    if base in ESCAPE_SPECS:
+        back = f"{self_prefix}{'right' if side_name == 'P2' else 'left'}"
+        runs[-1] = (2, runs[-1][1])
+        runs += [(ESCAPE_TAP_DELAY - 2, ""), (2, f"{back}+{self_prefix}{button}")]
+    return tuple(runs)
 
 
 def dizzy_scenario(name):
@@ -1398,9 +1471,11 @@ def dizzy_inputs(side_name, fighter):
 
 
 def grab_scenarios(fighter):
-    for base in GRAB_SPECS:
+    for base in (*GRAB_BASES, *ESCAPE_SPECS):
         for suffix, side_name in (("", "P1"), ("-p2", "P2")):
             yield Scenario(f"{base}{suffix}", grab_inputs(base, side_name, fighter))
+    for base in COMMAND_GRABS:
+        yield Scenario(f"{base}-p2", grab_inputs(base, "P2", fighter))
 
 
 def knockdown_and_dizzy_scenarios(fighter):
@@ -1495,10 +1570,36 @@ def assess_knockdown(name, trace):
                           f"-{loss} HP) -> $000")
 
 
+def assess_escape(name, trace):
+    """Verify a throw escape: the victim enters $0D0/$0D1 playing $05D for 32 frames, no damage, then $000."""
+    state = ESCAPE_SPECS[grab_scenario(name)][0]
+    before, *frames = trace
+    entered = [i for i, row in enumerate(frames) if row.state == state]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames if row.state))
+        return Result("FAIL", f"escape never entered ${state:03X} (states {seen or 'none'})")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"escape ${state:03X} was interrupted")
+    rows = [frames[i] for i in entered]
+    if any(row.action != ESCAPE_ACTION for row in rows) or len(rows) != ESCAPE_FRAMES:
+        acts = ", ".join(f"${a:03X}" for a in dict.fromkeys(row.action for row in rows))
+        return Result("FAIL", f"${state:03X} played {acts} for {len(rows)}f, expected ${ESCAPE_ACTION:03X} "
+                              f"for {ESCAPE_FRAMES}f")
+    if any(row.hp < before.hp for row in frames):
+        return Result("FAIL", "the escaped throw still dealt damage")
+    exit_err = _check_idle_exit(frames, entered[-1] + 1, f"${state:03X}")
+    if exit_err is not None:
+        return exit_err
+    return Result("PASS", f"${state:03X}/${ESCAPE_ACTION:03X} ({len(rows)}f), no damage -> $000")
+
+
 def assess_grab(name, trace):
-    """Verify a received grab: held on the attacker's animation, thrown, wake-up ($0D7) and recovery to $000."""
+    """Verify a received grab: held on the attacker's choreography, thrown, wake-up ($0D7) and recovery to $000."""
     base = grab_scenario(name)
-    state, held_action, throw_actions, hold_f, thrown_f, landed_f = GRAB_SPECS[base]
+    if base in ESCAPE_SPECS:
+        return assess_escape(name, trace)
+    side = "P2" if name.endswith("-p2") else "P1"
+    state, held_action, hold_f, follow, knockdown, after = GRAB_SPECS[base, side]
     before, *frames = trace
     entered = [i for i, row in enumerate(frames) if row.state == state]
     if not entered:
@@ -1509,12 +1610,24 @@ def assess_grab(name, trace):
         return Result("FAIL", f"grab ${state:03X} was interrupted")
     rows = [frames[i] for i in entered]
     runs = [(action, sum(1 for row in rows if row.action == action)) for action in dict.fromkeys(row.action for row in rows)]
-    want = [(held_action, hold_f), (throw_actions[0], thrown_f), (throw_actions[1], landed_f)]
-    if runs != want:
+    if runs[0] != (held_action, hold_f) or tuple(a for a, _ in runs[1:]) != follow:
         got = " ".join(f"${a:03X}x{n}" for a, n in runs)
-        return Result("FAIL", f"grab ${state:03X} played {got}, expected "
-                              + " ".join(f"${a:03X}x{n}" for a, n in want))
+        return Result("FAIL", f"grab ${state:03X} played {got}, expected ${held_action:03X}x{hold_f} then "
+                              + " ".join(f"${a:03X}" for a in follow))
+    if after == GRAB_NEXT_STATE and not any(row.hp < before.hp for row in frames):
+        return Result("FAIL", f"grab ${state:03X} dealt no damage")
     wake_start = entered[-1] + 1
+    if after == 0x000:
+        exit_err = _check_idle_exit(frames, wake_start, f"${state:03X}")
+        if exit_err is not None:
+            return exit_err
+        return Result("PASS", " ".join(f"${a:03X}x{n}" for a, n in runs) + " -> $000")
+    if knockdown is not None:
+        fall = [i for i in range(wake_start, len(frames)) if frames[i].state == knockdown]
+        if not fall or fall[0] != wake_start or fall != list(range(wake_start, fall[-1] + 1)):
+            got = f"${frames[wake_start].state:03X}" if wake_start < len(frames) else "EOF"
+            return Result("FAIL", f"grab ${state:03X} exited to {got}, expected knockdown ${knockdown:03X}")
+        wake_start = fall[-1] + 1
     wake = [i for i in range(wake_start, len(frames)) if frames[i].state == GRAB_NEXT_STATE]
     if not wake or wake[0] != wake_start or wake != list(range(wake_start, wake[-1] + 1)):
         got = f"${frames[wake_start].state:03X}" if wake_start < len(frames) else "EOF"
@@ -1526,8 +1639,8 @@ def assess_grab(name, trace):
     exit_err = _check_idle_exit(frames, wake[-1] + 1, f"${GRAB_NEXT_STATE:03X}")
     if exit_err is not None:
         return exit_err
-    return Result("PASS", f"${state:03X} held {hold_f}f, thrown {thrown_f}f, landed {landed_f}f -> "
-                          f"${GRAB_NEXT_STATE:03X}/${GRAB_NEXT_ACTION:03X} ({len(wake_rows)}f) -> $000")
+    return Result("PASS", " ".join(f"${a:03X}x{n}" for a, n in runs)
+                  + f" -> ${GRAB_NEXT_STATE:03X}/${GRAB_NEXT_ACTION:03X} ({len(wake_rows)}f) -> $000")
 
 
 def assess_dizzy(name, trace):
@@ -1770,6 +1883,8 @@ def scenarios(fighter, *, mugen_run=None):
         Scenario("ko-p2", ()),
         Scenario("ko-sweep-p1", ()),
         Scenario("ko-sweep-p2", ()),
+        Scenario("ko-throw-p1", ()),
+        Scenario("ko-throw-p2", ()),
     )
 
 
@@ -1908,12 +2023,31 @@ def build_ko_sweep_input_script(setup, fighter, side_name, *, include_control_pr
     return "".join(lines), end_frame
 
 
-def replay_ko(fighter, side_name, setup, candidate, output, *, sweep=False):
-    label = f"ko-sweep-{side_name.lower()}" if sweep else f"ko-{side_name.lower()}"
+def build_ko_throw_input_script(setup, fighter, side_name, *, include_control_probe=True):
+    """Build a KO script that chips HP like the sweep KO, then walks in and throws (forward + C)."""
+    text, _ = build_ko_sweep_input_script(setup, fighter, side_name, include_control_probe=False)
+    lines = text.splitlines(keepends=True)[:-2]  # drop the sweep (down, down+d)
+    ko_side = KO_SIDES[side_name]
+    opp_prefix = "" if side_name == "P2" else "p2"
+    tick = int(lines[-1].split("-")[1].split()[0]) + 1
+    lines.append(f"{tick}-{tick + KO_THROW_WALK_FRAMES - 1} {ko_side.opponent_walk_btn}\n")
+    tick += KO_THROW_WALK_FRAMES + 1
+    lines.append(f"{tick}-{tick + 3} {ko_side.opponent_walk_btn}+{opp_prefix}c\n")
+    tick += 4
+    ctrl_start = tick + 100  # the hold (38-72f) and the KO fall come before the entry
+    ctrl_end = ctrl_start + 80
+    lines.append(f"{ctrl_start}-{ctrl_end} {ko_side.control_btn}\n")
+    return "".join(lines), ctrl_end + 45
+
+
+def replay_ko(fighter, side_name, setup, candidate, output, *, sweep=False, throw=False):
+    label = (f"ko-throw-{side_name.lower()}" if throw else
+             f"ko-sweep-{side_name.lower()}" if sweep else f"ko-{side_name.lower()}")
     out = output / f"{fighter:02x}-{label}"
     out.mkdir()
     script = out / "input.txt"
-    builder = build_ko_sweep_input_script if sweep else build_ko_input_script
+    builder = (build_ko_throw_input_script if throw else
+               build_ko_sweep_input_script if sweep else build_ko_input_script)
     script_text, end_frame = builder(setup, fighter, side_name, include_control_probe=True)
     script.write_text(script_text, encoding="ascii")
 
@@ -1932,6 +2066,9 @@ def replay_ko(fighter, side_name, setup, candidate, output, *, sweep=False):
         raise ValueError(f"match did not start from imported {side_name} ${fighter:02X} Standing Idle")
     if before.inc_fighter != NEXT_TEAMMATE[fighter]:
         raise ValueError(f"unexpected {side_name} teammate ${before.inc_fighter:02X}")
+    if throw:
+        return assess_ko_throw(side_name, fighter, NEXT_TEAMMATE[fighter], trace,
+                               KO_THROW_SCENARIOS[label])
     min_ko_tick = None
     if sweep:
         sweep_line = next(line for line in reversed(script_text.splitlines()) if "down+" in line)
@@ -2113,10 +2250,10 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
         return replay_push(fighter, scenario, setup["P1"], candidate, output)
     if scenario.name in JUMP_PAIR_SCENARIOS:
         return replay_jump_pair(fighter, scenario, setup["P1"], candidate, output)
-    if scenario.name in ("ko-p1", "ko-p2") or scenario.name in KO_SWEEP_SCENARIOS:
+    if scenario.name in ("ko-p1", "ko-p2") or scenario.name in KO_SWEEP_SCENARIOS or scenario.name in KO_THROW_SCENARIOS:
         side_name = "P1" if scenario.name.endswith("-p1") else "P2"
         return replay_ko(fighter, side_name, setup[side_name], candidate, output,
-                         sweep=scenario.name in KO_SWEEP_SCENARIOS)
+                         sweep=scenario.name in KO_SWEEP_SCENARIOS, throw=scenario.name in KO_THROW_SCENARIOS)
     side_name = "P2" if scenario.name.endswith("-p2") else "P1"
     side = SIDES[side_name]
     out = output / f"{fighter:02x}-{scenario.name}"

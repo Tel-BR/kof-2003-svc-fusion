@@ -99,9 +99,10 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x14B: (False, [13]),
         0x14D: (False, [13]),
         0x14E: (False, [21]),
-        # Throw-victim poses (ticket 13): single-frame holds, one with two frames.
-        **{pose: (False, [2]) for _, (poses, _) in compiler.THROW_VICTIM_ACTION_LAYOUT for pose in poses},
-        0x1B4: (False, [3, 2]),
+        # Throw victims (ticket 13): throw-only SVC victim poses and the escaping victim $04C.
+        0x19C: (False, [2]),
+        0x1A0: (False, [2]),
+        0x04C: (False, [4, 4, 4]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -139,6 +140,8 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         record_table_cpu=0,
         record_table_file=0,
         records=records,
+        pose_pointers=[0] * len(records),
+        pose_rows=[4] * len(records),  # throw victims draw some poses upside down (ADR 0009 copies)
         animations=animations,
         walk_speed=0x29900,
         jump_rise=0x50000,

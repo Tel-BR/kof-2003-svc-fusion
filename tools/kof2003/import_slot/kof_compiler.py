@@ -692,22 +692,11 @@ _EVIDENCE_JUMP = ('SVC jumps request $03-$06 at $028E7A/$028EA8/$028EEA/$028F48/
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
 _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
                       '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
-# Received grabs (ticket 13). Throw-victim states: uniform stock handlers that set a reaction
-# number and run the reaction-script runner $03F572 (36/36 stock fighters).
-# (state, handler, name, victim actions played by the state's reaction script)
-THROW_VICTIM_STATE_LAYOUT: Tuple[Tuple[int, int, str, Tuple[int, ...]], ...] = (
-    (0x17C, 0x03E75E, 'Thrown By Close Throw (C)', (0x28C,)),
-    (0x17D, 0x03E770, 'Thrown By Close Throw (D)', (0x28C,)),
-)
-# Victim action -> one SVC universal victim pose per stock step, and the evidence.
-THROW_VICTIM_ACTION_LAYOUT: Tuple[Tuple[int, Tuple[Tuple[int, ...], str]], ...] = (
-    (0x28C, ((0x1A0, 0x1A8, 0x1C5, 0x1C1, 0x1C0, 0x198, 0x199, 0x1B5, 0x19C, 0x1B4),
-             'SVC Kyo C+D throw on Guile/Chun-Li in MAME 0.289: ten single-frame victim poses whose '
-             'durations match KOF $28C step for step (4/3, 17/16, then 5,5,4,5,9,4,4,17; ticket 13)')),
-)
 _EVIDENCE_THROW_VICTIM = ('KOF 2003 victim handler -> reaction script via $03F572 (36/36 stock fighters); '
-                          'SVC universal single-frame victim poses driven by the thrower, identical across '
-                          'Guile, Dhalsim and Chun-Li (MAME 0.289, ticket 13)')
+                          'steps reuse the fighter\'s installed reaction frames with KOF flips '
+                          '(throw_victim_layout.py, generated from the stock program; ticket 13)')
+_EVIDENCE_THROW_ESCAPE = ('KOF 2003 throw escape $0D0/$0D1 -> $05D (32f, $04027C) drawn with SVC escaping-victim '
+                          '$04C (handler $026CE6), universal across Guile, Dhalsim and Chun-Li in MAME 0.289 (ticket 13)')
 _EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C4 '
                 '(SVC_ENGINE_KO_SITES $02D3D0/$02D466/$02D4C8/$02D4E6/$02D526), '
                 'reconfirmed live in MAME 0.289 (Basic Combat ticket 01)')
@@ -939,12 +928,16 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(state, name, reaction_handler(state), acts, all_svc,
             evidence=f'SVC rx ${svc_rx:02X} -> {"/".join(f"${a:03X}" for a in all_svc)}; {_EVIDENCE_KNOCKDOWN}',
             **verified)
-    # 18. Throw victims ($17C...; ticket 13)
-    victim_poses = dict(THROW_VICTIM_ACTION_LAYOUT)
-    for state, handler, name, victim_actions in THROW_VICTIM_STATE_LAYOUT:
-        poses = [pose for action in victim_actions for pose in victim_poses[action][0]]
-        add(state, name, handler, list(victim_actions), list(dict.fromkeys(poses)),
-            evidence=_EVIDENCE_THROW_VICTIM, **verified)
+    # 18. Throw victims ($140-$22F), throw escape ($0D0/$0D1) and the wire knockdown $130 their
+    # scripts end in (ticket 13). The victim drawings are the installed reactions (throw_victims.py).
+    import throw_victim_layout
+    for state, handler, name, victim_actions in throw_victim_layout.THROW_VICTIM_STATES:
+        add(state, name, handler, list(victim_actions), [], evidence=_EVIDENCE_THROW_VICTIM, **verified)
+    for state, handler, name in ((0x0D0, 0x03D996, 'Throw Escape (C)'), (0x0D1, 0x03D9E2, 'Throw Escape (D)')):
+        add(state, name, handler, [0x05D], [0x04C], evidence=_EVIDENCE_THROW_ESCAPE, **verified)
+    add(0x130, 'Wire Knockdown', reaction_handler(0x130), [ACT_KO_LIE_ALT], [0x148],
+        evidence='stock $130 plays $234 (66f) -> $0D6, sharing $234 with $0DD (MAME sweep, ticket 08); '
+                 'ends some throw-victim scripts (ticket 13)', **verified)
 
     return m
 
@@ -1352,7 +1345,8 @@ def compile_animation_to_step_script(
     if attack is not None and sound_override is None:
         sound_override = attack.sound
     encoded_steps: List[bytes] = []
-    upright = E.upright_frames(fighter)
+    import throw_victims  # imports this module
+    upright = throw_victims.upright_frames(fighter)
 
     # Filter display frames
     frame_steps: List[E.ScriptStep] = [st for st in anim.steps if st.is_frame]
@@ -1688,8 +1682,15 @@ def compile_fighter_universal_states(
         for act in spec.actions:
             action_to_state.setdefault(act, []).append(state_id)
 
+    # Throw victims compile only through throw_victims (the round pipeline): their drawings are the
+    # fighter's reactions with KOF flips, which this legacy whole-moveset path does not model.
+    import throw_victims  # imports this module
+    victim_only = set(throw_victims.INSTALLED_STATES) - {throw_victims.WIRE_KNOCKDOWN_STATE}
+
     # Compile each required universal action
     for state_id, spec in state_matrix.items():
+        if state_id in victim_only:
+            continue
         if state_id == 0x0DA and all(aid in fighter.animations for aid in (0x11B, 0x11F, 0x135, 0x139, 0x148)):
             compiled_actions.update(compile_ko_action_scripts(fighter))
             state_coverage[state_id] = True
@@ -1997,7 +1998,7 @@ def install_fighter_slice(
     frames_at = bank + 0x100000
 
     fighter_data = E.extract_fighter(svc, table_id)
-    frame_dir, poses, tiles = S.build_frame_directory(svc, table_id, upright=E.upright_frames(fighter_data))
+    frame_dir, poses, tiles = S.build_frame_directory(svc, table_id, upright=__import__("throw_victims").upright_frames(fighter_data))
     if len(frame_dir) > S.relocate_frames.WINDOW_DATA:
         raise ValueError('frame directory does not fit below NEO-PVC RAM')
 

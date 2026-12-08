@@ -23,7 +23,7 @@ POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x0
                           *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD,
                           *hit_reactions.ALL_HIT_REACTION_STATES,
                           *hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES,
-                          *throw_victims.THROW_VICTIM_STATES)
+                          *throw_victims.INSTALLED_STATES)
 
 
 def attack_sound_map(animation, move_sounds):
@@ -118,7 +118,7 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 or state in normal_attacks.AERIAL_NORMALS
                 or state in hit_reactions.ALL_HIT_REACTION_STATES
                 or state in hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES
-                or state in throw_victims.THROW_VICTIM_STATES):
+                or state in throw_victims.INSTALLED_STATES):
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
@@ -229,7 +229,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     program = svc_extract.load_svc_rom(svc_program)
     fighter = svc_extract.extract_fighter(program, table)
     frames, _, (first, last) = svc.build_frame_directory(program, table, allow_multiple_pairs=True,
-                                                    upright=svc_extract.upright_frames(fighter))
+                                                    upright=throw_victims.upright_frames(fighter))
     pair_tiles = svc.SVC_PAIR_TILES
     source_pairs = range(first // pair_tiles, last // pair_tiles + 1)
     if set(source_pairs) != set(pairs):

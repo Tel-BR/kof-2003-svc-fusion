@@ -126,12 +126,13 @@ STOCK_HIT_REACTIONS = hit_reactions.StockHitReactions(
 STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound, hit_reactions.STOCK_DIZZY_SOUND,
                  *(profile.sound for profile in STOCK_NORMALS.profiles.values())}
 # Throw victims (ticket 13): invented boxless steps with an attacker-relative placement each.
-STOCK_THROW_VICTIMS = throw_victims.StockThrowVictims({
-    action: tuple(
-        throw_victims.VictimStep(3 + index, 0x04, struct.pack('>hh', -30 + 7 * index, 4 * index),
-                                 bytes((0x00, 0x03, 0x00, 0x00)), 0x80 if index == len(poses) - 1 else 0x00)
-        for index in range(len(poses)))
-    for action, (poses, _) in throw_victims.THROW_VICTIM_ACTIONS.items()
-})
+STOCK_THROW_VICTIMS = throw_victims.StockThrowVictims(
+    {action: tuple(
+        throw_victims.VictimStep(3 + index % 4, 0x04, struct.pack('>hh', -30 + 7 * index, 4 * index),
+                                 bytes((0x00, 0x03, 0x00, 0x00)), 0x80 if index == len(sources) - 1 else 0x00)
+        for index in range(len(sources)))
+     for action, sources in throw_victims.THROW_VICTIM_STEPS.items()},
+    throw_victims.EscapeProfile(32, bytes((0x00, 0x03, 0x00, 0x0F)), 0x02, b'', 0xC08A, 0x80),
+)
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP,
                                         STOCK_NORMALS, STOCK_HIT_REACTIONS, STOCK_THROW_VICTIMS)

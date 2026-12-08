@@ -17,6 +17,7 @@ import kof_compiler as compiler  # noqa: E402
 import round_fighter  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
+import throw_victims  # noqa: E402
 from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 
 SVC_PROGRAM = ROOT / 'private/work/decryption-mame/results/svc-program-mame/maincpu.bin'
@@ -158,16 +159,18 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
                         *spec.svc_settle_anims, wakeup_anim)
         assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(len(expected_seq))) == expected_seq
         engine.update(expected_seq)
-    # Throw-victim poses are requested by the thrower, not by an engine site: each must be a
-    # single-frame hold that every trio donor has, as SVC's universal victim poses are (ticket 13).
+    # Throw victims (ticket 13): victim steps draw the installed reactions; the throw-only steps
+    # take SVC universal victim poses, requested by the thrower rather than an engine site, so each
+    # must be a single-frame hold every trio donor has. The escaping victim $04C is requested by
+    # the shared escape handler $026CE6.
     donors = [svc_extract.extract_fighter(rom, table) for table, _ in TRIO.values()]
-    for _, (poses, _) in compiler.THROW_VICTIM_ACTION_LAYOUT:
-        for pose in poses:
-            for donor in donors:
-                animation = donor.animations[pose]
-                assert animation.is_hold and sum(1 for st in animation.steps if st.is_frame) == 1, \
-                    f'{donor.name} victim pose ${pose:03X} is not a single-frame hold'
-            engine.add(pose)
+    for pose in set(throw_victims.THROW_ONLY_POSES.values()):
+        for donor in donors:
+            animation = donor.animations[pose]
+            assert animation.is_hold and sum(1 for st in animation.steps if st.is_frame) == 1, \
+                f'{donor.name} victim pose ${pose:03X} is not a single-frame hold'
+        engine.add(pose)
+    engine.add(throw_victims.SVC_ESCAPE_ANIMATION)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

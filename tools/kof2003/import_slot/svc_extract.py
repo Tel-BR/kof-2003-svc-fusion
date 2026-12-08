@@ -477,13 +477,14 @@ def parse_animation_script(
     return anim
 
 
-def upright_frames(fighter: FighterData) -> Dict[int, int]:
+def upright_frames(fighter: FighterData, extra=()) -> Dict[int, int]:
     """KOF frame number of the upright copy of each pose some record draws upside down.
 
     The copies follow the pose frames and the blank frame after them, in pose order (ticket 05:
-    KOF never receives a frame word with the upside-down bit).
+    KOF never receives a frame word with the upside-down bit). extra adds poses drawn upside down
+    elsewhere (throw victims, ticket 13); use throw_victims.upright_frames for the full set.
     """
-    flipped = sorted({record.pose_num for record in fighter.records if record.v_flip})
+    flipped = sorted({record.pose_num for record in fighter.records if record.v_flip} | set(extra))
     first = len(fighter.pose_pointers) + 1
     return {pose: first + rank for rank, pose in enumerate(flipped)}
 
