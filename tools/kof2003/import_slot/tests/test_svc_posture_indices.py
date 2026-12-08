@@ -158,6 +158,16 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
                         *spec.svc_settle_anims, wakeup_anim)
         assert tuple(svc.word(rom, rx_table + off + 2 * i) for i in range(len(expected_seq))) == expected_seq
         engine.update(expected_seq)
+    # Throw-victim poses are requested by the thrower, not by an engine site: each must be a
+    # single-frame hold that every trio donor has, as SVC's universal victim poses are (ticket 13).
+    donors = [svc_extract.extract_fighter(rom, table) for table, _ in TRIO.values()]
+    for _, (poses, _) in compiler.THROW_VICTIM_ACTION_LAYOUT:
+        for pose in poses:
+            for donor in donors:
+                animation = donor.animations[pose]
+                assert animation.is_hold and sum(1 for st in animation.steps if st.is_frame) == 1, \
+                    f'{donor.name} victim pose ${pose:03X} is not a single-frame hold'
+            engine.add(pose)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

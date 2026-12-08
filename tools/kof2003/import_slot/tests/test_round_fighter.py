@@ -99,6 +99,9 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x14B: (False, [13]),
         0x14D: (False, [13]),
         0x14E: (False, [21]),
+        # Throw-victim poses (ticket 13): single-frame holds, one with two frames.
+        **{pose: (False, [2]) for _, (poses, _) in compiler.THROW_VICTIM_ACTION_LAYOUT for pose in poses},
+        0x1B4: (False, [3, 2]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):

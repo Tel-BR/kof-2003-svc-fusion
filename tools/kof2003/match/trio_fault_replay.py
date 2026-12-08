@@ -208,8 +208,7 @@ GRAB_SPECS = {
     "grab-d": (0x17D, 0x28C, (0x1C3, 0x1C4), 72, 9, 9),
 }
 GRAB_NEXT_STATE = 0x0D7
-GRAB_NEXT_ACTION = 0x059
-GRAB_WAKE_FRAMES = 27
+GRAB_NEXT_ACTION = 0x059  # wake-up keeps each fighter's approved SVC $048 timing (ticket 08)
 GRAB_RECOVERY = 260
 KO_SWEEP_PRE_HITS = 9
 KO_SWEEP_SCENARIOS = frozenset({"ko-sweep-p1", "ko-sweep-p2"})
@@ -1521,9 +1520,9 @@ def assess_grab(name, trace):
         got = f"${frames[wake_start].state:03X}" if wake_start < len(frames) else "EOF"
         return Result("FAIL", f"grab ${state:03X} exited to {got}, expected ${GRAB_NEXT_STATE:03X}")
     wake_rows = [frames[i] for i in wake]
-    if any(row.action != GRAB_NEXT_ACTION for row in wake_rows) or len(wake_rows) != GRAB_WAKE_FRAMES:
-        return Result("FAIL", f"${GRAB_NEXT_STATE:03X} wake-up lasted {len(wake_rows)}f, expected {GRAB_WAKE_FRAMES}f "
-                              f"of ${GRAB_NEXT_ACTION:03X}")
+    if any(row.action != GRAB_NEXT_ACTION for row in wake_rows):
+        acts = ", ".join(f"${a:03X}" for a in dict.fromkeys(row.action for row in wake_rows))
+        return Result("FAIL", f"${GRAB_NEXT_STATE:03X} played {acts}, expected ${GRAB_NEXT_ACTION:03X}")
     exit_err = _check_idle_exit(frames, wake[-1] + 1, f"${GRAB_NEXT_STATE:03X}")
     if exit_err is not None:
         return exit_err

@@ -11,16 +11,19 @@ import mugen_run as mugen
 import normal_attacks
 import round_intro
 import stage_guard
+import throw_victims
 import svc_extract
 import svc_solo_slice as svc
 
 
 # Standing Idle, ground movement, Neutral Crouch, the four jumps, ground and aerial normals,
-# tag choreography, KO/team entry, hit reactions, knockdowns, wake-up, safe-fall and dizzy.
+# tag choreography, KO/team entry, hit reactions, knockdowns, wake-up, safe-fall, dizzy and
+# throw victims.
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
                           *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD,
                           *hit_reactions.ALL_HIT_REACTION_STATES,
-                          *hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES)
+                          *hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES,
+                          *throw_victims.THROW_VICTIM_STATES)
 
 
 def attack_sound_map(animation, move_sounds):
@@ -107,13 +110,15 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     actions.update(compiler.compile_ko_action_scripts(fighter))
     actions.update(hit_reactions.compile_hit_reaction_actions(
         fighter, ground.hit_reactions, safe_fall_voice=safe_fall_voice))
+    actions.update(throw_victims.compile_throw_victim_actions(fighter, ground.throw_victims))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
         if (state in (0x0DA, 0x0DB, 0x0DC) or state in jump_motion.JUMP_STATES
                 or state in normal_attacks.AERIAL_NORMALS
                 or state in hit_reactions.ALL_HIT_REACTION_STATES
-                or state in hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES):
+                or state in hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES
+                or state in throw_victims.THROW_VICTIM_STATES):
             continue
         for index, action in enumerate(spec.actions):
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]

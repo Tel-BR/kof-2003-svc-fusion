@@ -692,6 +692,22 @@ _EVIDENCE_JUMP = ('SVC jumps request $03-$06 at $028E7A/$028EA8/$028EEA/$028F48/
 _EVIDENCE_TAG = 'tag choreography approved by the owner in the special-ops-trio switch stage'
 _EVIDENCE_KO_ENTRY = ('stock KOF 2003 $03F ($384/$385) matched against upright SVC jump fall $05 '
                       '($028F48) and 3-frame landing $06 ($028FAC); owner decision 2026-12-03')
+# Received grabs (ticket 13). Throw-victim states: uniform stock handlers that set a reaction
+# number and run the reaction-script runner $03F572 (36/36 stock fighters).
+# (state, handler, name, victim actions played by the state's reaction script)
+THROW_VICTIM_STATE_LAYOUT: Tuple[Tuple[int, int, str, Tuple[int, ...]], ...] = (
+    (0x17C, 0x03E75E, 'Thrown By Close Throw (C)', (0x28C,)),
+    (0x17D, 0x03E770, 'Thrown By Close Throw (D)', (0x28C,)),
+)
+# Victim action -> one SVC universal victim pose per stock step, and the evidence.
+THROW_VICTIM_ACTION_LAYOUT: Tuple[Tuple[int, Tuple[Tuple[int, ...], str]], ...] = (
+    (0x28C, ((0x1A0, 0x1A8, 0x1C5, 0x1C1, 0x1C0, 0x198, 0x199, 0x1B5, 0x19C, 0x1B4),
+             'SVC Kyo C+D throw on Guile/Chun-Li in MAME 0.289: ten single-frame victim poses whose '
+             'durations match KOF $28C step for step (4/3, 17/16, then 5,5,4,5,9,4,4,17; ticket 13)')),
+)
+_EVIDENCE_THROW_VICTIM = ('KOF 2003 victim handler -> reaction script via $03F572 (36/36 stock fighters); '
+                          'SVC universal single-frame victim poses driven by the thrower, identical across '
+                          'Guile, Dhalsim and Chun-Li (MAME 0.289, ticket 13)')
 _EVIDENCE_KO = ('SVC shared KO sequence $11B/$11F/$135/$139/$148 at table $0AF5C4 '
                 '(SVC_ENGINE_KO_SITES $02D3D0/$02D466/$02D4C8/$02D4E6/$02D526), '
                 'reconfirmed live in MAME 0.289 (Basic Combat ticket 01)')
@@ -923,6 +939,12 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(state, name, reaction_handler(state), acts, all_svc,
             evidence=f'SVC rx ${svc_rx:02X} -> {"/".join(f"${a:03X}" for a in all_svc)}; {_EVIDENCE_KNOCKDOWN}',
             **verified)
+    # 18. Throw victims ($17C...; ticket 13)
+    victim_poses = dict(THROW_VICTIM_ACTION_LAYOUT)
+    for state, handler, name, victim_actions in THROW_VICTIM_STATE_LAYOUT:
+        poses = [pose for action in victim_actions for pose in victim_poses[action][0]]
+        add(state, name, handler, list(victim_actions), list(dict.fromkeys(poses)),
+            evidence=_EVIDENCE_THROW_VICTIM, **verified)
 
     return m
 
@@ -1182,14 +1204,17 @@ class StockGroundReference:
     jump: StockJump
     normals: Any = None        # normal_attacks.StockNormals (Basic Combat 05)
     hit_reactions: Any = None  # hit_reactions.StockHitReactions (Basic Combat 07)
+    throw_victims: Any = None  # throw_victims.StockThrowVictims (ticket 13)
 
 
 def stock_ground_reference(program: bytes) -> StockGroundReference:
     import hit_reactions   # imports this module
     import normal_attacks  # imports this module
+    import throw_victims   # imports this module
     return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program),
                                 stock_jump_motion(program), normal_attacks.stock_normals(program),
-                                hit_reactions.stock_hit_reactions(program))
+                                hit_reactions.stock_hit_reactions(program),
+                                throw_victims.stock_throw_victims(program))
 
 
 def stock_universal_pushbox_set(program: bytes) -> bytes:

@@ -921,7 +921,7 @@ def test_knockdown_and_dizzy_scenario_names_and_assessment():
     assert assess_grab("grab-c", grab_capture(ignore=True)).status == "FAIL"
     assert assess_grab("grab-c", grab_capture(state=0x17D)).status == "FAIL"
     assert assess_grab("grab-c", grab_capture(hold_f=40)).status == "FAIL"
-    assert assess_grab("grab-c", grab_capture(wake_f=10)).status == "FAIL"
+    assert assess_grab("grab-c", grab_capture(wake_f=10)).status == "PASS"  # SVC wake-up timing per fighter
 
     def dizzy_capture(*, loop_f=DIZZY_MIN_LOOP_FRAMES + 20, stun_bit=DIZZY_STUN_BIT_DC, ko=False, exit_st=0):
         rows = []

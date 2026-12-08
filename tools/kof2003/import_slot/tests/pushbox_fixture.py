@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import svc_solo_slice as svc  # noqa: E402
 import hit_reactions  # noqa: E402
+import throw_victims  # noqa: E402
 from kof_compiler import (AttackProfile, CMD_ACCEL_SET, CMD_BOUNCE_DUST, CMD_JUMP_ARC,  # noqa: E402
                           CMD_JUMP_ARC_X, CMD_LAUNCH_ARC, GroundMotion, StockGroundReference,
                           StockJump, struct_pack_accel, struct_pack_bounce_dust, struct_pack_launch_arc)
@@ -124,5 +125,13 @@ STOCK_HIT_REACTIONS = hit_reactions.StockHitReactions(
 # normals its swing sounds (Basic Combat 05), and dizzy its stock $C08B sound (Basic Combat 08).
 STOCK_EFFECTS = {None, STOCK_JUMP.takeoff_sound, STOCK_JUMP.landing_sound, hit_reactions.STOCK_DIZZY_SOUND,
                  *(profile.sound for profile in STOCK_NORMALS.profiles.values())}
+# Throw victims (ticket 13): invented boxless steps with an attacker-relative placement each.
+STOCK_THROW_VICTIMS = throw_victims.StockThrowVictims({
+    action: tuple(
+        throw_victims.VictimStep(3 + index, 0x04, struct.pack('>hh', -30 + 7 * index, 4 * index),
+                                 bytes((0x00, 0x03, 0x00, 0x00)), 0x80 if index == len(poses) - 1 else 0x00)
+        for index in range(len(poses)))
+    for action, (poses, _) in throw_victims.THROW_VICTIM_ACTIONS.items()
+})
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP,
-                                        STOCK_NORMALS, STOCK_HIT_REACTIONS)
+                                        STOCK_NORMALS, STOCK_HIT_REACTIONS, STOCK_THROW_VICTIMS)
