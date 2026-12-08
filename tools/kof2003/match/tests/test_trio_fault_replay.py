@@ -842,7 +842,7 @@ def test_team_wipe_script_ends_three_bars_and_waits_for_each_replacement():
 def test_knockdown_and_dizzy_scenario_names_and_assessment():
     from match.trio_fault_replay import (
         DIZZY_MIN_LOOP_FRAMES, DIZZY_STUN_BIT_DC, KNOCKDOWN_GROUND_FRAMES,
-        assess_dizzy, assess_knockdown, dizzy_scenario, knockdown_scenario,
+        assess_dizzy, assess_grab, assess_knockdown, dizzy_scenario, grab_scenario, knockdown_scenario,
     )
 
     assert knockdown_scenario("kd-sweep") == "kd-sweep"
@@ -900,6 +900,28 @@ def test_knockdown_and_dizzy_scenario_names_and_assessment():
     assert assess_knockdown("kd-sweep", kd_capture(ground_f=3)).status == "FAIL"
     assert assess_knockdown("kd-sweep", kd_capture(next_state=0x000, next_act=0x000)).status == "FAIL"
     assert assess_knockdown("kd-sweep", kd_capture(exit_d8=0x08000000)).status == "FAIL"
+
+    def grab_capture(*, state=0x17C, hold_f=72, thrown_f=9, landed_f=9, wake_f=27, ignore=False):
+        rows, spans = [], ((state, 0x28C, hold_f), (state, 0x1C3, thrown_f), (state, 0x1C4, landed_f),
+                           (0x0D7, 0x059, wake_f))
+        timeline = [(0, 0)] * 10
+        if not ignore:
+            for st, ac, n in spans:
+                timeline += [(st, ac)] * n
+        timeline += [(0, 0)] * 20
+        for tick, (st, ac) in enumerate(timeline):
+            hp = 112 if tick < 12 or ignore else 100
+            values = (255, 0x101080, 0, 0x30, (st << 16) | ac, 200 << 16, 0, 1, 0, 2, 0, 0, 0, 3, hp)
+            rows.append("\t".join((str(tick), *(f"{v:x}" for v in values))))
+        return read_frames("\n".join(rows), 0, len(timeline) - 1)
+
+    assert assess_grab("grab-c", grab_capture()).status == "PASS"
+    assert assess_grab("grab-d-p2", grab_capture(state=0x17D)).status == "PASS"
+    assert grab_scenario("grab-c-p2") == "grab-c" and grab_scenario("kd-sweep") is None
+    assert assess_grab("grab-c", grab_capture(ignore=True)).status == "FAIL"
+    assert assess_grab("grab-c", grab_capture(state=0x17D)).status == "FAIL"
+    assert assess_grab("grab-c", grab_capture(hold_f=40)).status == "FAIL"
+    assert assess_grab("grab-c", grab_capture(wake_f=10)).status == "FAIL"
 
     def dizzy_capture(*, loop_f=DIZZY_MIN_LOOP_FRAMES + 20, stun_bit=DIZZY_STUN_BIT_DC, ko=False, exit_st=0):
         rows = []

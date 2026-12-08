@@ -200,6 +200,17 @@ DIZZY_HITS = 9
 DIZZY_HIT_PERIOD = 68
 DIZZY_MIN_LOOP_FRAMES = 150
 DIZZY_RECOVERY = 360
+# Received grabs (Basic Combat 08): stock KOF 2003 throw victim. The opponent's close forward+C ($17C) or
+# forward+D ($17D) throw holds the victim on the attacker's animation, throws it and it wakes up face-up.
+# base name -> (victim state, held action, (thrown action, landed action), hold frames, thrown frames, landed frames).
+GRAB_SPECS = {
+    "grab-c": (0x17C, 0x28C, (0x1C3, 0x1C4), 72, 9, 9),
+    "grab-d": (0x17D, 0x28C, (0x1C3, 0x1C4), 72, 9, 9),
+}
+GRAB_NEXT_STATE = 0x0D7
+GRAB_NEXT_ACTION = 0x059
+GRAB_WAKE_FRAMES = 27
+GRAB_RECOVERY = 260
 KO_SWEEP_PRE_HITS = 9
 KO_SWEEP_SCENARIOS = frozenset({"ko-sweep-p1", "ko-sweep-p2"})
 
@@ -1294,6 +1305,21 @@ def knockdown_scenario(name):
     return base if base in KNOCKDOWN_SPECS else None
 
 
+def grab_scenario(name):
+    """Return the base received-grab key if `name` is a Basic Combat 08 received-grab scenario, else None."""
+    base = name[:-3] if name.endswith("-p2") else name
+    return base if base in GRAB_SPECS else None
+
+
+def grab_inputs(base, side_name, fighter):
+    """Stock opponent walks up and throws: P2 Kyo (forward+C or D) against P1, P1 Ash against P2."""
+    ko_side = KO_SIDES[side_name]
+    opp_prefix = "" if side_name == "P2" else "p2"
+    button = f"{opp_prefix}{base[-1]}"
+    return ((fighter.opponent_approach_frames + ko_side.approach_extra + 90, ko_side.opponent_walk_btn),
+            (1, ""), (4, f"{ko_side.opponent_walk_btn}+{button}"))
+
+
 def dizzy_scenario(name):
     return name in ("dizzy", "dizzy-p2")
 
@@ -1370,6 +1396,12 @@ def dizzy_inputs(side_name, fighter):
         if hit_num < DIZZY_HITS - 1:
             runs.extend(((40, ""), (1, opp_walk), (2, ""), (16, opp_walk)))
     return tuple(runs)
+
+
+def grab_scenarios(fighter):
+    for base in GRAB_SPECS:
+        for suffix, side_name in (("", "P1"), ("-p2", "P2")):
+            yield Scenario(f"{base}{suffix}", grab_inputs(base, side_name, fighter))
 
 
 def knockdown_and_dizzy_scenarios(fighter):
@@ -1462,6 +1494,41 @@ def assess_knockdown(name, trace):
     return Result("PASS", f"${kd_state:03X}/{act_label} ({len(kd_frames)}f) -> "
                           f"${next_state:03X}/${next_action:03X} ({len(follow_rows)}f, push {pushback_px:.1f} px, "
                           f"-{loss} HP) -> $000")
+
+
+def assess_grab(name, trace):
+    """Verify a received grab: held on the attacker's animation, thrown, wake-up ($0D7) and recovery to $000."""
+    base = grab_scenario(name)
+    state, held_action, throw_actions, hold_f, thrown_f, landed_f = GRAB_SPECS[base]
+    before, *frames = trace
+    entered = [i for i, row in enumerate(frames) if row.state == state]
+    if not entered:
+        seen = ", ".join(f"${value:03X}" for value in dict.fromkeys(row.state for row in frames if row.state))
+        hurt = "took damage" if any(row.hp < before.hp for row in frames) else "took no damage"
+        return Result("FAIL", f"grab never entered ${state:03X}: the fighter {hurt} (states {seen or 'none'})")
+    if entered != list(range(entered[0], entered[-1] + 1)):
+        return Result("FAIL", f"grab ${state:03X} was interrupted")
+    rows = [frames[i] for i in entered]
+    runs = [(action, sum(1 for row in rows if row.action == action)) for action in dict.fromkeys(row.action for row in rows)]
+    want = [(held_action, hold_f), (throw_actions[0], thrown_f), (throw_actions[1], landed_f)]
+    if runs != want:
+        got = " ".join(f"${a:03X}x{n}" for a, n in runs)
+        return Result("FAIL", f"grab ${state:03X} played {got}, expected "
+                              + " ".join(f"${a:03X}x{n}" for a, n in want))
+    wake_start = entered[-1] + 1
+    wake = [i for i in range(wake_start, len(frames)) if frames[i].state == GRAB_NEXT_STATE]
+    if not wake or wake[0] != wake_start or wake != list(range(wake_start, wake[-1] + 1)):
+        got = f"${frames[wake_start].state:03X}" if wake_start < len(frames) else "EOF"
+        return Result("FAIL", f"grab ${state:03X} exited to {got}, expected ${GRAB_NEXT_STATE:03X}")
+    wake_rows = [frames[i] for i in wake]
+    if any(row.action != GRAB_NEXT_ACTION for row in wake_rows) or len(wake_rows) != GRAB_WAKE_FRAMES:
+        return Result("FAIL", f"${GRAB_NEXT_STATE:03X} wake-up lasted {len(wake_rows)}f, expected {GRAB_WAKE_FRAMES}f "
+                              f"of ${GRAB_NEXT_ACTION:03X}")
+    exit_err = _check_idle_exit(frames, wake[-1] + 1, f"${GRAB_NEXT_STATE:03X}")
+    if exit_err is not None:
+        return exit_err
+    return Result("PASS", f"${state:03X} held {hold_f}f, thrown {thrown_f}f, landed {landed_f}f -> "
+                          f"${GRAB_NEXT_STATE:03X}/${GRAB_NEXT_ACTION:03X} ({len(wake_rows)}f) -> $000")
 
 
 def assess_dizzy(name, trace):
@@ -1579,6 +1646,8 @@ def assess(name, trace, crouch_reference=None, *, walk_speed=None, stock=None, j
         return assess_hit_reaction(name, trace)
     if knockdown_scenario(name):
         return assess_knockdown(name, trace)
+    if grab_scenario(name):
+        return assess_grab(name, trace)
     if dizzy_scenario(name):
         return assess_dizzy(name, trace)
     if name.partition("-")[0] in WALK_STATES:
@@ -1697,6 +1766,7 @@ def scenarios(fighter, *, mugen_run=None):
         *aerial_normal_scenarios(fighter),
         *hit_reaction_scenarios(fighter),
         *knockdown_and_dizzy_scenarios(fighter),
+        *grab_scenarios(fighter),
         Scenario("ko-p1", ()),
         Scenario("ko-p2", ()),
         Scenario("ko-sweep-p1", ()),
@@ -2067,7 +2137,8 @@ def replay(fighter, scenario, setup, candidate, output, crouch_reference, walk_s
     aerial = aerial_normal_scenario(scenario.name)
     use_normal_probe = bool(normal or aerial)
     spec = normal_probe_spec(side_name) if use_normal_probe else probe_spec(side_name)
-    recovery = (DIZZY_RECOVERY if dizzy_scenario(scenario.name)
+    recovery = (GRAB_RECOVERY if grab_scenario(scenario.name)
+                else DIZZY_RECOVERY if dizzy_scenario(scenario.name)
                 else KNOCKDOWN_RECOVERY if knockdown_scenario(scenario.name)
                 else RECOVERY)
     run_native(script, tick + recovery, [], out / "native",
