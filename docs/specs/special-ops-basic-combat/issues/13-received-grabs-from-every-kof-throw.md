@@ -2,7 +2,6 @@
 title: "Received grabs from every KOF 2003 throw"
 triage: ready-for-agent
 status: open
-assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, import-tools]
 ---
 
@@ -105,3 +104,12 @@ The regression battery on `cand-grab2` (same mechanics, before the flip fix) fin
 
 _PT-BR: O dono jogou o `cand-grab3` e registrou quatro bugs (novos critérios acima), a corrigir numa nova conversa. Pontos de partida: (1) sprites girados 90°: passos cuja fonte é um quadro de reação deitado ou na diagonal usam os deslocamentos do próprio quadro mais as viradas do KOF; o KOF posiciona os seus quadros pelo comando `$04`, e os quadros do SVC têm outra âncora; comparar passo a passo com as folhas originais e as do Ensaio; (2) meia-lua para trás + A da Whip: o inventário lista `$206` (nunca visto ao vivo) e `$204`-`$208`; descobrir o estado em que o trio entra e por que está fora do conjunto instalado (ver também os 43 itens de `pending_live`); (3) golpe do Quick Shift: medir nos originais os estados de reação que ele causa e instalá-los; (4) vozes: `sound_declaration` faz todo normal falar pelo despachante `$7100`/`$7101`, decisão dos tickets 05 e 07; remedir quando o KOF 2003 toca vozes de ataque e de dor antes de mudar os slots universais. A bateria de regressão no `cand-grab2` terminou sem falhas._
 
+### 2026-12-08 — Native validation of `cand-grab4`
+
+- Re-ran `grab-c` and `grab-d` on both sides for Guile, Dhalsim and Chun-Li. All 12 passed, including hold, release, wake-up and return to idle. The handoff run also passed all 24 escape, Iori command grab and KO cases it covered. The targeted compiler and replay tests passed 121/121.
+- The visual criterion remains open. In Kyo's `$28C`, steps 5–7 put the trio below the stock victim's position relative to Kyo. The victim sprite is partially off-screen during the impact and rebound. In Iori's command grab B, `$319` steps 2–3 keep Guile and Dhalsim higher than the stock victim. Dhalsim still draws a diagonal pose at `$220` step 0, where the stock victim lies flat. These captures show in-game placement differences even though the compiler test for its calculated bounds passes.
+- The 12 native contact sheets and the two stock comparisons are in `private/work/received-grabs/proof-grab4/` (`kyo-stock-vs-trio.png` and `iori-special-stock-vs-trio.png`). The comparisons mirror the stock captures horizontally to match the native attacker's side.
+- The two builds matched on all 20 ROM hashes. The program hash starts with `91c6aac7`. `Jogar-Ensaio.cmd` now launches the tested `cand-grab4`, and `cmd /c Jogar-Ensaio.cmd -Smoke` exited 0.
+- The six Quick Shift replays from the handoff still report 45 frames in `$132/$337` against the current 60–100 frame expectation. Whip and the voice behavior remain open. The next placement diagnostic should compare rendered layer positions and clipping against the stock frames at the steps above before changing the alignment rule.
+
+_PT-BR: O replay nativo repetido aprovou 12/12 agarrões normais C/D para o trio nos dois lados, da retenção ao retorno ao controle. O replay do handoff também aprovou os 24 casos que cobriu de escape, especiais do Iori e KO, e os testes direcionados passaram 121/121. A comparação em jogo mostrou o trio abaixo da posição original nos passos 5–7 de `$28C` do Kyo, com recorte no impacto e no rebote. No especial B do Iori, Guile e Dhalsim ficam acima da vítima original nos passos 2–3 de `$319`; no primeiro passo de `$220`, Dhalsim ainda fica na diagonal quando a vítima original está deitada. As 12 folhas e as duas comparações estão em `private/work/received-grabs/proof-grab4/`. As duas montagens tiveram 20/20 hashes iguais. O atalho abre `cand-grab4` e passou no `-Smoke`. Os seis replays de Quick Shift registram 45 quadros, abaixo dos 60–100 esperados. Whip e vozes seguem pendentes. Para investigar o posicionamento, comparar a posição das camadas desenhadas e o recorte com os quadros originais nesses passos antes de mudar a regra de alinhamento._
