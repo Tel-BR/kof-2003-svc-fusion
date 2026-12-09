@@ -38,3 +38,7 @@ Pôr cada escolha ao dono com causas e consequências em linguagem simples:
 - **Dados por usuário.** As paletas e os cortes salvos dos editores ficam fora do primeiro release e fora da pasta de trabalho.
 
 Registrar a decisão; a spec do preparador vem depois.
+
+## Comments
+
+- 2026-12-09, from the resolution of [Research the pinned portable tools](09-pinned-portable-tools-and-downloads.md), for the bullet "Where the toolchain comes from": the pinned download is about 255 MB per machine (llvm-mingw 20260616 alone is 188 MB); unpacked size not measured. The owner's current toolchain is found by a hardcoded path in `build_candidate.py`; what it is exactly is [Identify the owner's local build toolchain](16-identify-owner-local-toolchain.md). / _PT-BR: o download fixo é de cerca de 255 MB por máquina; o tamanho descompactado não foi medido; o que é o toolchain atual do dono é o ticket 16._
