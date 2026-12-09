@@ -21,6 +21,11 @@ import svc_solo_slice as S  # noqa: E402
 # Yamazaki's $1C8 script decodes $800/$112 after $2D8/$32B, but live it leaves to $115 after $32B.
 UNVERIFIED_SCRIPT_ACTIONS = {0x1C8: (0x800, 0x112)}
 
+# Attacker-relative floor contacts verified in native replay. Use the shared settled frame
+# when it is also present in the source knockdown's airborne animation.
+GROUNDED_REACTION_STEPS = {(0x319, 3)}
+
+
 def reaction_sources(matrix):
     """Stock actions whose frames a victim may reuse: every installed reaction, idle and crouch."""
     out = []
@@ -41,6 +46,7 @@ def frame_is_horizontal(program, fighter, word):
 
 def step_sources(program, actions, sources):
     cache = {}
+    settles = {air: settle for _, air, _, settle, *_ in compiler.KNOCKDOWN_LAYOUT}
 
     def steps(fighter, action):
         if (fighter, action) not in cache:
@@ -80,6 +86,13 @@ def step_sources(program, actions, sources):
                     # Prefer a reaction that shows the frame in the same orientation (no flip to add).
                     same = [hit for hit in hits if hit[3] == word & 0x3000]
                     src, k, n, flips = (same or hits)[0]
+                    if ((action, i) in GROUNDED_REACTION_STEPS and step['command'] == 0x04
+                            and step['operands'][2:] == bytes(2)):
+                        # At floor height, prefer the matching settled pose of the same knockdown.
+                        # A stock fighter can reuse this exact frame in both phases, while a donor
+                        # can draw a different pose at the equivalent point of its airborne reel.
+                        src, k, n, flips = next((hit for hit in same if hit[0] == settles.get(src)),
+                                                (src, k, n, flips))
                     rel = (word & 0x3000) ^ flips
                     key = (src, k, n, bool(rel & 0x1000), bool(rel & 0x2000))
                     votes[i][key] += 1

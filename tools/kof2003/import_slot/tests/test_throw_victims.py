@@ -35,6 +35,12 @@ MIRROR_BIT = compiler.KOF_FLIP_H
 ROMS = pytest.mark.skipif(not (SVC_PROGRAM.exists() and KOF_PROGRAM.exists()), reason='private ROMs not found')
 
 
+def test_iori_b_uses_the_matching_settled_frame_when_the_victim_reaches_the_floor():
+    _, airborne, _, settled = throw_victims.THROW_VICTIM_STEPS[0x319]
+    assert airborne[0] == 0x196
+    assert settled[:3] == (0x197, 0, 1)
+
+
 def test_every_victim_state_escape_and_wire_knockdown_is_installed_with_its_stock_handler():
     fighter = _synthetic_fighter()
     state_blob, _ = round_fighter.round_tables(fighter, intro_animation=348, ground=GROUND_REFERENCE)

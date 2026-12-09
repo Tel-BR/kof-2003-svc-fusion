@@ -358,7 +358,7 @@ THROW_VICTIM_STEPS = {
     0x316: ((0x216, 2, 9, False, False, True), (0x19E, 4, 5, False, False, True), (0x196, 2, 6, False, False, True), (0x1A1, 6, 7, False, False, False),),
     0x317: ((0x234, 7, 10, False, False, False), (0x210, 0, 5, True, False, False), (0x1F9, 7, 10, False, False, False), (0x210, 0, 5, True, True, False), (0x19E, 4, 5, True, True, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True), (0x198, 3, 6, False, False, True),),
     0x318: ((0x186, 0, 3, False, False, False), (0x186, 1, 3, False, False, False), (0x187, 1, 4, False, False, False), (0x180, 1, 3, False, False, False), (0x181, 1, 4, False, False, False),),
-    0x319: ((0x216, 0, 9, False, False, False), (0x196, 2, 6, False, False, True), (0x216, 2, 9, False, False, True), (0x196, 3, 6, False, False, True),),
+    0x319: ((0x216, 0, 9, False, False, False), (0x196, 2, 6, False, False, True), (0x216, 2, 9, False, False, True), (0x197, 0, 1, False, False, True),),
     0x31A: ((0x180, 1, 3, False, False, False), (0x180, 0, 3, False, False, False), (0x186, 0, 3, False, False, False), (0x186, 1, 3, False, False, False), (0x186, 1, 3, False, False, False), (0x186, 1, 3, False, False, False), (0x186, 0, 3, False, False, False), (0x180, 1, 3, True, False, False), (0x180, 1, 3, True, False, False),),
     0x31B: ((0x180, 1, 3, False, False, False), (0x186, 0, 3, False, False, False),),
     0x31C: ((0x216, 0, 9, False, False, False),),
