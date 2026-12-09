@@ -6,7 +6,7 @@ mode: AFK
 status: open
 assignee:
 blocked_by: []
-research:
+research: research/09-pinned-portable-tools-and-downloads:docs/wayfinder/first-release/research/09-pinned-portable-tools-and-downloads.md
 ---
 
 # 09 Research the pinned portable tools and downloads for the Windows Preparer

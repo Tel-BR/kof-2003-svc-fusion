@@ -6,7 +6,7 @@ mode: AFK
 status: open
 assignee:
 blocked_by: []
-research:
+research: research/02-third-party-license-and-notice-obligations:docs/wayfinder/first-release/research/02-third-party-license-and-notice-obligations.md
 ---
 
 # 02 Research license and notice obligations of every third-party piece
