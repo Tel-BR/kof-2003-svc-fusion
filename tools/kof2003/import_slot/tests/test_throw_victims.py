@@ -20,6 +20,7 @@ import match_install as match  # noqa: E402
 import round_fighter  # noqa: E402
 import stage_guard  # noqa: E402
 import svc_extract  # noqa: E402
+import svc_solo_slice  # noqa: E402
 import throw_victims  # noqa: E402
 from pushbox_fixture import GROUND_REFERENCE  # noqa: E402
 from test_round_fighter import _synthetic_fighter, decode_action  # noqa: E402
@@ -58,7 +59,8 @@ def test_victim_actions_keep_kof_timing_placement_and_flags_and_never_send_upsid
         steps = decode_action(steps_blob, action)
         assert [(s['duration'], s['command'], s['operands'], s['flags']) for s in steps] == [
             (v.duration, v.command, v.operands, v.flags) for v in stock], f'${action:03X}'
-        assert all(not s['boxes'] and s['sound'] is None for s in steps)
+        assert all(not s['boxes'] for s in steps)
+        assert all(s['sound'] is None for s in steps)
         assert all(not layer[0] & UPSIDE_DOWN_BIT for s in steps for layer in s['layers'])
         assert steps[-1]['control_a'] & 0xF0 == stock[-1].end_control
 
@@ -78,6 +80,49 @@ def test_mirrored_steps_toggle_bit_12_and_upside_down_steps_use_upright_copies()
                     # Turned over in place: the upright copy keeps the unflipped frame's offsets.
                     plain = compiler.kof_layer(dataclasses.replace(record, v_flip=False), fighter, upright)
                     assert (word & 0x3FF, x, y) == (upright[record.pose_num], plain[1], plain[2])
+
+
+def _rect_bounds(layers, dims):
+    """Pixel bounds as drawn, with KOF's one-pixel correction on each reflected axis."""
+    boxes = []
+    for (word, x, y), (cols, rows) in zip(layers, dims):
+        x0 = 2 * x if not word & MIRROR_BIT else 1 - 2 * x - 16 * cols
+        bottom = 1 - 2 * y if word & UPSIDE_DOWN_BIT else 2 * y - 16 * rows
+        boxes.append((x0, bottom, x0 + 16 * cols, bottom + 16 * rows))
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+@pytest.mark.parametrize('mirrored', (False, True))
+@pytest.mark.parametrize('upside_down', (False, True))
+def test_victim_layers_land_on_the_stock_frame_by_center_and_bottom(mirrored, upside_down):
+    # Bug 1 (owner, 2026-12-08): a horizontal SVC frame (8x7) drawn where KOF has a vertical one (7x8)
+    # with the SVC frame's own offsets landed far from the stock frame (120 px in Kyo's throw, step 4).
+    stock_word = 0x0123 | (MIRROR_BIT if mirrored else 0) | (UPSIDE_DOWN_BIT if upside_down else 0)
+    stock = throw_victims.StockFrame(((stock_word, -9, 44, 7, 8),))
+    imported = [(0x0045 | (MIRROR_BIT if mirrored else 0), 30, -12)]
+    aligned = throw_victims.align_layers(imported, [(8, 7)], stock)
+    want = _rect_bounds([(stock.layers[0][0], *stock.layers[0][1:3])], [stock.layers[0][3:5]])
+    got = _rect_bounds(aligned, [(8, 7)])
+    assert abs((got[0] + got[2]) // 2 - (want[0] + want[2]) // 2) <= 1  # same center column
+    assert abs(got[1] - want[1]) <= 1                                   # same floor line
+    assert [word for word, _, _ in aligned] == [word for word, _, _ in imported]  # flips untouched
+
+
+def test_victim_layers_keep_their_relative_layout_when_aligned():
+    stock = throw_victims.StockFrame(((0x0001, 0, 30, 6, 6),))
+    layers = [(0x0010, 10, 20), (0x0011, 30, 20), (0x0012, 10, 0)]
+    dims = [(4, 4), (2, 4), (4, 2)]
+    aligned = throw_victims.align_layers(layers, dims, stock)
+    assert {(x - ox, y - oy) for (_, x, y), (_, ox, oy) in zip(aligned, layers)} == {(aligned[0][1] - 10, aligned[0][2] - 20)}
+
+
+def test_frame_choice_prefers_the_nearest_frame_of_the_stock_orientation():
+    dims = [(4, 8), (4, 8), (8, 4), (8, 4), (8, 4), (4, 8)]  # (cols, rows): vertical, vertical, horizontal...
+    pick = throw_victims.pick_frame_index
+    assert pick(dims, 1, True) == 2 and pick(dims, 4, False) == 5 and pick(dims, 3, True) == 3
+    assert pick(dims, 0, False) == 0
+    assert pick([(4, 8)] * 3, 1, True) == 1  # no frame of that orientation: keep the time choice
+    assert pick([], 0, True) == 0 and pick([(0, 0)] * 2, 1, True) == 1  # unknown sizes: keep the time choice
 
 
 def test_throw_only_steps_and_substitutes_are_declared():
@@ -132,3 +177,31 @@ def test_trio_victims_compile_with_kof_timing_and_fit_the_frame_directory():
         assert max(upright.values()) < 1024, f'{fighter.name}: frame directory overflows'
         escape = decode_action(steps_blob, throw_victims.ESCAPE_ACTION)
         assert sum(s['duration'] for s in escape) == 32
+
+
+@ROMS
+def test_trio_victim_steps_stand_where_stock_draws_them_and_mostly_keep_its_orientation():
+    # Verify the encoded offsets after compilation, including stock frames that the engine reflects vertically.
+    kof = KOF_PROGRAM.read_bytes()
+    svc_rom = svc_extract.load_svc_rom(SVC_PROGRAM)
+    stock = throw_victims.stock_throw_victims(kof)
+    for table in TRIO_TABLES:
+        fighter = svc_extract.extract_fighter(svc_rom, table)
+        steps = wrong_shape = 0
+        for action, stock_steps in stock.actions.items():
+            encoded = throw_victims.compile_victim_action(fighter, action, stock_steps)
+            rendered_steps = svc_solo_slice.decode_script(encoded, 0)
+            for index, step in enumerate(stock_steps):
+                records = throw_victims.step_records(fighter, action, index)
+                dims = [(fighter.pose_cols[r.pose_num], fighter.pose_rows[r.pose_num]) for r in records]
+                got = _rect_bounds(rendered_steps[index]['layers'], dims)
+                want = _rect_bounds([layer[:3] for layer in step.frame.layers], [layer[3:] for layer in step.frame.layers])
+                case = f'{fighter.name} ${action:03X}/{index}'
+                assert abs((got[0] + got[2]) // 2 - (want[0] + want[2]) // 2) <= 1, case
+                assert abs(got[1] - want[1]) <= 1, case
+                source = throw_victims.THROW_VICTIM_STEPS[action][index]
+                if source is not None:
+                    steps += 1
+                    wrong_shape += (dims[0][0] > dims[0][1]) != source[5]
+        # Dhalsim's reactions lack a lying frame in a few animations ($234/$236): the time choice stays there.
+        assert wrong_shape <= 0.12 * steps, f'{fighter.name}: {wrong_shape} of {steps} steps keep the wrong orientation'

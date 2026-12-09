@@ -16,10 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kof_compiler as compiler  # noqa: E402
+import svc_solo_slice as S  # noqa: E402
 
 # Yamazaki's $1C8 script decodes $800/$112 after $2D8/$32B, but live it leaves to $115 after $32B.
 UNVERIFIED_SCRIPT_ACTIONS = {0x1C8: (0x800, 0x112)}
-
 
 def reaction_sources(matrix):
     """Stock actions whose frames a victim may reuse: every installed reaction, idle and crouch."""
@@ -30,6 +30,13 @@ def reaction_sources(matrix):
         if state in matrix:
             out += [action for action in matrix[state].actions if action not in out]
     return out + [0x22F]  # guard-crush reel: reused by a few victims, substituted at compile time
+
+
+def frame_is_horizontal(program, fighter, word):
+    """True when the stock frame is wider than tall (a victim lying or flying), from its tile columns/rows."""
+    base = S.FRAME_DIRECTORIES + S.long(program, S.FRAME_DIRECTORIES + 4 * fighter)
+    record = base + 2 * S.word(program, base + 2 * (word & 0x3FF))
+    return program[record + 2] > program[record + 3]
 
 
 def step_sources(program, actions, sources):
@@ -60,6 +67,7 @@ def step_sources(program, actions, sources):
         # Vote only among the victims that carry the most common choreography (as throw_victims reads it).
         common = Counter(signature(steps(f, action)) for f in compiler.STOCK_FIGHTER_IDS).most_common(1)[0][0]
         votes = defaultdict(Counter)
+        shapes = defaultdict(lambda: defaultdict(Counter))  # step -> source key -> horizontal votes
         for fighter in compiler.STOCK_FIGHTER_IDS:
             if signature(steps(fighter, action)) != common:
                 continue
@@ -73,8 +81,18 @@ def step_sources(program, actions, sources):
                     same = [hit for hit in hits if hit[3] == word & 0x3000]
                     src, k, n, flips = (same or hits)[0]
                     rel = (word & 0x3000) ^ flips
-                    votes[i][(src, k, n, bool(rel & 0x1000), bool(rel & 0x2000))] += 1
-        out[action] = tuple(votes[i].most_common(1)[0][0] for i in sorted(votes))
+                    key = (src, k, n, bool(rel & 0x1000), bool(rel & 0x2000))
+                    votes[i][key] += 1
+                    shapes[i][key][frame_is_horizontal(program, fighter, word)] += 1
+        selected = []
+        for step_index, counts in sorted(votes.items()):
+            source = counts.most_common(1)[0][0]
+            if source is None:
+                selected.append(None)
+            else:
+                horizontal = shapes[step_index][source].most_common(1)[0][0]
+                selected.append((*source, horizontal))
+        out[action] = tuple(selected)
     return out
 
 
@@ -100,11 +118,12 @@ def main():
         acts = ', '.join(f'0x{a:03X}' for a in actions)
         lines.append(f"    (0x{state:03X}, 0x{handler:06X}, {name!r}, ({acts},)),")
     lines += [')', '',
-              '# victim action -> per stock step: (source action, source step, source steps, mirrored, upside down)',
+              '# victim action -> per stock step: (source action, source step, source steps, mirrored, upside down,',
+              '# stock frame wider than tall)',
               '# or None for a throw-only pose (drawn from an SVC posture group in throw_victims.py)',
               'THROW_VICTIM_STEPS = {']
     for action in victim_actions:
-        steps = ', '.join('None' if s is None else f'(0x{s[0]:03X}, {s[1]}, {s[2]}, {s[3]}, {s[4]})'
+        steps = ', '.join('None' if s is None else f'(0x{s[0]:03X}, {s[1]}, {s[2]}, {s[3]}, {s[4]}, {s[5]})'
                           for s in sources[action])
         lines.append(f'    0x{action:03X}: ({steps},),')
     lines += ['}', '']

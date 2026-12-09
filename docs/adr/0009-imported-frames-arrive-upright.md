@@ -8,9 +8,13 @@ The tile writers OR the record's attribute nibble into every tile's attribute wo
 
 Known limit: if the engine itself flips an imported object upside down (`+$0F` bit 2), the OR in formats 7 and 8 cannot cancel the stored flip, so each tile would stay flipped in place. The runs measured for this decision never showed that bit set on an imported fighter. A state that sets it needs its own measurement.
 
-## Addendum (2026-12-07): throw victims are turned over in place
+## Addendum (2026-12-08) — Placement of throw-victim frames
 
-Received grabs ([ticket 13](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md)) draw each victim step with the fighter's own reaction frame, flipped as stock KOF flips its victim's frame. They follow this rule too: no frame word carries bit 13, and every pose a victim step turns upside down gets an upright copy. The placement differs. KOF turns a victim frame over inside its own box: in Kyo's close throw the stock victim stands on its head above the ground. The copy therefore keeps the offsets of the unflipped frame. Placing it as above, flipped around the anchor the SVC way, put the victim under the floor, and it vanished for 12 frames of Kyo's throw. Mirroring still uses bit 12.
+For each step of a received grab, the importer uses the stock victim's frame as the placement reference. It calculates the tile bounds after applying the reference frame's horizontal and vertical reflections. Given the vertical offset `y` in pixels and frame height `h`, the top becomes `h − y + 1` when the stock frame carries bit 13. The importer aligns the imported drawing's horizontal center and bottom to those bounds. The previous calculation used the unreflected bounds and moved Kyo's victims below the floor. [Received grabs](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md)
+
+The renderer applies the vertical reflection after the engine has decided whether the object is visible. The importer reads bit 13 on the stock reference to calculate placement and emits the stored copy with bit 13 clear. This preserves the culling fix for Guile's close D. Bit 12 still handles horizontal mirroring.
+
+The close-D replay against an airborne opponent compared the stored copy with a renderer-flipped frame whose intended draw position matched within one pixel. With the camera raised, the engine culled Guile on 25 of 25 measured frames with bit 13 set and on 0 of 25 with the stored copy.
 
 ## Quadros Importados Chegam Desvirados
 
@@ -22,6 +26,10 @@ Os escritores de tiles fazem OR do nibble de atributo do registro em cada tile (
 
 Limite conhecido: se o próprio motor virar de cabeça para baixo um objeto importado (`+$0F` bit 2), o OR dos formatos 7 e 8 não desfaz o giro gravado, e cada tile ficaria virado no lugar. As execuções medidas para esta decisão nunca mostraram esse bit ligado num importado. Um estado que o ligue precisa de medição própria.
 
-## Complemento (07/12/2026): vítimas de agarrão viram no lugar
+## Complemento (08/12/2026) — Posicionamento das poses de agarrão
 
-Os agarrões sofridos ([ticket 13](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md)) desenham cada passo da vítima com o próprio quadro de reação do lutador, virado como o KOF original vira o quadro da vítima. Eles também seguem esta regra: nenhuma palavra de quadro leva o bit 13, e toda pose que um passo de vítima vira de cabeça para baixo ganha uma cópia. A posição é diferente. O KOF vira o quadro da vítima dentro da própria caixa: no agarrão de perto do Kyo, a vítima original fica de cabeça no chão, acima dele. Por isso a cópia mantém os deslocamentos do quadro sem virar. Posicioná-la como acima, girando em volta do ponto de apoio à maneira do SVC, colocava a vítima embaixo do chão, e ela sumia por 12 quadros no agarrão do Kyo. O espelhamento continua usando o bit 12.
+Em cada passo de um agarrão sofrido, o importador usa o quadro da vítima do KOF original como referência de posição. Ele calcula os limites dos tiles depois de aplicar os giros horizontal e vertical do quadro de referência. Com o deslocamento vertical `y` e a altura `h` em pixels, o topo vira `h − y + 1` quando o quadro original tem o bit 13 ligado. O importador alinha o centro horizontal e a base do desenho importado a esses limites. O cálculo anterior usava os limites antes do giro e colocava as vítimas do Kyo abaixo do chão. [Agarrões sofridos](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md)
+
+O motor decide se o objeto está visível antes de aplicar o giro vertical no desenho. O importador lê o bit 13 no quadro original de referência para calcular a posição e grava a cópia já virada com o bit 13 desligado. Isso preserva a correção que impediu o D de perto do Guile de sumir. O espelhamento horizontal continua usando o bit 12.
+
+O replay do D de perto contra um oponente no ar comparou a cópia gravada com o quadro virado pelo motor, com a mesma posição de desenho calculada dentro de um pixel. Com a câmera elevada, o motor descartou Guile em 25 de 25 quadros medidos com o bit 13 ligado e em 0 de 25 com a cópia gravada.

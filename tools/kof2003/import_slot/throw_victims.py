@@ -11,11 +11,10 @@ victim's ordinary reaction frames (hit-reel, knockdown, lying), sometimes mirror
 throw_victim_layout.py (generated from the stock program) names, for every step, the stock reaction
 action and step it reuses and the flips. Here each step draws the imported fighter's frame of that
 same reaction, which the hit-reaction and knockdown stages already compile from SVC, with the same
-flips. Mirroring uses frame bit 12. Upside down never uses bit 13 (ADR 0009): the frame directory
-gets an upright copy stored upside down. KOF turns a victim frame over inside its own box (stock Kyo
-throw, steps 5-6: the victim stands on its head above the ground), so the copy takes the offsets of
-the unflipped frame; SVC's flip around the anchor (kof_layer) would bury it under the floor. The few
-throw-only steps take an SVC universal victim pose chosen by posture group (THROW_ONLY_POSES).
+flips. Mirroring uses frame bit 12. Imported frames carry no bit 13 (ADR 0009): the frame directory
+gets a copy stored upside down. Align the copy to the stock frame after the renderer applies any
+reflections. The few throw-only steps take an SVC universal victim pose chosen by posture group
+(THROW_ONLY_POSES).
 Every fighter with the basic reactions gets every received grab from these tables.
 
 Throw escape: the victim's $0D0/$0D1 (action $05D, stock 32f and sound) draws SVC's universal
@@ -39,6 +38,7 @@ THROW_VICTIM_STATES: Dict[int, Tuple[int, str, Tuple[int, ...]]] = {
     state: (handler, name, actions) for state, handler, name, actions in layout.THROW_VICTIM_STATES
 }
 THROW_VICTIM_STEPS = layout.THROW_VICTIM_STEPS
+KOF_FLIP_V = 0x2000
 
 # Throw-only victim steps (no stock reaction frame) -> SVC universal victim pose of the same posture
 # group (SVC palette, ticket 13; representatives without donor differences). Decided by the agent
@@ -67,6 +67,12 @@ INSTALLED_STATES: Tuple[int, ...] = (*THROW_VICTIM_STATES, *(state for state, _,
 
 
 @dataclass(frozen=True)
+class StockFrame:
+    """Where stock KOF draws one victim step: its layers as (frame word, x, y, tile columns, tile rows)."""
+    layers: Tuple[Tuple[int, int, int, int, int], ...]
+
+
+@dataclass(frozen=True)
 class VictimStep:
     """One stock KOF 2003 throw-victim step (most common across the stock fighters)."""
     duration: int
@@ -74,6 +80,7 @@ class VictimStep:
     operands: bytes
     flags: bytes
     end_control: int
+    frame: Optional[StockFrame] = None  # None: no stock geometry (synthetic fixtures), nothing to align to
 
 
 @dataclass(frozen=True)
@@ -97,6 +104,16 @@ def _signature(steps: list[dict]) -> Tuple[VictimStep, ...]:
                             step['control_a'] & 0xF0) for step in steps)
 
 
+def _stock_frame(program: bytes, fighter: int, step: dict) -> StockFrame:
+    """The frame geometry of one stock step: every layer's word, offsets and tile size."""
+    base = S.FRAME_DIRECTORIES + S.long(program, S.FRAME_DIRECTORIES + 4 * fighter)
+    layers = []
+    for word, x, y in step['layers']:
+        record = base + 2 * S.word(program, base + 2 * (word & 0x3FF))
+        layers.append((word, x, y, program[record + 2], program[record + 3]))
+    return StockFrame(tuple(layers))
+
+
 def stock_throw_victims(program: bytes) -> StockThrowVictims:
     """Read every victim choreography and the escape from stock KOF 2003.
 
@@ -105,9 +122,14 @@ def stock_throw_victims(program: bytes) -> StockThrowVictims:
     """
     actions = {}
     for action in THROW_VICTIM_STEPS:
-        counts = Counter(_signature(compiler.stock_action_steps(program, fighter, action))
-                         for fighter in compiler.STOCK_FIGHTER_IDS)
-        actions[action] = counts.most_common(1)[0][0]
+        scripts = {fighter: compiler.stock_action_steps(program, fighter, action)
+                   for fighter in compiler.STOCK_FIGHTER_IDS}
+        counts = Counter(_signature(steps) for steps in scripts.values())
+        common = counts.most_common(1)[0][0]
+        # Geometry comes from the first stock fighter that carries the most common choreography.
+        reference = next(fighter for fighter, steps in scripts.items() if _signature(steps) == common)
+        actions[action] = tuple(replace(step, frame=_stock_frame(program, reference, raw))
+                                for step, raw in zip(common, scripts[reference]))
     escapes = Counter()
     for fighter in compiler.STOCK_FIGHTER_IDS:
         steps = compiler.stock_action_steps(program, fighter, ESCAPE_ACTION)
@@ -161,20 +183,74 @@ def _frames(fighter: E.FighterData, anims: Tuple[int, ...]) -> List[E.ScriptStep
     return [step for anim in anims for step in fighter.animations[anim].steps if step.is_frame]
 
 
+def _frame_dims(fighter: E.FighterData, step: E.ScriptStep) -> Tuple[int, int]:
+    """(tile columns, tile rows) of a script frame's first pose; (0, 0) when the fighter has no sizes."""
+    pose = fighter.records[step.record_index if step.record_index is not None else 0].pose_num
+    if pose >= len(fighter.pose_cols) or pose >= len(fighter.pose_rows):
+        return 0, 0
+    return fighter.pose_cols[pose], fighter.pose_rows[pose]
+
+
+def pick_frame_index(dims: List[Tuple[int, int]], target: int, horizontal: bool) -> int:
+    """The frame to draw: the one at the same point in time, unless its orientation (wider than tall, or
+    not) differs from the stock frame's. Then the nearest frame of the stock orientation, earlier first.
+
+    SVC's reactions run longer or shorter than KOF's, so picking by time alone drew a standing frame where
+    KOF lies down (633 of 4,854 steps for the trio), the victim turned 90 degrees. Sizes unknown, or no frame
+    of that orientation in the animation: the time choice stands.
+    """
+    if not dims or not 0 <= target < len(dims) or 0 in dims[target]:
+        return target
+    matches = [i for i, (cols, rows) in enumerate(dims) if 0 not in (cols, rows) and (cols > rows) == horizontal]
+    if not matches or (target in matches):
+        return target
+    return min(matches, key=lambda i: (abs(i - target), i))
+
+
+def _layer_bounds(layers, dims) -> Tuple[int, int, int, int]:
+    """Drawn bounds (left, bottom, right, top) in pixels relative to the object."""
+    boxes = []
+    for (word, x, y), (cols, rows) in zip(layers, dims):
+        width, height = 16 * cols, 16 * rows
+        # The renderer reflects the whole rectangle, with a one-pixel correction
+        # on each reflected axis. Stock layers can still carry the vertical bit.
+        left = 1 - 2 * x - width if word & compiler.KOF_FLIP_H else 2 * x
+        bottom = 1 - 2 * y if word & KOF_FLIP_V else 2 * y - height
+        boxes.append((left, bottom, left + width, bottom + height))
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def align_layers(layers: List[Tuple[int, int, int]], dims: List[Tuple[int, int]],
+                 stock: StockFrame) -> List[Tuple[int, int, int]]:
+    """Move a step's imported layers, all by the same amount, so the drawing stands where stock KOF draws it.
+
+    KOF places a victim frame by the step's attacker-relative command plus the frame's own offsets. SVC frames
+    have other sizes and anchors, so their own offsets landed up to 152 px away (the owner's 90-degree
+    sprites). The rule: same center column and same floor line as the stock frame, to within 1 px.
+    """
+    want = _layer_bounds([layer[:3] for layer in stock.layers], [layer[3:] for layer in stock.layers])
+    have = _layer_bounds(layers, dims)
+    shift_x = round(((want[0] + want[2]) - (have[0] + have[2])) / 4)  # center column, in offset units
+    shift_y = round((want[1] - have[1]) / 2)                          # floor line, in offset units
+    return [(word, max(-128, min(127, x + (-shift_x if word & compiler.KOF_FLIP_H else shift_x))),
+             max(-128, min(127, y + shift_y))) for word, x, y in layers]
+
+
 def step_records(fighter: E.FighterData, action: int, index: int) -> List[E.PoseRecord]:
     """The imported fighter's pose records for one victim step, flips applied (not yet upright-copied)."""
     source = THROW_VICTIM_STEPS[action][index]
     if source is None:
         frames = _frames(fighter, (THROW_ONLY_POSES[action],))
         return _frame_records(fighter, frames[0])
-    src_action, src_step, src_steps, mirrored, upside_down = source
+    src_action, src_step, src_steps, mirrored, upside_down, horizontal = source
     src_action = SOURCE_SUBSTITUTES.get(src_action, src_action)
     if src_action not in REACTION_ANIMATIONS:
         raise ValueError(f'victim action ${action:03X} step {index} reuses ${src_action:03X}, '
                          f'which the imported fighters do not install')
     frames = _frames(fighter, REACTION_ANIMATIONS[src_action])
     # The imported reaction has its own frame count: take the frame at the same point in time.
-    frame = frames[min(len(frames) - 1, src_step * len(frames) // src_steps)]
+    target = min(len(frames) - 1, src_step * len(frames) // src_steps)
+    frame = frames[pick_frame_index([_frame_dims(fighter, step) for step in frames], target, horizontal)]
     return [replace(record, h_flip=record.h_flip ^ mirrored, v_flip=record.v_flip ^ upside_down)
             for record in _frame_records(fighter, frame)]
 
@@ -225,11 +301,17 @@ def compile_victim_action(fighter: E.FighterData, action: int, stock: Tuple[Vict
     upright = upright_frames(fighter)
     out = []
     for index, step in enumerate(stock):
+        records = step_records(fighter, action, index)
         layers = [victim_layer(record, fighter, upright, upside_down=bool(sources[index] and sources[index][4]))
-                  for record in step_records(fighter, action, index)]
+                  for record in records]
+        if step.frame is not None and fighter.pose_cols:
+            dims = [(fighter.pose_cols[record.pose_num], fighter.pose_rows[record.pose_num]) for record in records]
+            if all(0 not in dim for dim in dims):
+                layers = align_layers(layers, dims, step.frame)
         out.append(S.encode_step(dict(
             duration=step.duration, mask=0x00, flags=step.flags, layers=layers,
-            control_a=step.end_control if index == len(stock) - 1 else 0x00, boxes={}, sound=None,
+            control_a=step.end_control if index == len(stock) - 1 else 0x00,
+            boxes={}, sound=None,
             command=step.command, operands=step.operands)))
     return b''.join(out)
 
