@@ -3,8 +3,8 @@ id: "07"
 title: "Decide how the MUGEN run poses fit the no-game-data rule"
 label: wayfinder:grilling
 mode: HITL
-status: open
-assignee:
+status: closed
+assignee: claude
 blocked_by: ["06"]
 research:
 ---
@@ -13,26 +13,50 @@ research:
 
 ## Question
 
-On 2026-12-09 the owner decided that the MUGEN run poses ship in the release and in the repository, with credit, and assumed alone the risk of not waiting for the authors' permission. The hard rule in `AGENTS.md` says the repository never contains anything from the games or derived from them, and names images explicitly. _This may contradict that rule, depending on the verdict of [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md), and is worth settling before any file moves._
+The owner's decision stands (2026-12-09): the MUGEN run poses ship in the release and in the repository, credited to the character authors, and the risk of not having their permission is his alone. He also stated that the poses are few (only the run animation), that they exist in **no SNK game** (which is why he chose them), that it is **not known** whether the authors drew them from scratch or derived them, and that he is trying to reach the authors, which may fail because the files are very old.
 
-Start from that verdict, then settle, with the causes and consequences of each option put to the owner in plain language:
+So the poses are not game data from the games the project ports, and the hard rule in `AGENTS.md` does not target them. What is left to settle is how the repository treats them, because that rule says images are never fine and says nothing about credited community assets, so a guard or an agent reading it literally would refuse them. Start from the verdict of [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md), then put each choice to the owner with its causes and consequences in plain language:
 
-- **If the poses were drawn originally:** they are the community's work, not the games'. Decide the folder they live in, how the pre-commit guard tells them apart from game images (an allowed path, with the guard rejecting everything else under the usual extensions), and the wording of the credits file.
-- **If any frame derives from a game, or it is not established:** the options are to amend the hard rule for this folder with an ADR and keep shipping; to ship a converter so the poses are built on the user's machine from the user's own MUGEN download, never redistributed; or to leave the poses out of `v0.1.0-preview`. Each has a cost: the first weakens the one rule every other decision relies on, the second makes the release depend on the user finding the packages, the third leaves Guile and Chun-Li without the run cycle in the first release.
-- What form the poses are stored in (an image file or indexed data plus palette), since the Preparer fits them into the user's SVC palette on the user's machine.
-- Whether the outcome earns an ADR (hard to reverse once published, surprising to a reader of `AGENTS.md`, a real trade-off): if so, write it here.
+- **The rule's wording.** Leave `AGENTS.md` as it is and record the poses as an owner-approved exception only in their credits file, or add one sentence naming a second class, "credited community assets approved by the owner, kept in one folder". The first changes nothing for anyone else but leaves the next agent to rediscover the question; the second makes the guard's allowed path and the agents' behavior consistent.
+- **The guard.** Which folder and file types the pre-commit guard lets through, so the rest of the repository stays as strict as today.
+- **If the authors cannot be reached.** What the README and the credits file say (credited, contact attempted, no answer), and whether the project promises to remove or replace the poses in a later release if an author objects. A published archive cannot be recalled, which is the cost the owner has already accepted.
+- **The Rage of the Dragons point.** It matters only if [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md) shows that the documents tie the run frames to that game. If it does, the owner decides what that changes.
+- **Storage form.** An image file, or indexed data plus palette, since the Preparer fits the poses into the user's SVC palette on the user's machine.
+- Whether the outcome earns an ADR (hard to reverse once published, surprising to a reader, a real trade-off). If so, write it here.
 
 Record the decision; the install and the guard change go to `/to-spec`.
 
 ### Português (Brasil)
 
-Em 09/12/2026 o dono decidiu que os poses de corrida MUGEN entram no release e no repositório, com crédito, e assumiu sozinho o risco de não esperar a permissão dos autores. A regra obrigatória do `AGENTS.md` diz que o repositório nunca contém nada dos jogos nem derivado deles, e cita imagens de forma explícita. _Isso pode contradizer a regra, conforme o veredito de [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md), e vale resolver antes de qualquer arquivo mudar de lugar._
+A decisão do dono vale (09/12/2026): os poses de corrida MUGEN entram no release e no repositório, com crédito aos autores do personagem, e o risco de não ter a permissão deles é só dele. Ele também declarou que os poses são poucos (só a animação de corrida), que não existem em **nenhum jogo da SNK** (por isso os escolheu), que **não se sabe** se os autores os desenharam do zero ou os derivaram, e que ele tenta contato com os autores, o que pode não dar certo porque os arquivos são muito antigos.
 
-Partir desse veredito e depois resolver, com as causas e consequências de cada opção postas ao dono em linguagem simples:
+Então os poses não são dado de jogo dos jogos que o projeto porta, e a regra obrigatória do `AGENTS.md` não os tem como alvo. O que resta resolver é como o repositório os trata, porque essa regra diz que imagem nunca pode e não diz nada sobre assets da comunidade com crédito, então uma guarda ou um agente que a lesse ao pé da letra os recusaria. Partir do veredito de [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md) e pôr cada escolha ao dono com causas e consequências em linguagem simples:
 
-- **Se os poses foram desenhados originalmente:** são trabalho da comunidade, não dos jogos. Decidir a pasta onde ficam, como a guarda do pre-commit os distingue de imagens de jogo (um caminho liberado, com a guarda rejeitando todo o resto nas extensões de sempre) e o texto do arquivo de créditos.
-- **Se algum quadro deriva de um jogo, ou não ficou estabelecido:** as opções são alterar a regra obrigatória para essa pasta por uma ADR e seguir distribuindo; distribuir um conversor que monta os poses na máquina do usuário a partir do download MUGEN do próprio usuário, sem redistribuir; ou deixar os poses fora da `v0.1.0-preview`. Cada uma tem custo: a primeira enfraquece a única regra de que todas as outras decisões dependem, a segunda faz o release depender de o usuário achar os pacotes, a terceira deixa Guile e Chun-Li sem o ciclo de corrida no primeiro release.
-- Em que forma os poses são guardados (arquivo de imagem ou dados indexados mais paleta), já que o preparador os encaixa na paleta do SVC do usuário, na máquina dele.
-- Se o resultado merece uma ADR (difícil de reverter depois de publicado, surpreendente para quem lê o `AGENTS.md`, escolha com custo real): se sim, escrevê-la aqui.
+- **A redação da regra.** Deixar o `AGENTS.md` como está e registrar os poses como exceção aprovada pelo dono só no arquivo de créditos deles, ou acrescentar uma frase que nomeia uma segunda classe, "assets da comunidade com crédito, aprovados pelo dono, numa única pasta". A primeira não muda nada para ninguém mais, mas deixa o próximo agente redescobrir a dúvida; a segunda deixa o caminho liberado da guarda e o comportamento dos agentes coerentes.
+- **A guarda.** Que pasta e que tipos de arquivo a guarda do pre-commit deixa passar, para o resto do repositório continuar tão estrito quanto hoje.
+- **Se os autores não puderem ser encontrados.** O que o README e o arquivo de créditos dizem (creditados, contato tentado, sem resposta) e se o projeto promete remover ou trocar os poses num release futuro caso um autor se oponha. Um arquivo publicado não pode ser recolhido, que é o custo que o dono já aceitou.
+- **O ponto do Rage of the Dragons.** Só importa se [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md) mostrar que os documentos ligam os quadros de corrida a esse jogo. Se mostrar, o dono decide o que isso muda.
+- **Forma de guardar.** Um arquivo de imagem, ou dados indexados mais paleta, já que o preparador encaixa os poses na paleta do SVC do usuário, na máquina dele.
+- Se o resultado merece uma ADR (difícil de reverter depois de publicado, surpreendente para um leitor, escolha com custo real). Se sim, escrevê-la aqui.
 
 Registrar a decisão; a instalação e a mudança na guarda vão para o `/to-spec`.
+
+## Resolution
+
+### English
+
+Closed on the owner's own statements (2026-12-09), which he has now made three times; nothing about the poses is put to him again.
+
+- The MUGEN run poses ship in the release and in the repository, credited to the character authors. The owner assumes the risk of not having their permission, and is trying to reach them, which may fail because the files are very old.
+- They are few (only the run animation) and exist in no SNK game, which is why he chose them: SVC has no run. They are not game data from the ported games, so the hard rule in `AGENTS.md` does not target them. It is not known whether the authors drew them from scratch or derived them, and the owner knows that.
+- What is left is mechanics, handled in the spec without questions to the owner about the poses: the pre-commit guard lets one folder through, the credits file names the authors, and `AGENTS.md` gets at most one sentence naming credited community assets so the next agent does not refuse them. The spec shows that wording in its diff. The storage form is a technical choice the spec makes.
+- Whether the documents tie the run frames to Rage of the Dragons is recorded by [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md) as a fact in the credits file; it reopens nothing.
+
+### Português (Brasil)
+
+Fechado com as próprias declarações do dono (09/12/2026), que ele já fez três vezes; nada sobre os poses lhe é perguntado de novo.
+
+- Os poses de corrida MUGEN entram no release e no repositório, com crédito aos autores do personagem. O dono assume o risco de não ter a permissão deles e tenta contato, o que pode não dar certo porque os arquivos são muito antigos.
+- São poucos (só a animação de corrida) e não existem em nenhum jogo da SNK, e foi por isso que ele os escolheu: o SVC não tem corrida. Não são dado de jogo dos jogos portados, então a regra obrigatória do `AGENTS.md` não os tem como alvo. Não se sabe se os autores os desenharam do zero ou os derivaram, e o dono sabe disso.
+- O que resta é mecânica, tratada na spec sem perguntas ao dono sobre os poses: a guarda do pre-commit deixa passar uma pasta, o arquivo de créditos nomeia os autores e o `AGENTS.md` ganha no máximo uma frase que nomeia assets da comunidade com crédito, para o próximo agente não os recusar. A spec mostra essa redação no diff. A forma de guardar é uma escolha técnica da spec.
+- Se os documentos ligam os quadros de corrida ao Rage of the Dragons, o [Establish where the MUGEN run poses come from](06-mugen-run-poses-provenance.md) registra isso como fato no arquivo de créditos; isso não reabre nada.
