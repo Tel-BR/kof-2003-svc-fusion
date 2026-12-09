@@ -29,7 +29,7 @@ _PT-BR: decidir qual jogo é o **jogo base** (KOF 2003 ou SVC Chaos), com a just
 - **Shared Characters:** at first only the Base Game's version.
 - **Rules:** Imported Characters follow the Base Game's rules (juggle, priority, damage), with values derived from the correlation with the Shared Characters.
 - **Roster count:** see the official MVS selection and boss weighting in [Rosters in both directions](tickets/03-rosters-both-directions.md).
-- **Distribution:** open source, PC only (Windows, Linux, macOS).
+- **Distribution:** source-available for noncommercial use, PC only (Windows first; Linux and macOS later). Superseded the earlier "open source" goal: see [ADR 0010](../../adr/0010-source-available-noncommercial-not-open-source.md) and [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md).
 - **Hard rule:** no game data in the repository, tickets or research notes (see `AGENTS.md`). Hashes, addresses, sizes and counts are fine.
 - **Tracker:** local Markdown; moves to GitHub Issues once there is something the community can try.
 - **Language:** ticket titles in English; bodies bilingual (English, then Brazilian Portuguese).
@@ -47,7 +47,7 @@ _PT-BR:_
 - _**Personagens compartilhados:** primeiro só a versão do jogo base._
 - _**Regras:** personagens importados seguem as regras do jogo base (juggle, prioridade, dano), com valores derivados da correlação com os personagens compartilhados._
 - _**Contagem de elenco:** ver seleção oficial do MVS e peso dos chefes em [Rosters in both directions](tickets/03-rosters-both-directions.md)._
-- _**Distribuição:** código aberto, só PC (Windows, Linux, macOS)._
+- _**Distribuição:** código visível para uso não comercial, só PC (Windows primeiro; Linux e macOS depois). Substituiu o objetivo anterior de "código aberto": veja a [ADR 0010](../../adr/0010-source-available-noncommercial-not-open-source.md) e a [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md)._
 - _**Regra obrigatória:** nenhum dado dos jogos no repositório, nos tickets ou nas notas de pesquisa. Hashes, endereços, tamanhos e contagens podem._
 - _**Tracker:** markdown local; vira GitHub Issues quando houver algo experimentável._
 - _**Idioma:** títulos dos tickets em inglês; corpo bilíngue._

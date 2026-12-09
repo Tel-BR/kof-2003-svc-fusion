@@ -16,7 +16,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 - The published `origin/main` stopped on 2026-11-16. Local `main` is 261 commits ahead of it, and the working branch `codex/special-ops-pre-fight-intro` is 80 commits ahead of `main`. That branch already contains `main` and three of the four other feature branches. Only `impl/crop-adjuster-ux-02` has one extra commit, and it is 11 commits behind.
 - The PolyForm Noncommercial license covers the KOF 2003 port's own code (`src/`, `tools/decrypt.c`, tests, packaging, docs). Its `neogeorecomp/` toolkit is MIT, and the upstream notes leave the terms of code generated from ROMs unstated. [Upstream license status](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 - The tracked files (499) contain no ROM, binary, image or disassembly listing. This comes from pattern searches (extensions, long hex runs, 68000 mnemonics), not from a proof.
-- Basic combat is incomplete and the test suites were not run during this assessment.
+- Basic combat is incomplete. The test suites on the owner's Windows PC (working tree with the uncommitted ticket 13 files) gave 965 passed, 6 failed and 54 skipped. Two failures are in the Crop Adjuster tests (the editors are out of the first release). Four are in `test_guile_round.py` and `test_dhalsim_round.py`, about which sounds each action requests, and need triage.
 
 ## What blocks a stranger from running the pipeline
 
@@ -27,7 +27,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 | 3 | The run-cycle poses come from the owner's MUGEN review data and must move into the repository with credits (owner decision of 2026-12-09) | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
 | 4 | Fetching the port, toolkit and SDL2 is a manual PowerShell recipe, not a script. Pins exist (port `196b3f8e…`, toolkit `c745e972…`, SDL2 2.32.10, SHA-256 for the release zip and SDL2). | `docs/specs/first-svc-character-import/native-mvs-windows.md` |
 | 5 | About 70 references to `private/work/...` and 28 to `private/` in the tools and tests tie them to the owner's folder layout | `git grep private/ -- tools` |
-| 6 | Many tests load donor files from `private/`. On a clean machine they fail instead of skipping. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` and others |
+| 6 | Many tests skip themselves when the SVC donor files are missing from `private/`, so on a clean machine they verify nothing until the preparer produces those files. Others need `KOF_ROUTE_F_TRIO_CANDIDATE` set to a private build. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` and others |
 | 7 | The build needs Clang, CMake, Ninja and PowerShell 7.4, and compiles one very large generated C file at `-O0`. Build time was not measured. | `native-mvs-windows.md` |
 | 8 | Saved palettes and crop data are per-user and game-derived. They live in `private/color-edit/` and are ignored by git. | `.gitignore` |
 
@@ -56,9 +56,40 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 2. **Research branches:** 25 `research/*` branches are one to five commits ahead of `main`. Check that each note already exists on the integration line, tag the branch as `archive/...`, then delete the branch.
 3. **Worktrees:** five stale worktree entries are marked `prunable`. `git worktree prune` removes only the records. Two are `locked` by other sessions and should be left alone.
 4. **Root folder:** `Editar-Cores-e-Cortes.cmd` is tracked while its sibling launchers are ignored. Move it under `tools/` or ignore it, and say which in the docs. `.qwen/` is untracked: ignore it or track it on purpose.
-5. **`private/`:** it holds eight `tmp*` folders, a `route-f-test-*` folder and loose notes. Propose a cleanup script and let the owner confirm. Its size was not measured.
+5. **`private/`:** it holds eight `tmp*` folders, a `route-f-test-*` folder and loose notes. Propose a cleanup script and let the owner confirm. It totals about 23.7 GB (22 GB in `private/work`, 1.3 GB in `private/worktrees`).
 6. **Guard against game data:** the `.gitignore` is a second barrier, and `git add -f` bypasses it. Add a check to the pre-commit hook that rejects `private/` paths and banned extensions. The hook currently never blocks a commit.
 7. **Docs:** add an index for `docs/specs/` and `docs/wayfinder/`, which hold 15 specs and 6 maps, and a short `CONTRIBUTING` with the no-game-data rule.
+
+## Decisions of the grilling session (2026-12-09)
+
+- **Wording:** source-available for noncommercial use, not "open source" ([ADR 0010](../adr/0010-source-available-noncommercial-not-open-source.md)). The licensor named in the Required Notice is Tel Santana Leite (Tel-BR).
+- **Platform:** Windows only in the first release. Linux and macOS are a later goal.
+- **Local preparer** ([ADR 0011](../adr/0011-first-release-is-a-local-preparer-for-windows.md)): a zip with a portable Python and a `.cmd` launcher. It downloads pinned portable tools (Clang, CMake, Ninja, SDL2) and the third-party port with SHA-256 checked, keeps no copies of them, and stops with a clear message if one disappears. It uses the network only for those downloads, sends nothing and collects no telemetry.
+- **Accepted dumps:** only the hashes already validated (`kof2003` Export, `svc`, Europe MVS v2 BIOS `sp-s2.sp1`). Any other hash is refused with the list of accepted ones.
+- **Editors:** Crop Adjuster and Color Edit stay out of the first release, and so does their test group.
+- **Test gate:** the tests in the release scope pass, and the four sound failures are triaged first.
+- **Name and version:** `v0.1.0-preview`.
+- **Vocabulary:** Preparer (*Preparador*) and Prepared Build (*Build preparado*) in release material. "Ensaio" (Rehearsal) stays the owner's term for his own testing until the work is done.
+- **Support:** GitHub Issues for the community, with a template that asks for hashes and logs and forbids attaching game files. Local Markdown tickets stay for development.
+- **Validation:** run on a second PC of the owner on his local network. That PC must have no compiler, no `private/` folder and no earlier checkout.
+- **Build time:** measure it on that PC and document it. The preparer shows progress and resumes after an interruption. There is no time ceiling.
+
+## Pending list for the first release
+
+Blocking:
+1. Close the five basic combat tickets (02, 10, 11, 12, 13). Ticket 13 is in progress with another agent and has uncommitted files.
+2. Triage the four failing sound tests.
+3. Write the preparer: hash check, portable tool download, pinned downloads with SHA-256, SVC decryption from MAME's algorithms (byte for byte against ticket 06's files), pipeline in a user-chosen folder, resumable build, the 6,000-frame verification, portable Python zip and launcher. Remove the fixed toolchain path and the coupling to `private/work`.
+4. Move the MUGEN poses into the repository with a credits file, and let the pre-commit guard allow that folder.
+5. Write `LICENSE` (PolyForm Noncommercial 1.0.0, Required Notice with the licensor above) and `THIRD_PARTY_NOTICES` (MAME BSD-3, neogeorecomp MIT, SDL2 zlib, the portable tools and Python, the MUGEN authors). Audit that no tracked file was copied from the PolyForm port.
+6. Update the README (real status, Windows only, accepted dump hashes, build time, privacy promise, credits).
+7. Consolidate branches and push, which needs the owner's authorization. Ticket 13 must be committed first.
+8. Run the clean-machine validation and the 6,000-frame control.
+9. Enable GitHub Issues with the template, then publish the `v0.1.0-preview` tag and archive with checksums, with the owner's explicit authorization.
+
+Not blocking: archive the research branches, prune stale worktrees, tidy the repository root, index the docs, add `CONTRIBUTING`, and free disk space in `private/` (the owner's disk needs it). `private/` holds about 23.7 GB, 22 GB of it in `private/work`, where the `basic-combat-*` build folders alone hold at least 12 GB. Nothing was deleted: the owner confirms each folder, and the Approved Candidate behind the Rehearsal shortcut must be kept.
+
+Open facts not verified: whether the GitHub repository is already public, and whether the four sound failures come from committed work or from ticket 13's uncommitted files.
 
 ---
 
@@ -80,7 +111,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 - O `origin/main` publicado parou em 16/11/2026. A `main` local está 261 commits à frente, e a branch de trabalho `codex/special-ops-pre-fight-intro` está 80 commits à frente da `main`. Essa branch já contém a `main` e três das outras quatro branches de funcionalidade. Só a `impl/crop-adjuster-ux-02` tem um commit a mais, e está 11 commits atrás.
 - A licença PolyForm Noncommercial cobre o código próprio do port de KOF 2003 (`src/`, `tools/decrypt.c`, testes, empacotamento, docs). O toolkit `neogeorecomp/` dele é MIT, e as notas do projeto original não dizem quais termos valem para o código gerado a partir das ROMs. [Status da licença no projeto original](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 - Os 499 arquivos rastreados não contêm ROM, binário, imagem nem listagem de disassembly. Isso vem de buscas por padrão (extensões, sequências longas de hexadecimal, mnemônicos do 68000), não de uma prova.
-- O combate básico está incompleto e as suítes de teste não foram executadas nesta avaliação.
+- O combate básico está incompleto. As suítes de teste no PC Windows do dono (árvore de trabalho com os arquivos do ticket 13 sem commit) deram 965 aprovados, 6 reprovados e 54 pulados. Duas falhas são nos testes do Crop Adjuster (os editores ficam fora do primeiro release). Quatro são em `test_guile_round.py` e `test_dhalsim_round.py`, sobre quais sons cada ação pede, e precisam de triagem.
 
 ## O que impede um desconhecido de rodar o pipeline
 
@@ -91,7 +122,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 | 3 | Os poses do ciclo de corrida vêm dos dados de revisão MUGEN do dono e precisam entrar no repositório com créditos (decisão do dono em 09/12/2026) | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
 | 4 | Baixar o port, o toolkit e o SDL2 é uma receita manual em PowerShell, não um script. Há versões fixas (port `196b3f8e…`, toolkit `c745e972…`, SDL2 2.32.10, SHA-256 do zip da versão e do SDL2). | `docs/specs/first-svc-character-import/native-mvs-windows.md` |
 | 5 | Cerca de 70 referências a `private/work/...` e 28 a `private/` nas ferramentas e nos testes prendem tudo à organização de pastas do dono | `git grep private/ -- tools` |
-| 6 | Muitos testes carregam arquivos doadores de `private/`. Numa máquina limpa eles falham em vez de serem pulados. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` e outros |
+| 6 | Muitos testes se pulam quando faltam os arquivos doadores do SVC em `private/`, então numa máquina limpa eles não verificam nada até o preparador produzir esses arquivos. Outros exigem `KOF_ROUTE_F_TRIO_CANDIDATE` apontando para um build privado. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` e outros |
 | 7 | O build exige Clang, CMake, Ninja e PowerShell 7.4, e compila um arquivo C gerado muito grande com `-O0`. O tempo de build não foi medido. | `native-mvs-windows.md` |
 | 8 | Paletas salvas e dados de corte são por usuário e derivam do jogo. Ficam em `private/color-edit/`, ignoradas pelo git. | `.gitignore` |
 
@@ -120,6 +151,37 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 2. **Branches de pesquisa:** 25 branches `research/*` estão de uma a cinco commits à frente da `main`. Conferir que cada nota já existe na linha de integração, marcar a branch como `archive/...` e depois apagá-la.
 3. **Worktrees:** cinco registros de worktree antigos estão marcados como `prunable`. O `git worktree prune` remove só os registros. Dois estão `locked` por outras sessões e devem ficar como estão.
 4. **Pasta raiz:** o `Editar-Cores-e-Cortes.cmd` é versionado enquanto os lançadores irmãos são ignorados. Mover para `tools/` ou ignorar, e dizer qual nas docs. A pasta `.qwen/` não está versionada: ignorar ou versionar de propósito.
-5. **`private/`:** tem oito pastas `tmp*`, uma pasta `route-f-test-*` e anotações soltas. Propor um script de limpeza e deixar o dono confirmar. O tamanho não foi medido.
+5. **`private/`:** tem oito pastas `tmp*`, uma pasta `route-f-test-*` e anotações soltas. Propor um script de limpeza e deixar o dono confirmar. Ela soma cerca de 23,7 GB (22 GB em `private/work`, 1,3 GB em `private/worktrees`).
 6. **Guarda contra dados de jogo:** o `.gitignore` é a segunda barreira e o `git add -f` passa por cima dela. Acrescentar ao hook de pre-commit uma checagem que rejeite caminhos em `private/` e extensões proibidas. Hoje o hook nunca bloqueia um commit.
 7. **Docs:** criar um índice para `docs/specs/` e `docs/wayfinder/`, que somam 15 specs e 6 mapas, e um `CONTRIBUTING` curto com a regra de não enviar dados dos jogos.
+
+## Decisões da sessão de grill (09/12/2026)
+
+- **Redação:** código visível para uso não comercial, não "código aberto" ([ADR 0010](../adr/0010-source-available-noncommercial-not-open-source.md)). O titular na linha de Required Notice é Tel Santana Leite (Tel-BR).
+- **Plataforma:** só Windows no primeiro release. Linux e macOS ficam como meta futura.
+- **Preparador local** ([ADR 0011](../adr/0011-first-release-is-a-local-preparer-for-windows.md)): um zip com Python portátil e um lançador `.cmd`. Ele baixa ferramentas portáteis fixas (Clang, CMake, Ninja, SDL2) e o port de terceiros com o SHA-256 conferido, não guarda cópias deles e para com mensagem clara se um sumir. Usa a rede só para esses downloads, não envia nada e não coleta telemetria.
+- **Dumps aceitos:** só os hashes já validados (`kof2003` Export, `svc`, BIOS Europe MVS v2 `sp-s2.sp1`). Qualquer outro hash é recusado com a lista dos aceitos.
+- **Editores:** Crop Adjuster e Color Edit ficam fora do primeiro release, e o grupo de testes deles também.
+- **Critério de testes:** os testes do escopo do release passam, e as quatro falhas de som são triadas antes.
+- **Nome e versão:** `v0.1.0-preview`.
+- **Vocabulário:** Preparador (*Preparer*) e Build preparado (*Prepared Build*) no material do release. "Ensaio" (Rehearsal) continua sendo o termo do dono para os testes dele até o trabalho terminar.
+- **Suporte:** GitHub Issues para a comunidade, com um modelo que pede hashes e logs e proíbe anexar arquivos de jogo. Os tickets Markdown locais continuam para o desenvolvimento.
+- **Validação:** rodar num segundo PC do dono, na rede local dele. Esse PC não pode ter compilador, pasta `private/` nem checkout anterior.
+- **Tempo de build:** medir nesse PC e documentar. O preparador mostra o progresso e retoma depois de uma interrupção. Não há teto de tempo.
+
+## Lista de pendências do primeiro release
+
+Bloqueantes:
+1. Fechar os cinco tickets de combate básico (02, 10, 11, 12, 13). O ticket 13 está em andamento com outro agente e tem arquivos sem commit.
+2. Fazer a triagem dos quatro testes de som que falham.
+3. Escrever o preparador: conferência de hashes, download das ferramentas portáteis, downloads fixos com SHA-256, decifragem do SVC a partir dos algoritmos do MAME (byte a byte contra os arquivos do ticket 06), pipeline numa pasta escolhida, build retomável, verificação de 6.000 quadros, zip com Python portátil e lançador. Remover o caminho fixo da toolchain e o acoplamento a `private/work`.
+4. Levar os poses MUGEN para o repositório com um arquivo de créditos, e deixar a guarda do pre-commit permitir essa pasta.
+5. Escrever o `LICENSE` (PolyForm Noncommercial 1.0.0, Required Notice com o titular acima) e o `THIRD_PARTY_NOTICES` (MAME BSD-3, neogeorecomp MIT, SDL2 zlib, as ferramentas portáteis e o Python, os autores MUGEN). Auditar que nenhum arquivo versionado foi copiado do port PolyForm.
+6. Atualizar o README (estado real, só Windows, hashes dos dumps aceitos, tempo de build, promessa de privacidade, créditos).
+7. Consolidar as branches e publicar, o que exige autorização do dono. O ticket 13 precisa ter commit antes.
+8. Rodar a validação em máquina limpa e o controle de 6.000 quadros.
+9. Habilitar o GitHub Issues com o modelo e depois publicar a tag e o arquivo `v0.1.0-preview` com checksums, com autorização expressa do dono.
+
+Não bloqueantes: arquivar as branches de pesquisa, limpar worktrees antigos, arrumar a pasta raiz, indexar os docs, criar o `CONTRIBUTING` e liberar espaço em disco em `private/` (o disco do dono precisa disso). A `private/` tem cerca de 23,7 GB, 22 GB deles em `private/work`, onde só as pastas de build `basic-combat-*` somam pelo menos 12 GB. Nada foi apagado: o dono confirma cada pasta, e o Candidato aprovado por trás do atalho do Ensaio precisa ser mantido.
+
+Fatos em aberto não verificados: se o repositório no GitHub já é público, e se as quatro falhas de som vêm de trabalho commitado ou dos arquivos sem commit do ticket 13.

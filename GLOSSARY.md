@@ -172,3 +172,17 @@ A custom C routine registered in the native player's dispatcher that intercepts 
 _Avoid_: C patch, ROM hook, custom opcode
 
 _PT-BR — **Gancho nativo de despacho**: uma rotina em C própria registrada no dispatcher do player nativo que intercepta um endereço de rotina de lutador para rodar a lógica própria de golpe, projétil, estado ou física de um personagem importado diretamente em C, em vez de rodar uma rotina 68000 de um lutador-molde ou remendada à mão. Evitar: patch em C, hook de ROM, opcode customizado._
+
+### Release / Lançamento
+
+**Preparer**:
+The tool the project publishes. It checks the user's own game dumps and builds a Prepared Build on the user's machine, and nothing derived from the games leaves that machine.
+_Avoid_: installer, patcher, game download
+
+_PT-BR — **Preparador**: a ferramenta que o projeto publica. Ela confere os dumps dos jogos do próprio usuário e gera um build preparado na máquina dele, e nada derivado dos jogos sai dessa máquina. Evitar: instalador, patcher, download do jogo._
+
+**Prepared Build**:
+The playable game a Preparer generates from the user's own dumps and keeps on the user's machine. It is never published.
+_Avoid_: release build, game package
+
+_PT-BR — **Build preparado**: o jogo jogável que o preparador gera a partir dos dumps do próprio usuário e que fica na máquina dele. Nunca é publicado. Evitar: build de release, pacote do jogo._
