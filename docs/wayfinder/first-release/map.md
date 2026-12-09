@@ -1,0 +1,78 @@
+---
+label: wayfinder:map
+title: "Map: first release v0.1.0-preview"
+status: open
+---
+
+# Map: first release v0.1.0-preview
+
+## Destination
+
+The way to the first release, `v0.1.0-preview` (a local Preparer for Windows, [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md)), is clear. Every blocking item of the [first release assessment](../../release/first-release-assessment.md) is one of three things: decided and recorded here; executed here, when it is a small chore (consolidating branches locally, `LICENSE`, `THIRD_PARTY_NOTICES`, audits, README); or ready to hand to `/to-spec` (the Preparer, the SVC decryption, the MUGEN poses install, the test split). Publishing is not part of this map.
+
+_PT-BR: o caminho até o primeiro release, `v0.1.0-preview` (um preparador local para Windows, [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md)), está claro. Cada pendência bloqueante da [avaliação do primeiro release](../../release/first-release-assessment.md) é uma destas três coisas: decidida e registrada aqui; executada aqui, quando é uma tarefa pequena (juntar branches localmente, `LICENSE`, `THIRD_PARTY_NOTICES`, auditorias, README); ou pronta para ir ao `/to-spec` (o preparador, a decifragem do SVC, a instalação dos poses MUGEN, a divisão dos testes). Publicar não faz parte deste mapa._
+
+## Notes
+
+- **Starting point.** The [first release assessment](../../release/first-release-assessment.md) holds the owner's decisions of 2026-12-08 and 2026-12-09, the blockers and the pending list. [ADR 0010](../../adr/0010-source-available-noncommercial-not-open-source.md) (source-available, noncommercial) and [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md) (local Preparer) stand. Use the [glossary](../../../GLOSSARY.md): **Preparer** and **Prepared Build** in release material; "Rehearsal" stays the owner's word for his own testing.
+- **This map executes small chores (owner decision, 2026-12-09).** This overrides "plan, don't do" for small chores only: documentation and legal files, audits and local git housekeeping that need no design. Anything that writes tool or test code (the Preparer, the decryption, the poses install, the pre-commit guard, the test split) is not executed here: it goes through `/to-spec` → `/to-tickets` → `/implement`, and `AGENTS.md` forbids skipping `/to-spec`.
+- **Order (owner decision, 2026-12-09).** Ticket numbers follow the assessment's "Proposed order of work": branches, licence and notices, decryption and MUGEN, Preparer, tests. The two parallel gates, [Basic combat gate for the release](tickets/13-basic-combat-gate.md) and [Triage the four failing sound tests](tickets/14-triage-sound-test-failures.md), can start on day one and only hold back the release test gate and the final validation, not the Preparer.
+- **Hard limits for every session on this map (owner, 2026-12-09).** No push, no tag, no publication, no deletion under `private/` without the owner's express authorization. Local commits only. No game data in any ticket, finding or commit: hashes, addresses, sizes and counts are fine, bytes, disassembly and images are not (`AGENTS.md`).
+- **Do not touch** the uncommitted files of `special-ops-basic-combat` ticket 13 (claimed by another agent). The branch consolidation waits for that work to commit them.
+- **Research findings** stay on throwaway local branches `research/<NN>-<slug>` and are never pushed (`docs/agents/issue-tracker.md`).
+- **Where each pending item went.**
+
+| Pending item (assessment) | Where it lives |
+| --- | --- |
+| 1. Close the five basic combat tickets | [Basic combat gate for the release](tickets/13-basic-combat-gate.md); the five tickets stay in `docs/specs/special-ops-basic-combat/` |
+| 2. Triage the four failing sound tests | [Triage the four failing sound tests](tickets/14-triage-sound-test-failures.md) |
+| 3. The Preparer | [Inventory private/ couplings](tickets/08-inventory-private-couplings.md), [Preparer workspace model](tickets/10-preparer-workspace-model.md), [Pinned portable tools](tickets/09-pinned-portable-tools-and-downloads.md), [MAME decryption research](tickets/05-mame-decryption-of-svc-donor-files.md); the rest is in "Not yet specified" |
+| 4. MUGEN poses and the pre-commit guard | [Where the MUGEN poses come from](tickets/06-mugen-run-poses-provenance.md), [MUGEN poses and the no-game-data rule](tickets/07-mugen-poses-and-the-no-game-data-rule.md) |
+| 5. `LICENSE` and `THIRD_PARTY_NOTICES` | [Notice obligations research](tickets/02-third-party-license-and-notice-obligations.md), [Audit for copies from the PolyForm port](tickets/03-audit-copies-from-the-polyform-port.md), [Write LICENSE and THIRD_PARTY_NOTICES](tickets/04-write-license-and-third-party-notices.md) |
+| 6. README | "Not yet specified" (waits for hashes, build time and the poses decision) |
+| 7. Consolidate branches and push | [Consolidate the release branches locally](tickets/01-consolidate-release-branches-locally.md); the push is out of scope |
+| 8. Clean-machine validation | "Not yet specified"; the test side is [Release test gate](tickets/12-release-test-gate.md) |
+| 9. GitHub Issues and the tag | Out of scope (publication); the issue template is in "Not yet specified" |
+
+_PT-BR:_
+
+- _**Ponto de partida.** A [avaliação do primeiro release](../../release/first-release-assessment.md) reúne as decisões do dono de 08 e 09/12/2026, os obstáculos e a lista de pendências. A [ADR 0010](../../adr/0010-source-available-noncommercial-not-open-source.md) (código visível, uso não comercial) e a [ADR 0011](../../adr/0011-first-release-is-a-local-preparer-for-windows.md) (preparador local) valem. Use o [glossário](../../../GLOSSARY.md): **Preparador** e **Build preparado** no material do release; "Ensaio" continua sendo a palavra do dono para os testes dele._
+- _**Este mapa executa tarefas pequenas (decisão do dono, 09/12/2026).** Isso muda o "planejar, não fazer" só para tarefas pequenas: arquivos de documentação e de licença, auditorias e arrumação local do git que não exigem projeto. O que escreve código de ferramenta ou de teste (o preparador, a decifragem, a instalação dos poses, a guarda do pre-commit, a divisão dos testes) não é executado aqui: segue por `/to-spec` → `/to-tickets` → `/implement`, e o `AGENTS.md` proíbe pular o `/to-spec`._
+- _**Ordem (decisão do dono, 09/12/2026).** A numeração dos tickets segue a "Ordem de trabalho proposta" da avaliação: branches, licença e avisos, decifragem e MUGEN, preparador, testes. Os dois portões em paralelo, [Basic combat gate for the release](tickets/13-basic-combat-gate.md) e [Triage the four failing sound tests](tickets/14-triage-sound-test-failures.md), podem começar no primeiro dia e só seguram o critério de testes do release e a validação final, não o preparador._
+- _**Limites para toda sessão neste mapa (dono, 09/12/2026).** Nada de push, tag, publicação nem de apagar coisas em `private/` sem autorização expressa do dono. Só commits locais. Nenhum dado de jogo em ticket, achado ou commit: hashes, endereços, tamanhos e contagens podem; bytes, disassembly e imagens não (`AGENTS.md`)._
+- _**Não mexer** nos arquivos sem commit do ticket 13 de `special-ops-basic-combat` (com outro agente). A junção das branches espera esse trabalho dar commit neles._
+- _**Achados de pesquisa** ficam em branches locais descartáveis `research/<NN>-<slug>` e nunca são enviados com push (`docs/agents/issue-tracker.md`)._
+- _**Para onde foi cada pendência:** veja a tabela acima._
+
+## Decisions so far
+
+<!-- One line per closed ticket: title as a link to its file, then a one-line gist -->
+
+## Not yet specified
+
+- **Preparer flow.** Resumable build checkpoints, progress display, the log format (it must carry hashes and no game bytes), the 6,000-frame verification step, the layout of the portable Python zip and the `.cmd` launcher. Graduates once [Preparer workspace model](tickets/10-preparer-workspace-model.md) and [Pinned portable tools](tickets/09-pinned-portable-tools-and-downloads.md) are closed.
+- **Handing the decryption to `/to-spec`.** What the spec must contain beyond what [MAME decryption research](tickets/05-mame-decryption-of-svc-donor-files.md) finds (synthetic test inputs, the byte-for-byte contract with base-direction ticket 06).
+- **Poses install and the pre-commit guard.** How the poses folder is stored, credited and allowed past the guard. Graduates after [MUGEN poses and the no-game-data rule](tickets/07-mugen-poses-and-the-no-game-data-rule.md).
+- **Test split implementation.** Graduates after [Release test gate](tickets/12-release-test-gate.md).
+- **Clean-machine validation.** The protocol on the owner's second PC (no compiler, no `private/`, no earlier checkout), the 6,000-frame control and the build-time measurement. Graduates once the Preparer flow is specified.
+- **README update (small chore, executed here).** Real status, Windows only, accepted dump hashes, build time, privacy promise, credits. Waits for the hash list, the measured build time and the poses decision.
+- **GitHub Issues template (small chore, executed here).** Asks for hashes and logs and forbids attaching game files. Graduates with the Preparer log format. Enabling Issues is a publication act and stays out of scope.
+- **Final cut into specs.** In which order the Preparer, the decryption, the poses install and the test split go through `/to-spec`.
+
+_PT-BR:_
+
+- _**Fluxo do preparador.** Pontos de retomada do build, exibição de progresso, formato do log (precisa levar hashes e nenhum byte de jogo), a etapa de verificação de 6.000 quadros, o desenho do zip com Python portátil e do lançador `.cmd`. Vira ticket quando o [Preparer workspace model](tickets/10-preparer-workspace-model.md) e o [Pinned portable tools](tickets/09-pinned-portable-tools-and-downloads.md) estiverem fechados._
+- _**Entregar a decifragem ao `/to-spec`.** O que a spec precisa conter além do que a [pesquisa sobre a decifragem do MAME](tickets/05-mame-decryption-of-svc-donor-files.md) achar (entradas sintéticas de teste, o contrato byte a byte com o ticket 06 do base-direction)._
+- _**Instalação dos poses e guarda do pre-commit.** Como a pasta dos poses é guardada, creditada e liberada pela guarda. Vira ticket depois do [MUGEN poses and the no-game-data rule](tickets/07-mugen-poses-and-the-no-game-data-rule.md)._
+- _**Implementação da divisão dos testes.** Vira ticket depois do [Release test gate](tickets/12-release-test-gate.md)._
+- _**Validação em máquina limpa.** O protocolo no segundo PC do dono (sem compilador, sem `private/`, sem checkout anterior), o controle de 6.000 quadros e a medição do tempo de build. Vira ticket quando o fluxo do preparador estiver especificado._
+- _**Atualização do README (tarefa pequena, executada aqui).** Estado real, só Windows, hashes dos dumps aceitos, tempo de build, promessa de privacidade, créditos. Espera a lista de hashes, o tempo de build medido e a decisão sobre os poses._
+- _**Modelo do GitHub Issues (tarefa pequena, executada aqui).** Pede hashes e logs e proíbe anexar arquivos de jogo. Vira ticket com o formato do log do preparador. Habilitar o Issues é ato de publicação e fica fora do escopo._
+- _**Corte final em specs.** Em que ordem o preparador, a decifragem, a instalação dos poses e a divisão dos testes passam pelo `/to-spec`._
+
+## Out of scope
+
+- Publishing: the push, the `v0.1.0-preview` tag and archive, enabling GitHub Issues. They come after this map and only with the owner's express authorization (assessment, pending item 9). / _Publicação: o push, a tag e o arquivo `v0.1.0-preview`, habilitar o GitHub Issues. Vêm depois deste mapa e só com autorização expressa do dono (avaliação, pendência 9)._
+- Closing the five basic combat tickets themselves. They stay in `docs/specs/special-ops-basic-combat/`; this map only decides the gate. / _Fechar os cinco tickets de combate básico em si. Ficam em `docs/specs/special-ops-basic-combat/`; este mapa só decide o portão._
+- The non-blocking cleanup: research branches, stale worktrees, the repository root, the docs index, `CONTRIBUTING`, disk space under `private/`. / _A limpeza não bloqueante: branches de pesquisa, worktrees antigos, pasta raiz, índice dos docs, `CONTRIBUTING`, espaço em disco em `private/`._
+- Crop Adjuster and Color Edit, their tests, and Linux and macOS. / _Crop Adjuster e Color Edit, os testes deles, e Linux e macOS._
