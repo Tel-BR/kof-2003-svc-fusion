@@ -15,6 +15,10 @@ Guile, Dhalsim and Chun-Li can be grabbed by every throw, special grab and super
 
 _PT-BR: Guile, Dhalsim e Chun-Li podem ser agarrados por todos os agarrões normais, especiais e supers dos lutadores originais do KOF 2003. Em cada caso ficam presos à coreografia do atacante e saem no estado seguinte esperado. A mecânica segue as regras do KOF 2003: estado da vítima, ação de vítima escolhida pelo atacante, tempo de cada passo, posições, soltura, queda e levantar. Do SVC vêm só os desenhos, tirados das poses universais de vítima de agarrão do SVC. O método precisa escalar: um importado futuro do SVC recebe todos os agarrões sofridos pela mesma tabela declarativa, sem escolha por lutador, e cada agarrão importado depois acrescenta uma linha nessa tabela._
 
+This ticket also tracks the residual bugs listed below, including the seven general-suite failures carried forward from ticket 10.
+
+_PT-BR: Este ticket também reúne os bugs residuais listados abaixo, incluindo as sete falhas da suíte geral registradas no ticket 10._
+
 ## Blocked by
 
 - [08 Knockdown, wake-up and dizzy](08-knockdown-wake-up-and-dizzy.md)
@@ -37,6 +41,9 @@ _PT-BR: Guile, Dhalsim e Chun-Li podem ser agarrados por todos os agarrões norm
 - [ ] Bug (owner, 2026-12-08): pain and button voices do not follow KOF 2003. The imported fighters shout on every button press, which KOF does not do; the decision behind it read the stock data wrongly.
 - [ ] Bug (owner, 2026-12-09), **release blocker** ([basic combat gate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): Goro Daimon's grab (half-circle back, forward + A or C) and his double half-circle back + A or C special send the imported victim up into the sky; it never falls and keeps rising. Iori's grab (half-circle back, forward + A or C) leaves the imported victim above the ground. The fix must work for any imported fighter, not per thrower or per fighter.
 - [ ] Bug (owner, 2026-12-09), to address alongside Goro Daimon's grab bug: the imported fighter has no reaction animation when its guard gauge is exhausted. In approved `cand-guard`, all three slots still route the Guard Crush state `$0D4` to the provisional handler `$0BA140`, and the SVC mapping is `UNVERIFIED`. Measure the stock guard break and recovery, verify the SVC reaction and confirm the installed behavior for Guile, Dhalsim and Chun-Li on both sides.
+- [ ] Added Space (1 test). Preparing the same output directory again preserves the identity of unchanged ROM files.
+- [ ] Crop Adjuster (2 tests). The preview composites the chosen background behind the sprite and draws both victory layers with correct transparency. Shift-click selects a range and Ctrl+Shift-click adds a range to the current selection.
+- [ ] Intro audio (4 tests). Diagnose the Guile and Dhalsim compiler checks for voiced and silent intros against the current sound contract. Preserve the single intended Route F intro cue and verify the allowed sounds in the other scripts. Rerun all seven named cases and the full general suite after the fixes.
 
 _PT-BR:_
 
@@ -56,6 +63,9 @@ _PT-BR:_
 - _[ ] Bug (dono, 08/12/2026): os gritos de dor e de botão não seguem o KOF 2003. Os importados gritam a cada botão apertado, o que o KOF não faz; a decisão por trás disso leu errado os dados originais._
 - _[ ] Bug (dono, 09/12/2026), **segura o release** ([portão do combate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): o agarrão do Goro Daimon (meia-lua para trás, frente + A ou C) e o especial de duas meias-luas para trás + A ou C jogam o importado para o céu; ele nunca mais cai e só sobe. O agarrão do Iori (meia-lua para trás, frente + A ou C) deixa o importado acima do chão. A correção precisa valer para qualquer importado, não por atacante nem por lutador._
 - _[ ] Bug (dono, 09/12/2026), a tratar junto com o dos agarrões do Goro Daimon: falta a animação de reação quando a barra de guarda do importado acaba. No `cand-guard` aprovado, os três slots ainda apontam o estado `$0D4` do Guard Crush sofrido para o handler provisório `$0BA140`, e o mapeamento SVC segue `UNVERIFIED`. Meça a quebra de guarda e a recuperação no KOF 2003 original, verifique a reação SVC e confira o resultado instalado em Guile, Dhalsim e Chun-Li dos dois lados._
+- _[ ] Espaço Acrescentado (1 teste). Preparar de novo o mesmo diretório de saída preserva a identidade dos arquivos de ROM que continuam iguais._
+- _[ ] Editor de Recorte (2 testes). A prévia compõe o fundo escolhido atrás do sprite e desenha as duas camadas de vitória com a transparência correta. Shift+clique seleciona um intervalo e Ctrl+Shift+clique acrescenta um intervalo à seleção atual._
+- _[ ] Áudio de intro (4 testes). Diagnostique as verificações do compilador para as intros com e sem voz de Guile e Dhalsim à luz do contrato atual de áudio. Preserve o único disparo previsto de voz de intro pela Rota F e verifique os sons permitidos nos demais scripts. Rode os sete casos listados e a suíte geral após as correções._
 
 ## Starting facts / Fatos de partida
 
@@ -160,3 +170,16 @@ _PT-BR:_
 - **Regressão.** O `cand-grab10` passou em 36 de 36 replays de agarrão normal, escape, Iori e KO. A Whip manteve os dois contatos (11 + 12 de dano), os 24 quadros de retenção e a mesma queda nos dois lados. As duas montagens deram 20 de 20 hashes iguais. O hash do programa começa com `076f8fe4`. A montagem usou a base aprovada e deixou de fora o experimento separado de Quick Shift. O `Jogar-Ensaio.cmd -Smoke` iniciou o `cand-grab10` com o runtime já aprovado para os dois jogadores. O comando para repetir e a folha comparativa privada estão acima.
 - **Gritos de dor.** À mesma distância, o `623+C` de dois hits do Kyo iniciou 2 gritos por importado e 0 gritos da vítima em Kyo, Ash e Terry. O super do Iori iniciou 9 por importado e 0 nos três originais. A sequência de três `214+A` do Iori iniciou 3 por importado, 2 no Kyo pelo player nativo e 3 em Ash e Terry. Um C em pé isolado iniciou 1 para cada lutador. Silenciar só a voz forte de dor do Kyo retirou os dois gritos audíveis da sequência de três golpes, sem retirar voz audível no 623+C do Kyo ou no super. O MAME confirmou que Kyo envia o pedido ao Z80 também nos casos silenciosos. O driver só inicia a voz se o pedido passar pela prioridade de canais ADPCM-A. A Rota F começa a amostra assim que intercepta o pedido do 68000. O comando e os caminhos privados para o diagnóstico estão acima.
 - **Diagnóstico de áudio.** O MAME registrou rejeição de 2/2 pedidos no 623+C e 9/9 no super, com os três canais de voz e efeitos ocupados por sons de prioridade maior. Os três pedidos da sequência de `214+A` passaram no MAME quando havia um canal que podia ser interrompido. A decisão do driver acontece vários quadros depois do pedido do 68000, com os impactos já disputando os canais. O `cand-grab10` ainda usa o áudio do `cand-grab9`. O teste vermelho e os registros de admissão estão acima.
+
+### 2026-12-09 — Seven general-suite failures carried forward from ticket 10
+
+The owner added these seven cases to the residual-bug scope of ticket 13. `python -m pytest -q tools/kof2003 tools/roadmap` ended with 7 failed, 996 passed and 47 skipped on the ticket 10 changes. The same seven failures reproduced on the starting commit `4a98624`. The private reports are `private/work/basic-combat-guard/pytest-final.log` and `private/work/basic-combat-guard/pytest-baseline-comparison.log`. See the [ticket 10 resolution](10-standing-and-crouching-defense-guarding-ko-and-stage-approval.md#resolution--resolução).
+
+_PT-BR: O dono incluiu estes sete casos no escopo de bugs residuais do ticket 13. O comando acima terminou com 7 falhas, 996 aprovados e 47 pulados na verificação do ticket 10. As mesmas sete falhas foram reproduzidas no commit de partida `4a98624`. Os relatórios privados e a resolução do ticket 10 estão indicados acima._
+
+| Test file / Arquivo de teste | Failing cases / Casos com falha |
+| --- | --- |
+| `tools/kof2003/growth/tests/test_added_space_tiles.py` | `test_preparing_it_again_leaves_the_links_alone` |
+| `tools/kof2003/import_slot/tests/test_crop_adjuster.py` | `test_chosen_background_shows_behind_the_sprite_and_both_victory_layers_are_drawn`, `test_shift_click_selects_the_range_and_ctrl_shift_adds_it` |
+| `tools/kof2003/import_slot/tests/test_dhalsim_round.py` | `test_without_the_voice_only_stock_jump_effects_sound`, `test_with_the_voice_intro_requests_one_route_f_sample_at_step_1` |
+| `tools/kof2003/import_slot/tests/test_guile_round.py` | `test_without_the_voice_only_stock_jump_effects_sound`, `test_with_the_voice_only_the_second_intro_frame_requests_it` |
