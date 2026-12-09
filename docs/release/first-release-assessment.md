@@ -7,6 +7,8 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 - **License of the project's own code:** PolyForm Noncommercial 1.0.0. The `LICENSE` file, the Required Notice line and `THIRD_PARTY_NOTICES` are still to be written.
 - **Scope of the first release:** wait for basic combat to close. Open tickets: `special-ops-basic-combat` 02, 10, 11, 12 and 13.
 - **Distribution model:** a local preparer. The project distributes only its own tools and documentation. ROMs, BIOS, patched program images, generated C, executables and palettes stay on the user's machine.
+- **MUGEN run poses** (Guile: Thedge and SailorMaRs1030; Chun-Li: RYO2005): to be included in the release, with credit to the authors in the README and in `THIRD_PARTY_NOTICES`. Two conditions stay open. The authors' written permission must cover public redistribution inside the release, and the hard rule in `AGENTS.md` (nothing derived from the games in git) needs an explicit decision for these poses, which derive from SVC sprites. Until both are settled, the run falls back to the SVC dash.
+- **SVC donor data:** the preparer decrypts the user's own SVC dump with project code, based on the local adaptations that [base-direction ticket 06](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validated against MAME. It needs credit to MAME (BSD-3) and a check of the Metal Slug 5 recomp's license before anything from it is reused.
 
 ## Facts that corrected the mission brief
 
@@ -33,7 +35,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 
 1. Consolidate branches (see the cleanup proposal below).
 2. Add `LICENSE`, the Required Notice and `THIRD_PARTY_NOTICES`. Audit that no tracked file was copied from the PolyForm port.
-3. Decide how the SVC donor files are produced on the user's machine (item 2), and what happens to the MUGEN poses (item 3): include, ask the user to supply, or cut.
+3. Move the SVC decryption into tracked project code (item 2), and obtain the authors' written permission for the MUGEN poses (item 3).
 4. Write the preparer: check input hashes, fetch the pinned upstream pieces and verify their SHA-256, run the pipeline in a user-chosen folder, build, and run the 6,000-frame verification.
 5. Split the tests into those that use synthetic inputs and those that need the user's files, and run both groups on Windows.
 6. Rehearse on a clean machine with only the user's own dumps.
@@ -44,7 +46,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 - A person with only their own dumps reaches a trio fight on a clean machine by following the README.
 - The test suites pass on Windows, and the native MVS control still reports zero state divergences.
 - A scan finds no game data in tracked files or in the release archive.
-- `LICENSE`, the Required Notice and `THIRD_PARTY_NOTICES` exist.
+- `LICENSE`, the Required Notice and `THIRD_PARTY_NOTICES` exist, and the MUGEN authors are credited there and in the README.
 - The preparer verifies the SHA-256 of every input and every download.
 - The README states the real status, and the five combat tickets are closed or listed as known limits.
 
@@ -69,6 +71,8 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 - **Licença do código próprio:** PolyForm Noncommercial 1.0.0. O arquivo `LICENSE`, a linha de Required Notice e o `THIRD_PARTY_NOTICES` ainda serão escritos.
 - **Escopo do primeiro release:** esperar o combate básico fechar. Tickets abertos: `special-ops-basic-combat` 02, 10, 11, 12 e 13.
 - **Modelo de distribuição:** um preparador local. O projeto distribui só as próprias ferramentas e a documentação. ROMs, BIOS, imagens de programa remendadas, C gerado, executáveis e paletas ficam na máquina de quem usa.
+- **Poses de corrida MUGEN** (Guile: Thedge e SailorMaRs1030; Chun-Li: RYO2005): entram no release, com crédito aos autores no README e no `THIRD_PARTY_NOTICES`. Duas condições seguem em aberto. A permissão escrita dos autores precisa cobrir a redistribuição pública dentro do release, e a regra obrigatória do `AGENTS.md` (nada derivado dos jogos no git) precisa de uma decisão explícita para esses poses, que derivam de sprites do SVC. Até as duas se resolverem, a corrida volta ao dash do SVC.
+- **Dados doadores do SVC:** o preparador decifra o dump do SVC do próprio usuário com código do projeto, a partir das adaptações locais que o [ticket 06 do base-direction](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validou contra o MAME. Precisa de crédito ao MAME (BSD-3) e de checar a licença do Metal Slug 5 recomp antes de reaproveitar qualquer coisa dele.
 
 ## Fatos que corrigiram o documento de missão
 
@@ -95,7 +99,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 
 1. Consolidar as branches (veja a proposta de limpeza abaixo).
 2. Adicionar `LICENSE`, o Required Notice e o `THIRD_PARTY_NOTICES`. Auditar que nenhum arquivo versionado foi copiado do port PolyForm.
-3. Decidir como os arquivos doadores do SVC são produzidos na máquina de quem usa (item 2) e o que fazer com os poses MUGEN (item 3): incluir, pedir ao usuário ou cortar.
+3. Levar a decifragem do SVC para código versionado do projeto (item 2) e obter a permissão escrita dos autores dos poses MUGEN (item 3).
 4. Escrever o preparador: conferir os hashes das entradas, baixar as peças fixas do projeto original e verificar o SHA-256 de cada uma, rodar o pipeline numa pasta escolhida, compilar e rodar a verificação de 6.000 quadros.
 5. Separar os testes entre os que usam entradas sintéticas e os que precisam dos arquivos do usuário, e rodar os dois grupos no Windows.
 6. Ensaiar numa máquina limpa, só com os dumps do próprio usuário.
@@ -106,7 +110,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 - Uma pessoa só com os próprios dumps chega a uma luta do trio numa máquina limpa seguindo o README.
 - As suítes de teste passam no Windows e o controle MVS nativo continua com zero divergências de estado.
 - Uma varredura não encontra dados dos jogos nos arquivos versionados nem no arquivo do release.
-- `LICENSE`, o Required Notice e o `THIRD_PARTY_NOTICES` existem.
+- `LICENSE`, o Required Notice e o `THIRD_PARTY_NOTICES` existem, e os autores MUGEN são creditados neles e no README.
 - O preparador verifica o SHA-256 de cada entrada e de cada download.
 - O README descreve o estado real, e os cinco tickets de combate estão fechados ou listados como limites conhecidos.
 
