@@ -52,6 +52,8 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x17: (True, [7]),
         0x18: (False, [5, 5]),
         0x19: (False, [3, 4]),
+        **{anim: (False, [2, 3]) for anim in compiler.SVC_GUARD_ANIMATIONS},
+        0x111: (False, [4] * 10),
         0x2D: (False, [2]),
         0x2E: (False, [4, 4]),
         0x2F: (False, [2]),
@@ -325,6 +327,7 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
         (0x0DB, compiler.H_KO_LIE_FACEDOWN),
         (0x0DC, compiler.H_KO_LIE_FACEUP),
         (0x0DD, compiler.H_KO_LIE_ALT),
+        (0x130, compiler.reaction_handler(0x130)),
     ):
         assert int.from_bytes(state_blob[4 * state_id:4 * state_id + 4], 'big') == handler
 
@@ -349,7 +352,10 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
 
     assert script_poses(compiler.ACT_KO_LIE_FACEUP) == poses_of(0x148)
     assert script_poses(compiler.ACT_KO_LIE_FACEDOWN) == poses_of(0x14E)
-    assert script_poses(compiler.ACT_KO_LIE_ALT) == poses_of(0x148)
+    collapse_poses = poses_of(0x111)
+    if table_id == 20:
+        collapse_poses.append(collapse_poses[-1])
+    assert script_poses(compiler.ACT_KO_LIE_ALT) == collapse_poses
 
     assert script_poses(compiler.ACT_TAG_KO_NEXT_ENTRY) == poses_of(0x05)
     land = decode_action(steps_blob, compiler.ACT_TAG_KO_NEXT_LAND)
@@ -357,6 +363,26 @@ def test_trio_ko_and_entry_scripts_use_verified_svc_poses_and_physics(table_id, 
     assert sum(st['duration'] for st in land) == 3
     assert land[0]['command'] == compiler.CMD_VELOCITY_ZERO
     assert land[-1]['control_a'] & svc.END_HOLD
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim'), [(19, 348), (20, 348), (18, 352)],
+                         ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_compiles_both_guard_variants_for_every_phase(table_id, intro_anim):
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), table_id)
+    handlers, actions = round_fighter.round_tables(fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE)
+    for offset, (handler, action, animation) in enumerate((
+            (compiler.H_GUARD_START, 0x038, 0x1A), (compiler.H_GUARD_ACTIVE, 0x039, 0x1B),
+            (compiler.H_GUARD_RELEASE, 0x03A, 0x1C), (compiler.H_GUARD_START, 0x03E, 0x20),
+            (compiler.H_GUARD_ACTIVE, 0x03F, 0x21), (compiler.H_GUARD_RELEASE, 0x040, 0x22))):
+        state = 0x029 + offset
+        assert svc.long(handlers, 4 * state) == handler
+        for variant in (0, 3):
+            donor = fighter.animations[animation + variant]
+            expected = [fighter.records[step.record_index].pose_num for step in donor.steps if step.is_frame]
+            steps = decode_action(actions, action + variant)
+            assert [step['layers'][0][0] & 0x3FF for step in steps] == expected
+            assert {box[0] for step in steps for box in step['boxes'].values()} == {0x1C + (offset >= 3)}
 
 
 def _with_idle_boxes(fighter, *boxes):
@@ -407,7 +433,7 @@ def test_trio_ko_boxes_take_the_stock_ko_kinds(table_id, intro_anim):
     expected = {0x19E: set(compiler.SVC_KO_AIR_KINDS.values()),
                 0x19F: set(compiler.SVC_KO_AIR_KINDS.values()),
                 0x1A0: settle, compiler.ACT_KO_LIE_FACEUP: settle,
-                compiler.ACT_KO_LIE_FACEDOWN: settle, compiler.ACT_KO_LIE_ALT: settle}
+                compiler.ACT_KO_LIE_FACEDOWN: settle, compiler.ACT_KO_LIE_ALT: {compiler.BOX_KIND_HURT_HIGH}}
     for action, kinds in expected.items():
         found = {box[0] for step in decode_action(steps_blob, action) for box in step['boxes'].values()}
         assert found and found <= kinds, f'${action:03X}: {sorted(found)}'

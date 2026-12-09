@@ -43,11 +43,12 @@ def test_posture_states_use_the_neutral_svc_animations():
     assert matrix[0x006].svc_anim_ids == [0x16]
 
 
-def test_installed_postures_never_borrow_guard_animations():
+def test_only_guard_states_use_svc_guard_animations():
     matrix = compiler.build_universal_state_matrix()
     for state in round_fighter.POSTURE_AND_TAG_STATES:
         borrowed = set(matrix[state].svc_anim_ids) & compiler.SVC_GUARD_ANIMATIONS
-        assert not borrowed, f'state ${state:03X} uses SVC guard animations {sorted(borrowed)}'
+        assert bool(borrowed) == (state in compiler.GUARD_STATES), (
+            f'state ${state:03X} uses SVC guard animations {sorted(borrowed)}')
 
 
 def test_every_installed_state_cites_its_evidence():
@@ -68,18 +69,17 @@ def test_tag_choreography_is_approved_not_passed_off_as_svc_verified():
 def test_round_tables_refuse_an_unverified_state(monkeypatch):
     # A future posture or tag state must not reach a candidate on a placeholder index.
     monkeypatch.setattr(round_fighter, 'POSTURE_AND_TAG_STATES',
-                        round_fighter.POSTURE_AND_TAG_STATES + (0x029,))
-    with pytest.raises(ValueError, match=r'\$029'):
+                        round_fighter.POSTURE_AND_TAG_STATES + (0x061,))
+    with pytest.raises(ValueError, match=r'\$061'):
         round_fighter.round_tables(None, intro_animation=348, ground=GROUND_REFERENCE)
 
 
 def test_unverified_states_are_listed_apart_from_verified_ones():
     unverified = compiler.unverified_states()
     for state in (0x000, 0x001, 0x002, 0x004, 0x005, 0x006, *range(0x008, 0x023),
-                  *range(0x040, 0x04C), *range(0x04C, 0x058)):
+                  *compiler.GUARD_STATES, *range(0x040, 0x04C), *range(0x04C, 0x058)):
         assert state not in unverified
-    # Guard rows stay placeholders until Basic Combat remaps them to SVC_ENGINE_GUARD_SITES.
-    for state in (0x029, 0x02A, 0x02B, 0x02C, 0x02D, 0x02E, 0x030, 0x061):
+    for state in (0x030, 0x061):
         assert state in unverified
 
 
@@ -88,8 +88,7 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
     """Each verified index matches the SVC engine instruction or KO sequence table that requests it."""
     rom = svc_extract.load_svc_rom(SVC_PROGRAM)
     opcode, displacement = MOVE_W_IMM_TO_A4_72
-    for anim, address in {**compiler.SVC_ENGINE_ANIMATION_SITES,
-                          **compiler.SVC_ENGINE_GUARD_SITES}.items():
+    for anim, address in {**compiler.SVC_ENGINE_ANIMATION_SITES, **compiler.SVC_ENGINE_GUARD_SITES}.items():
         words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
         assert words == [opcode, anim, displacement], (
             f'SVC engine site ${address:06X} does not request animation ${anim:02X}')
@@ -106,7 +105,8 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
             # move.w d16(a0),$72(a4) = 0x3968 <offset> 0x0072
             words = [int.from_bytes(rom[address + i:address + i + 2], 'big') for i in (0, 2, 4)]
             assert words == [0x3968, offset, displacement], f'SVC KO site ${address:06X} unexpected encoding'
-    engine = set(compiler.SVC_ENGINE_ANIMATION_SITES) | set(compiler.SVC_ENGINE_KO_SITES) | {0x00}
+    engine = (set(compiler.SVC_ENGINE_ANIMATION_SITES) | set(compiler.SVC_ENGINE_KO_SITES)
+              | set(compiler.SVC_ENGINE_GUARD_SITES) | {0x00, compiler.SVC_GUARD_KO_ANIMATION})
     for table, entry, sites, first_anim in compiler.SVC_GROUND_MOTION_TABLES:
         # move.l #table,$C2(a4), then one move.w request from each table word.
         assert [svc.word(rom, entry), svc.long(rom, entry + 2), svc.word(rom, entry + 6)] == [0x297C, table, 0xC2]

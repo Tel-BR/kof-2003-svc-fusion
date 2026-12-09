@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import guard
 import hit_reactions
 import jump_motion
 import kof_compiler as compiler
@@ -18,8 +19,9 @@ import svc_solo_slice as svc
 
 # Standing Idle, ground movement, Neutral Crouch, the four jumps, ground and aerial normals,
 # tag choreography, KO/team entry, hit reactions, knockdowns, wake-up, safe-fall, dizzy and
-# throw victims.
-POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024, 0x038, 0x039, 0x03F,
+# guards and throw victims.
+POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024,
+                          *compiler.GUARD_STATES, 0x038, 0x039, 0x03F,
                           *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD,
                           *hit_reactions.ALL_HIT_REACTION_STATES,
                           *hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES,
@@ -111,10 +113,12 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
     actions.update(hit_reactions.compile_hit_reaction_actions(
         fighter, ground.hit_reactions, safe_fall_voice=safe_fall_voice))
     actions.update(throw_victims.compile_throw_victim_actions(fighter, ground.throw_victims))
+    actions.update(guard.compile_guard_actions(fighter, ground.guard, matrix))
     for state in POSTURE_AND_TAG_STATES:
         spec = matrix[state]
         handlers[state] = spec.canonical_handler
-        if (state in (0x0DA, 0x0DB, 0x0DC) or state in jump_motion.JUMP_STATES
+        if (state in (0x0DA, 0x0DB, 0x0DC, 0x0DD) or state in compiler.GUARD_STATES
+                or state in jump_motion.JUMP_STATES
                 or state in normal_attacks.AERIAL_NORMALS
                 or state in hit_reactions.ALL_HIT_REACTION_STATES
                 or state in hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES

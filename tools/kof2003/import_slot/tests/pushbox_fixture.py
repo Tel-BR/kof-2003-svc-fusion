@@ -9,9 +9,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import svc_solo_slice as svc  # noqa: E402
+import guard  # noqa: E402
 import hit_reactions  # noqa: E402
 import throw_victims  # noqa: E402
-from kof_compiler import (AttackProfile, CMD_ACCEL_SET, CMD_BOUNCE_DUST, CMD_JUMP_ARC,  # noqa: E402
+from kof_compiler import (AttackProfile, CMD_ACCEL_SET, CMD_BOUNCE_DUST, CMD_JUMP_ARC, CMD_VELOCITY_ZERO,  # noqa: E402
                           CMD_JUMP_ARC_X, CMD_LAUNCH_ARC, GroundMotion, StockGroundReference,
                           StockJump, struct_pack_accel, struct_pack_bounce_dust, struct_pack_launch_arc)
 import normal_attacks  # noqa: E402
@@ -134,5 +135,13 @@ STOCK_THROW_VICTIMS = throw_victims.StockThrowVictims(
      for action, sources in throw_victims.THROW_VICTIM_STEPS.items()},
     throw_victims.EscapeProfile(32, bytes((0x00, 0x03, 0x00, 0x0F)), 0x02, b'', 0xC08A, 0x80),
 )
+STOCK_GUARD = guard.StockGuard(
+    timing=dict.fromkeys(range(0x038, 0x044), 12),
+    flags=dict.fromkeys(range(0x038, 0x044), bytes(4)),
+    collapse=(dict(pushbox_step(duration=6, command=CMD_VELOCITY_ZERO),
+                   control_a=0, boxes={1: pushbox_step(kind=1)['boxes'][1]}, mask=2),)
+             + tuple(dict(pushbox_step(duration=6), control_a=0, boxes={}, mask=0) for _ in range(8))
+             + (dict(pushbox_step(duration=6), boxes={}, mask=0),),
+)
 GROUND_REFERENCE = StockGroundReference(PUSHBOX_SET, GroundMotion(1375, -2125, 29501, 431, -1113), STOCK_JUMP,
-                                        STOCK_NORMALS, STOCK_HIT_REACTIONS, STOCK_THROW_VICTIMS)
+                                        STOCK_NORMALS, STOCK_HIT_REACTIONS, STOCK_THROW_VICTIMS, STOCK_GUARD)

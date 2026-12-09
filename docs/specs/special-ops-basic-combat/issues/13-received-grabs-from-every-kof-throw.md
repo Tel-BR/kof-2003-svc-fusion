@@ -36,6 +36,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li podem ser agarrados por todos os agarrões norm
 - [ ] Bug (owner, 2026-12-08): the imported fighters cannot be hit by the Quick Shift attack, neither by the fighter who triggers it nor by the incoming one.
 - [ ] Bug (owner, 2026-12-08): pain and button voices do not follow KOF 2003. The imported fighters shout on every button press, which KOF does not do; the decision behind it read the stock data wrongly.
 - [ ] Bug (owner, 2026-12-09), **release blocker** ([basic combat gate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): Goro Daimon's grab (half-circle back, forward + A or C) and his double half-circle back + A or C special send the imported victim up into the sky; it never falls and keeps rising. Iori's grab (half-circle back, forward + A or C) leaves the imported victim above the ground. The fix must work for any imported fighter, not per thrower or per fighter.
+- [ ] Bug (owner, 2026-12-09), to address alongside Goro Daimon's grab bug: the imported fighter has no reaction animation when its guard gauge is exhausted. In approved `cand-guard`, all three slots still route the Guard Crush state `$0D4` to the provisional handler `$0BA140`, and the SVC mapping is `UNVERIFIED`. Measure the stock guard break and recovery, verify the SVC reaction and confirm the installed behavior for Guile, Dhalsim and Chun-Li on both sides.
 
 _PT-BR:_
 
@@ -54,6 +55,7 @@ _PT-BR:_
 - _[ ] Bug (dono, 08/12/2026): os importados não estão preparados para levar o golpe do Quick Shift, nem do lutador que o aciona nem do que entra._
 - _[ ] Bug (dono, 08/12/2026): os gritos de dor e de botão não seguem o KOF 2003. Os importados gritam a cada botão apertado, o que o KOF não faz; a decisão por trás disso leu errado os dados originais._
 - _[ ] Bug (dono, 09/12/2026), **segura o release** ([portão do combate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): o agarrão do Goro Daimon (meia-lua para trás, frente + A ou C) e o especial de duas meias-luas para trás + A ou C jogam o importado para o céu; ele nunca mais cai e só sobe. O agarrão do Iori (meia-lua para trás, frente + A ou C) deixa o importado acima do chão. A correção precisa valer para qualquer importado, não por atacante nem por lutador._
+- _[ ] Bug (dono, 09/12/2026), a tratar junto com o dos agarrões do Goro Daimon: falta a animação de reação quando a barra de guarda do importado acaba. No `cand-guard` aprovado, os três slots ainda apontam o estado `$0D4` do Guard Crush sofrido para o handler provisório `$0BA140`, e o mapeamento SVC segue `UNVERIFIED`. Meça a quebra de guarda e a recuperação no KOF 2003 original, verifique a reação SVC e confira o resultado instalado em Guile, Dhalsim e Chun-Li dos dois lados._
 
 ## Starting facts / Fatos de partida
 

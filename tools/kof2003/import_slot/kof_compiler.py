@@ -670,6 +670,9 @@ SVC_ENGINE_GUARD_SITES: Dict[int, int] = {
     0x22: 0x029E04, 0x25: 0x029E18,  # crouching guard end
 }
 SVC_GUARD_ANIMATIONS = frozenset(SVC_ENGINE_GUARD_SITES)
+GUARD_STATES = tuple(range(0x029, 0x02F))
+SVC_GUARD_KO_ANIMATION = 0x111
+SVC_GUARD_KO_SITE = 0x02BC42
 
 # Evidence for the installed rows. Every other row's svc_anim_ids is an unverified
 # placeholder until its own Import Stage measures it against SVC.
@@ -718,7 +721,7 @@ _EVIDENCE_DIZZY = ('SVC standing dizzy loop $047 requested at $0301E2/$030258; K
 # -----------------------------------------------------------------------------
 # Universal State & Action Mapping Matrix (~120 States)
 # -----------------------------------------------------------------------------
-def build_universal_state_matrix(*, legacy_jumps: bool = False,
+def build_universal_state_matrix(*, legacy_jumps: bool = False, legacy_guard: bool = False,
                                  svc_table_id: Optional[int] = None) -> Dict[int, UniversalStateSpec]:
     """Builds the authoritative mapping matrix for KOF 2003's universal states.
 
@@ -821,14 +824,24 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(s, f'Unused / Wall Jump Slot {s:03X}', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 9. Guard System: Standing & Crouching ($029..$02E)
-    # Unverified: SVC_ENGINE_GUARD_SITES gives SVC's real guard numbers. Remap these rows in
-    # the Basic Combat stage, which owns defense.
-    add(0x029, 'Standing Guard Start', H_GUARD_START, [ACT_STAND_GUARD_START], [0x1D])
-    add(0x02A, 'Standing Guard Active', H_GUARD_ACTIVE, [ACT_STAND_GUARD_HOLD], [0x1E])
-    add(0x02B, 'Standing Guard Release', H_GUARD_RELEASE, [ACT_STAND_GUARD_END], [0x1F])
-    add(0x02C, 'Crouching Guard Start', H_GUARD_START, [ACT_CROUCH_GUARD_START], [0x1D, 0x20])
-    add(0x02D, 'Crouching Guard Active', H_GUARD_ACTIVE, [ACT_CROUCH_GUARD_HOLD], [0x1E, 0x21])
-    add(0x02E, 'Crouching Guard Release', H_GUARD_RELEASE, [ACT_CROUCH_GUARD_END], [0x1F, 0x22])
+    guard_rows = (
+        ('Standing Guard Start', H_GUARD_START, ACT_STAND_GUARD_START, 0x1A),
+        ('Standing Guard Active', H_GUARD_ACTIVE, ACT_STAND_GUARD_HOLD, 0x1B),
+        ('Standing Guard Release', H_GUARD_RELEASE, ACT_STAND_GUARD_END, 0x1C),
+        ('Crouching Guard Start', H_GUARD_START, ACT_CROUCH_GUARD_START, 0x20),
+        ('Crouching Guard Active', H_GUARD_ACTIVE, ACT_CROUCH_GUARD_HOLD, 0x21),
+        ('Crouching Guard Release', H_GUARD_RELEASE, ACT_CROUCH_GUARD_END, 0x22),
+    )
+    for state, (name, handler, action, animation) in zip(GUARD_STATES, guard_rows):
+        if legacy_guard:
+            legacy_animation = animation + 3 if state < 0x02C else animation - 3
+            animations = [legacy_animation] if state < 0x02C else [legacy_animation, animation]
+            add(state, name, handler, [action], animations)
+            continue
+        animations = [animation, animation + 3]
+        sites = '/'.join(f'${SVC_ENGINE_GUARD_SITES[anim]:06X}' for anim in animations)
+        add(state, name, handler, [action, action + 3], animations,
+            evidence=f'SVC guard requests at {sites}; Basic Combat ticket 10', **verified)
     add(0x02F, 'Unused Guard Slot', H_IDLE, [ACT_IDLE], [0x00], loop=True)
 
     # 10. Evasive & Guard Cancel Rolls ($030..$035)
@@ -910,8 +923,12 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         evidence=_EVIDENCE_KO, **verified)
     add(0x0DC, 'KO Lie-Down Face-Up', H_KO_LIE_FACEUP, [ACT_KO_LIE_FACEUP], [0x149],
         evidence=_EVIDENCE_KO, **verified)
-    add(0x0DD, 'KO Lie-Down Alt', H_KO_LIE_ALT, [ACT_KO_LIE_ALT], [0x148],
-        evidence=_EVIDENCE_KO, **verified)
+    guard_ko_anim = 0x148 if legacy_guard else SVC_GUARD_KO_ANIMATION
+    guard_ko_name = 'KO Lie-Down Alt' if legacy_guard else 'Guarding KO Collapse'
+    guard_ko_evidence = (_EVIDENCE_KO if legacy_guard else
+                         f'SVC guarding KO path at ${SVC_GUARD_KO_SITE:06X}, observed in Basic Combat ticket 09')
+    add(0x0DD, guard_ko_name, H_KO_LIE_ALT, [ACT_KO_LIE_ALT], [guard_ko_anim],
+        evidence=guard_ko_evidence, **verified)
     # 16. Standing, Crouching & Air Hit Reactions ($0E0..$0F5, $122..$125; Basic Combat 07)
     for state, action, name, svc_anim, svc_rx, _ in GROUND_HIT_LAYOUT:
         add(state, name, reaction_handler(state), [action], [svc_anim],
@@ -935,9 +952,11 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False,
         add(state, name, handler, list(victim_actions), [], evidence=_EVIDENCE_THROW_VICTIM, **verified)
     for state, handler, name in ((0x0D0, 0x03D996, 'Throw Escape (C)'), (0x0D1, 0x03D9E2, 'Throw Escape (D)')):
         add(state, name, handler, [0x05D], [0x04C], evidence=_EVIDENCE_THROW_ESCAPE, **verified)
-    add(0x130, 'Wire Knockdown', reaction_handler(0x130), [ACT_KO_LIE_ALT], [0x148],
+    wire_evidence = ('ends some throw-victim scripts (ticket 13)' if legacy_guard else
+                     'the shared collapse uses SVC $111 (tickets 09–10)')
+    add(0x130, 'Wire Knockdown', reaction_handler(0x130), [ACT_KO_LIE_ALT], [guard_ko_anim],
         evidence='stock $130 plays $234 (66f) -> $0D6, sharing $234 with $0DD (MAME sweep, ticket 08); '
-                 'ends some throw-victim scripts (ticket 13)', **verified)
+                 + wire_evidence, **verified)
 
     return m
 
@@ -1198,16 +1217,18 @@ class StockGroundReference:
     normals: Any = None        # normal_attacks.StockNormals (Basic Combat 05)
     hit_reactions: Any = None  # hit_reactions.StockHitReactions (Basic Combat 07)
     throw_victims: Any = None  # throw_victims.StockThrowVictims (ticket 13)
+    guard: Any = None         # guard.StockGuard (Basic Combat 10)
 
 
 def stock_ground_reference(program: bytes) -> StockGroundReference:
+    import guard          # imports this module
     import hit_reactions   # imports this module
     import normal_attacks  # imports this module
     import throw_victims   # imports this module
     return StockGroundReference(stock_universal_pushbox_set(program), stock_ground_motion(program),
                                 stock_jump_motion(program), normal_attacks.stock_normals(program),
                                 hit_reactions.stock_hit_reactions(program),
-                                throw_victims.stock_throw_victims(program))
+                                throw_victims.stock_throw_victims(program), guard.stock_guard(program))
 
 
 def stock_universal_pushbox_set(program: bytes) -> bytes:
@@ -1257,7 +1278,7 @@ STATIONARY_ACTIONS = frozenset({
 ACTION_BOX_KINDS: Dict[int, Mapping[int, int]] = {
     ACT_KO_LIE_FACEUP: SVC_KO_SETTLE_KINDS,
     ACT_KO_LIE_FACEDOWN: SVC_KO_SETTLE_KINDS,
-    ACT_KO_LIE_ALT: SVC_KO_SETTLE_KINDS,
+    ACT_KO_LIE_ALT: SVC_KO_SETTLE_KINDS,  # used by the legacy whole-moveset compiler
 }
 
 
@@ -1668,7 +1689,8 @@ def compile_fighter_universal_states(
     - Normalized ground coordinates (y = -95 base aligned to pos_y = 0).
     - Fully translated collision boxes and Action $3FF pushbox set.
     """
-    state_matrix = build_universal_state_matrix(legacy_jumps=True)
+    # This legacy compiler has no stock guard profile. Keep its original action directory.
+    state_matrix = build_universal_state_matrix(legacy_jumps=True, legacy_guard=True)
     measured_motion = ground_motion if fighter.table_id in SVC_BACKSTEP_RATIOS else None
     compiled_actions: Dict[int, bytes] = {}
     state_coverage: Dict[int, bool] = {}
