@@ -4,7 +4,7 @@ Mechanics are stock KOF 2003. A victim state handler ($140-$22F) sets a reaction
 shared reaction-script runner $03F572, whose script plays the victim actions (for Kyo's close throw:
 $28C, then knockdown bounce/settle $1C3/$1C4 and wake-up $0D7). Each victim step keeps its stock
 duration, its command (the attacker-relative placement $04 while held), its flags and its end
-control; it is boxless and silent, as in the stock fighters.
+control and any defensive boxes required for follow-up hits. The victim steps stay silent.
 
 Drawings follow KOF 2003's own method. Stock KOF draws 98% of its 1,645 victim steps with the
 victim's ordinary reaction frames (hit-reel, knockdown, lying), sometimes mirrored or upside down.
@@ -81,6 +81,8 @@ class VictimStep:
     flags: bytes
     end_control: int
     frame: Optional[StockFrame] = None  # None: no stock geometry (synthetic fixtures), nothing to align to
+    boxes: Tuple[Tuple[int, bytes], ...] = ()
+    box_mask: int = 0
 
 
 @dataclass(frozen=True)
@@ -128,7 +130,8 @@ def stock_throw_victims(program: bytes) -> StockThrowVictims:
         common = counts.most_common(1)[0][0]
         # Geometry comes from the first stock fighter that carries the most common choreography.
         reference = next(fighter for fighter, steps in scripts.items() if _signature(steps) == common)
-        actions[action] = tuple(replace(step, frame=_stock_frame(program, reference, raw))
+        actions[action] = tuple(replace(step, frame=_stock_frame(program, reference, raw),
+                                        boxes=tuple(sorted(raw['boxes'].items())), box_mask=raw['mask'])
                                 for step, raw in zip(common, scripts[reference]))
     escapes = Counter()
     for fighter in compiler.STOCK_FIGHTER_IDS:
@@ -308,10 +311,11 @@ def compile_victim_action(fighter: E.FighterData, action: int, stock: Tuple[Vict
             dims = [(fighter.pose_cols[record.pose_num], fighter.pose_rows[record.pose_num]) for record in records]
             if all(0 not in dim for dim in dims):
                 layers = align_layers(layers, dims, step.frame)
+        boxes = dict(step.boxes)
         out.append(S.encode_step(dict(
-            duration=step.duration, mask=0x00, flags=step.flags, layers=layers,
+            duration=step.duration, mask=step.box_mask, flags=step.flags, layers=layers,
             control_a=step.end_control if index == len(stock) - 1 else 0x00,
-            boxes={}, sound=None,
+            boxes=boxes, sound=None,
             command=step.command, operands=step.operands)))
     return b''.join(out)
 

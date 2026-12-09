@@ -18,7 +18,7 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
     static long force_frame;
     static unsigned dump_start, dump_end;
     static long dump_from = -1, dump_to = -1;
-    static int p2_team[3] = {-1, -1, -1}, p2_applied;
+    static int p2_team[3] = {-1, -1, -1}, p2_selection_seen, p2_applied;
     static long poke_frame = -1;
     static int objects_id = -1;
     static unsigned poke_address[8], poke_value[8], poke_count;
@@ -113,7 +113,10 @@ void kof_rehearsal_monitor(long frame, const ng_input_t *input)
         fprintf(stderr, "[rehearsal-force] frame=%ld id=%02x\n", frame, force_to);
         fflush(stderr);
     }
-    if (p2_team[0] >= 0 && !p2_applied && ram[0x7d0f] != 0xff && ram[0x7d10] != 0xff &&
+    /* The BIOS starts with zero-filled RAM. Wait for the game to initialize the selection. */
+    if (ram[0x7d0f] == 0xff && ram[0x7d10] == 0xff && ram[0x7d11] == 0xff)
+        p2_selection_seen = 1;
+    if (p2_team[0] >= 0 && p2_selection_seen && !p2_applied && ram[0x7d0f] != 0xff && ram[0x7d10] != 0xff &&
         ram[0x7d11] != 0xff && !memcmp(ram + 0x7d0f, ram + 0x7d15, 3)) {
         int slot;
         for (slot = 0; slot < 3; slot++)

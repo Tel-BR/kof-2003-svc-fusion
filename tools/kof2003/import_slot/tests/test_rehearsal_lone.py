@@ -25,6 +25,20 @@ void kof_rehearsal_monitor(long, const ng_input_t *);
 int main(int argc, char **argv) {
     ng_input_t input = {0};
     int scenario = argc > 1 ? atoi(argv[1]) : 0;
+    if (scenario == 4) {
+        kof_rehearsal_monitor(0, &input);
+        if (ram[0x7d0f] != 0) return 1;
+        memset(ram, 0xff, sizeof(ram));
+        kof_rehearsal_monitor(1, &input);
+        ram[0x7d0f] = ram[0x7d15] = 0x32;
+        ram[0x7d10] = ram[0x7d16] = 0x30;
+        kof_rehearsal_monitor(2, &input);
+        if (ram[0x7d0f] != 0x32) return 1;
+        ram[0x7d11] = ram[0x7d17] = 0x31;
+        kof_rehearsal_monitor(3, &input);
+        return !(ram[0x7d0f] == 0x1d && ram[0x7d10] == 0x1f && ram[0x7d11] == 0x16 &&
+                 !memcmp(ram + 0x7d0f, ram + 0x7d15, 3));
+    }
     memset(ram, 0xff, sizeof(ram));
     ram[0x7d0c] = scenario == 2 ? 0x1e : 0x30;
     ram[0x7d0d] = 1; ram[0x7d0e] = 2;
@@ -53,3 +67,5 @@ def test_shortcut_changes_only_a_complete_matching_team():
         enabled = dict(base, KOF_REHEARSAL_LONE_ID='0x30')
         for scenario in ('1', '2', '3'):
             subprocess.run([str(player), scenario], env=enabled, check=True, capture_output=True)
+        p2_override = dict(base, KOF_REHEARSAL_P2_TEAM='0x1d,0x1f,0x16')
+        subprocess.run([str(player), '4'], env=p2_override, check=True, capture_output=True)

@@ -59,7 +59,8 @@ def test_victim_actions_keep_kof_timing_placement_and_flags_and_never_send_upsid
         steps = decode_action(steps_blob, action)
         assert [(s['duration'], s['command'], s['operands'], s['flags']) for s in steps] == [
             (v.duration, v.command, v.operands, v.flags) for v in stock], f'${action:03X}'
-        assert all(not s['boxes'] for s in steps)
+        assert [s['boxes'] for s in steps] == [dict(v.boxes) for v in stock]
+        assert [s['mask'] for s in steps] == [v.box_mask for v in stock]
         assert all(s['sound'] is None for s in steps)
         assert all(not layer[0] & UPSIDE_DOWN_BIT for s in steps for layer in s['layers'])
         assert steps[-1]['control_a'] & 0xF0 == stock[-1].end_control
@@ -123,6 +124,20 @@ def test_frame_choice_prefers_the_nearest_frame_of_the_stock_orientation():
     assert pick(dims, 0, False) == 0
     assert pick([(4, 8)] * 3, 1, True) == 1  # no frame of that orientation: keep the time choice
     assert pick([], 0, True) == 0 and pick([(0, 0)] * 2, 1, True) == 1  # unknown sizes: keep the time choice
+
+
+@ROMS
+def test_whip_victim_keeps_the_defensive_slots_required_by_the_follow_up():
+    program = KOF_PROGRAM.read_bytes()
+    ground = compiler.stock_ground_reference(program)
+    fighter = _synthetic_fighter()
+    action = 0x315
+    stock = compiler.stock_action_steps(program, 0x1E, action)
+    _, steps_blob = round_fighter.round_tables(fighter, intro_animation=348, ground=ground)
+    step, = decode_action(steps_blob, action)
+    assert set(step['boxes']) == {1, 2}
+    assert step['boxes'] == stock[0]['boxes']
+    assert step['mask'] == stock[0]['mask'] != 0
 
 
 def test_throw_only_steps_and_substitutes_are_declared():
@@ -192,6 +207,10 @@ def test_trio_victim_steps_stand_where_stock_draws_them_and_mostly_keep_its_orie
             encoded = throw_victims.compile_victim_action(fighter, action, stock_steps)
             rendered_steps = svc_solo_slice.decode_script(encoded, 0)
             for index, step in enumerate(stock_steps):
+                assert rendered_steps[index]['boxes'] == dict(step.boxes)
+                assert all(slot != 0 and data[1] == compiler.ATTACK_INDEX_DEFENSIVE
+                           for slot, data in step.boxes)
+                assert rendered_steps[index]['mask'] == step.box_mask
                 records = throw_victims.step_records(fighter, action, index)
                 dims = [(fighter.pose_cols[r.pose_num], fighter.pose_rows[r.pose_num]) for r in records]
                 got = _rect_bounds(rendered_steps[index]['layers'], dims)
