@@ -186,3 +186,9 @@ The playable game a Preparer generates from the user's own dumps and keeps on th
 _Avoid_: release build, game package
 
 _PT-BR — **Build preparado**: o jogo jogável que o preparador gera a partir dos dumps do próprio usuário e que fica na máquina dele. Nunca é publicado. Evitar: build de release, pacote do jogo._
+
+**Known Limit**:
+Something the Prepared Build does not do yet, listed in the README with what happens instead and the open ticket that covers it. Never something that freezes the game or leaves a fighter stuck.
+_Avoid_: known issue, known bug, missing feature
+
+_PT-BR — **Limite conhecido**: algo que o build preparado ainda não faz, listado no README com o que acontece no lugar e o ticket aberto que cobre isso. Nunca algo que trava o jogo ou deixa um lutador preso. Evitar: problema conhecido, bug conhecido, recurso faltando._

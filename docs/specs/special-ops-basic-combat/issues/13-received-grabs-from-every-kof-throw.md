@@ -35,6 +35,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li podem ser agarrados por todos os agarrões norm
 - [x] Bug (owner, 2026-12-08): Whip's half-circle back + A put the imported fighter in an unmapped state, leaving it in `$000`/the guard handler.
 - [ ] Bug (owner, 2026-12-08): the imported fighters cannot be hit by the Quick Shift attack, neither by the fighter who triggers it nor by the incoming one.
 - [ ] Bug (owner, 2026-12-08): pain and button voices do not follow KOF 2003. The imported fighters shout on every button press, which KOF does not do; the decision behind it read the stock data wrongly.
+- [ ] Bug (owner, 2026-12-09), **release blocker** ([basic combat gate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): Goro Daimon's grab (half-circle back, forward + A or C) and his double half-circle back + A or C special send the imported victim up into the sky; it never falls and keeps rising. Iori's grab (half-circle back, forward + A or C) leaves the imported victim above the ground. The fix must work for any imported fighter, not per thrower or per fighter.
 
 _PT-BR:_
 
@@ -52,6 +53,7 @@ _PT-BR:_
 - _[x] Bug (dono, 08/12/2026): a meia-lua para trás + A da Whip levou o importado a um estado não mapeado, deixando-o em `$000`/no tratador de guarda._
 - _[ ] Bug (dono, 08/12/2026): os importados não estão preparados para levar o golpe do Quick Shift, nem do lutador que o aciona nem do que entra._
 - _[ ] Bug (dono, 08/12/2026): os gritos de dor e de botão não seguem o KOF 2003. Os importados gritam a cada botão apertado, o que o KOF não faz; a decisão por trás disso leu errado os dados originais._
+- _[ ] Bug (dono, 09/12/2026), **segura o release** ([portão do combate](../../../wayfinder/first-release/tickets/13-basic-combat-gate.md)): o agarrão do Goro Daimon (meia-lua para trás, frente + A ou C) e o especial de duas meias-luas para trás + A ou C jogam o importado para o céu; ele nunca mais cai e só sobe. O agarrão do Iori (meia-lua para trás, frente + A ou C) deixa o importado acima do chão. A correção precisa valer para qualquer importado, não por atacante nem por lutador._
 
 ## Starting facts / Fatos de partida
 
