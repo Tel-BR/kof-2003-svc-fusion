@@ -7,8 +7,8 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 - **License of the project's own code:** PolyForm Noncommercial 1.0.0. The `LICENSE` file, the Required Notice line and `THIRD_PARTY_NOTICES` are still to be written.
 - **Scope of the first release:** wait for basic combat to close. Open tickets: `special-ops-basic-combat` 02, 10, 11, 12 and 13.
 - **Distribution model:** a local preparer. The project distributes only its own tools and documentation. ROMs, BIOS, patched program images, generated C, executables and palettes stay on the user's machine.
-- **MUGEN run poses** (Guile: Thedge and SailorMaRs1030; Chun-Li: RYO2005): to be included in the release, with credit to the authors in the README and in `THIRD_PARTY_NOTICES`. Two conditions stay open. The authors' written permission must cover public redistribution inside the release, and the hard rule in `AGENTS.md` (nothing derived from the games in git) needs an explicit decision for these poses, which derive from SVC sprites. Until both are settled, the run falls back to the SVC dash.
-- **SVC donor data:** the preparer decrypts the user's own SVC dump with project code, based on the local adaptations that [base-direction ticket 06](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validated against MAME. It needs credit to MAME (BSD-3) and a check of the Metal Slug 5 recomp's license before anything from it is reused.
+- **MUGEN run poses** (Guile: Thedge and SailorMaRs1030; Chun-Li: RYO2005): included in the release and in the repository, with credit to the authors in the README, in `THIRD_PARTY_NOTICES` and in a credits file beside the poses. On 2026-12-09 the owner decided not to hold the release for the authors' permission and assumes that risk alone, because the MUGEN community usually accepts non-commercial reuse with credit. For the record: the packages' read-me files state no redistribution terms, and the Chun-Li read-me names SVC Chaos and Rage of the Dragons as its sources. Whether the run frames themselves come from either game was not established.
+- **SVC donor data:** the preparer decrypts the user's own SVC dump with project code, based on the local adaptations that [base-direction ticket 06](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validated against MAME. MAME is credited (BSD-3), as the owner accepted. As long as no code from the Metal Slug 5 recomp is copied, its license does not apply.
 
 ## Facts that corrected the mission brief
 
@@ -24,7 +24,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 | --- | --- | --- |
 | 1 | The toolchain path is fixed to the owner's machine and SDL2 is expected under `private/work/` | `tools/kof2003/import_slot/build_candidate.py`, `compile_candidate` |
 | 2 | SVC donor data comes from MAME-decrypted outputs under `private/work/decryption-mame/results/` (`svc-program-mame/maincpu.bin`, `svc-assets-mame/sprites.bin`, `svc-port/269-c5r.c5`, `269-c6r.c6`). No tracked step was found that produces them. | `build_candidate.py`, `svc_extract.py`, `kof_compiler.py`, `crop_adjuster.py` |
-| 3 | The run-cycle poses come from the owner's MUGEN review data. Their provenance and rights are unresolved. | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
+| 3 | The run-cycle poses come from the owner's MUGEN review data and must move into the repository with credits (owner decision of 2026-12-09) | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
 | 4 | Fetching the port, toolkit and SDL2 is a manual PowerShell recipe, not a script. Pins exist (port `196b3f8e…`, toolkit `c745e972…`, SDL2 2.32.10, SHA-256 for the release zip and SDL2). | `docs/specs/first-svc-character-import/native-mvs-windows.md` |
 | 5 | About 70 references to `private/work/...` and 28 to `private/` in the tools and tests tie them to the owner's folder layout | `git grep private/ -- tools` |
 | 6 | Many tests load donor files from `private/`. On a clean machine they fail instead of skipping. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` and others |
@@ -35,7 +35,7 @@ Assessment of 2026-12-08, from the repository, its history and the upstream lice
 
 1. Consolidate branches (see the cleanup proposal below).
 2. Add `LICENSE`, the Required Notice and `THIRD_PARTY_NOTICES`. Audit that no tracked file was copied from the PolyForm port.
-3. Move the SVC decryption into tracked project code (item 2), and obtain the authors' written permission for the MUGEN poses (item 3).
+3. Move the SVC decryption into tracked project code (item 2), written from MAME's tables with credit, and add the MUGEN credits (item 3).
 4. Write the preparer: check input hashes, fetch the pinned upstream pieces and verify their SHA-256, run the pipeline in a user-chosen folder, build, and run the 6,000-frame verification.
 5. Split the tests into those that use synthetic inputs and those that need the user's files, and run both groups on Windows.
 6. Rehearse on a clean machine with only the user's own dumps.
@@ -71,8 +71,8 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 - **Licença do código próprio:** PolyForm Noncommercial 1.0.0. O arquivo `LICENSE`, a linha de Required Notice e o `THIRD_PARTY_NOTICES` ainda serão escritos.
 - **Escopo do primeiro release:** esperar o combate básico fechar. Tickets abertos: `special-ops-basic-combat` 02, 10, 11, 12 e 13.
 - **Modelo de distribuição:** um preparador local. O projeto distribui só as próprias ferramentas e a documentação. ROMs, BIOS, imagens de programa remendadas, C gerado, executáveis e paletas ficam na máquina de quem usa.
-- **Poses de corrida MUGEN** (Guile: Thedge e SailorMaRs1030; Chun-Li: RYO2005): entram no release, com crédito aos autores no README e no `THIRD_PARTY_NOTICES`. Duas condições seguem em aberto. A permissão escrita dos autores precisa cobrir a redistribuição pública dentro do release, e a regra obrigatória do `AGENTS.md` (nada derivado dos jogos no git) precisa de uma decisão explícita para esses poses, que derivam de sprites do SVC. Até as duas se resolverem, a corrida volta ao dash do SVC.
-- **Dados doadores do SVC:** o preparador decifra o dump do SVC do próprio usuário com código do projeto, a partir das adaptações locais que o [ticket 06 do base-direction](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validou contra o MAME. Precisa de crédito ao MAME (BSD-3) e de checar a licença do Metal Slug 5 recomp antes de reaproveitar qualquer coisa dele.
+- **Poses de corrida MUGEN** (Guile: Thedge e SailorMaRs1030; Chun-Li: RYO2005): entram no release e no repositório, com crédito aos autores no README, no `THIRD_PARTY_NOTICES` e num arquivo de créditos junto dos poses. Em 09/12/2026 o dono decidiu não segurar o release à espera da permissão dos autores e assume esse risco sozinho, porque a comunidade MUGEN costuma aceitar reuso sem fins lucrativos com crédito. Para registro: os arquivos de leia-me dos pacotes não declaram termos de redistribuição, e o da Chun-Li cita o SVC Chaos e o Rage of the Dragons como fontes. Não ficou estabelecido se os quadros de corrida em si vêm de algum desses jogos.
+- **Dados doadores do SVC:** o preparador decifra o dump do SVC do próprio usuário com código do projeto, a partir das adaptações locais que o [ticket 06 do base-direction](../wayfinder/base-direction/tickets/06-decryption-existing-tools.md) validou contra o MAME. O MAME é creditado (BSD-3), como o dono aceitou. Enquanto nenhum código do Metal Slug 5 recomp for copiado, a licença dele não se aplica.
 
 ## Fatos que corrigiram o documento de missão
 
@@ -88,7 +88,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 | --- | --- | --- |
 | 1 | O caminho da toolchain é fixo na máquina do dono e o SDL2 é esperado em `private/work/` | `tools/kof2003/import_slot/build_candidate.py`, `compile_candidate` |
 | 2 | Os dados doadores do SVC vêm de saídas decifradas pelo MAME em `private/work/decryption-mame/results/` (`svc-program-mame/maincpu.bin`, `svc-assets-mame/sprites.bin`, `svc-port/269-c5r.c5`, `269-c6r.c6`). Não achei passo versionado que as produza. | `build_candidate.py`, `svc_extract.py`, `kof_compiler.py`, `crop_adjuster.py` |
-| 3 | Os poses do ciclo de corrida vêm dos dados de revisão MUGEN do dono. A procedência e os direitos estão em aberto. | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
+| 3 | Os poses do ciclo de corrida vêm dos dados de revisão MUGEN do dono e precisam entrar no repositório com créditos (decisão do dono em 09/12/2026) | `mugen_run.py`, `tests/test_mugen_run.py` (`private/work/mugen-svc-visual-review/review-data.json`) |
 | 4 | Baixar o port, o toolkit e o SDL2 é uma receita manual em PowerShell, não um script. Há versões fixas (port `196b3f8e…`, toolkit `c745e972…`, SDL2 2.32.10, SHA-256 do zip da versão e do SDL2). | `docs/specs/first-svc-character-import/native-mvs-windows.md` |
 | 5 | Cerca de 70 referências a `private/work/...` e 28 a `private/` nas ferramentas e nos testes prendem tudo à organização de pastas do dono | `git grep private/ -- tools` |
 | 6 | Muitos testes carregam arquivos doadores de `private/`. Numa máquina limpa eles falham em vez de serem pulados. | `tests/test_crop_adjuster.py`, `test_chunli_round.py`, `editor_harness.py` e outros |
@@ -99,7 +99,7 @@ Avaliação de 08/12/2026, feita a partir do repositório, do histórico e dos a
 
 1. Consolidar as branches (veja a proposta de limpeza abaixo).
 2. Adicionar `LICENSE`, o Required Notice e o `THIRD_PARTY_NOTICES`. Auditar que nenhum arquivo versionado foi copiado do port PolyForm.
-3. Levar a decifragem do SVC para código versionado do projeto (item 2) e obter a permissão escrita dos autores dos poses MUGEN (item 3).
+3. Levar a decifragem do SVC para código versionado do projeto (item 2), escrita a partir das tabelas do MAME com crédito, e acrescentar os créditos MUGEN (item 3).
 4. Escrever o preparador: conferir os hashes das entradas, baixar as peças fixas do projeto original e verificar o SHA-256 de cada uma, rodar o pipeline numa pasta escolhida, compilar e rodar a verificação de 6.000 quadros.
 5. Separar os testes entre os que usam entradas sintéticas e os que precisam dos arquivos do usuário, e rodar os dois grupos no Windows.
 6. Ensaiar numa máquina limpa, só com os dumps do próprio usuário.
