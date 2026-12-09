@@ -4,13 +4,13 @@ _[Português abaixo](#português-brasil)_
 
 An experimental native PC project bringing fighters from **SNK vs. Capcom: SVC Chaos** into **The King of Fighters 2003**, with the long-term goal of making both rosters available in local Versus play.
 
-The first milestone uses KOF 2003 as the base game and aims to import one SVC-exclusive fighter under KOF 2003 rules. The first match will use the original MVS team format. The fighter has not yet been selected.
+The first milestone uses KOF 2003 as the base game and imports SVC-exclusive fighters under KOF 2003 rules, in the original MVS team format. The first group is the Special Operations trio: Guile, Dhalsim and Chun-Li.
 
 ## Current status
 
 - A modifiable Windows build of an existing KOF 2003 port was prepared locally. A 6,000-frame MVS control reported zero state divergences and zero interpreter fallback.
-- No SVC fighter has been imported yet. The next baseline is a complete, reproducible team match with original KOF 2003 fighters.
-- The project is in research and prototyping. There is no release ready for players.
+- Guile, Dhalsim and Chun-Li are installed in the local test build (the Rehearsal), each in its own slot, with selection screen entries, intros and idle stances. Basic combat is still in progress: aerial attacks, throws, received grabs, guarding and the last-fighter KO are open tickets.
+- There is no release ready for players. The first public release will be a local preparer, not a game download: you point it at your own cartridge and BIOS dumps and the result stays on your machine. It waits for basic combat to close. See the [first-release assessment](docs/release/first-release-assessment.md).
 
 Read the [first import specification](docs/specs/first-svc-character-import/spec.md), [implementation tickets](docs/specs/first-svc-character-import/issues/), and [long-term Versus map](docs/wayfinder/versus-fusion/map.md). The [Windows build guide](docs/specs/first-svc-character-import/native-mvs-windows.md) documents the local reference build.
 
@@ -32,9 +32,9 @@ The existing KOF 2003 port and its adapted toolkit are separate third-party proj
 
 ## License and affiliation
 
-The license for this project has not been decided. Third-party code must not be copied into this repository until it is decided.
+The owner chose PolyForm Noncommercial 1.0.0 for this project's own code. The `LICENSE` file and the third-party notices will be added before the first release. Third-party code stays outside this repository.
 
-Using or distributing the KOF 2003 port and modifications of it remains subject to that port's PolyForm Noncommercial terms, including its noncommercial-use and notice requirements. The license for this repository's own contributions remains to be chosen. Check the licenses and notices for each separately obtained dependency. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Port license status](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
+Using or distributing the KOF 2003 port and modifications of it remains subject to that port's PolyForm Noncommercial terms, including its noncommercial-use and notice requirements. The license for this repository's own contributions is PolyForm Noncommercial 1.0.0 (file pending). Check the licenses and notices for each separately obtained dependency. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Port license status](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 
 This independent fan project is not affiliated with or endorsed by SNK or Capcom. All trademarks belong to their respective owners.
 
@@ -44,13 +44,13 @@ This independent fan project is not affiliated with or endorsed by SNK or Capcom
 
 Um projeto experimental de port nativo para PC que traz lutadores de **SNK vs. Capcom: SVC Chaos** para **The King of Fighters 2003**. O objetivo de longo prazo é disponibilizar os dois elencos em partidas Versus locais.
 
-O primeiro marco usa KOF 2003 como jogo base e busca importar um personagem exclusivo do SVC sob as regras do KOF 2003. A primeira luta usará o formato original de equipes do MVS. O personagem ainda será escolhido.
+O primeiro marco usa o KOF 2003 como jogo base e importa lutadores exclusivos do SVC sob as regras do KOF 2003, no formato original de equipes do MVS. O primeiro grupo é o trio Special Operations: Guile, Dhalsim e Chun-Li.
 
 ## Situação atual
 
 - Um build Windows modificável de um port existente de KOF 2003 foi preparado localmente. Um controle MVS de 6.000 quadros registrou zero divergências de estado e zero retornos ao interpretador.
-- Nenhum personagem do SVC foi importado ainda. A próxima referência é uma luta completa e reproduzível de equipes com lutadores originais do KOF 2003.
-- O projeto está em pesquisa e prototipação. Ainda não há uma versão disponível para jogadores.
+- Guile, Dhalsim e Chun-Li estão instalados no build local de teste (o Ensaio), cada um no seu slot, com entradas na seleção, intros e poses paradas. O combate básico ainda está em andamento: ataques aéreos, arremessos, agarrões recebidos, defesa e o KO do último lutador são tickets abertos.
+- Ainda não há uma versão disponível para jogadores. O primeiro release público será um preparador local, não um download do jogo: você aponta os seus próprios dumps de cartucho e BIOS e o resultado fica na sua máquina. Ele espera o combate básico fechar. Veja a [avaliação do primeiro release](docs/release/first-release-assessment.md).
 
 Consulte a [especificação da primeira importação](docs/specs/first-svc-character-import/spec.md), os [tickets de implementação](docs/specs/first-svc-character-import/issues/) e o [mapa do Versus](docs/wayfinder/versus-fusion/map.md). O [guia de build Windows](docs/specs/first-svc-character-import/native-mvs-windows.md) documenta a preparação local.
 
@@ -72,8 +72,8 @@ O port existente de KOF 2003 e seu toolkit adaptado são projetos de terceiros s
 
 ## Licença e vínculo
 
-A licença deste projeto ainda não foi decidida. Até essa decisão, código de terceiros não deve ser copiado para este repositório.
+O dono escolheu a PolyForm Noncommercial 1.0.0 para o código próprio deste projeto. O arquivo `LICENSE` e os avisos de terceiros serão adicionados antes do primeiro release. Código de terceiros fica fora deste repositório.
 
-O uso e a distribuição do port de KOF 2003 e de modificações dele continuam sujeitos aos termos PolyForm Noncommercial do próprio port, incluindo as condições de uso não comercial e de avisos. A licença das contribuições próprias deste repositório ainda será escolhida. Confira as licenças e os avisos de cada dependência obtida separadamente. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Licença do port](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
+O uso e a distribuição do port de KOF 2003 e de modificações dele continuam sujeitos aos termos PolyForm Noncommercial do próprio port, incluindo as condições de uso não comercial e de avisos. A licença das contribuições próprias deste repositório é a PolyForm Noncommercial 1.0.0 (arquivo pendente). Confira as licenças e os avisos de cada dependência obtida separadamente. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Licença do port](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 
 Este é um projeto independente de fãs, sem vínculo ou endosso da SNK ou da Capcom. As marcas pertencem aos respectivos proprietários.

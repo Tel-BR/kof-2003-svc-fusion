@@ -12,6 +12,8 @@ Each curated fighter receives:
 
 > **Note (2026-11-23, [special-ops-trio ticket 02](../wayfinder/special-ops-trio/tickets/02-trio-name-lettering.md)):** an imported fighter's name, in the selection label and the HUD plate, is spelt from a **name alphabet** built once from KOF 2003's own font (one glyph per letter, plus any glyph drawn to match). That counts as genuine typography. What this ADR rejects is a plate patched name by name from pieces of other fighters' plates.
 
+> **Note (2026-12-08, [first-release assessment](../release/first-release-assessment.md)):** `src/fighters/` does not exist in the repository. Imported fighters are currently built by the tools in `tools/kof2003/import_slot/` (see [ADR 0004](0004-hybrid-rom-data-and-native-c-hooks.md)); `src/` holds only the archived prototype hooks, the RAM definitions and the Route F files. Read the dedicated-module wording above as the intended direction, not the current layout.
+
 Feature work advances directly from this architectural baseline into formal specifications (`docs/specs/`) and implementation tickets.
 
 ## Elenco Curado e Arquitetura de Lutadores Nativos Sem Molde
@@ -27,5 +29,7 @@ Cada lutador curado recebe:
 4. Portraits de seleção de personagem e tipografia nativos na SROM.
 
 > **Nota (23/11/2026, [ticket 02 do special-ops-trio](../wayfinder/special-ops-trio/tickets/02-trio-name-lettering.md)):** o nome de um lutador importado, na seleção e na placa do placar, é escrito com um **alfabeto de nomes** montado uma vez a partir da fonte do próprio KOF 2003 (um glifo por letra, mais algum glifo desenhado no mesmo estilo). Isso conta como tipografia genuína. O que esta ADR rejeita é a placa remendada nome a nome com pedaços das placas de outros lutadores.
+
+> **Nota (08/12/2026, [avaliação do primeiro release](../release/first-release-assessment.md)):** `src/fighters/` não existe no repositório. Os lutadores importados hoje são construídos pelas ferramentas de `tools/kof2003/import_slot/` (veja a [ADR 0004](0004-hybrid-rom-data-and-native-c-hooks.md)); `src/` guarda só os hooks do protótipo arquivado, as definições de RAM e os arquivos da Rota F. Leia a redação sobre módulos dedicados acima como a direção pretendida, não como a organização atual.
 
 O desenvolvimento avança diretamente a partir desta diretriz arquitetural para as especificações formais (`docs/specs/`) e tickets de implementação.
