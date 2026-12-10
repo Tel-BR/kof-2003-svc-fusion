@@ -317,3 +317,55 @@ _**E:** Os tickets 01–03 não registraram contagem de edições após o primei
 _**R:** **0** reprovações verificadas durante a implementação (tickets 01–04). Em 02/12/2026 o dono inspecionou a Mesa de Luz 3× dos três clipes e aprovou os clipes e o `cand-idle-integrated` de primeira, e confirmou o agachar neutro do trio no `cand-crouch-fix` (que também traz a virada `$18` verificada estaticamente) em 02/12/2026. (O ajuste anterior de âncora pré-contagem do SVC ocorreu durante o wayfinding no ticket 14, antes da implementação.)_
 
 _**I:** Duas inferências compartilhadas em execução ficam registradas (**2** na Etapa 3, `0` específicas por lutador, levando o mínimo acumulado da rodada a `≥6`): (1) o silêncio da Postura Parada é provado nos scripts compilados (`0` comandos de som), não na fila de som em execução; (2) a virada em pé `$036` (`$1A→$18`) está verificada estaticamente em `$028CB6`, mas como `CMD_VELOCITY_ZERO` zera o deslizamento pós-troca (`turn_ticks == 0`), nenhum replay atual dispara `$036` em jogo. Não houve inventário exaustivo à parte nos tickets 01–03. Os limites de automação de paleta e pés em relação ao motor foram conferidos visualmente na Mesa de Luz 3× e seguem anotados para o Combate Básico._
+
+## Basic Combat closing ledger (2026-12-10) / Registro de fechamento do Combate Básico
+
+This table consolidates Stage 4 (`special-ops-basic-combat`) across tickets 01–11, from the counts recorded in each ticket's Resolution or dated comment. The matrix row uses this table. Native replay cases are listed in the source column and are not added to T, which counts pytest cases only. `n/a` marks a metric that does not apply to the row. [Ticket 11](../specs/special-ops-basic-combat/issues/11-fighter-declarations-stage-playbook-skill-and-counts.md) · [Stage playbook](basic-combat.md) · [Stage skill](../../.agents/skills/import-stage-basic-combat/SKILL.md)
+
+_PT-BR: Esta tabela consolida a etapa 4 (`special-ops-basic-combat`) pelos tickets 01–11, a partir das contagens registradas na Resolução ou num comentário datado de cada ticket. A matriz usa esta tabela. Os casos de replay nativo ficam na coluna de fonte e não entram em T, que conta só casos pytest. `n/a` marca uma métrica que não se aplica à linha._
+
+| Attribution / Atribuição | T | E | R | I | Source / Fonte |
+|---|---:|---:|---:|---:|---|
+| Guile `$30`: KO fall, lie-down and entry / queda, deitado e entrada | 3 | in shared | in shared | 0 | [Ticket 01](../specs/special-ops-basic-combat/issues/01-ko-fall-lie-down-and-next-teammate-entry.md#resolution--resolução); `test_round_fighter` KO/entry and `test_route_f_trio_runtime` `DOWN` and final-KO `$3106` |
+| Dhalsim `$31`: KO fall, lie-down and entry / queda, deitado e entrada | 3 | in shared | in shared | 0 | Ticket 01 |
+| Chun-Li `$32`: KO fall, lie-down and entry / queda, deitado e entrada | 3 | in shared | in shared | 0 | Ticket 01 |
+| Shared: KO lifecycle, `DOWN` vs final `K.O.` voice / ciclo do KO e voz do `DOWN` × `K.O.` final | 3 | 4 | 2 | 0 | Ticket 01; `test_trio_fault_replay` `assess_ko` (3); 6 native red/green scenarios (`ko-p1`/`ko-p2` × 3) |
+| Shared: last-fighter KO, round end, SVC win and time-over poses / último lutador, fim do round e poses de vitória e de tempo | 24 | 3 | 0 | 0 | [Ticket 02](../specs/special-ops-basic-combat/issues/02-last-fighter-ko-round-end-and-svc-win-pose.md#resolution--resolução); native `match.last_fighter_replay` (42 cases) |
+| Chun-Li `$32`: `$152` win rows classed as voices / linhas `$152` classificadas como voz | 0 | 0 | 0 | 1 | Ticket 02: classed by the M1 priority byte `$20`, not confirmed by ear |
+| Shared: ground movement, pushboxes and hurtboxes / movimento no chão e caixas | 43 | ≥6 | 0 | 0 | [Ticket 03](../specs/special-ops-basic-combat/issues/03-ground-movement-with-pushboxes-and-hurtboxes.md#resolution--resolução); 33 native ground scenarios |
+| Shared: air movement and collision boxes / movimento aéreo e caixas | 47 | ≥7 | 0 | 0 | [Ticket 04](../specs/special-ops-basic-combat/issues/04-air-movement-with-collision-boxes.md#resolution--resolução); 12 native switch regressions |
+| Shared: standing and crouching normals / normais em pé e agachados | ? | ? | ? | ? | [Ticket 05](../specs/special-ops-basic-combat/issues/05-standing-and-crouching-normals-with-adapted-damage.md#resolution--resolução) closed by the owner without counts |
+| Shared: aerial normals / normais aéreos | 9 | 3 | 0 | 0 | [Ticket 06](../specs/special-ops-basic-combat/issues/06-aerial-normals.md#resolution--resolução): the stated T is kept; its itemized list sums 13. 396 new native runs (+48 updated) |
+| Shared: standing, crouching and air hit reactions / reações a golpes | 31 | 4 | 0 | 0 | [Ticket 07](../specs/special-ops-basic-combat/issues/07-standing-crouching-and-air-hit-reactions.md#resolution--resolução); 39 new native scenarios (675 → 714) |
+| Shared: knockdown, wake-up and dizzy / queda, levantar e tontura | 8 | 4 | 0 | 0 | [Ticket 08](../specs/special-ops-basic-combat/issues/08-knockdown-wake-up-and-dizzy.md#resolution); 36 new native scenarios (714 → 750) |
+| Shared: hard knockdown / queda dura | 4 | ? | ? | ? | Ticket 08, [2026-12-07 comment](../specs/special-ops-basic-combat/issues/08-knockdown-wake-up-and-dizzy.md#2026-12-07--hard-knockdown-implemented-0f6-0f9-118-11f-126-12c-with-shared-ko-actions); `test_hard_knockdown_red.py` (4); 6 native scenarios (`kd-red-kick`, `kd-air-slam`) |
+| Shared: Player 2 keyboard keys / teclas do player 2 | 4 | ? | ? | ? | Ticket 08 Resolution; `test_manual_keys.py` (4) |
+| Shared: KO while guarding, measured / KO defendendo, medição | n/a | n/a | n/a | n/a | [Ticket 09](../specs/special-ops-basic-combat/issues/09-measure-ko-while-guarding-in-kof-2003-and-svc.md#resolution) is research on the stock games |
+| Shared: standing and crouching guard, guarding KO / guarda e KO defendendo | 3 | ≥4 | 0 | 0 | [Ticket 10](../specs/special-ops-basic-combat/issues/10-standing-and-crouching-defense-guarding-ko-and-stage-approval.md#resolution--resolução); native `match.guard_replay` (48 imported cases, 16 stock controls) |
+| Shared: declarations, playbook, skill, counts and map / fechamento documental | 0 | 0 | 0 | 0 | Ticket 11 (documentation only) |
+
+**T:** Guile 3, Dhalsim 3, Chun-Li 3 and shared 3 + 24 + 43 + 47 + 9 + 31 + 8 + 4 + 4 + 3 = 176, for a Stage 4 minimum of **185** pytest cases. It is a lower bound because ticket 05 recorded no counts. Ticket 06's stated 9 is kept although its itemized list sums 13; the difference is not reinterpreted. Most tickets recorded one total for the trio, so the fighter cells of the matrix carry only ticket 01's per-fighter split.
+
+**E:** 4 + 3 + ≥6 + ≥7 + 3 + 4 + 4 + ≥4 = **≥35**. Tickets 05, the hard-knockdown slice and the Player 2 keys recorded none, and edits are never inferred from commits.
+
+**R:** two distinct owner rejections, both in ticket 01's Rehearsal: the KO scream on `DOWN` while a teammate is alive, then the missing scream on the final `K.O.`. Both were fixed and verified in `cand-ko`. Ticket 08's `R = 0` was written while awaiting review; the owner then approved the clips and `cand-kd` on 2026-12-07. Owner scope additions (ticket 02's time-over and draw, ticket 08's hard knockdown and P2 keys, ticket 10's Guard Crush note moved to ticket 13) are not rejections. The round value is **≥2**.
+
+**I:** one recorded inference, attributed to Chun-Li: her two `$152` win rows are classed as voices from their M1 priority byte, shared with Guile's confirmed win voices, but not confirmed by ear. Every other slice with a recorded I closed at 0. Unrecorded slices keep the stage at **≥1**.
+
+**Owner proof at closure:**
+- **Approved in play or from clips:** Dhalsim's evasion poses and the normal-hop poses (ticket 04, 2026-12-05); the normals, closed by the owner in `cand-normals` (ticket 05, 2026-12-06); the hit reactions (ticket 07, 2026-12-06); the knockdown clips and `cand-kd` (ticket 08, 2026-12-07); `cand-guard` with the guarding KO demonstration (ticket 10, 2026-12-09); the win poses and the time-over loss in `cand-win` (ticket 02, 2026-12-10).
+- **Open after closure:** ticket 02's regression battery was stopped by the owner at 464 of 792 `trio_fault_replay` cases, all passing, and `idle_proof`, `intro_proof` and the Route F runtime tests were not run on `cand-win`. The seven general-suite failures carried from ticket 10 and the Guard Crush victim reaction live in [ticket 13](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md). Chun-Li's hard-to-reproduce C bug from ticket 05 gets its own ticket only if it shows up again.
+
+_PT-BR:_
+
+_**T:** Guile 3, Dhalsim 3, Chun-Li 3 e compartilhados 176, somando no mínimo **185** casos pytest na etapa 4. É um mínimo porque o ticket 05 não registrou contagens. O 9 declarado no ticket 06 é mantido, embora a lista detalhada some 13; a diferença não é reinterpretada. A maioria dos tickets registrou um total único para o trio, então as células por lutador da matriz só trazem a divisão do ticket 01._
+
+_**E:** **≥35**. O ticket 05, a queda dura e as teclas do player 2 não registraram edições, e commits nunca medem edições._
+
+_**R:** duas reprovações distintas do dono, ambas no Ensaio do ticket 01: o grito de KO no `DOWN` com parceiro vivo e, depois, a falta do grito no `K.O.` final. As duas foram corrigidas e verificadas no `cand-ko`. O `R = 0` do ticket 08 foi escrito antes da revisão; o dono aprovou os clipes e o `cand-kd` em 07/12/2026. Acréscimos de escopo do dono (tempo esgotado e empate no ticket 02, queda dura e teclas do player 2 no ticket 08, Guard Crush levado do ticket 10 para o 13) não são reprovações. A etapa fica com **≥2**._
+
+_**I:** uma inferência registrada, atribuída à Chun-Li: as duas linhas de vitória `$152` são classificadas como voz pelo byte de prioridade do M1, igual às vozes de vitória confirmadas do Guile, mas sem confirmação de ouvido. Todas as outras frações com I registrado fecharam em 0. As frações sem registro deixam a etapa em **≥1**._
+
+_**Prova do dono no fechamento:**_
+- _**Aprovados jogando ou pelos clipes:** poses de esquiva do Dhalsim e dos hops comuns (ticket 04, 05/12/2026); normais encerrados pelo dono no `cand-normals` (ticket 05, 06/12/2026); reações a golpes (ticket 07, 06/12/2026); clipes de queda e `cand-kd` (ticket 08, 07/12/2026); `cand-guard` com a demonstração de KO defendendo (ticket 10, 09/12/2026); poses de vitória e derrota no tempo no `cand-win` (ticket 02, 10/12/2026)._
+- _**Em aberto depois do fechamento:** a bateria de regressão do ticket 02 foi interrompida pelo dono em 464 de 792 casos do `trio_fault_replay`, todos aprovados, e `idle_proof`, `intro_proof` e os testes de Rota F não rodaram no `cand-win`. As sete falhas da suíte geral vindas do ticket 10 e a reação ao Guard Crush ficam no [ticket 13](../specs/special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md). O bug difícil de reproduzir do C da Chun-Li (ticket 05) só ganha ticket próprio se voltar a aparecer._

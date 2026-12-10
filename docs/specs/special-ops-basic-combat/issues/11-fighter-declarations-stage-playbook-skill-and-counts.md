@@ -1,8 +1,8 @@
 ---
 title: "Fighter Declarations, Stage Playbook, Stage Skill and Stage Counts"
 triage: ready-for-agent
-status: open
-assignee:
+status: closed
+assignee: claude
 touches: [docs]
 ---
 
@@ -23,19 +23,37 @@ _PT-BR: Fechar o Combate Básico para a próxima Rodada de Importação reaprove
 
 ## Acceptance criteria
 
-- [ ] The three Fighter Declarations record the verified Basic Combat states, measurements, Route F sounds and their evidence.
-- [ ] The Basic Combat Stage Playbook has the six canonical sections and lists the corrected facts and banned shortcuts found in tickets 01–10.
-- [ ] The Stage Skill uses progressive disclosure and clickable `file://` links.
-- [ ] The central stage counts ledger records the Basic Combat T/E/R/I for each fighter and for shared work, summed from the tickets' Resolutions.
-- [ ] The Special Operations trio map records the stage as complete and links the playbook, the skill and the ledger.
+- [x] The three Fighter Declarations record the verified Basic Combat states, measurements, Route F sounds and their evidence.
+- [x] The Basic Combat Stage Playbook has the six canonical sections and lists the corrected facts and banned shortcuts found in tickets 01–10.
+- [x] The Stage Skill uses progressive disclosure and clickable `file://` links.
+- [x] The central stage counts ledger records the Basic Combat T/E/R/I for each fighter and for shared work, summed from the tickets' Resolutions.
+- [x] The Special Operations trio map records the stage as complete and links the playbook, the skill and the ledger.
 
 _PT-BR:_
 
-- _[ ] As três Declarações dos Lutadores registram estados, medidas, sons da Rota F e evidências do Combate Básico._
-- _[ ] O Roteiro do Combate Básico tem as seis seções canônicas e lista os fatos corrigidos e os atalhos proibidos encontrados nos tickets 01–10._
-- _[ ] A Skill da etapa usa revelação progressiva e links clicáveis `file://`._
-- _[ ] O registro central de contagens traz T/E/R/I do Combate Básico por lutador e do trabalho compartilhado, somados das resoluções dos tickets._
-- _[ ] O mapa do trio Operações Especiais marca a etapa como concluída, com links para o roteiro, a skill e o registro._
+- _[x] As três Declarações dos Lutadores registram estados, medidas, sons da Rota F e evidências do Combate Básico._
+- _[x] O Roteiro do Combate Básico tem as seis seções canônicas e lista os fatos corrigidos e os atalhos proibidos encontrados nos tickets 01–10._
+- _[x] A Skill da etapa usa revelação progressiva e links clicáveis `file://`._
+- _[x] O registro central de contagens traz T/E/R/I do Combate Básico por lutador e do trabalho compartilhado, somados das resoluções dos tickets._
+- _[x] O mapa do trio Operações Especiais marca a etapa como concluída, com links para o roteiro, a skill e o registro._
+
+## Resolution / Resolução
+
+- **Fighter Declarations.** [Guile](../../../fighters/guile.md#basic-combat-stage-2026-12-10), [Dhalsim](../../../fighters/dhalsim.md#basic-combat-stage-2026-12-10) and [Chun-Li](../../../fighters/chunli.md#basic-combat-stage-2026-12-10) each have a Basic Combat section: KO and team flow, win and time-over poses (`win_poses` = 2), ground and air movement, normals, hit reactions, knockdown and dizzy, guard, the Route F samples 14–30 and the evidence of the final candidate `cand-win`.
+- **Playbook and skill.** The [Basic Combat playbook](../../../playbooks/basic-combat.md) has the six canonical sections, with the corrected facts and banned shortcuts found in tickets 01–10 and the owner-proof list per delivery. The [stage skill](../../../../.agents/skills/import-stage-basic-combat/SKILL.md) gives the operational procedure first and points to the details through clickable `file://` links.
+- **Counts.** The [Basic Combat closing ledger](../../../playbooks/stage-counts.md#basic-combat-closing-ledger-2026-12-10--registro-de-fechamento-do-combate-básico) lists one row per ticket and slice and sums to **T ≥ 185, E ≥ 35, R ≥ 2, I ≥ 1** for the stage, matching the matrix row. Ticket 05 recorded no counts; ticket 06's stated T = 9 is kept although its itemized list sums 13; ticket 08's hard-knockdown and Player 2 slices recorded only T. Native replay cases are listed as sources and not added to T.
+- **Map.** The [Special Operations trio map](../../../wayfinder/special-ops-trio/map.md) records the stage as complete in its notes and in "Decisions so far", with links to the playbook, the skill and the ledger. Tickets 12 and 13 stay open after the stage.
+- **Clean path.** The documents follow ADR 0005 and describe only the path that worked. The ground, air and normals clips cited by tickets 03–05 are no longer under `private/`; the scripts beside each candidate regenerate them.
+- **Stage counts (this ticket).** T = 0, E = 0, R = 0, I = 0: documentation only. A link and anchor check over the eight changed documents passed.
+
+_PT-BR:_
+
+- _**Declarações dos Lutadores.** Guile, Dhalsim e Chun-Li têm uma seção de Combate Básico: KO e fluxo da equipe, poses de vitória e de fim de tempo (`win_poses` = 2), movimento no chão e no ar, normais, reações a golpes, queda e tontura, guarda, as amostras 14–30 da Rota F e as evidências do candidato final `cand-win`._
+- _**Roteiro e skill.** O roteiro do Combate Básico tem as seis seções canônicas, com os fatos corrigidos e os atalhos proibidos dos tickets 01–10 e a lista de provas do dono por entrega. A skill da etapa traz primeiro o procedimento e aponta os detalhes por links `file://` clicáveis._
+- _**Contagens.** O [registro de fechamento](../../../playbooks/stage-counts.md#basic-combat-closing-ledger-2026-12-10--registro-de-fechamento-do-combate-básico) tem uma linha por ticket e fração e soma **T ≥ 185, E ≥ 35, R ≥ 2, I ≥ 1** na etapa, igual à linha da matriz. O ticket 05 não registrou contagens; o T = 9 declarado no ticket 06 foi mantido, embora a lista detalhada some 13; a queda dura e as teclas do player 2 do ticket 08 registraram só T. Os casos de replay nativo aparecem como fonte e não entram em T._
+- _**Mapa.** O mapa do trio Operações Especiais marca a etapa como concluída nas notas e em "Decisions so far", com links para o roteiro, a skill e o registro. Os tickets 12 e 13 continuam abertos depois da etapa._
+- _**Caminho limpo.** Os documentos seguem o ADR 0005 e descrevem só o caminho que funcionou. Os clipes de chão, ar e normais citados nos tickets 03–05 não estão mais em `private/`; os scripts ao lado de cada candidato os geram de novo._
+- _**Contagens deste ticket.** T = 0, E = 0, R = 0, I = 0: só documentação. A checagem de links e âncoras dos oito documentos alterados passou._
 
 ## Comments
 
