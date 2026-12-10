@@ -42,3 +42,11 @@ _PT-BR:_
 
 - [Arcade SVC move guide / Guia do SVC arcade](https://gamefaqs.gamespot.com/arcade/577829-svc-chaos-snk-vs-capcom/faqs/24105)
 - [KOF 2003 wall-jump findings / Pesquisa do salto na parede no KOF 2003](../../../wayfinder/from-scratch-fighter/tickets/04-neutral-template-and-engine-boundary.md)
+
+## Comments
+
+### 2026-12-10 — Split by the specials stage decision
+
+The owner's [specials stage decision](../../../wayfinder/special-ops-trio/tickets/18-specials-and-projectiles-stage.md#resolution--resolução) moves this ticket's aerial command attacks (Chun-Li's Youshi Ken and Yousou Kyaku, Dhalsim's aerial command attacks) into the specials and projectiles stage, delivered with each fighter. Chun-Li's and Guile's air throws move to the throws stage. The neutral-hop adjustment and the wall jump were not discussed and stay in this ticket, which stays open.
+
+_PT-BR: A [decisão da etapa de especiais](../../../wayfinder/special-ops-trio/tickets/18-specials-and-projectiles-stage.md#resolution--resolução) leva os ataques aéreos de comando deste ticket (Youshi Ken e Yousou Kyaku da Chun-Li, ataques aéreos de comando do Dhalsim) para a etapa de especiais e projéteis, entregues com cada lutador. Os arremessos aéreos da Chun-Li e do Guile vão para a etapa de arremessos. O ajuste do hop neutro e o salto na parede não foram discutidos e ficam neste ticket, que continua aberto._
