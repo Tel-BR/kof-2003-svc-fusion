@@ -1,0 +1,53 @@
+---
+title: "Chun-Li's specials, aerial command attacks and stage approval"
+triage: ready-for-agent
+status: open
+assignee:
+touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
+---
+
+# 03 Chun-Li's specials, aerial command attacks and stage approval
+
+[Parent specification](../spec.md) · Delivery 4 of 4, closes the stage
+
+## What to build
+
+When the player enters one of Chun-Li's special commands, Chun-Li performs the SVC move: Kikoken, her charge specials by Ash's rule and every other special in her SVC inventory, aerial ones included, on both sides. In the air, Youshi Ken (diagonal jump C,C) and Yousou Kyaku (down+B stomp) work as in SVC, including first C into the stomp and the follow-ups after the stomp hits, is blocked or misses (ADR 0003). Then the whole Specials and Projectiles stage is approved with the full battery and its records for the next Import Round.
+
+Start from ticket 02's approved candidate. Moves are Fighter Declaration rows on top of the existing patterns. The aerial command attacks come here from [Basic Combat ticket 12](../../special-ops-basic-combat/issues/12-aerial-commands-and-throws.md); her neutral-hop adjustment and wall jump stay there.
+
+_PT-BR: Quando o jogador faz um comando de especial da Chun-Li, ela executa o golpe do SVC: Kikoken, especiais de carga pela regra do Ash e todos os outros especiais do inventário, inclusive aéreos, nos dois lados. No ar, Youshi Ken (C,C no pulo diagonal) e Yousou Kyaku (pisada com baixo+B) funcionam como no SVC, inclusive a passagem do primeiro C para a pisada e as continuações quando a pisada acerta, é defendida ou erra (ADR 0003). Depois, a etapa inteira de especiais e projéteis é aprovada com a bateria completa e os registros para a próxima rodada de importação. Partir do candidato aprovado do ticket 02. Os ataques aéreos de comando vêm do ticket 12; o ajuste do hop neutro e o salto na parede ficam lá._
+
+## Blocked by
+
+- [02 Dhalsim's specials, aerial command attacks and Yoga Teleport](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md)
+
+## Acceptance criteria
+
+- [ ] **One measurement pass.** A single MAME 0.289 capture of Chun-Li, both sides, records her whole special and aerial-command inventory and every value the build needs into one private record with verification labels. Supers and the Exceed are noted only if the same capture shows them.
+- [ ] **Red first:** the specials runner gains one scenario per special, strength, aerial command attack and side, generated from the declaration rows, plus Kikoken clash controls with Kyo. They fail on ticket 02's candidate.
+- [ ] Each special: KOF 2003 command reading, priority and charge (Ash's rule), SVC drawings, timing, boxes and trajectory, `VERIFIED` matrix rows with requesting SVC addresses. Kikoken spawn point and anchors match SVC frame by frame on both sides, and its interaction follows stock KOF 2003.
+- [ ] Youshi Ken and Yousou Kyaku: input windows, jump eligibility and priority over ordinary aerial normals; first C into the stomp; follow-ups after hit, block and whiff, all as SVC data allows (ADR 0003).
+- [ ] Damage by SVC's fraction; chip, gauge and properties as stock comparable specials; Route F cues one at a time; Chun-Li always returns to a controllable state, also with the CPU.
+- [ ] Owner proof: one clip sheet with every move, then the owner plays Chun-Li in Rehearsal.
+- [ ] **Full tier at stage approval:** every native battery, every Route F runtime test, `idle_proof`, `intro_proof` and the full suite green; two builds with 20 identical ROM hashes. The shortcut is repointed as `parallel-work.md` step 5 allows.
+- [ ] The three Fighter Declarations record the verified specials, measurements, Route F sounds and their evidence.
+- [ ] A Specials Stage Playbook with the canonical sections, including corrected facts and banned shortcuts found in tickets 01–03, and a stage skill with progressive disclosure and clickable `file://` links.
+- [ ] The central stage counts ledger records this stage's T/E/R/I per fighter and for shared work, summed from the tickets' Resolutions, sourced for the Shotos round.
+- [ ] The Special Operations trio map records the stage as complete and links the playbook, the skill and the ledger.
+- [ ] No game data or derived assets are committed outside `private/`.
+
+_PT-BR:_
+
+- _[ ] **Uma passada de medição** da Chun-Li nos dois lados, num registro privado com rótulos de verificação._
+- _[ ] **Vermelho primeiro:** um cenário por especial, força, ataque aéreo de comando e lado, mais controles de choque com o Kyo; falham no candidato do ticket 02._
+- _[ ] Cada especial com leitura, prioridade e carga do KOF 2003 e golpe do SVC; Kikoken com ponto de criação e âncoras do SVC e interação pelas regras do KOF 2003._
+- _[ ] Youshi Ken e Yousou Kyaku com janelas, pulos permitidos, prioridade, passagem do C para a pisada e continuações conforme a ADR 0003._
+- _[ ] Dano pela fração do SVC, raspão e barra como os originais, sons pela Rota F, volta ao controle também com a CPU._
+- _[ ] Prova do dono: folha de clipes e depois o Ensaio com a Chun-Li._
+- _[ ] **Nível completo no aceite da etapa:** todas as baterias, testes da Rota F, `idle_proof`, `intro_proof` e suíte completa verdes; 20 hashes iguais em duas montagens; atalho reapontado conforme o passo 5._
+- _[ ] As três Declarações do lutador registram os especiais, medidas, sons e evidências._
+- _[ ] Roteiro da etapa de especiais e skill da etapa (com links `file://` clicáveis)._
+- _[ ] Livro central de contagens com o T/E/R/I da etapa por lutador e compartilhado._
+- _[ ] Mapa do trio com a etapa concluída e links para roteiro, skill e livro._
+- _[ ] Nada dos jogos versionado fora de `private/`._

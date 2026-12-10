@@ -1,0 +1,49 @@
+---
+title: "Dhalsim's specials, aerial command attacks and Yoga Teleport"
+triage: ready-for-agent
+status: open
+assignee:
+touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
+---
+
+# 02 Dhalsim's specials, aerial command attacks and Yoga Teleport
+
+[Parent specification](../spec.md) · Delivery 3 of 4
+
+## What to build
+
+When the player enters one of Dhalsim's special commands, Dhalsim performs the SVC move: Yoga Fire, Yoga Flame and every other special in his SVC inventory, aerial ones included, on both sides. In the air, his command attacks (starting from back+A, back+C, back+B/D, down+C and down+D, as verified against SVC) work as in SVC. The Yoga Teleport vanishes and reappears at SVC's destinations with SVC's vanish time and invulnerability, while its command is read by KOF 2003's reader.
+
+Start from ticket 01's approved candidate. The specials and aerial command attacks are Fighter Declaration rows on top of ticket 01's patterns. The Yoga Teleport is the expected new mechanism (KOF 2003 has no counterpart); it is compared with SVC on its own side only, since it is outside the Shared Repertoire. The aerial command attacks come here from [Basic Combat ticket 12](../../special-ops-basic-combat/issues/12-aerial-commands-and-throws.md).
+
+_PT-BR: Quando o jogador faz um comando de especial do Dhalsim, ele executa o golpe do SVC: Yoga Fire, Yoga Flame e todos os outros especiais do inventário, inclusive aéreos, nos dois lados. No ar, os ataques de comando (a partir de trás+A, trás+C, trás+B/D, baixo+C e baixo+D, conforme o SVC) funcionam como no SVC. O Yoga Teleport some e reaparece nos destinos do SVC, com o tempo de sumiço e a invencibilidade do SVC, mas o comando é lido pelo leitor do KOF 2003. Partir do candidato aprovado do ticket 01. Especiais e ataques aéreos de comando são linhas da Declaração do lutador sobre os padrões do ticket 01. O Yoga Teleport é o mecanismo novo esperado, conferido só no lado do SVC. Os ataques aéreos de comando vêm do ticket 12 do Combate Básico._
+
+## Blocked by
+
+- [01 Guile's specials, with Sonic Boom first and the shared specials patterns](01-guile-specials-with-sonic-boom-first.md)
+
+## Acceptance criteria
+
+- [ ] **One measurement pass.** A single MAME 0.289 capture of Dhalsim, both sides, records his whole special and aerial-command inventory, the Yoga Teleport's destinations, vanish time and invulnerability, and every value the build needs, into one private record with verification labels. Supers and the Exceed are noted only if the same capture shows them.
+- [ ] **Red first:** the specials runner gains one scenario per special, strength, aerial command attack and side, generated from the declaration rows, plus Yoga Fire clash controls with Kyo. They fail on ticket 01's candidate.
+- [ ] Each special and aerial command attack: KOF 2003 command reading and priority (in the air, priority over ordinary aerial normals), SVC drawings, timing, boxes, trajectory, contact and landing, `VERIFIED` matrix rows with requesting SVC addresses.
+- [ ] Yoga Fire (and any other projectile): spawn point and anchors match SVC frame by frame on both sides; speed and trajectory from SVC; clash, one at a time and the outcome when Dhalsim is hit follow stock KOF 2003.
+- [ ] Yoga Teleport: every SVC destination, vanish time and invulnerability window verified against SVC; the command goes through KOF 2003's reader; the new mechanism is called out in this ticket with its reason.
+- [ ] Damage by SVC's fraction; chip, gauge and properties as stock comparable specials; cancels only by ADR 0003; Route F cues one at a time; Dhalsim always returns to a controllable state, also with the CPU.
+- [ ] **Hand-off tier** green, two builds with 20 identical ROM hashes.
+- [ ] Owner proof: one clip sheet with every move, then the owner plays Dhalsim in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
+- [ ] Stage counts (T/E/R/I) recorded in the Resolution.
+- [ ] No game data or derived assets are committed outside `private/`.
+
+_PT-BR:_
+
+- _[ ] **Uma passada de medição** do Dhalsim nos dois lados, com especiais, ataques aéreos de comando e os valores do Yoga Teleport, num registro privado com rótulos de verificação._
+- _[ ] **Vermelho primeiro:** um cenário por especial, força, ataque aéreo de comando e lado, gerado da declaração, mais controles de choque com o Kyo; falham no candidato do ticket 01._
+- _[ ] Cada golpe com leitura e prioridade do KOF 2003 e desenho, tempo, caixas, trajetória, contato e pouso do SVC, com linhas `VERIFIED`._
+- _[ ] Yoga Fire com ponto de criação e âncoras do SVC quadro a quadro nos dois lados e interação pelas regras do KOF 2003._
+- _[ ] Yoga Teleport com destinos, sumiço e invencibilidade do SVC e comando pelo leitor do KOF 2003; mecanismo novo justificado aqui._
+- _[ ] Dano pela fração do SVC, raspão e barra como os originais, cancelamentos pela ADR 0003, sons pela Rota F, volta ao controle também com a CPU._
+- _[ ] Nível *entrega* verde, duas montagens com 20 hashes iguais._
+- _[ ] Prova do dono: folha de clipes e depois o Ensaio com o Dhalsim; atalho reapontado conforme o passo 5._
+- _[ ] Contagens T/E/R/I na resolução._
+- _[ ] Nada dos jogos versionado fora de `private/`._
