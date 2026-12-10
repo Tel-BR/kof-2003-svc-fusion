@@ -31,7 +31,7 @@ None (can start immediately).
 
 - [x] **Baseline first.** The full battery runs once on `cand-win` before any Sonic Boom work (every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, the rest of `trio_fault_replay`, full suite). Failures are fixed or recorded in this ticket. That run is the stage's baseline.
 - [ ] **One measurement pass.** A single MAME 0.289 capture of Guile, both sides, records his whole special inventory (command, strengths, state sequence, animations with their requesting SVC addresses, boxes, spawned objects, spawn point, speed, trajectory, sound cues, ADR 0003 cancel permissions) into one private record, with `VERIFIED RUNTIME` / `VERIFIED STATIC` / `HYPOTHESIS` labels. Supers, the Exceed and the charge-super input are noted only if the same capture shows them. Each difference from ticket 28 or the Guile research is explained.
-- [ ] **Red first:** the new specials runner (beside `guard_replay` and `last_fighter_replay`, sharing their session and input-script tools) has one scenario per special, strength and side, generated from the Fighter Declaration rows, plus stock clash controls with Kyo. They fail on `cand-win`.
+- [x] **Red first:** the new specials runner (beside `guard_replay` and `last_fighter_replay`, sharing their session and input-script tools) has one scenario per special, strength and side, generated from the Fighter Declaration rows, plus stock clash controls with Kyo. They fail on `cand-win`.
 - [ ] Commands: KOF 2003's reader accepts each special with stock input windows, special-over-normal priority and Ash's charge rule (kept or lost as for a stock charge fighter). `COMMAND_GUARD` still blocks Ash's directories; Quick Shift and template supers stay unreachable. Any parameter taken from a stock fighter is named and read from the supplied program at build time (ADR 0005).
 - [ ] Each special is a state in Guile's own state table with `VERIFIED` matrix rows and the requesting SVC address recorded; it leaves the guard in the same change that installs it. The state runs a script in KOF 2003's own special-move format, compiled from the declaration, through the stock interpreter; slot `$30` finds its own script table, identified by slot ID only (owner decision 2026-12-10: no Native Dispatch Hook unless a move needs one, called out here with the reason).
 - [ ] Sonic Boom: both strengths, both sides. Spawn point and sprite anchors match SVC frame by frame (stored with their SVC source address); speed and trajectory match SVC; clash with a stock projectile, one projectile at a time, and the outcome when Guile is hit follow stock KOF 2003.
@@ -50,7 +50,7 @@ _PT-BR:_
 
 - _[x] **Linha de base primeiro.** A bateria completa roda uma vez no `cand-win` antes de qualquer trabalho no Sonic Boom; falhas são corrigidas ou registradas aqui._
 - _[ ] **Uma passada de medição.** Uma captura do Guile no MAME 0.289, nos dois lados, registra todo o inventário de especiais num registro privado, com os rótulos de verificação. Supers, Exceed e comando dos supers de carga só se a mesma captura mostrar. Cada diferença em relação ao ticket 28 ou à pesquisa do Guile é explicada._
-- _[ ] **Vermelho primeiro:** o executor de especiais tem um cenário por especial, força e lado, gerado das linhas da declaração, mais os controles de choque com o Kyo; falham no `cand-win`._
+- _[x] **Vermelho primeiro:** o executor de especiais tem um cenário por especial, força e lado, gerado das linhas da declaração, mais os controles de choque com o Kyo; falham no `cand-win`._
 - _[ ] Comandos pelo leitor do KOF 2003 (janelas, prioridade, carga do Ash); `COMMAND_GUARD` continua bloqueando as listas do Ash; parâmetros de originais lidos do programa na montagem (ADR 0005)._
 - _[ ] Cada especial é um estado da tabela própria do Guile, com linhas `VERIFIED` e endereço do SVC; sai da guarda na mesma mudança. O estado roda um script no formato original de golpes do KOF 2003, compilado da declaração e executado pelo interpretador original; a vaga `$30` acha a própria tabela de scripts, só pelo ID (decisão do dono, 10/12/2026: nenhum Gancho Nativo, salvo se um golpe precisar, justificado aqui)._
 - _[ ] Sonic Boom nas duas forças e nos dois lados: ponto de criação e âncoras iguais ao SVC quadro a quadro; velocidade e trajetória do SVC; choque, um por vez e anulação pelas regras do KOF 2003._
@@ -136,3 +136,44 @@ The agent was stopped mid-work to save the owner's usage; the next run switches 
 - The agent was decoding Ash's Ventose script: body action `$A0` and projectile actions `$390` / `$397` / `$398`, to learn the script format the compiler must emit.
 
 Next: record capture2/capture3 in the record; finish decoding the format enough for the Sonic Boom; compiler from the declaration; 68000 detour so slot `$30` finds its own script table; then the Sonic Boom checkpoint as the ticket describes. Stop at the clip.
+
+## Sonic Boom checkpoint 2026-12-10 (claude) — waiting for the owner
+
+**State.** The Sonic Boom works on both sides and both strengths in `private/work/special-ops-specials/cand-front` (two builds, 20 identical ROM hashes; program SHA-256 `b4eb7a0aef8af07d567c2f54b719bf56a958b4b1c01ef39fce6f39df6a861bfc`, `route-f.bin` `c99be02b303619851ec7f90def17e734ec0da09c225eaf71afc209b7980352e1`; stock sound ROMs and `$016CC2` stock). Clip: `private/work/special-ops-specials/clipes/sonic-boom.webp` (slow) and `-velocidade-real.webp`, frame JSON beside them. **The owner has not watched the clip yet, so nothing of step 2 is built.** `Jogar-Ensaio.cmd` is not repointed.
+
+**Built.** Own command lists, own script table found by slot `$30`, scripts compiled from the declaration, stock projectile object. Two fixes seen in the clip work: the spawn word keeps bit 15 clear (with Ash's bit the projectile was drawn behind the thrower, `$02A8B2`), and the spawn x is one step back because KOF moves the object on the frame that places it. Special states are not cancel targets yet (step 2).
+
+**Checks.**
+
+| Check | Result |
+| --- | --- |
+| `match.specials_replay --special sonic-boom` | 4/4 |
+| `match.special_rules` (guard, one at a time, hit before and after launch, clash) | 16/16; 0/16 on `cand-win` (red) |
+| Route F cues of the move | 2 passed |
+| Route F regression (`trio`, `hits`, `normals`) | 20/21, see below |
+| `pytest tools/kof2003 tools/roadmap` | 1,028 passed, 49 skipped, 11 failed (the baseline's 11), 2 errors: Crop Adjuster GUI tests that pass when run alone |
+
+- Route F failure: `test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio[guile]`. One YM write (port A, register 28) lands one frame later than in the `--unvoiced` control (5445 against 5444); all 10,066 writes are otherwise identical, and identical in frame to the silent twin of the same program. It is the program timing difference the test's own comment names. The test is unchanged.
+- The clash control uses stock fighter `$18`: Kyo has no projectile in KOF 2003.
+- Clip, SVC against Rehearsal: same launch frame (11), point (50 px ahead, 65 up) and speed (3 and 7 px per frame); sprite anchor within 1 px. Contact is 3 to 5 frames later (opponent is Kyo, not Guile). The state number returns to idle one frame earlier, with identical poses.
+- A projectile hit slows the whole game for 6 game frames (`$107CAA`/`$107CAC`, `$042E42`). Stock behaviour, kept.
+- The garbled text under the HUD names is older than this ticket. Earlier Basic Combat clips drew the SVC boxes 8 px to the left (320 px screenshots); measurements were not affected.
+
+**Measurement, second part (correction).** The cancel recorded above as crouching A is **close A**. Close and far A cancel into Sonic Boom C; close and far C and D do not. Into Somersault Kick D: crouching A and C, close and far B do; crouching B and D do not. Close and far C into the Kick are open. Somersault Kick on hit: B 18, D 21 of 224.
+
+**Damage question, OPEN (owner, 2026-12-10).** The owner finds the Sonic Boom weak. Measured, first hit on an idle opponent:
+
+| KOF 2003 (of 112) | Damage | SVC (of 224) | Damage |
+| --- | --- | --- | --- |
+| Imported Sonic Boom A / C | 6 / 6 | Sonic Boom | 13–14 |
+| Ash Ventose A / C | 9 / 7+5 | Yoga Fire | 12–14 |
+| Iori Yami Barai A / C | 11 / 10 | Kikoken A (close) / C | 15 / 13 |
+| King Venom Strike B / D | 11 / 10 | | |
+| Close heavy punch: imported Guile, Chun-Li | 9, 7 | Close heavy punch: Guile, Chun-Li | 18, 14 |
+| Close heavy punch: Ash, Iori, King, Kyo | 11, 11, 12, 11 | | |
+
+Reading: the Sonic Boom is not reduced against SVC's other projectiles; SVC as a whole takes a smaller share of the life bar than KOF 2003, so imported normals are also below the stock ones. Options: keep SVC's fraction (the spec's rule today); raise imported projectiles only; or one factor per attack category read from the supplied program, applied to every import, keeping SVC's proportions (this also changes approved Basic Combat damage, so it needs its own ticket). Nothing changes until the owner decides.
+
+**Owner decision (2026-12-10): finish Guile first.** Making the measurement tool, clip tool, motions and projectile shapes generic moves to [ticket 02](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md#comments).
+
+_PT-BR: **Marco do Sonic Boom, esperando o dono.** O golpe funciona nos dois lados e nas duas forças (`cand-front`, duas montagens iguais), o clipe está em `private/work/special-ops-specials/clipes/` e o dono ainda não assistiu, então nada do passo 2 foi feito. Testes: especiais 4/4, regras de projétil 16/16 (0/16 no `cand-win`), sons do golpe aprovados, regressão da Rota F 20/21 (uma escrita de som cai um quadro depois que no controle sem vozes, sem diferença de conteúdo) e suíte com as mesmas 11 falhas da linha de base, mais 2 erros de interface do Crop Adjuster que passam sozinhos. Correção: o cancelamento anotado como A agachado é o **A de perto**. **Dano, em aberto:** o dono achou o Sonic Boom fraco; ele tira 6 de 112, contra 9 a 11 dos projéteis originais, mas no SVC ele é igual ao Yoga Fire e ao Kikoken (cerca de 6% da barra). O SVC inteiro tira uma fatia menor da barra que o KOF 2003, e os normais importados também ficam abaixo dos originais. Nada muda sem decisão do dono. **Decisão do dono:** terminar o Guile primeiro; a generalização das ferramentas, comandos e formas de projétil vai para o ticket 02._

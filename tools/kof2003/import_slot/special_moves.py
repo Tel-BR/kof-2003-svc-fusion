@@ -180,16 +180,21 @@ def stock_specials(program: bytes) -> StockSpecials:
             attack.append((fighter, attack_box))
         clash.extend(others_kinds)
         flags.append(steps[0]['flags'])
-    kind = _majority((box[0] for _, box in attack), 'stock projectile attack kind')
+    # The ordinary fireball: the attack index most travelling projectiles use, then the box kind most of
+    # those use. Its properties come from the stock fighters that have both.
     index = _majority((box[1] for _, box in attack), 'stock projectile attack index')
-    fighters = [fighter for fighter, box in attack if box[1] == index]
+    kind = _majority((box[0] for _, box in attack if box[1] == index), 'stock projectile attack kind')
+    fighters = [fighter for fighter, box in attack if box == (kind, index)]
     properties = {address: _mode((program[address + 64 * f + index] for f in fighters), f'table ${address:05X}')
                   for address, _ in tables.TABLES
                   if address not in (normal_attacks.DAMAGE, normal_attacks.ALT_DAMAGE)}
     offset = _mode(((program[normal_attacks.ALT_DAMAGE + 64 * f + index]
                      - program[normal_attacks.DAMAGE + 64 * f + index]) for f in fighters), 'damage offset')
     wide = _mode((program[tables.WIDE_TABLE + tables.WIDE_ROW_SIZE * f + index] for f in fighters), 'wide byte')
-    return StockSpecials(records, first_bits, first.wait, spawn.params[ss.SPAWN][0] >> 8, event_steps[0],
+    # The reference's slot, without its bit 15: that bit keeps the projectile behind the thrower ($02A8B2),
+    # while most stock projectiles, and SVC's boom, are drawn over the thrower.
+    spawn_flags = spawn.params[ss.SPAWN][0] >> 8 & 0x7F
+    return StockSpecials(records, first_bits, first.wait, spawn_flags, event_steps[0],
                          _mode(others, 'reference body flags'), kind, index,
                          _majority(clash, 'stock projectile box kind'), _mode(flags, 'stock projectile flags'),
                          properties, offset, wide)
@@ -323,8 +328,10 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                                                       on_struck=flying + 1, wait=(ss.WAIT_STEP, 0xFF)),
                                            ss.command(end=0xFFFF)])
                 projectile_scripts.append([ss.command(end=0xFFFF)])
-                commands.append(ss.command(spawn=((stock.spawn_flags << 8) | flying, special.projectile.offset_x,
-                                                  special.projectile.offset_y), wait=(ss.WAIT_STEP, 0)))
+                # KOF moves the object on the frame that places it; SVC draws it at offset_x first.
+                x = special.projectile.offset_x - round(strength.projectile_speed / 0x10000)
+                commands.append(ss.command(spawn=((stock.spawn_flags << 8) | flying, x, special.projectile.offset_y),
+                                           wait=(ss.WAIT_STEP, 0)))
             commands.append(ss.command(end=0))
             handlers[strength.state] = len(move_scripts)
             move_scripts.append(commands)

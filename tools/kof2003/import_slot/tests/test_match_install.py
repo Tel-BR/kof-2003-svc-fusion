@@ -20,6 +20,7 @@ import match_install as match  # noqa: E402
 import relocate_action_tables as tables  # noqa: E402
 import round_intro as intro  # noqa: E402
 import selection_install as selection  # noqa: E402
+import special_moves  # noqa: E402
 import stage_guard  # noqa: E402
 import svc_solo_slice as steps  # noqa: E402
 
@@ -50,8 +51,11 @@ def stock_like_program():
     data[0x60000:0xB3000] = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(0xB3000 - 0x60000))
     for start, end in (*selection.STORAGE, (match.AREA, match.AREA_END), *match.FIXED_RANGES,
                        (tables.DESTINATION, selection.STORAGE[0][0]), (0x1E0000, 0x1F0000),
-                       (0x300000, 0x380000), (0x600000, 0x900000)):
+                       (0x300000, 0x380000), (0x600000, 0x900000),
+                       (special_moves.AREA, special_moves.AREA_END)):
         data[start:end] = b'\xff' * (end - start)
+    # The script lookup the specials stage redirects: `lea $07DC28.l,a0`.
+    data[special_moves.REDIRECT_SITE:special_moves.REDIRECT_SITE + 6] = bytes.fromhex('41f90007dc28')
     # Selection's own preconditions: original navigation and Group $2C directories.
     data[0x9523] = 10
     put_word(data, 0x9556, 10)
@@ -115,7 +119,9 @@ def slot_resources(slot):
     state = b''.join((0x30000 + slot * 0x1000 + 2 * i).to_bytes(4, 'big') for i in range(match.STATE_ENTRIES))
     routines = [b''.join((0x40000 + slot * 0x100 + 8 * i + 2 * table).to_bytes(4, 'big') for i in range(16))
                 for table in range(2)]
-    commands = bytes([slot, 1] * 6) + bytes([slot, 2] * 6) + b'\xff' * 4
+    # Own command directory: header, eight posture offsets, one list of two records.
+    records = bytes([slot, 1] * 6) + bytes([slot, 2] * 6) + b'\xff' * 4
+    commands = bytes.fromhex('0006 0000 0000') + (16).to_bytes(2, 'big') * 8 + records
     sound = b''.join(((slot << 8) | i).to_bytes(2, 'big') for i in (1, 2, 3)) + b'\xff\xff'
     first_tile = 0x80400 + ordinal * 0x400
     record = bytes.fromhex('0001 0101') + first_tile.to_bytes(4, 'big') + bytes.fromhex('80 00')
@@ -128,7 +134,7 @@ def slot_resources(slot):
         'routines_1': (routines[0], {'at': hex(base + 0xC00)}),
         'routines_2': (routines[1], {'at': hex(base + 0xC40)}),
         'commands': (commands, {'at': hex(base + 0xC80)}),
-        'sound': (sound, {'at': hex(base + 0xCA0)}),
+        'sound': (sound, {'at': hex(base + 0xCC0)}),
         'frames': (frames, {'bank': hex(bank)}),
         'steps': (steps, {'at': hex(bank + 0x1000)}),
         'palettes': (palettes, {'index': hex(0x7000 + ordinal * 0x40)}),
@@ -182,6 +188,8 @@ def owned_ranges(slot, files, bank):
     ranges += [(tables.WIDE_REFERENCE, tables.WIDE_REFERENCE + 4)]
     ranges += [(r, r + 4) for r in tables.MATRIX_REFERENCES] + [(i, i + 2) for i in tables.MATRIX_STRIDES]
     ranges += [(i, i + 2) for i, _, _ in match.GUARDS]
+    ranges += [(special_moves.AREA, special_moves.AREA_END),
+               (special_moves.REDIRECT_SITE, special_moves.REDIRECT_SITE + 6)]
     ranges += [(s, s + 6) for s in selection.FRAME_SITES]
     ranges += [(s, s + len(match.DIRECTORY_CODE)) for s in match.DIRECTORY_SITES]
     ranges += [(match.STATE_DIRECTORY + 4 * slot, match.STATE_DIRECTORY + 4 * slot + 4),
@@ -726,10 +734,10 @@ REJECTIONS = (
     ('short state', None, replace_blob('state', bytes(4 * 720)), 'state table must have 721 entries'),
     ('state hole', None, replace_blob('state', b'\xff' * 4 * 721), 'incomplete state routing'),
     ('borrowed state', None, 'borrowed', 'copies the state table of original fighter $00'),
-    ('unterminated commands', None, replace_blob('commands', bytes(12)), 'command list'),
+    ('unterminated commands', None, replace_blob('commands', bytes.fromhex('0006 0000 0000') + (16).to_bytes(2, 'big') * 8 + bytes(12)), 'command list'),
     ('empty sound', None, replace_blob('sound', b'\xff\xff'), 'sound routing'),
     ('selection storage', None, place('state', at='0x54000'), "'state' at 0x54000-0x54B44 is outside the fixed slot space"),
-    ('overlap', None, place('sound', at='0x56C90'), "'commands' (0x56C80-0x56C9C) overlaps 'sound' (0x56C90-0x56C98)"),
+    ('overlap', None, place('sound', at='0x56C90'), "'commands' (0x56C80-0x56CB2) overlaps 'sound' (0x56C90-0x56C98)"),
     ('frame bank', None, place('frames', bank='0x2F0000'), 'frame bank'),
     ('steps outside window', None, place('steps', at='0x6FF000'), "'steps' must lie in the readable window"),
     ('selection palettes', None, place('palettes', index='0x77F0'), "'palettes' (0x1EFE00-0x1F0600) overlaps selection storage"),

@@ -112,22 +112,23 @@ def motion_lines(motion, button, side, start):
             f"{press}-{press + 1} {release}+{p}{button}\n"], press
 
 
-def replay(candidate, out, fighter, side, special, strength, extra=()):
-    opponent = KYO
+def replay(candidate, out, fighter, side, special, strength, extra=(), *, opponent=KYO, more=(),
+           positions=FIGHTER_X, extra_frames=0):
+    """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
     lines, press = motion_lines(special.motion, strength.button, side, START)
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
-    script.write_text(setup + "".join(lines), encoding="ascii")
+    script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
     pokes = {}
-    for name, x in FIGHTER_X.items():
+    for name, x in positions.items():
         address = SIDES[name].objects[0] - 0x100000 + 0x24
         pokes[address], pokes[address + 1] = divmod(x, 256)
     poke_values = ",".join(f"{address:#x}={value}" for address, value in pokes.items())
     probe = probes(side) + tuple(extra)
     log = out / "probe.tsv"
-    frames = press + max(strength.svc_frames, 40) + RECOVERY_SLACK + 60
+    frames = press + max(strength.svc_frames, 40) + RECOVERY_SLACK + 60 + extra_frames
     run_native(script, frames, [], out / "native", player=candidate / "build/KOF 2003.exe",
                rom_path=candidate / "roms", verify=False,
                environment={"KOF_REHEARSAL_FORCE": f"0x30:{p1:#x}",
@@ -173,8 +174,8 @@ def assess(candidate, out, fighter, side, special, strength):
     track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in sorted(extras)
              if tick >= spawn and address in live_projectiles(flight[tick])]
     sign = 1 if side == "P1" else -1   # both sides start facing the opponent
-    # The stock allocator copies the thrower's x; the projectile is placed on a later frame.
-    placed = next((i for i, (_, x) in enumerate(track) if x != track[0][1]), 0)
+    # The stock allocator copies the thrower's x; the object is placed on that frame or a later one.
+    placed = next((i for i, (tick, x) in enumerate(track) if x != signed(flight[tick].x) / specials.ONE_PIXEL), 0)
     offset = sign * (track[placed][1] - signed(flight[track[placed][0]].x) / specials.ONE_PIXEL)
     if special.projectile.offset_x and abs(offset - special.projectile.offset_x) > OFFSET_TOLERANCE_PX:
         raise ValueError(f"projectile placed {offset:.1f}px in front, SVC {special.projectile.offset_x}px")

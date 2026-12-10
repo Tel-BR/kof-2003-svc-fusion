@@ -1,0 +1,126 @@
+"""Compiled seam of the specials ticket: command lists, special-move scripts and projectile damage."""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'tools/kof2003/import_slot'))
+
+import guile_round  # noqa: E402
+import special_moves  # noqa: E402
+import special_scripts as ss  # noqa: E402
+
+DONOR = ROOT / 'private/work/decryption-mame/results'
+SVC_PROGRAM = DONOR / 'svc-program-mame/maincpu.bin'
+STOCK_PROGRAM = DONOR / 'kof2003-port/271-pd.bin'
+BASE = 0x56000
+
+
+def word(data, at):
+    return int.from_bytes(data[at:at + 2], 'big')
+
+
+def long(data, at):
+    return int.from_bytes(data[at:at + 4], 'big')
+
+
+def test_a_command_encodes_its_parameters_in_reader_order_and_decodes_back():
+    first = ss.command(action=0x0A0, wait=(ss.WAIT_EVENT, 16))
+    spawn = ss.command(spawn=(0x8100, 47, 65), on_hit=1, wait=(ss.WAIT_STEP, 0))
+    last = ss.command(end=0)
+    script = first.encode() + spawn.encode() + last.encode()
+    assert len(spawn.encode()) == 4 + 3 * 2 + 2 + 2
+    assert word(spawn.encode(), 4) == 0x8100          # the spawn bit is read before the on-hit bit
+    decoded = ss.decode(script, 0)
+    assert [c.word for c in decoded] == [first.word, spawn.word, last.word]
+    assert decoded[1].params == spawn.params and decoded[2].end_state == 0
+
+
+def test_the_command_directory_keeps_only_declared_motions_and_names_their_states():
+    sonic = guile_round.installed_specials()[0]
+    declared = (sonic.motion, sonic.strengths[0].button)
+    records = [[(declared, bytes(range(12))), (('other', 'a'), bytes(12))]
+               for _ in range(special_moves.POSTURES)]
+    data = special_moves.command_directory(SimpleNamespace(records=records), [sonic])
+    main = word(data, 0)
+    assert word(data, 2) == 0 and word(data, 4) == 0  # no cancel list
+    lists = {main + word(data, main + 2 * posture) for posture in range(special_moves.POSTURES)}
+    assert len(lists) == 1                            # identical postures share one list
+    at = lists.pop()
+    assert data[at:at + 10] == bytes(range(10))
+    assert word(data, at + 10) == sonic.strengths[0].state
+    assert data[at + 12:at + 16] == b'\xff' * 4
+
+
+def test_a_declaration_with_no_stock_command_record_is_refused():
+    records = [[] for _ in range(special_moves.POSTURES)]
+    with pytest.raises(ValueError, match='no declared special'):
+        special_moves.command_directory(SimpleNamespace(records=records), guile_round.installed_specials())
+
+
+@pytest.fixture(scope='module')
+def compiled():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, guile_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    result = special_moves.compile_specials(
+        fighter, program, guile_round.installed_specials(), stock, base=BASE, table=guile_round.SVC_TABLE,
+        free_actions=special_moves.FREE_ACTIONS, sound_words={2511: 0xE01F, 2544: 0xE020})
+    return stock, result
+
+
+def scripts_of(blob, root, kind, count):
+    table = root - BASE + long(blob, root - BASE + 4 * kind)
+    return [ss.decode(blob, table + long(blob, table + 4 * variant)) for variant in range(count)]
+
+
+def test_the_sonic_boom_compiles_to_a_move_that_spawns_its_projectile_at_the_declared_point(compiled):
+    stock, result = compiled
+    sonic = guile_round.installed_specials()[0]
+    assert sorted(result.handlers) == [strength.state for strength in sonic.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(sonic.strengths))
+    for strength, script in zip(sonic.strengths, moves):
+        action, spawn, end = script
+        assert action.params[ss.ACTION][0] in result.actions
+        flags_and_variant, x, y = spawn.params[ss.SPAWN]
+        speed = round(strength.projectile_speed / 0x10000)
+        assert (x, y) == (sonic.projectile.offset_x - speed, sonic.projectile.offset_y)
+        assert flags_and_variant >> 8 == stock.spawn_flags
+        # Bit 15 would keep the projectile behind its thrower ($02A8B2); SVC draws the boom over Guile.
+        assert not flags_and_variant & 0x8000
+        assert end.end_state == 0
+
+
+def test_each_projectile_ends_on_hit_guard_or_clash_and_is_deleted(compiled):
+    _, result = compiled
+    strengths = guile_round.installed_specials()[0].strengths
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 2 * len(strengths))
+    for flying in range(0, len(projectiles), 2):
+        fly, gone = projectiles[flying]
+        assert {fly.params[bit][0] for bit in (ss.ON_HIT, ss.ON_GUARD, ss.ON_STRUCK)} == {flying + 1}
+        assert gone.end_state == 0xFFFF and projectiles[flying + 1][0].end_state == 0xFFFF
+    states = result.projectile_states - BASE
+    for variant in range(len(projectiles)):
+        stub = long(result.blob, states + 4 * variant) - BASE
+        assert ss.state_stub(result.blob, stub) == (variant, ss.KIND_PROJECTILE, ss.PROJECTILE_INTERPRETER)
+
+
+def test_the_projectile_damage_keeps_svc_fraction_of_life_and_the_cues_are_on_their_steps(compiled):
+    stock, result = compiled
+    assert result.attacks == {stock.projectile_index: 7}      # table value; KOF's modifiers take 6 of 112 from Kyo
+    import svc_solo_slice as S
+    sounds = []
+    for action, script in result.actions.items():
+        at = 0
+        while at < len(script):
+            step = S.decode_step(script, at)
+            if step['sound']:
+                sounds.append((action, step['sound']))
+            at = step['end']
+    bodies = sorted(result.actions)[::2]
+    assert sounds == [(body, cue) for body in bodies for cue in (0xE01F, 0xE020)]

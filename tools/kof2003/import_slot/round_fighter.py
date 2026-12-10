@@ -287,7 +287,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                                                attack_voices=attack_voices, hit_voices=hit_voices,
                                                safe_fall_voice=safe_fall_voice,
                                                move_sounds=move_sounds, win_sounds=win_sounds,
-                                               special_sounds=special_sounds if voice else None,
+                                               special_sounds=special_sounds,
                                                voice=voice, at=sound_at if specials else None)
     compiled = None
     if specials:

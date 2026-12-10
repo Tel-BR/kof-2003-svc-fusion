@@ -109,8 +109,8 @@ def test_generated_68k_routines_decode_cleanly_to_expected_targets():
     cmd_guard = decode_block(stage_guard.COMMAND_GUARD, stage_guard.PRE_COMMIT_GUARD)
     cmd_ops = [(ins.mnemonic, ins.op_str) for ins in cmd_guard]
     assert ('lea.l', '$55610.l, a0') in cmd_ops
-    assert ('moveq', '#$0, d7') in cmd_ops
-    assert ('jmp', '$294b0.l') in cmd_ops
+    # A registered import's refusal path now hands over to its own command lists.
+    assert ('jmp', f'${stage_guard.OWN_COMMAND_DISPATCH:x}.l') in cmd_ops
     assert ('jmp', '$2946c.l') in cmd_ops
     assert cmd_ops[-1] == ('jmp', '$29482.l')
 

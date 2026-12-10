@@ -47,3 +47,20 @@ _PT-BR:_
 - _[ ] Prova do dono: folha de clipes e depois o Ensaio com o Dhalsim; atalho reapontado conforme o passo 5._
 - _[ ] Contagens T/E/R/I na resolução._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-10 — Carried over from ticket 01 (claude)
+
+Owner (2026-12-10): imported projectiles must be built to be reused (more fighters, projectile supers later); ticket 01 finishes Guile first and this ticket makes the base generic. What is Guile-only today:
+
+- Motions: the reader records and the scenarios know only the two charge motions (taken from Ash). Yoga Fire needs quarter-circle forward.
+- Projectile shape: one object per strength, straight line, one speed, one looping animation, one hit, same damage for both strengths.
+- `match.special_rules` compares only against Ash's charge move; the Route F cue test and `declarations()` name only the Sonic Boom and Guile.
+- The SVC projectile capture and the side-by-side clip tool are private scripts tied to the Sonic Boom. They should find the thrower's projectile by itself and work from the declaration rows.
+
+Suggested order: map every projectile behaviour (stock KOF 2003, supers included, and the trio's SVC inventory) so the declaration format is settled once; implement each shape when a real move uses it.
+
+SVC measurement already in hand (MAME 0.289, against an idle Guile): Yoga Fire is quarter-circle forward + A/C, animations `$080`/`$081`, damage 12–14 of 224 (`private/work/special-ops-specials/measure/damage_pass.py`). The damage rule for imported projectiles is an open owner question in ticket 01.
+
+_PT-BR: O dono quer a base de projéteis reaproveitável (outros lutadores e, depois, supers). O ticket 01 termina o Guile primeiro; este ticket torna genéricos os comandos (hoje só as duas cargas), as formas de projétil (hoje só reta, um acerto), os testes e as ferramentas de medição e clipe, presas ao Sonic Boom. Já medido no SVC: Yoga Fire é quarto de círculo para frente + A/C, animações `$080`/`$081`, dano de 12 a 14 em 224._

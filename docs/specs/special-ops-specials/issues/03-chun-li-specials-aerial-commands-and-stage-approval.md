@@ -51,3 +51,11 @@ _PT-BR:_
 - _[ ] Livro central de contagens com o T/E/R/I da etapa por lutador e compartilhado._
 - _[ ] Mapa do trio com a etapa concluída e links para roteiro, skill e livro._
 - _[ ] Nada dos jogos versionado fora de `private/`._
+
+## Comments
+
+### 2026-12-10 — Early SVC measurement from ticket 01 (claude)
+
+MAME 0.289, against an idle Guile: Kikoken is **half-circle back to forward** + A/C (not a charge move; the charge input gives normals), animations `$08C`/`$08D`. Damage 15 of 224 (A at 49 px) and 13 (C). Kikoken A did not reach an opponent 248 px away while C did: `HYPOTHESIS` that the weak version has a short range, a projectile shape the base does not have yet. Close heavy punch: 14 of 224.
+
+_PT-BR: Medição antecipada no SVC: o Kikoken é meia-lua de trás para frente + A/C (não é de carga), animações `$08C`/`$08D`, dano 15 (A, de perto) e 13 (C) em 224. O fraco não alcançou o adversário a 248 px: hipótese de alcance curto, uma forma de projétil que a base ainda não tem._
