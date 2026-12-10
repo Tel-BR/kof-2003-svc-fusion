@@ -63,6 +63,12 @@ Owner (2026-12-10): imported projectiles must be built to be reused (more fighte
 
 Suggested order: map every projectile behaviour (stock KOF 2003, supers included, and the trio's SVC inventory) so the declaration format is settled once; implement each shape when a real move uses it.
 
-SVC measurement already in hand (MAME 0.289, against an idle Guile): Yoga Fire is quarter-circle forward + A/C, animations `$080`/`$081`, damage 12–14 of 224 (`private/work/special-ops-specials/measure/damage_pass.py`). The damage rule for imported projectiles is an open owner question in ticket 01.
+SVC measurement already in hand (MAME 0.289, against an idle Guile): Yoga Fire is quarter-circle forward + A/C, animations `$080`/`$081`, damage 12–14 of 224 (`private/work/special-ops-specials/measure/damage_pass.py`). The damage rule changes in [ticket 04](04-convert-imported-damage-to-kof-2003-scale.md) (owner, 2026-12-10).
 
 _PT-BR: O dono quer a base de projéteis reaproveitável (outros lutadores e, depois, supers). O ticket 01 termina o Guile primeiro; este ticket torna genéricos os comandos (hoje só as duas cargas), as formas de projétil (hoje só reta, um acerto), os testes e as ferramentas de medição e clipe, presas ao Sonic Boom. Já medido no SVC: Yoga Fire é quarto de círculo para frente + A/C, animações `$080`/`$081`, dano de 12 a 14 em 224._
+
+### 2026-12-10 — Yoga Fire's vanishing effect (claude)
+
+Owner (2026-12-10): each imported projectile brings its own vanishing frames from SVC; the shared impact spark stays KOF 2003's. Yoga Fire has its own (MAME 0.289, `VERIFIED RUNTIME`): on a clash with the Sonic Boom a red ember stays and fades for about a dozen frames, and a remnant of it also follows the impact spark on a hit. On a hit SVC also tints the burned opponent; check what KOF 2003 does for a fire projectile. Capture: `private/work/special-ops-specials/measure/vanish_dhalsim.py`. The projectile script has no vanishing state yet: the state after "struck" deletes the object at once (`special_moves.projectile_action`).
+
+_PT-BR: Cada magia importada traz o próprio sumiço do SVC; a faísca de impacto continua a do KOF. O Yoga Fire tem o dele: uma brasa vermelha que se apaga, no choque e depois da faísca no acerto. A base ainda não tem estado de sumiço: hoje o objeto é apagado na hora._

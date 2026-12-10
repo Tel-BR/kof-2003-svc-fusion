@@ -104,7 +104,7 @@ The rule of the earlier stages holds: **KOF 2003 decides input reading, rules, i
 
 ### Damage, chip and gauge
 
-- Adapted damage keeps the SVC fraction of maximum life, as for normals (SVC life 224, KOF 112), with KOF 2003 modifiers. The [Versus rules decision](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolution) is the precedent.
+- Adapted damage keeps the SVC fraction of maximum life, as for normals (SVC life 224, KOF 112), with KOF 2003 modifiers. The [Versus rules decision](../../wayfinder/versus-fusion/tickets/01-rules-fidelity.md#resolution) is the precedent. **Amended by the owner, 2026-12-10:** imported damage will be converted to KOF 2003's scale by [ticket 04](issues/04-convert-imported-damage-to-kof-2003-scale.md); until it lands the SVC fraction stays. Each imported projectile also brings its own vanishing frames from SVC.
 - Chip damage, Power gauge gain and every other attack property follow what most stock KOF 2003 fighters do for a comparable special (projectile, rising attack, rush, aerial), read from the supplied program.
 
 ### Yoga Teleport

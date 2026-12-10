@@ -59,3 +59,9 @@ _PT-BR:_
 MAME 0.289, against an idle Guile: Kikoken is **half-circle back to forward** + A/C (not a charge move; the charge input gives normals), animations `$08C`/`$08D`. Damage 15 of 224 (A at 49 px) and 13 (C). Kikoken A did not reach an opponent 248 px away while C did: `HYPOTHESIS` that the weak version has a short range, a projectile shape the base does not have yet. Close heavy punch: 14 of 224.
 
 _PT-BR: Medição antecipada no SVC: o Kikoken é meia-lua de trás para frente + A/C (não é de carga), animações `$08C`/`$08D`, dano 15 (A, de perto) e 13 (C) em 224. O fraco não alcançou o adversário a 248 px: hipótese de alcance curto, uma forma de projétil que a base ainda não tem._
+
+### 2026-12-10 — Kikoken's vanishing effect and range (claude)
+
+Owner (2026-12-10): each imported projectile brings its own vanishing frames from SVC; the shared impact spark stays KOF 2003's. Kikoken has its own (MAME 0.289, `VERIFIED RUNTIME`): a purple burst with a ring of particles, about 15 frames, on a hit and on a clash. It looks much like King's burst in KOF 2003; that is only a fallback if importing SVC's fails, and needs the owner's word. The short range noted above is confirmed: Kikoken A from the starting distance thins into a trail and ends short of the opponent. Capture: `private/work/special-ops-specials/measure/vanish_chunli.py`.
+
+_PT-BR: O Kikoken tem o próprio sumiço (estouro roxo com anel, no acerto e no choque), a importar do SVC; o da King é só reserva, e depende do dono. Confirmado que o Kikoken fraco tem alcance curto: se desfaz antes de chegar ao adversário._

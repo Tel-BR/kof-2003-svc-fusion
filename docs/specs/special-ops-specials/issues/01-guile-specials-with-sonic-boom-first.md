@@ -161,7 +161,7 @@ Next: record capture2/capture3 in the record; finish decoding the format enough 
 
 **Measurement, second part (correction).** The cancel recorded above as crouching A is **close A**. Close and far A cancel into Sonic Boom C; close and far C and D do not. Into Somersault Kick D: crouching A and C, close and far B do; crouching B and D do not. Close and far C into the Kick are open. Somersault Kick on hit: B 18, D 21 of 224.
 
-**Damage question, OPEN (owner, 2026-12-10).** The owner finds the Sonic Boom weak. Measured, first hit on an idle opponent:
+**Damage question (owner, 2026-12-10; decided in the last section).** The owner finds the Sonic Boom weak. Measured, first hit on an idle opponent:
 
 | KOF 2003 (of 112) | Damage | SVC (of 224) | Damage |
 | --- | --- | --- | --- |
@@ -172,11 +172,11 @@ Next: record capture2/capture3 in the record; finish decoding the format enough 
 | Close heavy punch: imported Guile, Chun-Li | 9, 7 | Close heavy punch: Guile, Chun-Li | 18, 14 |
 | Close heavy punch: Ash, Iori, King, Kyo | 11, 11, 12, 11 | | |
 
-Reading: the Sonic Boom is not reduced against SVC's other projectiles; SVC as a whole takes a smaller share of the life bar than KOF 2003, so imported normals are also below the stock ones. Options: keep SVC's fraction (the spec's rule today); raise imported projectiles only; or one factor per attack category read from the supplied program, applied to every import, keeping SVC's proportions (this also changes approved Basic Combat damage, so it needs its own ticket). Nothing changes until the owner decides.
+Reading: the Sonic Boom is not reduced against SVC's other projectiles; SVC as a whole takes a smaller share of the life bar than KOF 2003, so imported normals are also below the stock ones. Options: keep SVC's fraction (the spec's rule today); raise imported projectiles only; or one factor per attack category read from the supplied program, applied to every import, keeping SVC's proportions (this also changes approved Basic Combat damage, so it needs its own ticket). Nothing changes in this ticket.
 
 **Owner decision (2026-12-10): finish Guile first.** Making the measurement tool, clip tool, motions and projectile shapes generic moves to [ticket 02](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md#comments).
 
-_PT-BR: **Marco do Sonic Boom, aprovado pelo dono.** O golpe funciona nos dois lados e nas duas forças (`cand-front`, duas montagens iguais), o clipe está em `private/work/special-ops-specials/clipes/` e o dono aprovou em 2026-12-10; o passo 2 ainda não foi feito. Testes: especiais 4/4, regras de projétil 16/16 (0/16 no `cand-win`), sons do golpe aprovados, regressão da Rota F 20/21 (uma escrita de som cai um quadro depois que no controle sem vozes, sem diferença de conteúdo) e suíte com as mesmas 11 falhas da linha de base, mais 2 erros de interface do Crop Adjuster que passam sozinhos. Correção: o cancelamento anotado como A agachado é o **A de perto**. **Dano, em aberto:** o dono achou o Sonic Boom fraco; ele tira 6 de 112, contra 9 a 11 dos projéteis originais, mas no SVC ele é igual ao Yoga Fire e ao Kikoken (cerca de 6% da barra). O SVC inteiro tira uma fatia menor da barra que o KOF 2003, e os normais importados também ficam abaixo dos originais. Nada muda sem decisão do dono. **Decisão do dono:** terminar o Guile primeiro; a generalização das ferramentas, comandos e formas de projétil vai para o ticket 02._
+_PT-BR: **Marco do Sonic Boom, aprovado pelo dono.** O golpe funciona nos dois lados e nas duas forças (`cand-front`, duas montagens iguais), o clipe está em `private/work/special-ops-specials/clipes/` e o dono aprovou em 2026-12-10; o passo 2 ainda não foi feito. Testes: especiais 4/4, regras de projétil 16/16 (0/16 no `cand-win`), sons do golpe aprovados, regressão da Rota F 20/21 (uma escrita de som cai um quadro depois que no controle sem vozes, sem diferença de conteúdo) e suíte com as mesmas 11 falhas da linha de base, mais 2 erros de interface do Crop Adjuster que passam sozinhos. Correção: o cancelamento anotado como A agachado é o **A de perto**. **Dano, em aberto:** o dono achou o Sonic Boom fraco; ele tira 6 de 112, contra 9 a 11 dos projéteis originais, mas no SVC ele é igual ao Yoga Fire e ao Kikoken (cerca de 6% da barra). O SVC inteiro tira uma fatia menor da barra que o KOF 2003, e os normais importados também ficam abaixo dos originais. Neste ticket nada muda; a decisão está na última seção. **Decisão do dono:** terminar o Guile primeiro; a generalização das ferramentas, comandos e formas de projétil vai para o ticket 02._
 
 ## Clash at every height and damage exchange rate, 2026-12-10 (claude)
 
@@ -197,10 +197,10 @@ _PT-BR: **Marco do Sonic Boom, aprovado pelo dono.** O golpe funciona nos dois l
 
 `cand-clash`: two builds with identical ROMs, program SHA-256 `7bceb137886d3fb619ded81976edeb496d2093cb81071a8ac85ebb2bbf1931ab`, `route-f.bin` unchanged. The Route F regression was not run again. Screenshots: `private/work/special-ops-specials/clipes/choque-boom-corrigido.png`.
 
-- Open, visual: on a clash the boom just disappears, while King's shot bursts. SVC's own vanishing frames were not measured.
+- Visual: on a clash the boom just disappears, while King's shot bursts. SVC does the same (last section).
 - The heights come from the four stock shots measured at runtime. A static read of the projectile scripts missed King's high one, so it is not a roster-wide proof.
 
-**Same fighter in both games (for the damage question, still OPEN).** First hit on an idle opponent:
+**Same fighter in both games (for the damage question).** First hit on an idle opponent:
 
 | Fighter | Move | SVC (of 224) | KOF 2003 (of 112) | KOF share ÷ SVC share |
 | --- | --- | --- | --- | --- |
@@ -210,4 +210,22 @@ _PT-BR: **Marco do Sonic Boom, aprovado pelo dono.** O golpe funciona nos dois l
 
 For the same fighter, KOF 2003 takes about 1.4 times (normals) to 1.7 times (projectiles) the share of the bar that SVC takes. Small sample: three fighters.
 
-_PT-BR: **O choque não estava coberto.** O teste anterior só usava a magia média da Athena e olhava a barra de vida; contra magias rasteira, baixa e alta o Sonic Boom atravessava. No SVC ele se choca com a rasteira do Iori. **Decisão do dono:** é magia de altura média e se choca com altas e baixas. Corrigido só na caixa de choque (33 a 97 px), sem mudar o que ele acerta: regras 28/28, golpes normais contra o boom sem diferença, suíte com as mesmas 11 falhas. Em aberto, visual: no choque ele some sem estouro. **Dano, ainda em aberto:** para o mesmo personagem, o KOF 2003 tira de 1,4 a 1,7 vez a fatia da barra que o SVC tira (Iori, Terry, Ryo)._
+_PT-BR: **O choque não estava coberto.** O teste anterior só usava a magia média da Athena e olhava a barra de vida; contra magias rasteira, baixa e alta o Sonic Boom atravessava. No SVC ele se choca com a rasteira do Iori. **Decisão do dono:** é magia de altura média e se choca com altas e baixas. Corrigido só na caixa de choque (33 a 97 px), sem mudar o que ele acerta: regras 28/28, golpes normais contra o boom sem diferença, suíte com as mesmas 11 falhas. Visual: no choque ele some sem estouro, como no SVC. **Dano:** para o mesmo personagem, o KOF 2003 tira de 1,4 a 1,7 vez a fatia da barra que o SVC tira (Iori, Terry, Ryo)._
+
+## Owner decisions: vanishing effects and damage scale, 2026-12-10 (claude)
+
+**Vanishing effects.** Owner rule: an effect that is the same for every projectile comes from KOF 2003; one that belongs to a projectile comes from SVC. Measured in MAME 0.289 (`VERIFIED RUNTIME`):
+
+| Projectile | On a clash in SVC | Own effect |
+| --- | --- | --- |
+| Sonic Boom | gone from one frame to the next, also against another Sonic Boom | none |
+| Yoga Fire | a red ember that fades | yes |
+| Kikoken | purple burst with a ring of particles | yes |
+
+All three show the same impact spark on a hit (so does Iori's wave): that one is generic, and the Rehearsal already draws KOF 2003's. The three are not alike, so **the owner decided to import each projectile's own vanishing frames from SVC** and not to borrow King's KOF 2003 burst. For the Sonic Boom that means no change: no code or candidate changed, `cand-clash` stands. Yoga Fire and Kikoken are built in tickets 02 and 03.
+
+**Damage scale.** The owner chose to convert every imported move to KOF 2003's scale, in [ticket 04](04-convert-imported-damage-to-kof-2003-scale.md). Step 2 of this ticket keeps the SVC fraction; ticket 04 converts everything at once.
+
+**Next:** step 2, the rest of Guile.
+
+_PT-BR: **Sumiço das magias.** Regra do dono: o que é igual para todas vem do KOF 2003; o que é próprio de uma vem do SVC. No choque, o Sonic Boom some sem efeito, o Yoga Fire deixa uma brasa e o Kikoken estoura em roxo com anel; no acerto os três mostram a mesma faísca, e aí vale a do KOF (já está no ensaio). Como não são iguais, **cada magia traz o próprio sumiço do SVC**; o estouro da King não entra. O Sonic Boom não muda. **Dano:** converter todos os golpes importados para a escala do KOF 2003, no ticket 04; o passo 2 deste ticket segue com a fração do SVC. **Próximo:** o resto do Guile._
