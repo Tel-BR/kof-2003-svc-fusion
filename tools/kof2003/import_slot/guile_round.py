@@ -11,6 +11,7 @@ import kof_compiler
 import mugen_run
 import prepare_route_f
 import round_fighter
+import specials
 import svc_solo_slice as svc
 
 FIGHTER = 'guile'                    # Color Edit's name for this fighter
@@ -23,6 +24,24 @@ VOICE_STEP = 1
 FRAME_BANK = 0x800000
 STEP_ADDRESS = 0x806000
 POSTURE_AND_TAG_STATES = round_fighter.POSTURE_AND_TAG_STATES
+
+# Specials (docs/specs/special-ops-specials, ticket 01). Measured in the one MAME 0.289 pass of
+# 2026-12-10 (private record work/special-ops-specials/measure/guile-specials-record.md). SVC's air
+# command evaluator ($021A26) has no entry, so Guile has no aerial special. States are this
+# declaration's own numbers in Guile's state table; KOF 2003's reader and Ash's charge rule decide input.
+SPECIALS = specials.validate((
+    specials.Special(
+        'sonic-boom', 'charge-back-forward', svc_action=0x04FA20, svc_request=0x04FA8E,
+        strengths=(specials.Strength('a', 0x080, 0x090, 31, 0x092, 3 * specials.ONE_PIXEL),
+                   specials.Strength('c', 0x081, 0x091, 36, 0x093, 7 * specials.ONE_PIXEL)),
+        projectile=specials.Projectile(spawn_frame=11, offset_x=50, offset_y=65, svc_object=0x0313CC),
+        svc_hit_loss=(13, 14), svc_chip_loss=1, status='VERIFIED RUNTIME'),
+    specials.Special(
+        'somersault-kick', 'charge-down-up', svc_action=0x04FD96, svc_request=0x04FE4C,
+        strengths=(specials.Strength('b', 0x082, 0x0B0, 49),
+                   specials.Strength('d', 0x083, 0x0B1, 54)),
+        status='VERIFIED RUNTIME'),
+))
 
 
 def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False, *, ground):
