@@ -2,7 +2,7 @@
 title: "Guile's specials, with Sonic Boom first and the shared specials patterns"
 triage: ready-for-agent
 status: open
-assignee:
+assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
