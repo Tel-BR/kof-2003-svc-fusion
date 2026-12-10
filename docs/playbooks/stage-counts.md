@@ -37,21 +37,28 @@ comprova o histórico red/green de cada caso. Commits não medem edições._
 | **01. Selection** (grid, names, portraits, icons & order) | T / E / R / I | 5 / ? / ≥1 / 1 | 5 / ? / ≥2 / 1 | 4 / ? / ≥1 / 1 | **32 / ≥4 / ≥2 / 3** | — / — / — / — | — / — / — / — | — / — / — / — | **— / — / — / —** |
 | **02. Pre-fight & Intro** (order, leader, HUD, intro & voice) | T / E / R / I | ≥21 / ≥1 / ≥1 / ≥0 | 14 / 3 / 2 / 0 | 3 / 0 / 0 / 0 | **≥73 / ≥18 / ≥3 / ≥1** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
 | **03. Idle Stance** (frame-by-frame) | T / E / R / I | 11 / ? / 0 / 0 | 8 / ? / 0 / 0 | 8 / ? / 0 / 0 | **85 / ? / 0 / 2** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **04. Movement & Boxes** (speed & hurtboxes) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **05. Normals** (ground & aerial attacks) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **06. Reactions** (hit, guard, knockdown, dizzy) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **07. Throws** (normal & command grabs) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **08. Specials & Projectiles** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **09. Supers & Leader Super** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **10. KOF Systems** (rolls, GC, shift, MAX) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **11. Victory** (pose & win screen) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
-| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **≥37 / ≥1 / ≥2 / ≥1** | **27 / ≥3 / ≥4 / 1** | **15 / ≥0 / ≥1 / 1** | **≥190 / ≥22 / ≥5 / ≥6** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
+| **04. Basic Combat** (KO & team flow, movement & boxes, normals, reactions, knockdown & dizzy, guard, win & time-over pose) | T / E / R / I | ≥3 / ? / ≥0 / ≥0 | ≥3 / ? / ≥0 / ≥0 | ≥3 / ? / ≥0 / ≥1 | **≥185 / ≥35 / ≥2 / ≥1** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **05. Throws** (normal & command grabs, received grabs) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **06. Specials & Projectiles** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **07. Supers & Leader Super** | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **08. KOF Systems** (rolls, GC, shift, MAX) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **09. Victory** (win screen) | T / E / R / I | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** | - / - / - / - | - / - / - / - | - / - / - / - | **- / - / - / -** |
+| **RECORDED TOTALS / TOTAIS REGISTRADOS** | **T / E / R / I** | **≥40 / ≥1 / ≥2 / ≥1** | **≥30 / ≥3 / ≥4 / ≥1** | **≥18 / ≥0 / ≥1 / ≥2** | **≥375 / ≥57 / ≥7 / ≥7** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** | **— / — / — / —** |
 
 Unfilled later-stage cells (`-`) also mean not started. Order **art** is already
-part of selection; later pre-fight work concerns behavior, leader and intro.
+part of selection; later pre-fight work concerns behavior, leader and intro. The rows
+follow the map's stage order (owner, updated 2026-12-03): Basic Combat replaced the
+planned movement, normals and reactions rows and took in the win pose, so the victory
+row keeps only the win screen. Fighter cells of Basic Combat hold only counts recorded
+for one fighter; most tickets recorded one total, counted in the round.
 
 _PT-BR: Os `-` das etapas posteriores também significam não iniciado. A arte da
-ordem já pertence à seleção; pré-luta futura cobre comportamento, líder e intro._
+ordem já pertence à seleção; pré-luta futura cobre comportamento, líder e intro. As
+linhas seguem a ordem das etapas do mapa (dono, atualizada em 03/12/2026): o Combate
+Básico substituiu as linhas previstas de movimento, normais e reações e absorveu a
+pose de vitória, então a linha de vitória fica só com a tela. As células por lutador
+do Combate Básico trazem só contagens registradas para um lutador; a maioria dos
+tickets registrou um total, contado na rodada._
 
 ## Round 1 Selection Ledger (2026-11-24) / Registro da seleção da rodada 1
 
