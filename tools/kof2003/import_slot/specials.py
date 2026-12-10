@@ -30,6 +30,9 @@ class Projectile(NamedTuple):
     offset_x: int               # px in front of the thrower's origin
     offset_y: int               # px above the floor
     svc_object: int             # SVC routine that initialises the projectile object
+    # (bottom, top) px above the floor of the box that meets other projectiles; None keeps SVC's box.
+    # What the projectile hits is always SVC's own attack box.
+    clash_height: Optional[Tuple[int, int]] = None
 
 
 class Special(NamedTuple):

@@ -59,6 +59,8 @@ Owner (2026-12-10): imported projectiles must be built to be reused (more fighte
 - `match.special_rules` compares only against Ash's charge move; the Route F cue test and `declarations()` name only the Sonic Boom and Guile.
 - The SVC projectile capture and the side-by-side clip tool are private scripts tied to the Sonic Boom. They should find the thrower's projectile by itself and work from the declaration rows.
 
+- Clash: each projectile row now chooses its `clash_height` (owner, 2026-12-10, ticket 01). Ask the owner whether Yoga Fire and Kikoken are mid, high or low, and run the four `clash-*` rules for them.
+
 Suggested order: map every projectile behaviour (stock KOF 2003, supers included, and the trio's SVC inventory) so the declaration format is settled once; implement each shape when a real move uses it.
 
 SVC measurement already in hand (MAME 0.289, against an idle Guile): Yoga Fire is quarter-circle forward + A/C, animations `$080`/`$081`, damage 12–14 of 224 (`private/work/special-ops-specials/measure/damage_pass.py`). The damage rule for imported projectiles is an open owner question in ticket 01.

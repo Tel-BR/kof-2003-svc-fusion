@@ -35,7 +35,11 @@ SPECIALS = specials.validate((
         'sonic-boom', 'charge-back-forward', svc_action=0x04FA20, svc_request=0x04FA8E,
         strengths=(specials.Strength('a', 0x080, 0x090, 31, 0x092, 3 * specials.ONE_PIXEL, svc_attack_index=0x20),
                    specials.Strength('c', 0x081, 0x091, 36, 0x093, 7 * specials.ONE_PIXEL, svc_attack_index=0x21)),
-        projectile=specials.Projectile(spawn_frame=11, offset_x=50, offset_y=65, svc_object=0x0313CC),
+        # Owner, 2026-12-10: the boom is a mid projectile and meets high and low ones (SVC clashes it
+        # with Iori's floor wave). 33 to 97 reaches under the lowest stock top measured (44) and over
+        # the highest stock bottom (79).
+        projectile=specials.Projectile(spawn_frame=11, offset_x=50, offset_y=65, svc_object=0x0313CC,
+                                       clash_height=(33, 97)),
         svc_hit_loss=(13, 14), svc_chip_loss=1, status='VERIFIED RUNTIME',
         start_sound_row=2511, spawn_sound_row=2544),
     specials.Special(

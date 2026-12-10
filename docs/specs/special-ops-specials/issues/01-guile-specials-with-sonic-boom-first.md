@@ -38,7 +38,7 @@ None (can start immediately).
 - [ ] Damage keeps SVC's fraction of maximum life with KOF 2003 modifiers; chip, gauge and other attack properties match most stock fighters for a comparable special. Hits lead into the installed reactions and knockdowns. Cancels follow ADR 0003 only; no special-to-special cancel, no Super Cancel.
 - [ ] Each special's own voice and effects play through Route F, proven one cue at a time against a silent twin and an `--unvoiced` control. Projectile hit, block and clash sounds are the stock shared effects. Stock sound ROMs and the `$016CC2` table stay stock.
 - [ ] Every special leaves Guile controllable when it ends, is blocked or is interrupted, on both sides and with the CPU, and aerial specials land correctly.
-- [ ] **Sonic Boom checkpoint:** the owner approves the Sonic Boom side-by-side clip (lossless WebP, boxes drawn, aligned by telemetry, frame JSON beside it) before the remaining specials are built.
+- [x] **Sonic Boom checkpoint:** the owner approves the Sonic Boom side-by-side clip (lossless WebP, boxes drawn, aligned by telemetry, frame JSON beside it) before the remaining specials are built.
 - [ ] The remaining specials add declaration rows; any new mechanism is called out here with the reason.
 - [ ] **Hand-off tier** green: this ticket's scenarios and matrix tests, one smoke scenario per earlier behavior per fighter on both sides, one Route F cue, two builds with 20 identical ROM hashes.
 - [ ] Owner proof: one clip sheet with every remaining special (one file per move, one run of the clip tool), then the owner plays Guile in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
@@ -57,7 +57,7 @@ _PT-BR:_
 - _[ ] Dano pela fração da vida do SVC; raspão, barra e propriedades como os originais; reações e quedas já instaladas; cancelamentos só pela ADR 0003._
 - _[ ] Sons próprios pela Rota F, um por vez; sons de choque/acerto/defesa originais; som original intocado._
 - _[ ] O Guile volta ao controle ao fim, na defesa ou na interrupção, nos dois lados e com a CPU; especiais aéreos aterrissam direito._
-- _[ ] **Marco do Sonic Boom:** o dono aprova o clipe lado a lado antes dos outros especiais._
+- _[x] **Marco do Sonic Boom:** o dono aprova o clipe lado a lado antes dos outros especiais._
 - _[ ] Os demais especiais entram como linhas da declaração; mecanismo novo é justificado aqui._
 - _[ ] Nível *entrega* verde: cenários do ticket, fumaça de cada comportamento anterior por lutador nos dois lados, um som da Rota F, duas montagens com 20 hashes iguais._
 - _[ ] Prova do dono: folha de clipes única e depois o Ensaio com o Guile; atalho reapontado conforme o passo 5._
@@ -137,9 +137,9 @@ The agent was stopped mid-work to save the owner's usage; the next run switches 
 
 Next: record capture2/capture3 in the record; finish decoding the format enough for the Sonic Boom; compiler from the declaration; 68000 detour so slot `$30` finds its own script table; then the Sonic Boom checkpoint as the ticket describes. Stop at the clip.
 
-## Sonic Boom checkpoint 2026-12-10 (claude) — waiting for the owner
+## Sonic Boom checkpoint 2026-12-10 (claude) — approved by the owner
 
-**State.** The Sonic Boom works on both sides and both strengths in `private/work/special-ops-specials/cand-front` (two builds, 20 identical ROM hashes; program SHA-256 `b4eb7a0aef8af07d567c2f54b719bf56a958b4b1c01ef39fce6f39df6a861bfc`, `route-f.bin` `c99be02b303619851ec7f90def17e734ec0da09c225eaf71afc209b7980352e1`; stock sound ROMs and `$016CC2` stock). Clip: `private/work/special-ops-specials/clipes/sonic-boom.webp` (slow) and `-velocidade-real.webp`, frame JSON beside them. **The owner has not watched the clip yet, so nothing of step 2 is built.** `Jogar-Ensaio.cmd` is not repointed.
+**State.** The Sonic Boom works on both sides and both strengths in `private/work/special-ops-specials/cand-front` (two builds, 20 identical ROM hashes; program SHA-256 `b4eb7a0aef8af07d567c2f54b719bf56a958b4b1c01ef39fce6f39df6a861bfc`, `route-f.bin` `c99be02b303619851ec7f90def17e734ec0da09c225eaf71afc209b7980352e1`; stock sound ROMs and `$016CC2` stock). Clip: `private/work/special-ops-specials/clipes/sonic-boom.webp` (slow) and `-velocidade-real.webp`, frame JSON beside them. **The owner approved the clip on 2026-12-10; step 2 is not built.** `Jogar-Ensaio.cmd` is not repointed.
 
 **Built.** Own command lists, own script table found by slot `$30`, scripts compiled from the declaration, stock projectile object. Two fixes seen in the clip work: the spawn word keeps bit 15 clear (with Ash's bit the projectile was drawn behind the thrower, `$02A8B2`), and the spawn x is one step back because KOF moves the object on the frame that places it. Special states are not cancel targets yet (step 2).
 
@@ -154,7 +154,7 @@ Next: record capture2/capture3 in the record; finish decoding the format enough 
 | `pytest tools/kof2003 tools/roadmap` | 1,028 passed, 49 skipped, 11 failed (the baseline's 11), 2 errors: Crop Adjuster GUI tests that pass when run alone |
 
 - Route F failure: `test_ko_down_does_not_play_ko_scream_and_preserves_stock_audio[guile]`. One YM write (port A, register 28) lands one frame later than in the `--unvoiced` control (5445 against 5444); all 10,066 writes are otherwise identical, and identical in frame to the silent twin of the same program. It is the program timing difference the test's own comment names. The test is unchanged.
-- The clash control uses stock fighter `$18`: Kyo has no projectile in KOF 2003.
+- The clash check in this table used only Athena (`$18`), a mid-height projectile, and read only the life bars. It was too narrow: see the clash section below.
 - Clip, SVC against Rehearsal: same launch frame (11), point (50 px ahead, 65 up) and speed (3 and 7 px per frame); sprite anchor within 1 px. Contact is 3 to 5 frames later (opponent is Kyo, not Guile). The state number returns to idle one frame earlier, with identical poses.
 - A projectile hit slows the whole game for 6 game frames (`$107CAA`/`$107CAC`, `$042E42`). Stock behaviour, kept.
 - The garbled text under the HUD names is older than this ticket. Earlier Basic Combat clips drew the SVC boxes 8 px to the left (320 px screenshots); measurements were not affected.
@@ -176,4 +176,38 @@ Reading: the Sonic Boom is not reduced against SVC's other projectiles; SVC as a
 
 **Owner decision (2026-12-10): finish Guile first.** Making the measurement tool, clip tool, motions and projectile shapes generic moves to [ticket 02](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md#comments).
 
-_PT-BR: **Marco do Sonic Boom, esperando o dono.** O golpe funciona nos dois lados e nas duas forças (`cand-front`, duas montagens iguais), o clipe está em `private/work/special-ops-specials/clipes/` e o dono ainda não assistiu, então nada do passo 2 foi feito. Testes: especiais 4/4, regras de projétil 16/16 (0/16 no `cand-win`), sons do golpe aprovados, regressão da Rota F 20/21 (uma escrita de som cai um quadro depois que no controle sem vozes, sem diferença de conteúdo) e suíte com as mesmas 11 falhas da linha de base, mais 2 erros de interface do Crop Adjuster que passam sozinhos. Correção: o cancelamento anotado como A agachado é o **A de perto**. **Dano, em aberto:** o dono achou o Sonic Boom fraco; ele tira 6 de 112, contra 9 a 11 dos projéteis originais, mas no SVC ele é igual ao Yoga Fire e ao Kikoken (cerca de 6% da barra). O SVC inteiro tira uma fatia menor da barra que o KOF 2003, e os normais importados também ficam abaixo dos originais. Nada muda sem decisão do dono. **Decisão do dono:** terminar o Guile primeiro; a generalização das ferramentas, comandos e formas de projétil vai para o ticket 02._
+_PT-BR: **Marco do Sonic Boom, aprovado pelo dono.** O golpe funciona nos dois lados e nas duas forças (`cand-front`, duas montagens iguais), o clipe está em `private/work/special-ops-specials/clipes/` e o dono aprovou em 2026-12-10; o passo 2 ainda não foi feito. Testes: especiais 4/4, regras de projétil 16/16 (0/16 no `cand-win`), sons do golpe aprovados, regressão da Rota F 20/21 (uma escrita de som cai um quadro depois que no controle sem vozes, sem diferença de conteúdo) e suíte com as mesmas 11 falhas da linha de base, mais 2 erros de interface do Crop Adjuster que passam sozinhos. Correção: o cancelamento anotado como A agachado é o **A de perto**. **Dano, em aberto:** o dono achou o Sonic Boom fraco; ele tira 6 de 112, contra 9 a 11 dos projéteis originais, mas no SVC ele é igual ao Yoga Fire e ao Kikoken (cerca de 6% da barra). O SVC inteiro tira uma fatia menor da barra que o KOF 2003, e os normais importados também ficam abaixo dos originais. Nada muda sem decisão do dono. **Decisão do dono:** terminar o Guile primeiro; a generalização das ferramentas, comandos e formas de projétil vai para o ticket 02._
+
+## Clash at every height and damage exchange rate, 2026-12-10 (claude)
+
+**Clash was not covered.** The owner asked whether projectile against projectile had been measured. The 16/16 above met only Athena's ball. Against Iori's floor wave, King's kick shot (low) and King's punch shot (high, 79 to 111 px) the Sonic Boom (57 to 73 px) passed through and both fighters took damage. In SVC the boom does clash with Iori's floor wave, A and C (MAME 0.289).
+
+**Owner decision (2026-12-10):** the Sonic Boom is a mid projectile and must clash with high and low ones.
+
+**Done.** The declaration row now has `clash_height` (Guile: 33 to 97 px). Only the box that meets other projectiles is taller; the attack box is still SVC's, so what the boom hits is unchanged. `match.special_rules` now has four clash rules (`clash-floor`, `-low`, `-mid`, `-high`) that also require the opponent's projectile to appear and the stock reference to clash.
+
+| Check | Result |
+| --- | --- |
+| Clash rules on `cand-front` (red) | 4/16, only mid |
+| `match.special_rules` on `cand-clash` | 28/28 |
+| `match.specials_replay --special sonic-boom` | 4/4 |
+| Route F cues of the move | 2 passed |
+| Kyo's standing C and D, crouching C and D, jump D against the boom, 10 timings each, old against new | identical |
+| `pytest tools` | 1,034 passed, 49 skipped, 11 failed (the baseline's 11) |
+
+`cand-clash`: two builds with identical ROMs, program SHA-256 `7bceb137886d3fb619ded81976edeb496d2093cb81071a8ac85ebb2bbf1931ab`, `route-f.bin` unchanged. The Route F regression was not run again. Screenshots: `private/work/special-ops-specials/clipes/choque-boom-corrigido.png`.
+
+- Open, visual: on a clash the boom just disappears, while King's shot bursts. SVC's own vanishing frames were not measured.
+- The heights come from the four stock shots measured at runtime. A static read of the projectile scripts missed King's high one, so it is not a roster-wide proof.
+
+**Same fighter in both games (for the damage question, still OPEN).** First hit on an idle opponent:
+
+| Fighter | Move | SVC (of 224) | KOF 2003 (of 112) | KOF share ÷ SVC share |
+| --- | --- | --- | --- | --- |
+| Iori | close C / floor wave A | 16 / 13 | 11 / 11 | 1.4 / 1.7 |
+| Terry | close C / Power Wave A | 15 (two hits) / 14 | 12 / 11 | 1.6 / 1.6 |
+| Ryo | close C / Kooken C | 18 / 18 | 12 / 16 | 1.3 / 1.8 |
+
+For the same fighter, KOF 2003 takes about 1.4 times (normals) to 1.7 times (projectiles) the share of the bar that SVC takes. Small sample: three fighters.
+
+_PT-BR: **O choque não estava coberto.** O teste anterior só usava a magia média da Athena e olhava a barra de vida; contra magias rasteira, baixa e alta o Sonic Boom atravessava. No SVC ele se choca com a rasteira do Iori. **Decisão do dono:** é magia de altura média e se choca com altas e baixas. Corrigido só na caixa de choque (33 a 97 px), sem mudar o que ele acerta: regras 28/28, golpes normais contra o boom sem diferença, suíte com as mesmas 11 falhas. Em aberto, visual: no choque ele some sem estouro. **Dano, ainda em aberto:** para o mesmo personagem, o KOF 2003 tira de 1,4 a 1,7 vez a fatia da barra que o SVC tira (Iori, Terry, Ryo)._

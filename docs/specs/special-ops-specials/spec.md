@@ -98,7 +98,7 @@ The rule of the earlier stages holds: **KOF 2003 decides input reading, rules, i
 
 ### Projectiles
 
-- An imported projectile is a KOF 2003 projectile object created through the stock object helpers, so the stock rules apply unchanged: clashes with stock projectiles, one projectile at a time per fighter, cancellation, and the outcome when the thrower is hit.
+- An imported projectile is a KOF 2003 projectile object created through the stock object helpers, so the stock rules apply unchanged: clashes with stock projectiles, one projectile at a time per fighter, cancellation, and the outcome when the thrower is hit. **Amended by the owner, 2026-12-10:** a mid-height imported projectile must clash with high and low ones, so its declaration may give a taller box for meeting projectiles (`clash_height`); the attack box stays SVC's.
 - Speed, trajectory and drawings come from SVC. Spawn point and sprite anchors are measured frame by frame against SVC on both sides (owner's warning); they can differ between the games.
 - A projectile's hit, block and clash sounds are the stock KOF 2003 shared effects; its own sounds, if any, go through Route F.
 

@@ -279,7 +279,16 @@ def body_action(fighter, special, strength, stock, *, start_sound, spawn_sound, 
     return _encoded(steps)
 
 
-def projectile_action(fighter, strength, stock, index, *, action):
+def _tall_box(box, origin, height):
+    """The same box, centred and sized to cover (bottom, top) px above the floor."""
+    bottom, top = height
+    centre, half = (bottom + top) // 2, (top - bottom) // 2
+    if (bottom + top) % 2 or (top - bottom) % 2 or (centre - origin) % 2 or not 0 < half < 256:
+        raise ValueError(f'clash height {height} cannot be encoded around a projectile at {origin}')
+    return box[:3] + ((centre - origin) // 2).to_bytes(1, 'big', signed=True) + box[4:5] + bytes([half])
+
+
+def projectile_action(fighter, strength, stock, index, projectile, *, action):
     animation = fighter.animations[strength.projectile_animation]
     kinds = {SVC_PROJECTILE_ATTACK_KIND: stock.projectile_kind, SVC_PROJECTILE_CLASH_KIND: stock.clash_kind}
     speed = round(strength.projectile_speed / 256)          # 16.16 px per frame -> KOF 8.8
@@ -289,8 +298,11 @@ def projectile_action(fighter, strength, stock, index, *, action):
     steps = _decoded(script)
     for step in steps:
         step['flags'] = stock.projectile_flags
-        step['boxes'] = {slot: (box[:1] + bytes([index]) + box[2:] if box[0] == stock.projectile_kind else box)
-                         for slot, box in step['boxes'].items()}
+        for slot, box in step['boxes'].items():
+            if box[0] == stock.projectile_kind:
+                step['boxes'][slot] = box[:1] + bytes([index]) + box[2:]
+            elif box[0] == stock.clash_kind and projectile.clash_height:
+                step['boxes'][slot] = _tall_box(box, projectile.offset_y, projectile.clash_height)
     return _encoded(steps)
 
 
@@ -323,7 +335,8 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             if special.projectile is not None:
                 flying = len(projectile_scripts)
                 projectile = next(free)
-                actions[projectile] = projectile_action(fighter, strength, stock, index, action=projectile)
+                actions[projectile] = projectile_action(fighter, strength, stock, index, special.projectile,
+                                                        action=projectile)
                 projectile_scripts.append([ss.command(action=projectile, on_hit=flying + 1, on_guard=flying + 1,
                                                       on_struck=flying + 1, wait=(ss.WAIT_STEP, 0xFF)),
                                            ss.command(end=0xFFFF)])

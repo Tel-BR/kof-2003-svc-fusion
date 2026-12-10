@@ -8,7 +8,8 @@ imported projectile has to behave like a stock one.
 * one-at-a-time: the command given again while the projectile flies;
 * struck-startup: the thrower is hit before the projectile leaves, so no projectile appears;
 * struck-flight: the thrower is hit after it left;
-* clash: the projectile meets a stock fighter's fireball and neither side loses life.
+* clash-*: the projectile meets a stock fireball at each height (floor, low, mid, high); both are
+  destroyed, so neither side loses life.
 
     py -3 -m match.special_rules CANDIDATE OUTPUT [--fighter 0x30] [--special sonic-boom]
 """
@@ -24,8 +25,14 @@ from match.idle_proof import SIDES
 from match.probe_log import Probe
 from match.trio_fault_replay import KO_SIDES
 
-CLASH_OPPONENT = 0x18        # a stock fighter with an ordinary fireball (back quarter-circle + punch)
-RULES = ("guard", "one-at-a-time", "struck-startup", "struck-flight", "clash")
+# height -> (stock fighter, quarter-circle end, button); heights are px above the floor.
+CLASH_FOES = {
+    "floor": (0x1F, "forward", "a"),   # Iori's wave along the floor, 0 to 56
+    "low": (0x12, "forward", "b"),     # King's kick Venom Strike, 12 to 44
+    "mid": (0x18, "back", "a"),        # Athena's ball, 42 to 86
+    "high": (0x12, "forward", "a"),    # King's punch Venom Strike, 79 to 111
+}
+RULES = ("guard", "one-at-a-time", "struck-startup", "struck-flight", *("clash-" + h for h in CLASH_FOES))
 
 
 class Outcome(NamedTuple):
@@ -37,6 +44,7 @@ class Outcome(NamedTuple):
     after_hit: int           # of those, frames after the thrower first lost life
     reaction: int            # the opponent's first state after leaving Standing Idle
     idle_at_end: bool        # the thrower finishes in Standing Idle
+    rival: int = 0           # projectile objects the opponent created
 
 
 def other(side):
@@ -54,14 +62,18 @@ def opponent_lines(rule, side, press):
     if rule == "struck-flight":   # roll through the projectile, then hit the thrower from close
         forward = "right" if back == "left" else "left"
         return [f"{press}-{press + 2} {p}{forward}+{p}a+{p}b\n", f"{press + 34}-{press + 36} {p}a\n"]
-    if rule == "clash":
-        return [f"{press - 4}-{press - 3} {p}down\n", f"{press - 2}-{press - 1} {p}down+{p}{back}\n",
-                f"{press}-{press + 2} {p}{back}+{p}a\n"]
+    if rule.startswith("clash-"):
+        _, end, button = CLASH_FOES[rule.removeprefix("clash-")]
+        toward = back if end == "back" else {"left": "right", "right": "left"}[back]
+        return [f"{press - 8}-{press - 5} {p}down\n", f"{press - 4}-{press - 1} {p}down+{p}{toward}\n",
+                f"{press}-{press + 2} {p}{toward}+{p}{button}\n"]
     return []
 
 
 def positions(rule, side):
-    gap = {"struck-startup": 60, "struck-flight": 110, "clash": 220, "one-at-a-time": 260}.get(rule, 160)
+    gap = {"struck-startup": 60, "struck-flight": 110, "one-at-a-time": 260}.get(rule, 160)
+    if rule.startswith("clash-"):
+        gap = 220
     left = 380 - gap // 2
     return {"P1": left, "P2": left + gap}
 
@@ -71,7 +83,7 @@ def run_rule(candidate, out, fighter, side, special, strength, rule):
     more = list(opponent_lines(rule, side, press))
     if rule == "one-at-a-time":   # the same charge again, ready while the first projectile still flies
         more += sr.motion_lines(special.motion, strength.button, side, press + 3)[0]
-    opponent = CLASH_OPPONENT if rule == "clash" else sr.KYO
+    opponent = CLASH_FOES[rule.removeprefix("clash-")][0] if rule.startswith("clash-") else sr.KYO
     watched = (*(Probe(sr.PROJECTILE_LISTS[other(side)] + 4 * slot, 4) for slot in range(4)),
                Probe(KO_SIDES[side].member0_addr + 0x1C, 2))
     own_hp = len(watched) - 1   # the thrower's life, after the opponent's four projectile slots
@@ -82,13 +94,16 @@ def run_rule(candidate, out, fighter, side, special, strength, rule):
                   for a, b in zip([press - 1, *ticks], ticks))
     alive = [set(sr.live_projectiles(rows[tick])) for tick in ticks]
     births = sum(len(now - before) for before, now in zip([set(), *alive], alive))
+    theirs = [{value for value in extras[tick][:own_hp] if not value & 0x80000000} for tick in ticks]
+    rival = sum(len(now - before) for before, now in zip([set(), *theirs], theirs))
     reaction = next((rows[tick].opponent_state_action >> 16 for tick in ticks
                      if rows[tick].opponent_state_action >> 16), 0)
     start = sr.START - 1
     hurt = next((tick for tick in ticks if extras[tick][own_hp] < extras[start][own_hp]), None)
     after = sum(bool(now) for tick, now in zip(ticks, alive) if hurt is not None and tick > hurt)
     return Outcome(rows[start].opponent_hp - rows[max(rows)].opponent_hp,
-                   extras[start][own_hp] - extras[max(rows)][own_hp], entries, births, sum(bool(a) for a in alive), after, reaction, rows[max(rows)].state == 0)
+                   extras[start][own_hp] - extras[max(rows)][own_hp], entries, births,
+                   sum(bool(a) for a in alive), after, reaction, rows[max(rows)].state == 0, rival)
 
 
 def judge(rule, own, stock):
@@ -105,11 +120,15 @@ def judge(rule, own, stock):
             raise ValueError("the opponent's attack did not reach the thrower; the rule was not exercised")
         if rule == "struck-flight":
             same["projectile survives"] = (own.after_hit > 6, stock.after_hit > 6)
-    elif rule == "clash":
+    elif rule.startswith("clash-"):
         if own.lost or own.own_lost:
             raise ValueError(f"a life bar changed on the clash: opponent {own.lost}, thrower {own.own_lost}")
         if not own.flight:
             raise ValueError("no projectile flew")
+        if not own.rival:
+            raise ValueError("the opponent's projectile never appeared")
+        if stock.lost or stock.own_lost or not stock.rival:
+            raise ValueError("the stock reference did not clash; the rule was not exercised")
     for name, (mine, theirs) in same.items():
         if mine != theirs:
             raise ValueError(f"{name}: {mine}, stock {theirs}")
@@ -117,7 +136,7 @@ def judge(rule, own, stock):
 
 def describe(o):
     return (f"lost {o.lost}/{o.own_lost}, entries {o.entries}, projectiles {o.projectiles}, "
-            f"flight {o.flight}f (after hit {o.after_hit}), reaction ${o.reaction:03X}")
+            f"flight {o.flight}f (after hit {o.after_hit}), reaction ${o.reaction:03X}, rival {o.rival}")
 
 
 def main(argv=None):

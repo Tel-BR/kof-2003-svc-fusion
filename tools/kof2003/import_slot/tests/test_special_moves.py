@@ -110,6 +110,25 @@ def test_each_projectile_ends_on_hit_guard_or_clash_and_is_deleted(compiled):
         assert ss.state_stub(result.blob, stub) == (variant, ss.KIND_PROJECTILE, ss.PROJECTILE_INTERPRETER)
 
 
+def test_the_projectile_clash_box_covers_the_declared_heights_and_its_attack_box_stays_svc(compiled):
+    stock, result = compiled
+    import svc_solo_slice as S
+    sonic = guile_round.installed_specials()[0]
+    low, high = sonic.projectile.clash_height
+    # Under the lowest top (44 px) and over the highest bottom (79 px) measured on stock projectiles.
+    assert low < 44 and high > 79
+    for projectile in sorted(result.actions)[1::2]:
+        script, at, bands = result.actions[projectile], 0, {}
+        while at < len(script):
+            step = S.decode_step(script, at)
+            for box in step['boxes'].values():
+                centre = sonic.projectile.offset_y + 2 * int.from_bytes(box[3:4], 'big', signed=True)
+                bands.setdefault(box[0], set()).add((centre - box[5], centre + box[5]))
+            at = step['end']
+        assert bands[stock.clash_kind] == {(low, high)}
+        assert bands[stock.projectile_kind] == {(57, 73)}      # what it hits is still SVC's own box
+
+
 def test_the_projectile_damage_keeps_svc_fraction_of_life_and_the_cues_are_on_their_steps(compiled):
     stock, result = compiled
     assert result.attacks == {stock.projectile_index: 7}      # table value; KOF's modifiers take 6 of 112 from Kyo
