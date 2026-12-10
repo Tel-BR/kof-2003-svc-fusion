@@ -77,3 +77,11 @@ Regras que a especificação precisa levar:
 - **Fora desta etapa.** Os arremessos aéreos do ticket 12 vão para a etapa de arremessos. O ticket 13 fica como está e não bloqueia esta etapa.
 
 O dono não respondeu a pergunta da prova nem as dos tickets 12 e 13; os níveis de prova e os destinos acima são os padrões recomendados apresentados a ele e não corrigidos. A bateria automatizada do roteiro do Combate Básico vale para todas as entregas. Próximo: `/to-spec`.
+
+## Comments
+
+### 2026-12-10 — Specification written
+
+The stage is specified in [`special-ops-specials`](../../../specs/special-ops-specials/spec.md). The owner confirmed the existing test seams only (no C unit tests) and asked for faster deliveries; the spec's "Delivery speed" section carries the resulting rules.
+
+_PT-BR: A etapa está especificada em [`special-ops-specials`](../../../specs/special-ops-specials/spec.md). O dono confirmou só as costuras de teste existentes (sem testes unitários em C) e pediu entregas mais rápidas; a seção "Delivery speed" da spec traz as regras resultantes._
