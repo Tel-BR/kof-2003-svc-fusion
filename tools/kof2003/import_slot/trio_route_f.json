@@ -334,5 +334,29 @@
     "sha256": "0a9b56261e2c03da3931d80a3b92d28ca39efb0265ef1950e09d93a22963ca41",
     "descriptor_address": 26910,
     "svc_row": 2458
+  },
+  {
+    "sample_id": 31,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "special-sonic-boom",
+    "category": "voice",
+    "offset": 4907008,
+    "length": 8448,
+    "sha256": "c852cf02801c7f8490f003d685f5f4b8c4abdf34eef92ee2d2f916fedffd8d6d",
+    "descriptor_address": 23532,
+    "svc_row": 2511
+  },
+  {
+    "sample_id": 32,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "special-sonic-boom-launch",
+    "category": "sfx",
+    "offset": 3655680,
+    "length": 14336,
+    "sha256": "9e600f9f20b0e8390c55755b63c5095b76068a2e8a9f72880fe8d8276aa6eced",
+    "descriptor_address": 26262,
+    "svc_row": 2544
   }
 ]

@@ -32,15 +32,16 @@ POSTURE_AND_TAG_STATES = round_fighter.POSTURE_AND_TAG_STATES
 SPECIALS = specials.validate((
     specials.Special(
         'sonic-boom', 'charge-back-forward', svc_action=0x04FA20, svc_request=0x04FA8E,
-        strengths=(specials.Strength('a', 0x080, 0x090, 31, 0x092, 3 * specials.ONE_PIXEL),
-                   specials.Strength('c', 0x081, 0x091, 36, 0x093, 7 * specials.ONE_PIXEL)),
+        strengths=(specials.Strength('a', 0x080, 0x090, 31, 0x092, 3 * specials.ONE_PIXEL, svc_attack_index=0x20),
+                   specials.Strength('c', 0x081, 0x091, 36, 0x093, 7 * specials.ONE_PIXEL, svc_attack_index=0x21)),
         projectile=specials.Projectile(spawn_frame=11, offset_x=50, offset_y=65, svc_object=0x0313CC),
-        svc_hit_loss=(13, 14), svc_chip_loss=1, status='VERIFIED RUNTIME'),
+        svc_hit_loss=(13, 14), svc_chip_loss=1, status='VERIFIED RUNTIME',
+        start_sound_row=2511, spawn_sound_row=2544),
     specials.Special(
         'somersault-kick', 'charge-down-up', svc_action=0x04FD96, svc_request=0x04FE4C,
-        strengths=(specials.Strength('b', 0x082, 0x0B0, 49),
-                   specials.Strength('d', 0x083, 0x0B1, 54)),
-        status='VERIFIED RUNTIME'),
+        strengths=(specials.Strength('b', 0x082, 0x0B0, 49, svc_attack_index=0x22),
+                   specials.Strength('d', 0x083, 0x0B1, 54, svc_attack_index=0x23)),
+        svc_hit_loss=(18, 21), status='VERIFIED RUNTIME', start_sound_row=2512),
 ))
 
 

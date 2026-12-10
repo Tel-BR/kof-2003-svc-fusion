@@ -125,3 +125,14 @@ _**Decisão do dono: como rodam os estados especiais e o projétil.** Os especia
 **Resolved by the owner, 2026-12-10: option 2.** The Sonic Boom and the Somersault Kick become scripts in KOF 2003's own special-move format, generated from the Fighter Declaration; the projectile is a stock projectile object created by the script command `$02A820`. The C hooks, the `--verify` registry and the `parallel-work.md` note wait for the first move that really needs C. The claim stays with claude. [ADR 0004](../../../adr/0004-hybrid-rom-data-and-native-c-hooks.md) and the [spec](../spec.md) are amended in the same change, and the acceptance criteria above that assumed hooks are adjusted.
 
 _PT-BR: **Resolvida pelo dono em 10/12/2026: opção 2.** Sonic Boom e Somersault Kick viram scripts no formato original de golpes do KOF 2003, gerados da Declaração do Lutador; o projétil é um objeto original criado pelo comando de script `$02A820`. Os ganchos em C, o registro do `--verify` e a nota no `parallel-work.md` esperam o primeiro golpe que precisar de C. O claim continua com o claude. A ADR 0004 e a spec foram emendadas na mesma mudança, e os critérios de aceite que pressupunham ganchos foram ajustados._
+
+## Paused 2026-12-10 17:25 (owner's usage limit)
+
+The agent was stopped mid-work to save the owner's usage; the next run switches to a cheaper model. State at the stop:
+
+- Committed before this note: claim, declaration and red specials runner, baseline, first measurement, owner decision (KOF 2003 special scripts over C hooks) with ADR 0004 and spec amended (`d928edf`).
+- Second measurement pass (Somersault damage on hit, cancel permissions of the other normals): MAME captures `capture2` and `capture3` ran at 17:14-17:15 under `private/work/special-ops-specials/measure/runs/`, with `cancels.py` and `make_inputs3.py`. Their results are **not yet written** into `guile-specials-record.md` (last updated 14:02). Read them before re-capturing.
+- The WIP commit with this note holds **unfinished, untested** edits: `special_scripts.py` (start of the script compiler), `special_moves.py`, and changes to `guile_round`, `match_install`, `normal_attacks`, `prepare_route_f`, `round_fighter`, `specials`, `stage_guard` and `trio_route_f.json`. Review each one against the battery before relying on it.
+- The agent was decoding Ash's Ventose script: body action `$A0` and projectile actions `$390` / `$397` / `$398`, to learn the script format the compiler must emit.
+
+Next: record capture2/capture3 in the record; finish decoding the format enough for the Sonic Boom; compiler from the declaration; 68000 detour so slot `$30` finds its own script table; then the Sonic Boom checkpoint as the ticket describes. Stop at the clip.

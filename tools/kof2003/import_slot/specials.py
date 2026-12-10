@@ -22,6 +22,7 @@ class Strength(NamedTuple):
     svc_frames: int             # measured SVC state length, frames
     projectile_animation: Optional[int] = None
     projectile_speed: Optional[int] = None  # 16.16 px per frame, from the SVC action
+    svc_attack_index: Optional[int] = None  # SVC +$EF: row of its damage table ($0A712A)
 
 
 class Projectile(NamedTuple):
@@ -42,6 +43,8 @@ class Special(NamedTuple):
     svc_chip_loss: Optional[int] = None              # measured SVC life lost on block, of 224
     aerial: bool = False
     status: str = "HYPOTHESIS"
+    start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
+    spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile
 
     def scenarios(self):
         """(special, strength) pairs, one native scenario per side each."""

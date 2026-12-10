@@ -89,6 +89,20 @@ def trio_win_sounds(slot):
     return sounds
 
 
+def trio_special_sounds(slot):
+    """The slot's special-move sounds, keyed by the SVC sound row the move requests (specials ticket 01)."""
+    entries = json.loads(TRIO_VOICE_MANIFEST.read_text(encoding='utf-8'))
+    sounds = {}
+    for entry in entries:
+        if entry['slot'] != slot or not entry['role'].startswith('special'):
+            continue
+        row = entry.get('svc_row')
+        if not isinstance(row, int) or row in sounds:
+            raise ValueError(f"special sample {entry['sample_id']} needs its own svc_row")
+        sounds[row] = 0xE000 | entry['sample_id']
+    return sounds
+
+
 def private_path(path):
     resolved = path.resolve(strict=True)
     if not resolved.is_relative_to(PRIVATE.resolve()) or resolved == PRIVATE.resolve():

@@ -11,6 +11,7 @@ import match_install as match
 import mugen_run as mugen
 import normal_attacks
 import round_intro
+import special_moves
 import stage_guard
 import throw_victims
 import svc_extract
@@ -51,7 +52,8 @@ def attack_sound_map(animation, move_sounds):
 
 
 def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=None,
-                      safe_fall_voice=None, move_sounds=None, win_sounds=None, voice):
+                      safe_fall_voice=None, move_sounds=None, win_sounds=None, special_sounds=None, voice,
+                      at=None):
     """Declare every Route F request the slot can make and, when voiced, its universal voices.
 
     attack_voices is the (light, heavy) pair the stock $7100/$7101 swing dispatcher plays after
@@ -65,9 +67,10 @@ def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=N
     hit_light, hit_heavy, hit_hard = hit_voices if hit_voices is not None else (None, None, None)
     declared = [intro, ko, light, heavy, hit_light, hit_heavy, hit_hard, safe_fall_voice,
                 *sorted(set((move_sounds or {}).values()) - {None}),
-                *sorted(set((win_sounds or {}).values()) - {None})]
+                *sorted(set((win_sounds or {}).values()) - {None}),
+                *sorted(set((special_sounds or {}).values()) - {None})]
     blob = b''.join(word.to_bytes(2, 'big') for word in declared if word is not None) + b'\xff\xff'
-    meta = {'at': fixed + 0x2C04}
+    meta = {'at': fixed + 0x2C04 if at is None else at}
     voices = {}
     if voice and attack_voices is not None:
         voices[str(match.VOICE_SLOT_ATTACK_LIGHT)] = light
@@ -86,7 +89,7 @@ def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=N
 
 def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_step=None,
                  ko_sound_word=None, safe_fall_voice=None, move_sounds=None, win_sounds=None,
-                 mugen_run=None, mugen_first_frame=None):
+                 mugen_run=None, mugen_first_frame=None, special_handlers=None, special_actions=None):
     """Compile installed states, entrance and optional Route F intro voice.
 
     ground holds the original KOF 2003 pushboxes, run, backstep, jump and normals reference.
@@ -160,6 +163,15 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 # repeats the pose cycle over the sound period (lcm) so the run is not silent.
                 script = compiler.preserve_stock_run_cadence(script, ground.motion)
             actions[action] = script
+    # Specials (specials ticket 01): stubs that run the fighter's own special-move scripts.
+    for action, script in (special_actions or {}).items():
+        if action in actions:
+            raise ValueError(f'special action ${action:03X} is already compiled')
+        actions[action] = script
+    for state, pc in (special_handlers or {}).items():
+        if handlers[state] != stage_guard.FALLBACK_HANDLER:
+            raise ValueError(f'special state ${state:03X} is already installed')
+        handlers[state] = pc
     handlers[round_intro.INTRO_STATE] = round_intro.NATIVE_INTRO
     handlers[round_intro.STANDBY_STATE] = round_intro.NATIVE_STANDBY
     intro_script = compiler.compile_animation_to_step_script(
@@ -228,7 +240,8 @@ def round_palettes(program, table, saved=None):
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
                   ground, ko_sound_word=None, attack_voices=None, hit_voices=None, safe_fall_voice=None,
-                  move_sounds=None, win_sounds=None, saved_palettes=None, mugen_run=None):
+                  move_sounds=None, win_sounds=None, saved_palettes=None, mugen_run=None,
+                  specials=(), stock_specials=None, special_sounds=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
@@ -266,14 +279,33 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         records = mugen_run.records(mugen_dest, mugen.RUN_PALETTE)
         frames = mugen.extend_frames(frames, mugen_first_frame, records)
         mugen_tiles = [{'source_first': mugen_dest, 'first': mugen_dest, 'count': mugen_run.tile_count}]
+    # Specials: own command lists at +$2C00, the sound routing after them, then the specials resource.
+    commands_at = fixed + 0x2C00
+    commands = special_moves.command_directory(stock_specials, specials) if specials else b'\xff' * 4
+    sound_at = commands_at + len(commands) + len(commands) % 2
+    sound_blob, sound_meta = sound_declaration(fixed, intro=sound_word, ko=ko_sound_word,
+                                               attack_voices=attack_voices, hit_voices=hit_voices,
+                                               safe_fall_voice=safe_fall_voice,
+                                               move_sounds=move_sounds, win_sounds=win_sounds,
+                                               special_sounds=special_sounds if voice else None,
+                                               voice=voice, at=sound_at if specials else None)
+    compiled = None
+    if specials:
+        base = (sound_at + len(sound_blob) + 3) // 4 * 4
+        compiled = special_moves.compile_specials(
+            fighter, program, specials, stock_specials, base=base, table=table,
+            free_actions=special_moves.FREE_ACTIONS, sound_words=special_sounds if voice else None)
     state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
                                 ko_sound_word=ko_sound_word if voice else None,
                                 safe_fall_voice=safe_fall_voice if voice else None,
                                 move_sounds=move_sounds if voice else None,
                                 win_sounds=win_sounds if voice else None,
-                                mugen_run=mugen_run, mugen_first_frame=mugen_first_frame)
-    rows = normal_attacks.slot_rows(program, table, ground.normals)
+                                mugen_run=mugen_run, mugen_first_frame=mugen_first_frame,
+                                special_handlers=compiled and compiled.handlers,
+                                special_actions=compiled and compiled.actions)
+    rows = normal_attacks.slot_rows(program, table, ground.normals,
+                                    projectiles=(stock_specials, compiled.attacks) if compiled else None)
     if len(rows) != match.ROWS_SIZE:
         raise ValueError(f'rows must be {match.ROWS_SIZE} bytes')
     destination = first + tile_shift
@@ -282,16 +314,12 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     count = last - first + 1
     # No fighter-specific command handlers are installed for the pre-fight stage.
     callbacks = match.handlers.RTS_TARGET.to_bytes(4, 'big') * match.handlers.STUB_ROUTINES
-    sound_blob, sound_meta = sound_declaration(fixed, intro=sound_word, ko=ko_sound_word,
-                                               attack_voices=attack_voices, hit_voices=hit_voices,
-                                               safe_fall_voice=safe_fall_voice,
-                                               move_sounds=move_sounds, win_sounds=win_sounds, voice=voice)
     files = {
         # The stock win handler picks one of this many poses from the slot's win table row.
         'state': (state, {'at': fixed, 'win_poses': compiler.WIN_POSE_COUNT}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
-        'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),
+        'commands': (commands, {'at': commands_at}),
         # Sound routing declares the available requests even in the unvoiced control.
         'sound': (sound_blob, sound_meta),
         'rows': (rows, {}),
@@ -299,6 +327,9 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'steps': (steps, {'at': steps_at}),
         'palettes': (round_palettes(program, table, saved_palettes), {'index': palette_index}),
     }
+    if compiled is not None:
+        files['specials'] = (compiled.blob, {'at': base, 'root': compiled.root,
+                                             'projectile_states': compiled.projectile_states})
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / 'fighter'
         staged.mkdir()
