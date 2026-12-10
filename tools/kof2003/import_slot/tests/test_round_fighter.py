@@ -105,6 +105,9 @@ def _synthetic_fighter() -> svc_extract.FighterData:
         0x19C: (False, [2]),
         0x1A0: (False, [2]),
         0x04C: (False, [4, 4, 4]),
+        # Win poses (Basic Combat 02): two SVC pairs, each a pose and its hold.
+        0x150: (False, [3, 3]), 0x151: (False, [21]), 0x152: (False, [3, 3]), 0x153: (True, [5, 5]),
+        0x158: (False, [4, 4]), 0x159: (False, [2]),
     }
     animations = {}
     for index, (anim_id, (is_loop, durations)) in enumerate(required_anims.items()):
@@ -484,3 +487,73 @@ def test_the_sound_declaration_routes_attack_voices_through_the_kof_swing_rows()
         voice=False)
     assert control_blob == blob
     assert control_meta == {'at': 0x59000 + 0x2C04}
+
+
+WIN_SOUNDS = {
+    19: {0x9CC: 0xE019, 0x9CB: 0xE01A},
+    20: {0xA19: 0xE01B},
+    18: {0x980: 0xE01C, 0x999: 0xE01D, 0x99A: 0xE01E},
+}
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim'), [(19, 348), (20, 348), (18, 352)],
+                         ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_win_poses_play_the_svc_win_animations_and_route_their_sounds(table_id, intro_anim):
+    """$0C3 plays SVC $150/$152 as $360/$362 and their holds $151/$153 as $361/$363 (Basic Combat 02)."""
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), table_id)
+    sounds = WIN_SOUNDS[table_id]
+    state_blob, steps_blob = round_fighter.round_tables(
+        fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE, win_sounds=sounds)
+    assert int.from_bytes(state_blob[4 * 0x0C3:4 * 0x0C3 + 4], 'big') == compiler.H_WIN_POSE
+
+    for action, anim_id in zip((0x360, 0x361, 0x362, 0x363), (0x150, 0x151, 0x152, 0x153)):
+        animation = fighter.animations[anim_id]
+        decoded = decode_action(steps_blob, action)
+        assert [st['layers'][0][0] & 0x3FF for st in decoded] == [
+            fighter.records[st.record_index].pose_num for st in animation.steps if st.is_frame]
+        assert sum(st['duration'] for st in decoded) == animation.total_duration_frames
+        assert decoded[0]['command'] == compiler.CMD_VELOCITY_ZERO
+        end = decoded[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD)
+        # The stock handler waits for $360/$362 to end, so a pose holds; a hold may loop as in SVC.
+        assert end == (svc.END_RESTART if animation.is_loop and action in (0x361, 0x363) else svc.END_HOLD)
+        cues = [st.sound_id for st in animation.steps
+                if st.opcode == svc_extract.OP_SOUND and st.sound_id]
+        assert [st['sound'] for st in decoded if st['sound'] is not None] == [sounds[cue] for cue in cues]
+
+    # The unvoiced control keeps every win cue silent; a voiced build refuses an unrouted cue.
+    _, silent = round_fighter.round_tables(fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE)
+    for action in (0x360, 0x361, 0x362, 0x363):
+        assert all(st['sound'] is None for st in decode_action(silent, action))
+    first_cue = min(sounds)
+    with pytest.raises(ValueError, match=f'SVC sound cue {first_cue}'):
+        round_fighter.round_tables(fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE,
+                                   win_sounds={cue: word for cue, word in sounds.items() if cue != first_cue})
+
+
+def test_the_sound_declaration_lists_the_win_sounds():
+    blob, meta = round_fighter.sound_declaration(
+        0x59000, intro=0xE001, ko=0xE004, win_sounds={0x9CC: 0xE019, 0x9CB: 0xE01A}, voice=True)
+    words = [int.from_bytes(blob[i:i + 2], 'big') for i in range(0, len(blob), 2)]
+    assert words == [0xE001, 0xE004, 0xE019, 0xE01A, 0xFFFF]
+
+
+@pytest.mark.skipif(not SVC_PROGRAM.exists(), reason='SVC decrypted binary not found in private/')
+@pytest.mark.parametrize(('table_id', 'intro_anim'), [(19, 348), (20, 348), (18, 352)],
+                         ids=['guile', 'dhalsim', 'chunli'])
+def test_trio_time_over_loss_plays_the_svc_loss_pose(table_id, intro_anim):
+    """$0C4 plays SVC $158 as $368 and its hold $159 as $369, silent as in SVC (Basic Combat 02)."""
+    fighter = svc_extract.extract_fighter(svc_extract.load_svc_rom(SVC_PROGRAM), table_id)
+    state_blob, steps_blob = round_fighter.round_tables(
+        fighter, intro_animation=intro_anim, ground=GROUND_REFERENCE, win_sounds=WIN_SOUNDS[table_id])
+    assert int.from_bytes(state_blob[4 * 0x0C4:4 * 0x0C4 + 4], 'big') == compiler.H_TIME_OVER_LOSS
+    for action, anim_id in ((0x368, 0x158), (0x369, 0x159)):
+        animation = fighter.animations[anim_id]
+        decoded = decode_action(steps_blob, action)
+        assert [st['layers'][0][0] & 0x3FF for st in decoded] == [
+            fighter.records[st.record_index].pose_num for st in animation.steps if st.is_frame]
+        assert sum(st['duration'] for st in decoded) == animation.total_duration_frames
+        assert decoded[0]['command'] == compiler.CMD_VELOCITY_ZERO
+        assert all(st['sound'] is None for st in decoded)
+        end = decoded[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD)
+        assert end == (svc.END_RESTART if animation.is_loop and action == 0x369 else svc.END_HOLD)

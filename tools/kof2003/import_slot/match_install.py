@@ -743,8 +743,29 @@ def prepare_trio(program: bytes, declarations: list[Path]):
     return prepare_round_intros(program, declarations)
 
 
+# The first of wire_slot_lookups' two 4-byte-row tables is read by the round win state $0C3
+# ($0407EA, $040866): each byte names a stock win pose index by opponent ID, as a random pool
+# member ($D0 + index) or a condition ($F0+). A row of terminators leaves the picker with an empty
+# random pool, so a slot that installs $0C3 declares its win pose count (Basic Combat 02).
+WIN_POSE_TABLE = wire_slot_lookups.INTRO_TABLES[0][0]
+WIN_POSE_INDICES = 4  # $A5BF6 holds the four stock pose actions $360, $362, $364 and $366
+
+
+def _win_pose_row(slot, fighter):
+    count = fighter.resources['state'].get('win_poses')
+    if count is None:
+        return b'\xff' * wire_slot_lookups.INTRO_ROW
+    if type(count) is not int or not 1 <= count <= WIN_POSE_INDICES:
+        raise ValueError(f'slot ${slot:02X}: state.win_poses must be 1 to {WIN_POSE_INDICES}')
+    return bytes(0xD0 + index for index in range(count)) + b'\xff' * (wire_slot_lookups.INTRO_ROW - count)
+
+
 def _install_rival_tables(program, slots):
-    """Keep the 37 native rival lists. A row of terminators selects the generic intro."""
+    """Keep the 37 native rows of the win and rival intro tables for 64 IDs.
+
+    A declared slot's intro row is all terminators (the generic intro); its win row holds its
+    declared random pool, or terminators when it declares none.
+    """
     row = wire_slot_lookups.INTRO_ROW
     size = ID_COUNT * row
     for original, table, readers in wire_slot_lookups.INTRO_TABLES:
@@ -754,9 +775,10 @@ def _install_rival_tables(program, slots):
             raise ValueError(f'rival table destination at 0x{table:X} is occupied')
         # Retain previous indexed reads for IDs without a pre-fight declaration.
         program[table:table + size] = program[original:original + size]
-        for slot in slots:
+        for slot, (_, fighter) in slots.items():
             start = table + slot * row
-            program[start:start + row] = b'\xff' * row
+            win = original == WIN_POSE_TABLE
+            program[start:start + row] = _win_pose_row(slot, fighter) if win else b'\xff' * row
         for reader in readers:
             put_long(program, reader, table)
 

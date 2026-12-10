@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 
 from prepare_route_f import (trio_attack_voices, trio_hit_voices, trio_intro_word,
-                             trio_ko_word, trio_safe_fall_voice)
+                             trio_ko_word, trio_safe_fall_voice, trio_win_sounds)
 import kof_compiler
 import mugen_run
 import prepare_route_f
@@ -49,6 +49,7 @@ def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, grou
         voice_step=VOICE_STEP, sound_word=trio_intro_word(SLOT), voice=voice,
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
         hit_voices=trio_hit_voices(SLOT), safe_fall_voice=trio_safe_fall_voice(SLOT),
+        win_sounds=trio_win_sounds(SLOT),
         ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run)
     return run.tile_count if run is not None else 0
 

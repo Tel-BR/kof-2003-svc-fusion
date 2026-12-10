@@ -171,6 +171,12 @@ def test_verified_indices_are_the_ones_svc_engine_requests():
                 f'{donor.name} victim pose ${pose:03X} is not a single-frame hold'
         engine.add(pose)
     engine.add(throw_victims.SVC_ESCAPE_ANIMATION)
+    # Round win and time-over loss (Basic Combat 02): $01B012 loads $150 or $152 into d0, $01B04E
+    # requests d0 and $01B0C2 steps every pose to its hold; $158 is requested by immediate.
+    assert [svc.word(rom, compiler.SVC_WIN_SELECT_SITE + i) for i in (0, 2, 0x0E, 0x10)] == [0x303C, 0x150, 0x303C, 0x152]
+    assert [svc.word(rom, compiler.SVC_WIN_REQUEST_SITE + 2 * i) for i in range(2)] == [0x3940, displacement]
+    assert [svc.word(rom, compiler.SVC_WIN_HOLD_SITE + 2 * i) for i in range(2)] == [0x526C, displacement]
+    engine.update(anim for pair in (*compiler.SVC_WIN_POSES, compiler.SVC_TIME_OVER_LOSS) for anim in pair)
     for state, spec in compiler.build_universal_state_matrix().items():
         if spec.status is compiler.MappingStatus.VERIFIED:
             assert set(spec.svc_anim_ids) <= engine, f'${state:03X}'

@@ -18,18 +18,22 @@ import svc_solo_slice as svc
 
 
 # Standing Idle, ground movement, Neutral Crouch, the four jumps, ground and aerial normals,
-# tag choreography, KO/team entry, hit reactions, knockdowns, wake-up, safe-fall, dizzy and
-# guards and throw victims.
+# tag choreography, KO/team entry, the round win and the time-over loss or draw, hit reactions,
+# knockdowns, wake-up, safe-fall, dizzy and guards and throw victims.
 POSTURE_AND_TAG_STATES = (0, 1, 2, 4, 5, 6, *jump_motion.JUMP_STATES, 0x023, 0x024,
                           *compiler.GUARD_STATES, 0x038, 0x039, 0x03F,
-                          *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0DA, 0x0DB, 0x0DC, 0x0DD,
+                          *normal_attacks.ALL_NORMAL_STATES, 0x0C1, 0x0C2, 0x0C3, 0x0C4,
+                          0x0DA, 0x0DB, 0x0DC, 0x0DD,
                           *hit_reactions.ALL_HIT_REACTION_STATES,
                           *hit_reactions.ALL_KNOCKDOWN_AND_DIZZY_STATES,
                           *throw_victims.INSTALLED_STATES)
 
 
+WIN_STATE = 0x0C3
+
+
 def attack_sound_map(animation, move_sounds):
-    """Route a normal's SVC sound cues.
+    """Route a normal's (or a win pose's) SVC sound cues.
 
     The swing and the hit stay stock KOF 2003 (the attack profile's $7100/$7101 on the first
     step and the engine's impact); only move-specific donor effects survive, as Route F words.
@@ -47,7 +51,7 @@ def attack_sound_map(animation, move_sounds):
 
 
 def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=None,
-                      safe_fall_voice=None, move_sounds=None, voice):
+                      safe_fall_voice=None, move_sounds=None, win_sounds=None, voice):
     """Declare every Route F request the slot can make and, when voiced, its universal voices.
 
     attack_voices is the (light, heavy) pair the stock $7100/$7101 swing dispatcher plays after
@@ -55,11 +59,13 @@ def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=N
     hit_voices is the (light, heavy, hard) triple dispatched via $3102/$3103/$3104 on unblocked
     hits (rows 2, 3 and 4 of the $3100 tables, including the short damage grunt heard on DOWN).
     safe_fall_voice is the optional break-fall ($0D5/$056) Route F word (Dhalsim, Chun-Li; None for Guile).
+    win_sounds maps the SVC sound rows of the win animations to their Route F words (Basic Combat 02).
     """
     light, heavy = attack_voices if attack_voices is not None else (None, None)
     hit_light, hit_heavy, hit_hard = hit_voices if hit_voices is not None else (None, None, None)
     declared = [intro, ko, light, heavy, hit_light, hit_heavy, hit_hard, safe_fall_voice,
-                *sorted(set((move_sounds or {}).values()) - {None})]
+                *sorted(set((move_sounds or {}).values()) - {None}),
+                *sorted(set((win_sounds or {}).values()) - {None})]
     blob = b''.join(word.to_bytes(2, 'big') for word in declared if word is not None) + b'\xff\xff'
     meta = {'at': fixed + 0x2C04}
     voices = {}
@@ -79,13 +85,17 @@ def sound_declaration(fixed, *, intro, ko=None, attack_voices=None, hit_voices=N
 
 
 def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_step=None,
-                 ko_sound_word=None, safe_fall_voice=None, move_sounds=None, mugen_run=None, mugen_first_frame=None):
+                 ko_sound_word=None, safe_fall_voice=None, move_sounds=None, win_sounds=None,
+                 mugen_run=None, mugen_first_frame=None):
     """Compile installed states, entrance and optional Route F intro voice.
 
     ground holds the original KOF 2003 pushboxes, run, backstep, jump and normals reference.
 
     ko_sound_word is accepted for declaration parity (sound.bin) and reserved for the
     round-ending K.O. engine dispatch ($3106, ticket 02); $19E itself stays silent on DOWN.
+
+    win_sounds maps the SVC win animations' sound rows to Route F words; None is the unvoiced
+    control, where the win poses stay silent (Basic Combat 02).
     """
     del ko_sound_word
     matrix = compiler.build_universal_state_matrix(svc_table_id=getattr(fighter, 'table_id', None))
@@ -128,10 +138,16 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
             animation = fighter.animations[spec.svc_anim_ids[min(index, len(spec.svc_anim_ids) - 1)]]
             loop = spec.loop and action not in compiler.ONE_SHOT_ACTIONS
             attack = ground.normals.profiles[action] if state in normal_attacks.NORMALS else None
+            if attack is not None:
+                sound_map = attack_sound_map(animation, move_sounds)
+            elif state == WIN_STATE:
+                sound_map = attack_sound_map(animation, win_sounds)
+            else:
+                sound_map = {}
             command = compiler.ground_motion_command(fighter, action, ground.motion)
             script = compiler.compile_animation_to_step_script(
                 animation, fighter, action, loop=loop,
-                sound_map=attack_sound_map(animation, move_sounds) if attack is not None else {},
+                sound_map=sound_map,
                 sound_override=compiler.stock_movement_sound(action, ground.motion),
                 stop_motion=action in compiler.STATIONARY_ACTIONS or attack is not None,
                 step_commands={0: command} if command else None,
@@ -212,7 +228,7 @@ def round_palettes(program, table, saved=None):
 def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, intro_animation,
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
                   ground, ko_sound_word=None, attack_voices=None, hit_voices=None, safe_fall_voice=None,
-                  move_sounds=None, saved_palettes=None, mugen_run=None):
+                  move_sounds=None, win_sounds=None, saved_palettes=None, mugen_run=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
@@ -255,6 +271,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                                 ko_sound_word=ko_sound_word if voice else None,
                                 safe_fall_voice=safe_fall_voice if voice else None,
                                 move_sounds=move_sounds if voice else None,
+                                win_sounds=win_sounds if voice else None,
                                 mugen_run=mugen_run, mugen_first_frame=mugen_first_frame)
     rows = normal_attacks.slot_rows(program, table, ground.normals)
     if len(rows) != match.ROWS_SIZE:
@@ -268,9 +285,10 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     sound_blob, sound_meta = sound_declaration(fixed, intro=sound_word, ko=ko_sound_word,
                                                attack_voices=attack_voices, hit_voices=hit_voices,
                                                safe_fall_voice=safe_fall_voice,
-                                               move_sounds=move_sounds, voice=voice)
+                                               move_sounds=move_sounds, win_sounds=win_sounds, voice=voice)
     files = {
-        'state': (state, {'at': fixed}),
+        # The stock win handler picks one of this many poses from the slot's win table row.
+        'state': (state, {'at': fixed, 'win_poses': compiler.WIN_POSE_COUNT}),
         'routines_1': (callbacks, {'at': fixed + 0xC00}),
         'routines_2': (callbacks, {'at': fixed + 0x1C00}),
         'commands': (b'\xff' * 4, {'at': fixed + 0x2C00}),

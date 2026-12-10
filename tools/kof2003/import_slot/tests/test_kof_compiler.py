@@ -284,6 +284,34 @@ def test_universal_state_machine_matrix_coverage():
     assert 0x0D9 in matrix  # Dizzy loop
 
 
+def test_the_win_state_plays_the_svc_win_pairs_through_the_stock_handler():
+    """$0C3 (Basic Combat 02): the stock win handler picks $360 or $362 and then holds $361 or $363.
+
+    SVC requests $150 or $152 at $01B04E and holds $151 or $153 at $01B0C2; the pose choice stays
+    KOF 2003's (owner rule), so each SVC pair fills one stock pose index.
+    """
+    spec = C.UNIVERSAL_STATE_MATRIX[0x0C3]
+    assert spec.installable and spec.status is C.MappingStatus.VERIFIED
+    assert spec.canonical_handler == C.H_WIN_POSE == 0x04072C
+    assert spec.actions == [0x360, 0x361, 0x362, 0x363]
+    assert spec.svc_anim_ids == [0x150, 0x151, 0x152, 0x153]
+    assert '$01B04E' in spec.evidence and '$01B0C2' in spec.evidence
+    assert C.WIN_POSE_COUNT == len(C.SVC_WIN_POSES) == 2
+    assert set(spec.actions) <= C.STATIONARY_ACTIONS
+
+
+def test_the_time_over_loss_and_draw_state_plays_the_svc_loss_pose():
+    """$0C4 (Basic Combat 02, owner decision 2026-12-09): the time-over loser and both fighters of a
+    draw play $368 then hold $369; SVC requests $158 at $01B8A4 and holds $159."""
+    spec = C.UNIVERSAL_STATE_MATRIX[0x0C4]
+    assert spec.installable and spec.status is C.MappingStatus.VERIFIED
+    assert spec.canonical_handler == C.H_TIME_OVER_LOSS == 0x0408A6
+    assert spec.actions == [0x368, 0x369]
+    assert spec.svc_anim_ids == [0x158, 0x159]
+    assert '$01B8A4' in spec.evidence
+    assert set(spec.actions) <= C.STATIONARY_ACTIONS
+
+
 # -----------------------------------------------------------------------------
 # Integration Tests (Using Real SVC Chaos ROM)
 # -----------------------------------------------------------------------------
@@ -378,7 +406,7 @@ def test_compile_fighter_complete_with_specials():
     rom = E.load_svc_rom(SVC_ROM_PATH)
     guile = E.extract_fighter(rom, 19)
     compiled_g = C.compile_fighter(guile, pushbox_set=PUSHBOX_SET)
-    assert compiled_g.total_actions == 379
+    assert compiled_g.total_actions == 385  # 379 + win $360-$363 and time-over loss $368/$369 (Basic Combat 02)
     assert 0x00A0 in compiled_g.actions  # Sonic Boom A
     assert 0x00A1 in compiled_g.actions  # Sonic Boom C
     assert 0x00A7 in compiled_g.actions  # Somersault Kick B
@@ -386,7 +414,7 @@ def test_compile_fighter_complete_with_specials():
 
     hugo = E.extract_fighter(rom, 26)
     compiled_h = C.compile_fighter(hugo, pushbox_set=PUSHBOX_SET)
-    assert compiled_h.total_actions == 373
+    assert compiled_h.total_actions == 379  # 373 + $360-$363, $368/$369
     assert 0x00A0 in compiled_h.actions  # Giant Palm Bomber Light
     assert 0x00A2 in compiled_h.actions  # Monster Lariat Light
     assert 0x00A5 in compiled_h.actions  # Moonsault Leap

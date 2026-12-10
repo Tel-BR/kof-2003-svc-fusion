@@ -29,7 +29,7 @@ _PT-BR: Guile, Dhalsim e Chun-Li defendem em pé e agachados. Entram na guarda, 
 - [x] Guard rows `$029`–`$02E` are promoted to `VERIFIED` with the SVC address that requests them. Guard entry, hold, blockstun, pushback and release are measured, and eligibility follows KOF 2003 rules.
 - [x] The guarding KO matches ticket 09's contract and then reaches the same team flow as tickets 01 and 02.
 - [x] The block sound plays through Route F if the fighter has its own. Otherwise the stock sound plays, and the ticket records which.
-- [ ] Integrated re-verification: on the final candidate, every scenario of tickets 01–10 and the handoff's regression battery pass. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
+- [x] Integrated re-verification (accepted by the owner on 2026-12-10, see the closing note): on the final candidate, every scenario of tickets 01–10 and the handoff's regression battery pass. Two builds give 20 identical ROM hashes. The Rehearsal shortcut is repointed as `parallel-work.md` step 5 allows.
 - [x] Owner proof: in Rehearsal, guard entry, hold and release against verified attacks, and a KO while guarding.
 - [x] Owner approval of the guard delivery on the integrated candidate is recorded.
 - [x] Stage counts (T/E/R/I) are recorded in the Resolution.
@@ -41,7 +41,7 @@ _PT-BR:_
 - _[x] Linhas `$029`–`$02E` promovidas a `VERIFIED` com o endereço do SVC. Entrada, manutenção, atordoamento, empurrão e saída medidos; o que pode ser bloqueado segue as regras do KOF 2003._
 - _[x] O KO na defesa segue o contrato do ticket 09 e chega à mesma progressão de equipe dos tickets 01 e 02._
 - _[x] O som de bloqueio toca pela Rota F se o lutador tiver um próprio; senão toca o original, e o ticket registra qual._
-- _[ ] Reverificação integrada: no candidato final passam todos os cenários dos tickets 01–10 e a bateria do handoff, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
+- _[x] Reverificação integrada (aceita pelo dono em 10/12/2026, ver a nota de encerramento): no candidato final passam todos os cenários dos tickets 01–10 e a bateria do handoff, 20 hashes iguais em duas montagens, atalho do Ensaio reapontado conforme o protocolo._
 - _[x] Prova do dono: no Ensaio, entrada, manutenção e saída da guarda com golpes verificados e um KO durante a defesa._
 - _[x] Aceite do dono da entrega de guarda no candidato integrado registrado._
 - _[x] Contagens T/E/R/I na resolução._
@@ -98,3 +98,9 @@ _PT-BR:_
 - **Verificações integradas.** A bateria `trio_fault_replay` passou nos 792 casos no `cand-guard`, incluindo os casos de agarrões já versionados. A Postura Parada passou em 6/6 verificações de ciclos nativos e 16/16 casos de troca unilateral e simultânea. As três imagens de prova de intro e HUD foram conferidas. Os 15 testes nativos de Rota F para intro, KO, reações a golpes e quedas passaram. Os 69 casos direcionados finais do pytest passaram, incluindo o compilador legado de repertório completo.
 - **Suíte geral.** Sete falhas foram reproduzidas no commit de partida `4a98624`: um teste de hard link do Espaço Acrescentado, dois do Editor de Recorte e quatro do áudio legado de intro. O critério geral de reverificação fica em aberto por essas falhas e pelas provas próprias do ticket 02. A entrega da guarda foi encerrada com o aceite do dono no `cand-guard`.
 - **Prova do dono.** Em 09/12/2026, o dono aprovou o `cand-guard` no chat após a apresentação do Ensaio e da demonstração de KO defendendo. O dono pediu que a reação ausente ao Guard Crush sofrido entre no [ticket 13](13-received-grabs-from-every-kof-throw.md), junto do bug dos agarrões do Goro Daimon. O [ticket 02](02-last-fighter-ko-round-end-and-svc-win-pose.md) cobre a pose e a voz de vitória dos importados e a continuação da partida.
+
+### 2026-12-10 — Closing note / Nota de encerramento
+
+The owner declared tickets 10 and [02](02-last-fighter-ko-round-end-and-svc-win-pose.md) concluded after approving `cand-win` in Rehearsal. Ticket 02's resolution records what the integrated battery reached on that candidate before the owner stopped it (`trio_fault_replay` 464/792 PASS, `guard_replay` 48/48 and its stock controls, `idle_native_replay`). The repository suite fails the same 11 tests on `5913789` as on ticket 02's branch.
+
+_PT-BR: O dono deu os tickets 10 e [02](02-last-fighter-ko-round-end-and-svc-win-pose.md) por concluídos depois de aprovar o `cand-win` no Ensaio. A resolução do ticket 02 registra até onde a bateria integrada chegou nesse candidato antes de o dono interrompê-la (`trio_fault_replay` 464/792 PASS, `guard_replay` 48/48 e os controles originais, `idle_native_replay`). A suíte do repositório falha nos mesmos 11 testes em `5913789` e na branch do ticket 02._
