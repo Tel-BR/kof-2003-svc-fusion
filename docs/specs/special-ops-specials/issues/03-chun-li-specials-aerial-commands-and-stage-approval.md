@@ -35,6 +35,7 @@ _PT-BR: Quando o jogador faz um comando de especial da Chun-Li, ela executa o go
 - [ ] A Specials Stage Playbook with the canonical sections, including corrected facts and banned shortcuts found in tickets 01–03, and a stage skill with progressive disclosure and clickable `file://` links.
 - [ ] The central stage counts ledger records this stage's T/E/R/I per fighter and for shared work, summed from the tickets' Resolutions, sourced for the Shotos round.
 - [ ] The Special Operations trio map records the stage as complete and links the playbook, the skill and the ledger.
+- [ ] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Chun-Li has in SVC, measured in this ticket's capture, with KOF 2003's reader and priority and SVC drawings, timing, boxes, movement and sound, a scenario and a clip each, built as in ticket 01.
 - [ ] No game data or derived assets are committed outside `private/`.
 
 _PT-BR:_
@@ -50,6 +51,7 @@ _PT-BR:_
 - _[ ] Roteiro da etapa de especiais e skill da etapa (com links `file://` clicáveis)._
 - _[ ] Livro central de contagens com o T/E/R/I da etapa por lutador e compartilhado._
 - _[ ] Mapa do trio com a etapa concluída e links para roteiro, skill e livro._
+- _[ ] **Golpes de comando no chão**, acrescentados pelo dono em 10/12/2026: todos os que Chun-Li tem no SVC, feitos como no ticket 01, cada um com cenário e clipe._
 - _[ ] Nada dos jogos versionado fora de `private/`._
 
 ## Comments
@@ -65,3 +67,9 @@ _PT-BR: Medição antecipada no SVC: o Kikoken é meia-lua de trás para frente 
 Owner (2026-12-10): each imported projectile brings its own vanishing frames from SVC; the shared impact spark stays KOF 2003's. Kikoken has its own (MAME 0.289, `VERIFIED RUNTIME`): a purple burst with a ring of particles, about 15 frames, on a hit and on a clash. It looks much like King's burst in KOF 2003; that is only a fallback if importing SVC's fails, and needs the owner's word. The short range noted above is confirmed: Kikoken A from the starting distance thins into a trail and ends short of the opponent. Capture: `private/work/special-ops-specials/measure/vanish_chunli.py`.
 
 _PT-BR: O Kikoken tem o próprio sumiço (estouro roxo com anel, no acerto e no choque), a importar do SVC; o da King é só reserva, e depende do dono. Confirmado que o Kikoken fraco tem alcance curto: se desfaz antes de chegar ao adversário._
+
+### 2026-12-10 — Ground command attacks in scope (claude)
+
+Owner (2026-12-10): Chun-Li's ground command attacks belong to this ticket, besides the aerial ones. Inventory them in the same SVC capture.
+
+_PT-BR: Os golpes de comando no chão também são deste ticket; levantar na mesma captura._

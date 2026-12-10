@@ -30,6 +30,7 @@ _PT-BR: Quando o jogador faz um comando de especial do Dhalsim, ele executa o go
 - [ ] Yoga Fire (and any other projectile): spawn point and anchors match SVC frame by frame on both sides; speed and trajectory from SVC; clash, one at a time and the outcome when Dhalsim is hit follow stock KOF 2003.
 - [ ] Yoga Teleport: every SVC destination, vanish time and invulnerability window verified against SVC; the command goes through KOF 2003's reader; the new mechanism is called out in this ticket with its reason.
 - [ ] Damage by SVC's fraction; chip, gauge and properties as stock comparable specials; cancels only by ADR 0003; Route F cues one at a time; Dhalsim always returns to a controllable state, also with the CPU.
+- [ ] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Dhalsim has in SVC, measured in this ticket's capture, with KOF 2003's reader and priority and SVC drawings, timing, boxes, movement and sound, a scenario and a clip each, built as in ticket 01.
 - [ ] **Hand-off tier** green, two builds with 20 identical ROM hashes.
 - [ ] Owner proof: one clip sheet with every move, then the owner plays Dhalsim in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
 - [ ] Stage counts (T/E/R/I) recorded in the Resolution.
@@ -43,6 +44,7 @@ _PT-BR:_
 - _[ ] Yoga Fire com ponto de criação e âncoras do SVC quadro a quadro nos dois lados e interação pelas regras do KOF 2003._
 - _[ ] Yoga Teleport com destinos, sumiço e invencibilidade do SVC e comando pelo leitor do KOF 2003; mecanismo novo justificado aqui._
 - _[ ] Dano pela fração do SVC, raspão e barra como os originais, cancelamentos pela ADR 0003, sons pela Rota F, volta ao controle também com a CPU._
+- _[ ] **Golpes de comando no chão**, acrescentados pelo dono em 10/12/2026: todos os que Dhalsim tem no SVC, feitos como no ticket 01, cada um com cenário e clipe._
 - _[ ] Nível *entrega* verde, duas montagens com 20 hashes iguais._
 - _[ ] Prova do dono: folha de clipes e depois o Ensaio com o Dhalsim; atalho reapontado conforme o passo 5._
 - _[ ] Contagens T/E/R/I na resolução._
@@ -72,3 +74,9 @@ _PT-BR: O dono quer a base de projéteis reaproveitável (outros lutadores e, de
 Owner (2026-12-10): each imported projectile brings its own vanishing frames from SVC; the shared impact spark stays KOF 2003's. Yoga Fire has its own (MAME 0.289, `VERIFIED RUNTIME`): on a clash with the Sonic Boom a red ember stays and fades for about a dozen frames, and a remnant of it also follows the impact spark on a hit. On a hit SVC also tints the burned opponent; check what KOF 2003 does for a fire projectile. Capture: `private/work/special-ops-specials/measure/vanish_dhalsim.py`. The projectile script has no vanishing state yet: the state after "struck" deletes the object at once (`special_moves.projectile_action`).
 
 _PT-BR: Cada magia importada traz o próprio sumiço do SVC; a faísca de impacto continua a do KOF. O Yoga Fire tem o dele: uma brasa vermelha que se apaga, no choque e depois da faísca no acerto. A base ainda não tem estado de sumiço: hoje o objeto é apagado na hora._
+
+### 2026-12-10 — Ground command attacks in scope (claude)
+
+Owner (2026-12-10): Dhalsim's ground command attacks belong to this ticket, besides the aerial ones. Inventory them in the same SVC capture.
+
+_PT-BR: Os golpes de comando no chão também são deste ticket; levantar na mesma captura._

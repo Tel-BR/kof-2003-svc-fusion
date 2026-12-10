@@ -40,6 +40,7 @@ None (can start immediately).
 - [ ] Every special leaves Guile controllable when it ends, is blocked or is interrupted, on both sides and with the CPU, and aerial specials land correctly.
 - [x] **Sonic Boom checkpoint:** the owner approves the Sonic Boom side-by-side clip (lossless WebP, boxes drawn, aligned by telemetry, frame JSON beside it) before the remaining specials are built.
 - [ ] The remaining specials add declaration rows; any new mechanism is called out here with the reason.
+- [ ] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Guile has in SVC, measured in this ticket's capture, works on both sides with KOF 2003's reader and priority over the plain normal, SVC drawings, timing, boxes, movement and sound, `VERIFIED` matrix rows, a scenario and a clip each.
 - [ ] **Hand-off tier** green: this ticket's scenarios and matrix tests, one smoke scenario per earlier behavior per fighter on both sides, one Route F cue, two builds with 20 identical ROM hashes.
 - [ ] Owner proof: one clip sheet with every remaining special (one file per move, one run of the clip tool), then the owner plays Guile in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
 - [ ] ~~`docs/agents/parallel-work.md` describes the new hook modules under `program-rom`, in the same commit that adds them.~~ Moved by the owner (2026-12-10) to the first ticket that adds a hook module; this ticket adds none unless a move needs C.
@@ -59,6 +60,7 @@ _PT-BR:_
 - _[ ] O Guile volta ao controle ao fim, na defesa ou na interrupção, nos dois lados e com a CPU; especiais aéreos aterrissam direito._
 - _[x] **Marco do Sonic Boom:** o dono aprova o clipe lado a lado antes dos outros especiais._
 - _[ ] Os demais especiais entram como linhas da declaração; mecanismo novo é justificado aqui._
+- _[ ] **Golpes de comando no chão** (direção + botão), acrescentados pelo dono em 10/12/2026: todos os do Guile no SVC, nos dois lados, com leitura e prioridade do KOF 2003 e desenho, tempo, caixas, movimento e som do SVC, cada um com cenário e clipe._
 - _[ ] Nível *entrega* verde: cenários do ticket, fumaça de cada comportamento anterior por lutador nos dois lados, um som da Rota F, duas montagens com 20 hashes iguais._
 - _[ ] Prova do dono: folha de clipes única e depois o Ensaio com o Guile; atalho reapontado conforme o passo 5._
 - _[ ] ~~`parallel-work.md` descreve os módulos de gancho em `program-rom`, no mesmo commit.~~ O dono (10/12/2026) passou isso para o primeiro ticket que acrescentar um módulo de gancho._
@@ -229,3 +231,9 @@ All three show the same impact spark on a hit (so does Iori's wave): that one is
 **Next:** step 2, the rest of Guile.
 
 _PT-BR: **Sumiço das magias.** Regra do dono: o que é igual para todas vem do KOF 2003; o que é próprio de uma vem do SVC. No choque, o Sonic Boom some sem efeito, o Yoga Fire deixa uma brasa e o Kikoken estoura em roxo com anel; no acerto os três mostram a mesma faísca, e aí vale a do KOF (já está no ensaio). Como não são iguais, **cada magia traz o próprio sumiço do SVC**; o estouro da King não entra. O Sonic Boom não muda. **Dano:** converter todos os golpes importados para a escala do KOF 2003, no ticket 04; o passo 2 deste ticket segue com a fração do SVC. **Próximo:** o resto do Guile._
+
+## Ground command attacks added to step 2, 2026-12-10 (claude)
+
+Neither Basic Combat nor this stage listed the ground command attacks; the owner noticed and put them **with each fighter** (Guile here, Dhalsim in ticket 02, Chun-Li in ticket 03). Leads for Guile, to be confirmed by measurement, from the [Guile SVC research](../../first-svc-character-import/research-guile-svc.md): Knee Bazooka (back or forward + B), Rolling Sobat (back or forward + D), Slide Kick (down-forward + B), Spin Back Knuckle (forward + C). The private measurement record lists five command-normal entries in SVC's evaluator (`$050502`, `$05055C`, `$0505B6`, `$050610`, `$050670`), so match each entry to a move.
+
+_PT-BR: Os golpes de comando no chão não estavam em nenhuma etapa; o dono decidiu que entram junto de cada lutador. Pistas do Guile, a confirmar: Knee Bazooka, Rolling Sobat, Slide Kick e Spin Back Knuckle. O registro de medição mostra cinco entradas no SVC; casar cada uma com um golpe._

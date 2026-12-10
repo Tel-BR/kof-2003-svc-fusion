@@ -78,7 +78,7 @@ The rule of the earlier stages holds: **KOF 2003 decides input reading, rules, i
 ### Inventory
 
 - Each delivery that opens a fighter starts by measuring that fighter's special inventory in SVC's data and in MAME 0.289 on both sides: command, strengths, state sequence, animations with the SVC addresses that request them, boxes, spawned objects, spawn point, speed and trajectory, sound cues, and the cancel permissions of ADR 0003. Facts carry the `VERIFIED RUNTIME` / `VERIFIED STATIC` / `HYPOTHESIS` labels of the playbook.
-- The inventory decides scope: every special, aerial ones included. Supers, the Exceed and Guile's charge-super input are recorded only if the same capture already shows them; they are not built here. Guile's charge supers stay undescribed until measured or described by the owner ([guile-adelheid ticket 35](../../wayfinder/guile-adelheid-slot/tickets/35-guile-charge-rule.md)).
+- The inventory decides scope: every special, aerial ones included. Supers, the Exceed and Guile's charge-super input are recorded only if the same capture already shows them; they are not built here. Guile's charge supers stay undescribed until measured or described by the owner ([guile-adelheid ticket 35](../../wayfinder/guile-adelheid-slot/tickets/35-guile-charge-rule.md)). **Amended by the owner, 2026-12-10:** each fighter's ground command attacks (direction + button) are in scope too, delivered with that fighter.
 - The legacy Guile material (the archived prototype hooks, the template-era moveset module and the compiler's old Guile special table that maps the Sonic Boom to Ash child objects) is not a source. Any value in it is re-derived from the measurement or dropped.
 
 ### Commands
