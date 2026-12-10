@@ -29,7 +29,7 @@ None (can start immediately).
 
 ## Acceptance criteria
 
-- [ ] **Baseline first.** The full battery runs once on `cand-win` before any Sonic Boom work (every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, the rest of `trio_fault_replay`, full suite). Failures are fixed or recorded in this ticket. That run is the stage's baseline.
+- [x] **Baseline first.** The full battery runs once on `cand-win` before any Sonic Boom work (every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, the rest of `trio_fault_replay`, full suite). Failures are fixed or recorded in this ticket. That run is the stage's baseline.
 - [ ] **One measurement pass.** A single MAME 0.289 capture of Guile, both sides, records his whole special inventory (command, strengths, state sequence, animations with their requesting SVC addresses, boxes, spawned objects, spawn point, speed, trajectory, sound cues, ADR 0003 cancel permissions) into one private record, with `VERIFIED RUNTIME` / `VERIFIED STATIC` / `HYPOTHESIS` labels. Supers, the Exceed and the charge-super input are noted only if the same capture shows them. Each difference from ticket 28 or the Guile research is explained.
 - [ ] **Red first:** the new specials runner (beside `guard_replay` and `last_fighter_replay`, sharing their session and input-script tools) has one scenario per special, strength and side, generated from the Fighter Declaration rows, plus stock clash controls with Kyo. They fail on `cand-win`.
 - [ ] Commands: KOF 2003's reader accepts each special with stock input windows, special-over-normal priority and Ash's charge rule (kept or lost as for a stock charge fighter). `COMMAND_GUARD` still blocks Ash's directories; Quick Shift and template supers stay unreachable. Any parameter taken from a stock fighter is named and read from the supplied program at build time (ADR 0005).
@@ -48,7 +48,7 @@ None (can start immediately).
 
 _PT-BR:_
 
-- _[ ] **Linha de base primeiro.** A bateria completa roda uma vez no `cand-win` antes de qualquer trabalho no Sonic Boom; falhas são corrigidas ou registradas aqui._
+- _[x] **Linha de base primeiro.** A bateria completa roda uma vez no `cand-win` antes de qualquer trabalho no Sonic Boom; falhas são corrigidas ou registradas aqui._
 - _[ ] **Uma passada de medição.** Uma captura do Guile no MAME 0.289, nos dois lados, registra todo o inventário de especiais num registro privado, com os rótulos de verificação. Supers, Exceed e comando dos supers de carga só se a mesma captura mostrar. Cada diferença em relação ao ticket 28 ou à pesquisa do Guile é explicada._
 - _[ ] **Vermelho primeiro:** o executor de especiais tem um cenário por especial, força e lado, gerado das linhas da declaração, mais os controles de choque com o Kyo; falham no `cand-win`._
 - _[ ] Comandos pelo leitor do KOF 2003 (janelas, prioridade, carga do Ash); `COMMAND_GUARD` continua bloqueando as listas do Ash; parâmetros de originais lidos do programa na montagem (ADR 0005)._
@@ -64,3 +64,60 @@ _PT-BR:_
 - _[ ] `parallel-work.md` descreve os módulos de gancho em `program-rom`, no mesmo commit._
 - _[ ] Contagens T/E/R/I na resolução, separando o marco e o resto do Guile._
 - _[ ] Nada dos jogos versionado fora de `private/`; nenhum código das tentativas fracassadas do Guile reaproveitado._
+
+## Comments
+
+### 2026-12-10 — Baseline on `cand-win` (claude)
+
+Full battery once on `cand-win` (`private/work/basic-combat-win/cand-win`), tools from this ticket's worktree (commit `66a2efc`), logs in `private/work/special-ops-specials/baseline/`:
+
+| Part | Result |
+| --- | --- |
+| `match.trio_fault_replay` (`--guile-mugen-run --chunli-mugen-run`) | 792/792 PASS |
+| `match.guard_replay` / `--stock` | 48/48 and 16/16 PASS |
+| `match.last_fighter_replay` | 42/42 PASS |
+| `match.idle_native_replay` / `match.idle_proof` | 6/6 and 16/16 |
+| `match.intro_proof --order-frame 4280` | 3/3; the three PNGs inspected (poses, HUD plates, Order Select) |
+| Route F runtime (`trio`, `hits`, `normals`) against `cand-win/control` | 21/21 PASS |
+| `pytest tools/kof2003 tools/roadmap` | 1,017 passed, 47 skipped, **11 failed, 1 error** |
+
+The 11 failures match the count the Basic Combat closure recorded (11) and fall in the areas it named (Added Space hard link and private-path checks, Crop Adjuster, legacy intro-audio tests in `test_guile_round`/`test_dhalsim_round`, `test_idle_clips`, `test_ym_trace_hook`); [Basic Combat ticket 13](../../special-ops-basic-combat/issues/13-received-grabs-from-every-kof-throw.md) tracks them. The one error is a Crop Adjuster GUI test (`test_a_click_on_a_tab_opens_the_same_task_as_select_tab`). None is in code this stage touches; they are recorded, not fixed. This run is the stage's baseline.
+
+### 2026-12-10 — Measurement pass (MAME 0.289), first part (claude)
+
+One scripted MAME 0.289 run, a Guile-vs-Guile mirror match so both sides are in the same capture; record and tools in `private/work/special-ops-specials/measure/` (`guile-specials-record.md`, `runs/capture`). Addresses, counts and lengths only:
+
+- **Inventory (VERIFIED STATIC).** Guile's command evaluators (ticket 28) select two specials, both standing and crouching: Sonic Boom `$04FA20` (A/C) and Somersault Kick `$04FD96` (B/D). **The air evaluator `$021A26` never matches: Guile has no aerial special in SVC.** This corrects ticket 28, which listed `$021A26` as "air specials". Supers `$0500EE`, `$04FF34`, `$0503E4` and the Exceed `$04FB2A` were only seen in the program, not run; nothing about the charge-super input.
+- **Sonic Boom (VERIFIED RUNTIME, both sides, both strengths).** A: animation `$090`, 31 frames; C: `$091`, 36 frames; requested at `$04FA8E`. The projectile (object `$0313CC`, animation `$092`/`$093`) is first drawn on state frame 11, 50 px in front of the thrower and 65 px up, and moves in a straight line at 3.0 (A) or 7.0 (C) px per frame (the action's `$30000`/`$70000`). Hit 13–14 of 224 life, chip 1, thrower gauge +512. Sound requests: 2511 at frame 0, 2544 at frame 11, hit 106, block 130. Ticket 28 and the Guile research had no spawn point or speed; nothing contradicts them.
+- **Somersault Kick (VERIFIED RUNTIME, whiffed).** B: `$0B0`→`$0B2`→`$0B4`→`$0B6`, 49 frames, +25 px, apex 59 px; D: `$0B1`…`$0B7`, 54 frames, +48 px, apex 85 px; first animation requested at `$04FE4C`; an effect child (`$0316B6`, `$0B8`/`$0B9`) rides the rise. Sounds 2512 and 2545 at frame 0, landing 172. Hit damage not measured yet (the kicks whiffed).
+- **Cancels (ADR 0003).** VERIFIED RUNTIME: crouching A cancels into Sonic Boom on hit. The other normals are still open (the attempts produced command normals or lost the charge): HYPOTHESIS until the second part of the pass.
+
+### 2026-12-10 — Red specials scenarios (claude)
+
+`tools/kof2003/match/specials_replay.py` generates one native scenario per special, strength and side from the Fighter Declaration rows (`guile_round.SPECIALS`, row type in `import_slot/specials.py`). It enters each move with KOF 2003's reader (48 frames of charge, then the release and the button) against a standing stock Kyo and checks the state entered, the projectile in the thrower's projectile list (spawn frame, placement, speed), the life lost as SVC's fraction, and the return to Standing Idle. On `cand-win`: **Guile 0/8 (red as expected: the buttons give normals, `COMMAND_GUARD` blocks every special)**. `--stock` replays the same motions with stock Ash (Ventose/Nivose): **8/8 PASS**, which also verifies the projectile lists at `$107D2C` (P1) and `$107D4C` (P2). Logs in `private/work/special-ops-specials/red/`. The clash control with Kyo is not written yet (see the question below: it depends on which object Guile's projectile is).
+
+### 2026-12-10 — Owner decision needed: how Guile's special states and projectile run (claude)
+
+Reading the KOF 2003 program to plan the Sonic Boom showed a fact the spec did not have (VERIFIED STATIC, with the stock Ash control above as runtime evidence):
+
+- Stock KOF 2003 specials are **data, not per-fighter code**. Each special state is a three-instruction stub that names a "kind" and a variant and calls `$02A5B2`, which finds the fighter's own **special-move script** through the per-ID table `$07DC28`; a shared interpreter runs it (`$02A600` for moves, `$02B07E` for projectiles, `$02B1D2` for another kind).
+- A script command (`$02A820`) spawns the projectile: it allocates a stock projectile object (`$02A0A2`), puts it in the thrower's projectile list and runs it with the same interpreter on its own script (its action, movement and hit). Stock Ash's Ventose works exactly like this: on state frame 11, placed 50 px in front.
+- Command records are 12-byte rows; Ash's charge commands are patterns `$2B` (back held 40 frames, then forward) and `$19` (down held 40 frames, then up) in `$0790AE`. Guile's records can reuse those pattern numbers, read from Ash's list at build time (ADR 0005).
+
+This bears on the spec's "Native Dispatch Hooks" and on [ADR 0004](../../../adr/0004-hybrid-rom-data-and-native-c-hooks.md), which assigns special-move state machines and projectile spawning to C hooks. Options:
+
+1. **As specified (C hooks).** The Sonic Boom state and its projectile run in a shared C module and a Guile module, calling the stock helpers. Follows ADR 0004 and the spec literally. Cost: the hooks redo in C what the stock interpreter already does (state steps, spawn, the projectile's per-frame rules), so clash, one-at-a-time and cancellation must be re-checked against stock behaviour; more code to keep right for 26 fighters; `--verify` skips the hooked addresses.
+2. **KOF 2003's own special scripts (data), hooks only when a move needs them.** Guile's Sonic Boom and Somersault Kick become script rows in the same format stock fighters use, generated from the declaration; the projectile is a stock projectile object run by the stock interpreter, so KOF's rules apply unchanged. Cost: amend ADR 0004 and this spec (the hook infrastructure, the `--verify` registry and the `parallel-work.md` note move to the first move that needs C, likely Dhalsim's Yoga Teleport in ticket 02); a small 68000 redirect so slot `$30` finds its own script table (like the other 64-row per-ID tables); a compiler for the script format, which still has to be fully read.
+3. **Mixed.** Scripts for the state and the projectile now, C hooks only for SVC behaviour the scripts cannot express, decided move by move and called out in the ticket.
+
+**Recommendation: option 2** (in practice it becomes 3 when a move needs C). It is the shortest way to "KOF 2003 decides the rules" because the rules are the stock interpreter's own; it keeps C out of moves that do not need it; and Guile's two moves are both expressible as stock Ash's equivalents show. The Sonic Boom work waits for this answer.
+
+_PT-BR:_
+
+_**Linha de base (10/12/2026).** Bateria completa uma vez no `cand-win`: `trio_fault_replay` 792/792, `guard_replay` 48/48 e controles 16/16, `last_fighter_replay` 42/42, `idle_native_replay` 6/6, `idle_proof` 16/16, `intro_proof` 3/3 (PNGs conferidos), Rota F 21/21. A suíte tem 1.017 aprovados e 11 falhas, o mesmo número registrado no fechamento do Combate Básico e nas mesmas áreas (acompanhadas no ticket 13), mais 1 erro num teste de interface do Crop Adjuster; nenhum no código desta etapa. Logs em `private/work/special-ops-specials/baseline/`._
+
+_**Medição, primeira parte.** Uma passada no MAME 0.289, Guile contra Guile, os dois lados na mesma captura. O Guile tem dois especiais no SVC, em pé e agachado: Sonic Boom (`$04FA20`) e Somersault Kick (`$04FD96`); **o avaliador aéreo nunca aceita nada, então ele não tem especial aéreo** (corrige o ticket 28). Sonic Boom: A 31 quadros, C 36; o projétil aparece no quadro 11, 50 px à frente e 65 px acima, e anda em linha reta a 3 (A) ou 7 (C) px por quadro; acerto 13–14 de 224, raspão 1, barra +512; sons 2511, 2544, acerto 106, defesa 130. Somersault: B 49 quadros, D 54, com subida e efeito medidos; dano ainda não medido. Cancelamento: A agachado cancela no Sonic Boom; os outros normais ficam como hipótese. Supers e Exceed só vistos no programa._
+
+_**Cenários vermelhos.** O `specials_replay.py` gera um cenário por especial, força e lado a partir das linhas da declaração (`guile_round.SPECIALS`). No `cand-win`: Guile 0/8 (vermelho, como esperado); controle com o Ash original 8/8, o que também confirma as listas de projéteis `$107D2C`/`$107D4C`. O controle de choque com o Kyo ainda não foi escrito: depende da decisão abaixo._
+
+_**Decisão do dono: como rodam os estados especiais e o projétil.** Os especiais originais do KOF 2003 são dados, não código por lutador: cada estado chama um script do próprio lutador (tabela por ID `$07DC28`) que um interpretador comum executa, e um comando do script cria o projétil como objeto original, rodado pelo mesmo interpretador (o Ventose do Ash funciona assim). Opções: (1) **como está na spec**, ganchos em C para o estado e o projétil, seguindo a ADR 0004, refazendo em C o que o interpretador já faz; (2) **scripts do próprio KOF 2003**, com ganchos só quando um golpe precisar, o que exige emendar a ADR 0004 e a spec (a infraestrutura de ganchos passa para o primeiro golpe que precisar, provavelmente o Yoga Teleport do Dhalsim), um pequeno desvio em 68000 para a vaga `$30` achar sua tabela de scripts e um compilador do formato; (3) **misto**, decidido golpe a golpe. **Recomendação: opção 2**, porque as regras do KOF passam a vir do próprio interpretador original e o C só entra onde for necessário. O trabalho do Sonic Boom espera essa resposta._
