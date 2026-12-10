@@ -262,5 +262,77 @@
     "length": 4096,
     "sha256": "ef91a0911610f6f470de2ba629ce0fc7720bcdc4339b61f92e3f5988aed584e9",
     "descriptor_address": 23430
+  },
+  {
+    "sample_id": 25,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "win-1",
+    "category": "voice",
+    "offset": 5913344,
+    "length": 6912,
+    "sha256": "8d68786dc8083b3dabb5e646ce2a26041df726e58ff7529293ee2b0c47daab63",
+    "descriptor_address": 23514,
+    "svc_row": 2508
+  },
+  {
+    "sample_id": 26,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "win-2",
+    "category": "voice",
+    "offset": 3827456,
+    "length": 11776,
+    "sha256": "a96205f5ed7d4ef3a97223f69a6be254da80bc0f0b6d70babcd34818335b16d8",
+    "descriptor_address": 23508,
+    "svc_row": 2507
+  },
+  {
+    "sample_id": 27,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "win",
+    "category": "voice",
+    "offset": 1096192,
+    "length": 19712,
+    "sha256": "4602e83ef988076d8716d25a6ccd228b3336c39bfdd03ca547e27b98295f6e07",
+    "descriptor_address": 23664,
+    "svc_row": 2585
+  },
+  {
+    "sample_id": 28,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "win-1",
+    "category": "voice",
+    "offset": 6422784,
+    "length": 4864,
+    "sha256": "d022c596c5895766de79963baf92a6f095e32057c2967a01795d5e3e5ca34387",
+    "descriptor_address": 23364,
+    "svc_row": 2432
+  },
+  {
+    "sample_id": 29,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "win-2",
+    "category": "voice",
+    "offset": 14160896,
+    "length": 4096,
+    "sha256": "bd0f97e5edf9d1cfded3cc1399d6ee7e78b1450cc38eae1d03b85508227d75e9",
+    "descriptor_address": 26904,
+    "svc_row": 2457
+  },
+  {
+    "sample_id": 30,
+    "slot": 50,
+    "fighter": "Chun-Li",
+    "role": "win-2-end",
+    "category": "voice",
+    "offset": 13820672,
+    "length": 8448,
+    "sha256": "0a9b56261e2c03da3931d80a3b92d28ca39efb0265ef1950e09d93a22963ca41",
+    "descriptor_address": 26910,
+    "svc_row": 2458
   }
 ]

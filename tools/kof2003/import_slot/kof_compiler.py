@@ -172,6 +172,14 @@ H_KO_FALL         = 0x03DBF4  # State $0DA (KO fall reaction-script runner -> $0
 H_KO_LIE_FACEDOWN = 0x03DC06  # State $0DB (KO lie-down face-down -> $03FFBC)
 H_KO_LIE_FACEUP   = 0x03DC1E  # State $0DC (KO lie-down face-up -> $03FFBC)
 H_KO_LIE_ALT      = 0x03DC36  # State $0DD (KO lie-down alternate -> $03FFBC)
+# State $0C3 (round win, 37/37 stock): idles 32 frames, waits for the round end, picks a pose index
+# from the fighter's row of the win table ($A5DB6, relocated to $052C00; RNG $0104D8 or held button
+# via $A5DA6), plays $360/$362/$364/$366 from $A5BF6 until it ends, flags the round task ($0286E8)
+# and holds the next action ($361/$363/...).
+H_WIN_POSE        = 0x04072C
+# State $0C4 (37/37 stock): the time-over loser, and both fighters of a draw game. Same flow as $0C3
+# with 20 idle frames; it always plays the first entry of $A5C5C, $368, then holds $369.
+H_TIME_OVER_LOSS  = 0x0408A6
 # Uniform KOF 2003 reaction-script handler block ($0E0..$14B step by $12 from $03DC4E -> $03F59A).
 H_HIT_BASE        = 0x03DC4E
 H_HIT_STRIDE      = 0x12
@@ -405,6 +413,14 @@ ACT_WIN_POSE_3         = ACT_TEAMMATE_STANDBY
 ACT_WIN_POSE_4         = ACT_TEAMMATE_JUMP_OUT
 ACT_TAG_KO_NEXT_ENTRY  = 0x384
 ACT_TAG_KO_NEXT_LAND   = 0x385
+# Round win ($0C3, Basic Combat 02): stock pose index n plays $360 + 2n, then holds $361 + 2n.
+ACT_WIN_1              = 0x360
+ACT_WIN_1_HOLD         = 0x361
+ACT_WIN_2              = 0x362
+ACT_WIN_2_HOLD         = 0x363
+# Time-over loss and draw ($0C4, Basic Combat 02).
+ACT_TIME_OVER_LOSS      = 0x368
+ACT_TIME_OVER_LOSS_HOLD = 0x369
 ACT_PUSHBOX_SET        = 0x3FF
 
 # -----------------------------------------------------------------------------
@@ -497,6 +513,8 @@ SVC_ENGINE_ANIMATION_SITES: Dict[int, int] = {
     # Safe fall / break-fall ($45 via $02DE18) and standing dizzy loop ($47 via $0301B0/$030226; Basic Combat 08).
     0x45: 0x02DE64,
     0x47: 0x0301E2,
+    # Time-over loss and draw (Basic Combat 02); the win poses are requested from d0 ($01B04E).
+    0x158: 0x01B8A4,
 }
 # (Table, entry that loads it into +$C2, phase request sites, first animation).
 SVC_GROUND_MOTION_TABLES = (
@@ -673,6 +691,19 @@ SVC_GUARD_ANIMATIONS = frozenset(SVC_ENGINE_GUARD_SITES)
 GUARD_STATES = tuple(range(0x029, 0x02F))
 SVC_GUARD_KO_ANIMATION = 0x111
 SVC_GUARD_KO_SITE = 0x02BC42
+# SVC's round win (Basic Combat 02): $01B012 picks $150 (button B held), $152 (C held) or, with
+# neither, bit 1 of a frame counter; $01B04E requests it and $01B0C2 adds one for the hold when it
+# ends. Every trio fighter has both pairs. The pose choice stays KOF 2003's: pair n is pose index n.
+SVC_WIN_POSES = ((0x150, 0x151), (0x152, 0x153))
+SVC_WIN_SELECT_SITE = 0x01B012
+SVC_WIN_REQUEST_SITE = 0x01B04E
+SVC_WIN_HOLD_SITE = 0x01B0C2
+WIN_POSE_COUNT = len(SVC_WIN_POSES)
+# SVC's time-over loser and both fighters of a draw play $158 (requested at $01B8A4) and hold $159
+# (the same $01B0C2), measured live in MAME 0.289 for Guile, Dhalsim and Chun-Li. A time-over winner
+# goes through the win picker above.
+SVC_TIME_OVER_LOSS = (0x158, 0x159)
+SVC_TIME_OVER_LOSS_SITE = SVC_ENGINE_ANIMATION_SITES[0x158]
 
 # Evidence for the installed rows. Every other row's svc_anim_ids is an unverified
 # placeholder until its own Import Stage measures it against SVC.
@@ -714,6 +745,12 @@ _EVIDENCE_WAKEUP = ('SVC shared knockdown table word 5 ($02D556, $02C9B2, $02C6B
                     '$048 face-up and $049 face-down wake-up (Basic Combat ticket 08)')
 _EVIDENCE_SAFE_FALL = ('SVC break-fall $045 requested at $02DE64 inside $02DE18, measured live in MAME 0.289 '
                        'for the trio (tickets 04 and 08); KOF 2003 $0D5 ($03DB30) backward slide')
+_EVIDENCE_WIN = ('SVC win picker $01B012 requests $150/$152 at $01B04E and holds $151/$153 at $01B0C2; '
+                 'the trio won by time with $152 -> $153 live in MAME 0.289; KOF 2003 $0C3 ($04072C) picks '
+                 'the stock pose index and plays $360/$362 then $361/$363 (Basic Combat 02)')
+_EVIDENCE_TIME_OVER_LOSS = ('SVC time-over loser and draw request $158 at $01B8A4 and hold $159 at $01B0C2, '
+                            'measured live in MAME 0.289 for the trio; KOF 2003 $0C4 ($0408A6) plays $368 then '
+                            '$369 for the time-over loser and both fighters of a draw (Basic Combat 02)')
 _EVIDENCE_DIZZY = ('SVC standing dizzy loop $047 requested at $0301E2/$030258; KOF 2003 $0D8 ($03DBAE) -> '
                    '$0D9 ($03DBC6, $058 with stock $C08B) -> $000 (Basic Combat ticket 08)')
 
@@ -904,6 +941,10 @@ def build_universal_state_matrix(*, legacy_jumps: bool = False, legacy_guard: bo
         **approved)
     add(0x0C2, 'Standby Team Partner Jump Out', H_TEAMMATE_JUMP_OUT, [ACT_TEAMMATE_JUMP_OUT], [0x0C, 0x45],
         **approved)
+    add(0x0C3, 'Round Win Pose', H_WIN_POSE, [ACT_WIN_1, ACT_WIN_1_HOLD, ACT_WIN_2, ACT_WIN_2_HOLD],
+        [anim for pair in SVC_WIN_POSES for anim in pair], evidence=_EVIDENCE_WIN, **verified)
+    add(0x0C4, 'Time Over Loss / Draw', H_TIME_OVER_LOSS, [ACT_TIME_OVER_LOSS, ACT_TIME_OVER_LOSS_HOLD],
+        list(SVC_TIME_OVER_LOSS), evidence=_EVIDENCE_TIME_OVER_LOSS, **verified)
     add(0x0D4, 'Guard Break / Guard Crush', H_GUARD_BREAK, [ACT_GUARD_BREAK_HIT], [0x2C, 0x35])
     add(0x0D5, 'Safe Fall Recovery / Tech Roll', H_SAFE_FALL_ROLL, [ACT_TECH_ROLL], [0x45],
         evidence=_EVIDENCE_SAFE_FALL, **verified)
@@ -1270,6 +1311,8 @@ STATIONARY_ACTIONS = frozenset({
     ACT_IDLE, ACT_STAND_TO_CROUCH, ACT_CROUCH_TO_STAND, ACT_CROUCH_IDLE,
     ACT_STAND_TURN, ACT_CROUCH_TURN, ACT_TAG_IN_LAND, ACT_TAG_KO_NEXT_LAND,
     ACT_KO_LIE_FACEUP, ACT_KO_LIE_FACEDOWN, ACT_KO_LIE_ALT,
+    # Stock win poses start by zeroing velocity too (their first step's command).
+    ACT_WIN_1, ACT_WIN_1_HOLD, ACT_WIN_2, ACT_WIN_2_HOLD, ACT_TIME_OVER_LOSS, ACT_TIME_OVER_LOSS_HOLD,
 })
 
 

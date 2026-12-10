@@ -130,3 +130,13 @@ def test_the_trio_manifest_names_each_slots_attack_voices_and_move_effects():
     assert prepare_route_f.trio_sfx_word(0x31, "stretch") == 0xE00D
     with pytest.raises(ValueError, match="expected one Route F stretch sfx"):
         prepare_route_f.trio_sfx_word(0x30, "stretch")
+
+
+def test_the_trio_manifest_routes_each_svc_win_sound_row():
+    """Basic Combat 02: every sound row of the trio's SVC win animations has one Route F sample."""
+    sys.path.insert(0, str(CLI.parent))
+    import prepare_route_f
+
+    assert prepare_route_f.trio_win_sounds(0x30) == {0x9CC: 0xE019, 0x9CB: 0xE01A}
+    assert prepare_route_f.trio_win_sounds(0x31) == {0xA19: 0xE01B}
+    assert prepare_route_f.trio_win_sounds(0x32) == {0x980: 0xE01C, 0x999: 0xE01D, 0x99A: 0xE01E}

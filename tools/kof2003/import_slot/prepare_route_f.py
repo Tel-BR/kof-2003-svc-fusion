@@ -16,6 +16,8 @@ ENTRY = struct.Struct("<HBBB3xIII")
 CATEGORIES = {"voice": 0, "sfx": 1}
 REQUIRED = {"sample_id", "slot", "fighter", "role", "category", "offset", "length",
             "sha256", "descriptor_address"}
+# gain_trim_db adjusts the mix; svc_row names the donor sound row a win pose plays (trio_win_sounds).
+OPTIONAL = {"gain_trim_db", "svc_row"}
 PAGE_SIZE = 256
 # The donor's second V ROM sits right after the first one in the YM2610 ADPCM-A space.
 V1_SIZE = 0x800000
@@ -70,6 +72,23 @@ def trio_safe_fall_voice(slot):
     return trio_word(slot, 'safe-fall', 'voice', optional=True)
 
 
+def trio_win_sounds(slot):
+    """The slot's win-pose sounds, keyed by the SVC sound row its win animations play (Basic Combat 02).
+
+    Each win entry of the manifest names its donor row (`svc_row`); a row appears once per slot.
+    """
+    entries = json.loads(TRIO_VOICE_MANIFEST.read_text(encoding='utf-8'))
+    sounds = {}
+    for entry in entries:
+        if entry['slot'] != slot or not entry['role'].startswith('win'):
+            continue
+        row = entry.get('svc_row')
+        if not isinstance(row, int) or row in sounds:
+            raise ValueError(f"win sample {entry['sample_id']} needs its own svc_row")
+        sounds[row] = 0xE000 | entry['sample_id']
+    return sounds
+
+
 def private_path(path):
     resolved = path.resolve(strict=True)
     if not resolved.is_relative_to(PRIVATE.resolve()) or resolved == PRIVATE.resolve():
@@ -105,7 +124,7 @@ def gain_q15(level, trim):
 
 
 def verified_sample(entry, v1, m1):
-    if not isinstance(entry, dict) or REQUIRED - entry.keys() or entry.keys() - REQUIRED - {"gain_trim_db"}:
+    if not isinstance(entry, dict) or REQUIRED - entry.keys() or entry.keys() - REQUIRED - OPTIONAL:
         raise ValueError("manifest entry fields must match the Route F metadata contract")
     sample_id = integer(entry, "sample_id", 1, 4094)
     slot = integer(entry, "slot", 0, 255)

@@ -807,3 +807,38 @@ def test_slot_refuses_a_non_boolean_silence_setting(work):
     assert result.returncode != 0
     assert 'sound.silent must be a boolean' in result.stderr
     assert not output.exists()
+
+
+def _declare_win_poses(declaration, count):
+    content = json.loads(declaration.read_text(encoding='utf-8'))
+    content['resources']['state']['win_poses'] = count
+    declaration.write_text(json.dumps(content), encoding='utf-8')
+
+
+def test_a_declared_win_pose_count_fills_the_slots_row_of_the_win_table(work, trio):
+    """$0C3 picks its pose from the 4-byte row of the relocated $A5DB6 (Basic Combat 02).
+
+    A row of terminators leaves the stock picker with an empty pool (a division by zero), so a slot
+    that installs $0C3 declares how many win poses it has and gets $D0, $D1... in its row.
+    """
+    program, declarations = trio
+    _declare_win_poses(declarations[1], 2)
+    result, _, output = run(program, work, declarations)
+    assert result.returncode == 0, result.stderr
+    out = (output / 'program.bin').read_bytes()
+    (win_original, win_table, _), (_, rival_table, _) = match.wire_slot_lookups.INTRO_TABLES
+    assert win_original == match.WIN_POSE_TABLE
+    assert out[win_table + 4 * 0x31:win_table + 4 * 0x32] == bytes.fromhex('d0d1ffff')
+    for slot in (0x30, 0x32):
+        assert out[win_table + 4 * slot:win_table + 4 * slot + 4] == b'\xff' * 4
+    for slot in TRIO:
+        assert out[rival_table + 4 * slot:rival_table + 4 * slot + 4] == b'\xff' * 4
+
+
+@pytest.mark.parametrize('count', [0, 5, '2'])
+def test_the_win_pose_count_must_fit_the_four_stock_pose_indices(work, trio, count):
+    program, declarations = trio
+    _declare_win_poses(declarations[0], count)
+    result, _, _ = run(program, work, declarations)
+    assert result.returncode != 0
+    assert 'win_poses' in result.stderr
