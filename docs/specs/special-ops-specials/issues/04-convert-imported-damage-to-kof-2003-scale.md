@@ -42,3 +42,11 @@ Starting factors, estimates from three fighters: **1.4 for normals, 1.7 for proj
 - [ ] No game data or derived assets are committed outside `private/`.
 
 _PT-BR: **Converter o dano importado para a escala do KOF 2003** (decisão do dono, 10/12/2026). O SVC decide a proporção entre os golpes; o KOF 2003 decide a escala. Hoje os importados batem mais fraco que os originais. Fatores de partida, estimados com três lutadores: 1,4 nos normais e 1,7 nos projéteis; resultado esperado: Sonic Boom em 10–11 (hoje 6) e o C de perto do Guile em 12–13 (hoje 9). Antes de montar, conferir os fatores com mais lutadores e medir os golpes que não são normais nem projéteis; se um fator mudar, o dono decide com os números na mão. Uma regra num lugar só, sem tocar no dano dos originais; tabela de antes e depois de todos os golpes; dano de defesa, tontura e barra só mudam se o dono decidir. Altera dano já aprovado no Combate Básico. Bloqueado pelo ticket 01 (mesmos arquivos)._
+
+## Comments
+
+### 2026-12-11 — Two phases (ADR 0012) (claude)
+
+This ticket runs in the two phases of [ADR 0012](../../../adr/0012-every-ticket-has-a-high-and-a-low-reasoning-phase.md). **High-reasoning phase:** the first criterion (the factors checked on more fighters, the other move kinds measured, the owner's decision with the numbers) and the audit of every damage path, ending with a `Low-reasoning plan` comment here. **Low-reasoning phase:** the single conversion rule, the before-and-after tables, the tests red first, the hand-off tier, the Rehearsal and the documents to update.
+
+_PT-BR: Este ticket roda nas duas fases da ADR 0012. **Raciocínio alto:** o primeiro critério (fatores conferidos em mais lutadores, outros tipos de golpe medidos, decisão do dono com os números) e a auditoria de todos os caminhos de dano, terminando com um comentário `Low-reasoning plan` aqui. **Raciocínio baixo:** a regra única de conversão, as tabelas de antes e depois, os testes vermelhos, o nível de entrega, o Ensaio e os documentos a atualizar._

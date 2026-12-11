@@ -73,3 +73,9 @@ _PT-BR: O Kikoken tem o próprio sumiço (estouro roxo com anel, no acerto e no 
 Owner (2026-12-10): Chun-Li's ground command attacks belong to this ticket, besides the aerial ones. Inventory them in the same SVC capture.
 
 _PT-BR: Os golpes de comando no chão também são deste ticket; levantar na mesma captura._
+
+### 2026-12-11 — Two phases (ADR 0012) (claude)
+
+This ticket runs in the two phases of [ADR 0012](../../../adr/0012-every-ticket-has-a-high-and-a-low-reasoning-phase.md). **High-reasoning phase:** the measurement pass, the inventory and every owner decision (Kikoken clash height, the Youshi Ken and Yousou Kyaku follow-ups), ending with a `Low-reasoning plan` comment here. Ticket 02's measurement tools (`private/work/special-ops-specials/measure/dhalsim/`) and its KOF 2003 reader facts are the starting point. **Low-reasoning phase:** declaration rows, red scenarios, installation, sounds, clips, the full tier, the playbook, skill and counts ledger from that plan.
+
+_PT-BR: Este ticket roda nas duas fases da ADR 0012. **Raciocínio alto:** medição, inventário e todas as decisões do dono (altura de choque do Kikoken, continuações do Youshi Ken e do Yousou Kyaku), terminando com um comentário `Low-reasoning plan` aqui; as ferramentas de medição e os fatos do leitor do KOF do ticket 02 são o ponto de partida. **Raciocínio baixo:** linhas da declaração, cenários vermelhos, instalação, sons, clipes, nível completo, roteiro, skill e contagens, pelo plano._
