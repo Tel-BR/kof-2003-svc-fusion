@@ -80,3 +80,9 @@ _PT-BR: Cada magia importada traz o próprio sumiço do SVC; a faísca de impact
 Owner (2026-12-10): Dhalsim's ground command attacks belong to this ticket, besides the aerial ones. Inventory them in the same SVC capture.
 
 _PT-BR: Os golpes de comando no chão também são deste ticket; levantar na mesma captura._
+
+### 2026-12-10 — Sibling reconciliation from ticket 01 closure (antigravity)
+
+[Ticket 01](01-guile-specials-with-sonic-boom-first.md#resolution) closed with owner approval on `private/work/special-ops-specials/cand-guile` (`271-pd.bin` SHA-256 `8478dd8ba6807486dcd7cd2777fb9e380c5caece2f8d8d0153d615359146e397`, `route-f.bin` `4f4f35a94f1bf84cd458033b32887bc6c322be085c1fbf20675b0ebfb9def512`, 20/20 identical ROM hashes). None of ticket 02's acceptance criteria were already met. Reusable step-2 mechanisms now in the codebase for Dhalsim to build on: effect state table `$079772` (`KIND_EFFECT = 8`), `CANCEL_REDIRECT` (`$03C6DC`) for ADR 0003 per-frame special cancels and light-punch rapid chains, and SVC `op=$FB` translation to KOF 2003 `CMD_VELOCITY_ADD` (`$04`) in `special_moves._step_action`.
+
+_PT-BR: O [ticket 01](01-guile-specials-with-sonic-boom-first.md#resolução) fechou aprovado pelo dono em `private/work/special-ops-specials/cand-guile` (`271-pd.bin` `8478dd8...`, `route-f.bin` `4f4f35a...`). Nenhum critério do ticket 02 foi cumprido ainda. Mecanismos reaproveitáveis já prontos do passo 2: tabela de efeitos `$079772` (`KIND_EFFECT = 8`), `CANCEL_REDIRECT` (`$03C6DC`) para cancelamentos rápidos e especiais pela ADR 0003, e tradução de `op=$FB` para `CMD_VELOCITY_ADD` (`$04`)._
