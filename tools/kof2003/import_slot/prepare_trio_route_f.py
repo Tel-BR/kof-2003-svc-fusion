@@ -15,6 +15,7 @@ import kof_compiler
 import match_hud
 import match_install
 import prepare_route_f
+import special_moves
 
 DONOR_V1_SHA256 = '894a60db4aa00d02ccbe56b6af761943e96e8113d7d4a2e9fa7020b29b9238fc'
 # Dhalsim's stretch effect lives past the first 8 MiB, in the second donor V ROM.
@@ -73,6 +74,7 @@ def prepare(args):
     stock_program = prepare_route_f.private_path(stock / PROGRAM).read_bytes()
     stock_table = stock_program[SOUND_TABLE]
     ground = kof_compiler.stock_ground_reference(stock_program)
+    stock_specials = special_moves.stock_specials(stock_program)
     selection_files = {
         entry.name: prepare_route_f.private_path(entry) for entry in selection.iterdir()
         if entry.name not in (prepare_route_f.PACK_NAME, 'route-f.pack')
@@ -92,7 +94,7 @@ def prepare(args):
         guile, dhalsim, chunli = (stage / fighter for fighter in ('guile', 'dhalsim', 'chunli'))
         c5, c6 = (svc_dir / name for name in ('269-c5r.c5', '269-c6r.c6'))
         guile_tiles = guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced,
-                                          ground=ground, palettes=palettes)
+                                          ground=ground, palettes=palettes, stock_specials=stock_specials)
         dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground,
                               palettes=palettes, extra_tiles=guile_tiles)
         chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground,

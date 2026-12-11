@@ -59,6 +59,7 @@ import relocate_action_tables as tables  # noqa: E402
 import relocate_frames as frames  # noqa: E402
 import round_intro  # noqa: E402
 import selection_install as selection  # noqa: E402
+import special_moves  # noqa: E402
 import stage_guard  # noqa: E402
 import wire_slot_lookups  # noqa: E402
 from selection_install import long, put_long, put_word, word  # noqa: E402
@@ -268,6 +269,7 @@ def _check_shared(data):
     _check_table_references(data, relocated=True)
     if any(flag not in (0, 1) for flag in data[REGISTRY:REGISTRY + ID_COUNT]):
         raise ValueError('match registry is corrupt')
+    special_moves.install_shared(bytearray(data), COMMAND_LISTS)
 
 
 def install_shared(program: bytes) -> tuple[bytes, bool]:
@@ -316,6 +318,7 @@ def install_shared(program: bytes) -> tuple[bytes, bool]:
     result[CODE:CODE + len(ROUTINES)] = ROUTINES
     for site, patch in SITE_PATCHES:
         result[site:site + len(patch)] = patch
+    special_moves.install_shared(result, COMMAND_LISTS)
     result[MARKER:MARKER + len(SIGNATURE)] = SIGNATURE
     return bytes(result), True
 
@@ -324,6 +327,10 @@ def install_shared(program: bytes) -> tuple[bytes, bool]:
 
 FIXED_RESOURCES = ('state', 'routines_1', 'routines_2', 'commands', 'sound')
 REQUIRED = (*FIXED_RESOURCES, 'frames', 'steps', 'palettes', 'rows', 'tiles')
+# Specials (specials ticket 01): stubs, projectile states and the special-move root, in fixed space.
+OPTIONAL_FIXED = ('specials',)
+PROJECTILE_STATE_TABLE = special_moves.ss.PROJECTILE_STATES   # 64 longs, entries $25-$3F share a default
+EFFECT_STATE_TABLE = special_moves.ss.EFFECT_STATES           # 64 longs, entries $25-$3F share a default
 TEMPLATE_KEYS = ('template', 'template_id', 'template_fighter')
 ROUTINE_NAMES = ('routines_1', 'routines_2')
 
@@ -390,11 +397,11 @@ def _read_resources(path, resources):
     for name in REQUIRED:
         if name not in resources:
             raise ValueError(f'missing required slot routing: {name}')
-    unknown = set(resources) - set(REQUIRED)
+    unknown = set(resources) - set(REQUIRED) - set(OPTIONAL_FIXED)
     if unknown:
         raise ValueError(f'unknown slot resource {sorted(unknown)[0]!r}')
     blobs = {}
-    for name in REQUIRED:
+    for name in (*REQUIRED, *(name for name in OPTIONAL_FIXED if name in resources)):
         if name == 'tiles':
             continue
         item = resources[name]
@@ -443,11 +450,7 @@ def _validate_contents(blobs, *, silent_sound=False):
                                                  STATE_ENTRIES)),
               'routine_entries': [len(_pointer_list(blobs[name], name, f'invalid {name} routing'))
                                   for name in ROUTINE_NAMES]}
-    commands = blobs['commands']
-    if len(commands) < 4 or (len(commands) - 4) % 12 or commands[-4:] != b'\xff' * 4 or any(
-            commands[i:i + 4] == b'\xff' * 4 for i in range(0, len(commands) - 4, 12)):
-        raise ValueError('command list must be 12-byte records ending with $FFFFFFFF')
-    counts['command_records'] = (len(commands) - 4) // 12
+    counts['command_records'] = _command_records(blobs['commands'])
     sound = blobs['sound']
     requests = [word(sound, i) for i in range(0, len(sound) - 2, 2)]
     if not isinstance(silent_sound, bool):
@@ -469,6 +472,31 @@ def _validate_contents(blobs, *, silent_sound=False):
     return counts
 
 
+def _record_list(blob, at, what):
+    count = 0
+    while True:
+        if at + 4 > len(blob):
+            raise ValueError(f'{what} does not end with $FFFFFFFF')
+        if blob[at:at + 4] == b'\xff' * 4:
+            return count
+        at += 12
+        count += 1
+
+
+def _command_records(commands):
+    """No commands ($FFFFFFFF), or an own directory (special_moves.command_directory)."""
+    if commands == b'\xff' * 4:
+        return 0
+    if len(commands) < 6:
+        raise ValueError('command directory is truncated')
+    main, cancel, cancels = word(commands, 0), word(commands, 2), word(commands, 4)
+    if main < 6 or main + 2 * special_moves.POSTURES > len(commands) or (cancels and not cancel):
+        raise ValueError('command directory has an invalid header')
+    lists = {main + word(commands, main + 2 * posture) for posture in range(special_moves.POSTURES)}
+    lists |= {cancel + word(commands, cancel + 2 * index) for index in range(cancels)}
+    return sum(_record_list(commands, at, 'a command list') for at in sorted(lists))
+
+
 class Placement(NamedTuple):
     name: str
     kind: str      # fixed, banked or palette
@@ -485,6 +513,20 @@ def _plan(resources, blobs):
         if start % 2 or not any(low <= start and end <= high for low, high in FIXED_RANGES):
             raise ValueError(f'{name!r} at {_span(start, end)} is outside the fixed slot space '
                              + ', '.join(_span(*r) for r in FIXED_RANGES))
+        plan.append(Placement(name, 'fixed', start, end))
+    for name in OPTIONAL_FIXED:
+        if name not in resources:
+            continue
+        start = _number(resources[name].get('at'), f'{name} placement')
+        end = start + len(blobs[name])
+        if start % 2 or not any(low <= start and end <= high for low, high in FIXED_RANGES):
+            raise ValueError(f'{name!r} at {_span(start, end)} is outside the fixed slot space')
+        for key in ('root', 'projectile_states', 'effect_states'):
+            if key == 'effect_states' and key not in resources[name]:
+                continue
+            address = _number(resources[name].get(key), f'{name}.{key}')
+            if not start <= address < end or address % 2:
+                raise ValueError(f'{name}.{key} 0x{address:X} is outside the specials resource')
         plan.append(Placement(name, 'fixed', start, end))
     bank = _number(resources['frames'].get('bank'), 'frames bank')
     if bank % 2 or bank < frames.FRAME_BANK_END:
@@ -653,7 +695,7 @@ def _check_empty_storage(program: bytes, plan: SlotPlan) -> None:
             raise ValueError(f'slot ${plan.slot:02X}: {item.name!r} at {_span(item.start, item.end)} is not empty')
 
 
-def _slot_table_writes(program, slot, placed, bank, palette_index, rows):
+def _slot_table_writes(program, slot, placed, bank, palette_index, rows, specials=None):
     entries = []
 
     def entry(name, address, value, expected, size=4):
@@ -674,6 +716,15 @@ def _slot_table_writes(program, slot, placed, bank, palette_index, rows):
     entry('frame bank table', FRAME_BANKS + 4 * slot, bank - frames.BANK_VALUE_BASE, 0)
     entry('command table', COMMAND_LISTS + 4 * slot, placed['commands'], 0)
     entry('sound table', SOUND_ROUTES + 4 * slot, placed['sound'], 0)
+    if specials is not None:
+        entry('special-move root', special_moves.SCRIPT_ROOTS + 4 * slot, _number(specials['root'], 'root'), 0)
+        entry('projectile state table', PROJECTILE_STATE_TABLE + 4 * slot,
+              _number(specials['projectile_states'], 'projectile_states'),
+              long(program, PROJECTILE_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
+        if 'effect_states' in specials:
+            entry('effect state table', EFFECT_STATE_TABLE + 4 * slot,
+                  _number(specials['effect_states'], 'effect_states'),
+                  long(program, EFFECT_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
     for item in _action_entries(slot):
         end = item.address + item.size
         if program[item.address:end] != program[item.source:item.source + item.size]:
@@ -699,7 +750,8 @@ def _plan_slot(program: bytes, slot, fighter, resources, blobs, *, round_lifecyc
 
     placed = {item.name: item.start for item in plan}
     writes = [(item, blobs[item.name]) for item in plan]
-    writes.extend(_slot_table_writes(program, slot, placed, bank, palette_index, blobs['rows']))
+    writes.extend(_slot_table_writes(program, slot, placed, bank, palette_index, blobs['rows'],
+                                     resources.get('specials')))
     metadata = {
         'stage': 'match', 'slot_id': f'${slot:02X}', 'fighter': fighter,
         'resources': [{'name': item.name, 'kind': item.kind, 'start': hex(item.start), 'end': hex(item.end)}

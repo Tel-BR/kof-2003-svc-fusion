@@ -366,13 +366,18 @@ def compile_aerial_normal_actions(fighter, stock_jump: compiler.StockJump, stock
     return actions
 
 
-def slot_rows(svc_program: bytes, table: int, stock: StockNormals) -> bytes:
+def slot_rows(svc_program: bytes, table: int, stock: StockNormals, projectiles=None) -> bytes:
     """The slot's rows resource, in match_install._action_entries order.
 
     Fills the normals' attack indices and the uniform KOF 2003 defence/guard bytes
     (SMALL_TABLES[0..1], Basic Combat 07); SMALL_TABLES[2..5] remain zero.
     """
     damage = {row.index: row.kof_damage for row in damage_table(svc_program, table, stock)}
+    # Specials ticket 01: (special_moves.StockSpecials, {attack index: KOF damage}) for projectiles.
+    special, special_damage = projectiles if projectiles else (None, {})
+    clash = set(special_damage) & set(damage)
+    if clash:
+        raise ValueError(f'projectile attack index {min(clash)} is already a normal\'s')
     out = bytearray()
     for address, _ in tables.TABLES:
         row = bytearray(tables.ROW_SIZE)
@@ -383,11 +388,24 @@ def slot_rows(svc_program: bytes, table: int, stock: StockNormals) -> bytes:
                 row[index] = damage[index] + stock.damage_offsets[index]
             else:
                 row[index] = stock.properties[address][index]
+        for index, spec in special_damage.items():
+            value, category = spec if isinstance(spec, tuple) else (spec, None)
+            props = category.properties if category is not None else special.properties
+            offset = category.damage_offset if category is not None else special.damage_offset
+            if address == DAMAGE:
+                row[index] = value
+            elif address == ALT_DAMAGE:
+                row[index] = (value + offset) & 0xFF
+            else:
+                row[index] = props[address]
         out += row
     out += stock.small_defence + stock.small_guard + bytes(4 * (len(tables.SMALL_TABLES) - 2))
     wide = bytearray(tables.WIDE_ROW_SIZE)
     for index in damage:
         wide[index] = stock.wide[index]
+    for index, spec in special_damage.items():
+        _, category = spec if isinstance(spec, tuple) else (spec, None)
+        wide[index] = category.wide if category is not None else special.wide
     out += wide
     out += svc_close_thresholds(svc_program, table) * ID_COUNT
     for fighter in ORIGINAL_IDS:

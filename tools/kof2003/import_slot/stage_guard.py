@@ -22,8 +22,10 @@ after round_intro.INPUT_GUARD:
    imported fighters from reading Ash Crimson's inherited $79872/$798F2
    command directories (ADR 0005), preventing Quick Shift ($061) and
    template supers from spending power stocks while leaving intro and
-   hitstun timing untouched. Future command stages replace this single
-   hook with native command dispatch reading match_install.COMMAND_LISTS.
+   hitstun timing untouched. Since specials ticket 01 a registered import
+   reads its own lists from match_install.COMMAND_LISTS instead
+   (special_moves.COMMAND_DISPATCH); an import without commands still
+   matches nothing.
 3. PRE_COMMIT_GUARD ($0BA1E0, hooked at $024340): before INPUT_SCAN commits
    a player-initiated state (< $0D0) for a registered imported fighter,
    checks whether that state still points to FALLBACK_HANDLER. If so, it
@@ -57,6 +59,7 @@ COMMAND_CHECK_SITE = 0x029462       # post-lock/hitstun entry before inherited c
 COMMAND_CHECK_CANCEL = 0x02946C     # native cancel-command list lookup
 COMMAND_CHECK_MAIN = 0x029482       # native main-command list lookup
 COMMAND_CHECK_RETURN = 0x0294B0     # native command-check epilogue
+OWN_COMMAND_DISPATCH = 0x0BB040     # special_moves.COMMAND_DISPATCH: a registered import's own lists
 INPUT_COMMIT_SITE = 0x024340        # input-scanner state commit call site (10B)
 REACTION_STATE_FLOOR = 0x00D0       # states >= $0D0 are hit/knockdown/guard-break reactions
 
@@ -100,10 +103,11 @@ def _build_fallback_handler() -> bytes:
 
 
 def _build_command_guard() -> bytes:
+    # A registered import never reads the inherited directories: its own command lists (special_moves,
+    # specials ticket 01) are read there, and an empty list refuses (no command matched, D7 = 0).
     refuse = (
         bytes.fromhex('4cdf0101')
-        + bytes.fromhex('7e00')          # no command matched (D7 = 0)
-        + round_intro.jump(COMMAND_CHECK_RETURN)
+        + round_intro.jump(OWN_COMMAND_DISPATCH)
     )
     check_registry = (
         bytes.fromhex('41f9') + round_intro.longword(MATCH_REGISTRY)

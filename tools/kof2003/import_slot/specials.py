@@ -1,0 +1,99 @@
+"""Fighter Declaration rows for specials (docs/specs/special-ops-specials).
+
+Each special is one row of its fighter's declaration (`<slug>_round.SPECIALS`). The build and the
+native specials scenarios (`match.specials_replay`) are generated from these rows, so adding a move is
+one change in one place. Rows hold addresses, indices, counts and measured lengths only: never game
+bytes. Values come from the fighter's one MAME 0.289 measurement pass; each row says how far it is
+verified (`VERIFIED RUNTIME`, `VERIFIED STATIC` or `HYPOTHESIS`, as in the Stage Playbooks).
+"""
+from __future__ import annotations
+
+from typing import NamedTuple, Optional, Tuple
+
+ONE_PIXEL = 0x10000
+# KOF 2003's command reader governs input: these are the motions the native scenarios enter.
+MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down-forward")
+
+
+class Arc(NamedTuple):
+    """SVC launch kinematics for rising specials and hopping command attacks (16.16 px/frame)."""
+    vx: int                     # horizontal speed, 16.16 px/frame
+    vy: int                     # vertical launch speed, 16.16 px/frame
+    gravity: int                # gravity subtracted each frame, 16.16 px/frame^2
+    stop_vx_at_apex: bool = False  # True when SVC drops vx on the fall phase (Somersault Kick)
+
+
+class Strength(NamedTuple):
+    button: str                 # 'a', 'b', 'c' or 'd'
+    state: int                  # state in the fighter's own 721-entry table
+    svc_animation: int          # SVC animation the move requests (light/heavy variant)
+    svc_frames: int             # measured SVC state length, frames
+    projectile_animation: Optional[int] = None
+    projectile_speed: Optional[int] = None  # 16.16 px per frame, from the SVC action
+    svc_attack_index: Optional[int] = None  # SVC +$EF: row of its damage table ($0A712A)
+    # Multi-phase rising/hopping moves (startup -> rise -> optional fall -> landing recovery)
+    rise_animation: Optional[int] = None
+    fall_animation: Optional[int] = None
+    land_animation: Optional[int] = None
+    effect_animation: Optional[int] = None
+    arc: Optional[Arc] = None
+    svc_hit_loss: Optional[Tuple[int, int]] = None   # per-strength hit loss override, of 224
+
+
+class Projectile(NamedTuple):
+    spawn_frame: int            # state frame on which SVC first draws the projectile
+    offset_x: int               # px in front of the thrower's origin
+    offset_y: int               # px above the floor
+    svc_object: int             # SVC routine that initialises the projectile object
+    # (bottom, top) px above the floor of the box that meets other projectiles; None keeps SVC's box.
+    # What the projectile hits is always SVC's own attack box.
+    clash_height: Optional[Tuple[int, int]] = None
+
+
+class Special(NamedTuple):
+    name: str
+    motion: str
+    svc_action: int             # SVC action the command evaluator selects
+    svc_request: int            # SVC address that requests the first animation (+$72)
+    strengths: Tuple[Strength, ...]
+    projectile: Optional[Projectile] = None
+    svc_hit_loss: Optional[Tuple[int, int]] = None   # measured SVC life lost on hit, of 224
+    svc_chip_loss: Optional[int] = None              # measured SVC life lost on block, of 224
+    aerial: bool = False
+    status: str = "HYPOTHESIS"
+    start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
+    spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile
+    # Step 2 additions: ground command attacks and rising specials
+    command_attack: bool = False                     # direction + button (no chip, normal-class guard/gauge)
+    alt_motion: Optional[str] = None                 # second accepted motion for the same state (e.g. Knee Bazooka)
+    low: bool = False                                # must be guarded crouching (Slide Kick)
+    crouch_end: bool = False                         # ends in crouching idle ($005) instead of standing ($000)
+    knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
+    extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)
+
+    def motions(self):
+        return (self.motion, self.alt_motion) if self.alt_motion else (self.motion,)
+
+    def scenarios(self):
+        """(special, strength) pairs, one native scenario per side each."""
+        return tuple((self, strength) for strength in self.strengths)
+
+
+def validate(specials):
+    """Reject rows that the generators cannot use; return the rows."""
+    states = set()
+    for special in specials:
+        for motion in special.motions():
+            if motion not in MOTIONS:
+                raise ValueError(f"{special.name}: unknown motion {motion!r}")
+        if not special.strengths:
+            raise ValueError(f"{special.name}: no strengths")
+        for strength in special.strengths:
+            if strength.button not in "abcd" or len(strength.button) != 1:
+                raise ValueError(f"{special.name}: bad button {strength.button!r}")
+            if not 0x070 <= strength.state <= 0x0CF or strength.state in states:
+                raise ValueError(f"{special.name}: state ${strength.state:03X} is outside the special range or reused")
+            states.add(strength.state)
+            if (strength.projectile_animation is None) != (special.projectile is None):
+                raise ValueError(f"{special.name}: projectile strength without a projectile row, or the reverse")
+    return tuple(specials)
