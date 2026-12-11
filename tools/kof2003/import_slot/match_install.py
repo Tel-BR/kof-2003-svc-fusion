@@ -725,6 +725,9 @@ def _slot_table_writes(program, slot, placed, bank, palette_index, rows, special
             entry('effect state table', EFFECT_STATE_TABLE + 4 * slot,
                   _number(specials['effect_states'], 'effect_states'),
                   long(program, EFFECT_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
+        if 'run_state' in specials:
+            entry('run command state', special_moves.RUN_STATES + 2 * slot,
+                  _number(specials['run_state'], 'run_state'), 0, size=2)
     for item in _action_entries(slot):
         end = item.address + item.size
         if program[item.address:end] != program[item.source:item.source + item.size]:

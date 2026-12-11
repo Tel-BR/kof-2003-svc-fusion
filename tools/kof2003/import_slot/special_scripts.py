@@ -44,12 +44,18 @@ SPAWN = 25                        # three words: flags | projectile variant, x, 
 ON_HIT = 20                       # word: next state when the attack hits (+$D9 bit 0, not bit 2)
 ON_GUARD = 21                     # word: next state when it is blocked (+$D9 bits 0 and 2)
 ON_STRUCK = 23                    # word: next state when the object is struck or clashes (+$DB bits 0/1)
-FOLLOW_OWNER = 11                 # effect tracks its owner's position (Ash Nivose effect)
+FOLLOW_OWNER = 11                 # effect/projectile tracks its owner's position (Ash Nivose, Kyo flame)
+OWNER_HURT = 17                   # word: next projectile state when owner is hurt/interrupted ($02AD52)
 CANCEL_INDEX = 0                  # word: cancel-list index written to the command object (+$0A)
 WAIT_STEP = 0                     # parameter 0: the action ended; $FF: never; n: step n reached
 WAIT_EVENT = 1                    # parameter: the action's step-flag event bits (+$52/+$53 high nibbles)
 WAIT_LAND = 2                     # parameter 0: vy < 0 and y <= 0, snap to floor ($02AEB4)
 END_CROUCH = 5                    # Crouching Idle state ($005)
+NEUTRAL_JUMP = 0x00B              # Neutral Jump state ($00B -> handler $025E2C, fall loop $025E92)
+JUMP_SETUP = 0x026EDC
+START_ACTION = 0x0272FC
+JUMP_FALL_LOOP = 0x025E92
+JUMP_TICK = 0x025ECC
 
 
 @dataclass
@@ -143,3 +149,23 @@ def stub(variant: int, kind: int, interpreter: int) -> bytes:
     """A state stub in the stock layout (22 bytes)."""
     return (b'\x32\x3c' + ((variant << 8) | kind).to_bytes(2, 'big') + b'\x4e\xb9' + SCRIPT_LOOKUP.to_bytes(4, 'big')
             + b'\x28\xbc' + interpreter.to_bytes(4, 'big') + b'\x4e\xf9' + interpreter.to_bytes(4, 'big'))
+
+
+def air_fall_stub(fall_action: int) -> bytes:
+    """State stub (48 bytes) that enters KOF 2003's Neutral Jump fall loop ($025E92) with `fall_action`.
+
+    Used by Air Yoga Teleport (specials ticket 02, owner decision 3): mirrors $025E2C's flag setup, sets
+    state $00B so landing ($025EA2) enters Neutral Jump Landing ($017), starts `fall_action` (SVC $09C
+    with vy=-2, g=0.5), and hands off to $025E92/$025ECC so KOF 2003 natively accepts air normals and
+    aerial command attacks during the fall.
+    """
+    return (
+        b'\x4e\xb9' + JUMP_SETUP.to_bytes(4, 'big')               # jsr $026edc.l
+        + bytes.fromhex('02acffbffeff00d4')                       # andi.l #$ffbffeff,$d4(a4)
+        + bytes.fromhex('08ec000300d7')                           # bset.b #3,$d7(a4)
+        + bytes.fromhex('397c') + NEUTRAL_JUMP.to_bytes(2, 'big') + bytes.fromhex('0020')  # move.w #$b,$20(a4)
+        + b'\x30\x3c' + (fall_action & 0xFFFF).to_bytes(2, 'big')  # move.w #fall_action,d0
+        + b'\x4e\xb9' + START_ACTION.to_bytes(4, 'big')           # jsr $0272fc.l
+        + b'\x28\xbc' + JUMP_FALL_LOOP.to_bytes(4, 'big')         # move.l #$025e92,(a4)
+        + b'\x4e\xf9' + JUMP_TICK.to_bytes(4, 'big')              # jmp $025ecc.l
+    )

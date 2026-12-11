@@ -310,9 +310,10 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
     compiled = None
     if specials:
         base = specials_at if specials_at is not None else (sound_at + len(sound_blob) + 3) // 4 * 4
+        all_special_sounds = {**(move_sounds or {}), **(special_sounds or {})} if voice else None
         compiled = special_moves.compile_specials(
             fighter, program, specials, stock_specials, base=base, table=table,
-            free_actions=special_moves.FREE_ACTIONS, sound_words=special_sounds if voice else None)
+            free_actions=special_moves.FREE_ACTIONS, sound_words=all_special_sounds)
     state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
                                 ko_sound_word=ko_sound_word if voice else None,
@@ -349,6 +350,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         meta = {'at': base, 'root': compiled.root, 'projectile_states': compiled.projectile_states}
         if compiled.effect_states is not None:
             meta['effect_states'] = compiled.effect_states
+        if compiled.run_state is not None:
+            meta['run_state'] = compiled.run_state
         files['specials'] = (compiled.blob, meta)
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / 'fighter'

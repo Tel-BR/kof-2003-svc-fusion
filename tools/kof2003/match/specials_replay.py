@@ -51,6 +51,8 @@ RECOVERY_SLACK = 40          # frames after the SVC length for the return to Sta
 SPAWN_TOLERANCE = 2          # frames
 OFFSET_TOLERANCE_PX = 4
 FIGHTER_X = {"P1": 300, "P2": 460}
+LONG_MELEE_X = {"P1": 310, "P2": 450}
+RUN_MELEE_X = {"P1": 280, "P2": 480}
 MELEE_X = {"P1": 350, "P2": 410}
 CLOSE_MELEE_X = {"P1": 365, "P2": 395}
 # Each side's projectile list: four object pointers that the stock bullet allocator ($02A0A2) fills
@@ -215,7 +217,9 @@ def signed(value, bits=32):
 
 
 def assess(candidate, out, fighter, side, special, strength, motion=None):
-    pos = (FIGHTER_X if special.projectile is not None
+    pos = (FIGHTER_X if (special.projectile is not None and not special.projectile.follow_owner)
+           else RUN_MELEE_X if (motion or special.motion) == "run"
+           else LONG_MELEE_X if special.name == "down-forward-high-command"
            else CLOSE_MELEE_X if (motion or special.motion) == "back"
            else MELEE_X)
     rows, _, press = replay(candidate, out, fighter, side, special, strength, positions=pos, motion=motion)

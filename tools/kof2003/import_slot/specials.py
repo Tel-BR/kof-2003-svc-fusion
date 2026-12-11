@@ -27,8 +27,19 @@ class Arc(NamedTuple):
     stop_vx_at_apex: bool = False  # True when SVC drops vx on the fall phase (Somersault Kick)
 
 
+class Teleport(NamedTuple):
+    """SVC vanish/hidden/reappear teleport (ground, or air with an attackable fall)."""
+    hidden_animation: int       # SVC animation while vanished (no hurtbox)
+    reappear_animation: int     # SVC animation on reappear (after shift_x)
+    shift_x: int                # instant horizontal shift in facing direction, px
+    fall_animation: Optional[int] = None      # air teleport fall animation ($09C)
+    fall_vy: int = -2 * ONE_PIXEL             # 16.16 px/frame (-2 px/f in SVC)
+    fall_gravity: int = 0x8000                # 16.16 px/frame^2 (0.5 in SVC)
+    reappear_sound_row: Optional[int] = None  # SVC sound row played on reappear
+
+
 class Strength(NamedTuple):
-    button: str                 # 'a', 'b', 'c' or 'd'
+    button: str                 # 'a', 'b', 'c' or 'd' (or two together: 'ac', 'bd')
     state: int                  # state in the fighter's own 721-entry table
     svc_animation: int          # SVC animation the move requests (light/heavy variant)
     svc_frames: int             # measured SVC state length, frames
@@ -42,6 +53,14 @@ class Strength(NamedTuple):
     effect_animation: Optional[int] = None
     arc: Optional[Arc] = None
     svc_hit_loss: Optional[Tuple[int, int]] = None   # per-strength hit loss override, of 224
+    # Multi-phase ground moves (attached flames: startup -> hold -> recovery; slides: startup -> slide -> recovery)
+    hold_animation: Optional[int] = None
+    recovery_animation: Optional[int] = None
+    slide: Optional[Tuple[int, int]] = None          # (vx 16.16 px/frame, SVC 0.16 x_scale decel)
+    teleport: Optional[Teleport] = None
+    knockdown: Optional[bool] = None                 # per-strength knockdown override (e.g. df+D sweep)
+    start_sound_row: Optional[int] = None            # per-strength start voice override (e.g. air dive C vs D)
+    extra_start_sound_row: Optional[int] = None      # per-strength second start sound override
 
 
 class Projectile(NamedTuple):
@@ -55,6 +74,9 @@ class Projectile(NamedTuple):
     # SVC animation the projectile plays when it ends on a hit, a guard or a clash (the shared impact spark
     # stays KOF 2003's); None deletes the object at once, as the Sonic Boom does.
     vanish_animation: Optional[int] = None
+    # True for attached flames (Yoga Flame / Yoga Blast): stationary, follows owner, vanishes on owner hurt or end.
+    follow_owner: bool = False
+    knockdown: bool = False     # True when the projectile knocks down on hit (Yoga Flame / Yoga Blast)
 
 
 class Special(NamedTuple):
@@ -78,6 +100,7 @@ class Special(NamedTuple):
     crouch_end: bool = False                         # ends in crouching idle ($005) instead of standing ($000)
     knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
     extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)
+    extra_spawn_sound_row: Optional[int] = None      # second SVC sound row played on spawn (Yoga Blast flame sfx)
 
     def motions(self):
         return (self.motion, self.alt_motion) if self.alt_motion else (self.motion,)

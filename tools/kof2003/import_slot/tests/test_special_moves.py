@@ -284,3 +284,82 @@ def test_the_vanishing_steps_carry_no_box_and_only_stop_the_object_where_it_ende
             step = S.decode_step(script, at)
             assert not step['boxes'] and step['command'] in (kc.CMD_NONE, kc.CMD_VELOCITY_ZERO)
             at = step['end']
+
+
+# --- Dhalsim's full specials, attached flames, teleports and command attacks (specials ticket 02) --------
+
+@pytest.fixture(scope='module')
+def dhalsim_compiled():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import dhalsim_round
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, dhalsim_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    sounds = {**dhalsim_round.move_sounds(), **dhalsim_round.special_sounds()}
+    result = special_moves.compile_specials(
+        fighter, program, dhalsim_round.installed_specials(), stock, base=BASE,
+        table=dhalsim_round.SVC_TABLE, free_actions=special_moves.FREE_ACTIONS, sound_words=sounds)
+    return stock, result
+
+
+def test_dhalsim_compiles_all_29_strengths_plus_the_air_teleport_fall_stub(dhalsim_compiled):
+    import dhalsim_round
+    _, result = dhalsim_compiled
+    declared = {s.state for sp in dhalsim_round.installed_specials() for s in sp.strengths}
+    assert declared < set(result.handlers)
+    assert len(result.handlers) == len(declared) + 1
+    assert 0x09F in result.handlers
+    assert result.run_state == 0x090
+
+
+def test_attached_flames_follow_their_owner_and_vanish_on_hit_owner_hurt_or_end(dhalsim_compiled):
+    _, result = dhalsim_compiled
+    # Projectiles: 4 for Yoga Fire (2 flying + 2 vanish), 4 for Yoga Flame, 4 for Yoga Blast = 12.
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 12)
+    for flying in (4, 6, 8, 10):
+        active, vanish_end, delete = projectiles[flying]
+        assert active.word & (1 << ss.FOLLOW_OWNER)
+        assert ss.OWNER_HURT in active.params and active.params[ss.OWNER_HURT] == (flying + 1,)
+        assert {active.params[b][0] for b in (ss.ON_HIT, ss.ON_GUARD, ss.ON_STRUCK)} == {flying + 1}
+        assert active.wait == (ss.WAIT_STEP, 0)
+        assert vanish_end.word & (1 << ss.FOLLOW_OWNER) and delete.end_state == 0xFFFF
+        vanish_only, v_del = projectiles[flying + 1]
+        assert vanish_only.word & (1 << ss.FOLLOW_OWNER) and v_del.end_state == 0xFFFF
+
+
+def test_teleports_have_no_hurtboxes_during_vanish_shift_on_reappear_and_air_enters_fall(dhalsim_compiled):
+    import struct
+    import dhalsim_round
+    import kof_compiler as kc
+    import svc_solo_slice as S
+    _, result = dhalsim_compiled
+    all_strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(all_strengths))
+    by_state = {s.state: script for s, script in zip(all_strengths, moves)}
+    for state, expected_dx, expected_end in (
+        (0x097, 32, 0), (0x098, 160, 0), (0x099, -32, 0), (0x09A, -160, 0),
+        (0x09B, 32, 0x09F), (0x09C, 160, 0x09F), (0x09D, -32, 0x09F), (0x09E, -160, 0x09F),
+    ):
+        vanish, hidden, reappear, end = by_state[state]
+        assert end.end_state == expected_end
+        for cmd in (vanish, hidden):
+            act = result.actions[cmd.params[ss.ACTION][0]]
+            assert all(not step['boxes'] for step in S.decode_script(act, 0))
+        reapp_steps = S.decode_script(result.actions[reappear.params[ss.ACTION][0]], 0)
+        assert reapp_steps[0]['command'] == kc.CMD_VELOCITY_ADD
+        assert struct.unpack('>hh', reapp_steps[0]['operands']) == (expected_dx, 0)
+
+
+def test_command_directory_keeps_both_ground_and_air_back_commands_and_run_kick(dhalsim_compiled):
+    _, result = dhalsim_compiled
+    main = word(result.commands, 0)
+    at = main + word(result.commands, main)
+    records = []
+    while result.commands[at:at + 4] != b'\xff' * 4:
+        records.append(result.commands[at:at + special_moves.RECORD])
+        at += special_moves.RECORD
+    states = {special_moves.record_state(r) for r in records}
+    # Ground back+A/B/C/D ($078-$07B), air back+A/B/C/D ($091-$094), and run+D ($090) all present.
+    assert {0x078, 0x079, 0x07A, 0x07B, 0x090, 0x091, 0x092, 0x093, 0x094} <= states

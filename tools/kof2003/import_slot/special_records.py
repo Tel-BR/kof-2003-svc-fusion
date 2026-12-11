@@ -173,6 +173,15 @@ def command_record(forms: RecordForms, direction: str, buttons: str, state: int,
     return _finish(head + bytes([masks[value], mask, value, air_height or 0]), state)
 
 
+def run_record(forms: RecordForms, buttons: str, state: int) -> bytes:
+    """A run-only command attack (any direction + buttons; gated to state $023 in CANCEL_REDIRECT)."""
+    # +0 bits 4-5 = 0x10 ($02993E exact dir match): +4 = 0xF0 masks all buttons and zero direction bits,
+    # so (held & 0) == 0 always matches while CANCEL_REDIRECT restricts the state to Run ($023).
+    if forms.command[0] & 0x30 != 0x10:
+        raise ValueError(f'unexpected stock command form header {forms.command.hex()}')
+    return _finish(forms.command + bytes([0xF0, button_mask(buttons), 0x00, 0x00]), state)
+
+
 def _finish(first_eight: bytes, state: int) -> bytes:
     """+8/+9 are zero in every stock one-button record; +10/+11 hold the state."""
     return first_eight + bytes(2) + state.to_bytes(2, 'big')
