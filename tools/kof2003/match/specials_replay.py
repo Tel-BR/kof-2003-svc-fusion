@@ -44,6 +44,7 @@ SPAWN_TOLERANCE = 2          # frames
 OFFSET_TOLERANCE_PX = 4
 FIGHTER_X = {"P1": 300, "P2": 460}
 MELEE_X = {"P1": 350, "P2": 410}
+CLOSE_MELEE_X = {"P1": 365, "P2": 395}
 # Each side's projectile list: four object pointers that the stock bullet allocator ($02A0A2) fills
 # (-$2D4(a5) for P1, -$2B4(a5) for P2, a5 = $108000).
 PROJECTILE_LISTS = {"P1": 0x107D2C, "P2": 0x107D4C}
@@ -155,7 +156,9 @@ def signed(value, bits=32):
 
 
 def assess(candidate, out, fighter, side, special, strength, motion=None):
-    pos = FIGHTER_X if special.projectile is not None else MELEE_X
+    pos = (FIGHTER_X if special.projectile is not None
+           else CLOSE_MELEE_X if (motion or special.motion) == "back"
+           else MELEE_X)
     rows, _, press = replay(candidate, out, fighter, side, special, strength, positions=pos, motion=motion)
     entry = next((tick for tick in sorted(rows) if press <= tick <= press + ENTRY_WINDOW
                   and rows[tick].state == strength.state), None)

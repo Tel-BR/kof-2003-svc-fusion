@@ -169,3 +169,72 @@ def test_somersault_kick_and_ground_command_attacks_compile_with_effects_and_sta
     assert any(cmd.wait == (ss.WAIT_LAND, 0) for cmd in by_state[0x07C])
     assert any(cmd.wait == (ss.WAIT_LAND, 0) for cmd in by_state[0x082])
     assert any(ss.SPAWN_EFFECT in cmd.params for cmd in by_state[0x082])
+
+
+def test_command_attacks_compile_svc_step_displacements_as_kof_shift_commands(compiled):
+    import struct
+    import kof_compiler as kc
+    import svc_solo_slice as S
+    _, result = compiled
+    all_strengths = [s for m in guile_round.installed_specials() for s in m.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(all_strengths))
+    by_state = {s.state: script for s, script in zip(all_strengths, moves)}
+
+    def shifts(state):
+        action = by_state[state][0].params[ss.ACTION][0]
+        script = result.actions[action]
+        out, at, idx = [], 0, 0
+        while at < len(script):
+            step = S.decode_step(script, at)
+            if step['command'] == kc.CMD_VELOCITY_ADD:
+                dx, dy = struct.unpack('>hh', step['operands'])
+                out.append((idx, dx, dy))
+            at, idx = step['end'], idx + 1
+        return out
+
+    assert shifts(0x078) == [(1, 16, 0), (2, 16, 0), (3, 16, 0), (10, -16, 0), (11, -16, 0), (12, -16, 0)]
+    assert shifts(0x079) == [(2, 8, 0), (3, 8, 0), (4, 8, 0)]
+    assert shifts(0x07A) == [(2, -8, 0), (3, -8, 0), (4, -8, 0)]
+    assert shifts(0x07B) == []
+
+
+def test_guile_normal_cancel_flags_preserve_svc_per_frame_special_and_rapid_windows():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import kof_compiler as kc
+    import round_fighter
+    import svc_extract
+    import svc_solo_slice as S
+    svc_prog = svc_extract.load_svc_rom(SVC_PROGRAM)
+    kof_prog = STOCK_PROGRAM.read_bytes()
+    fighter = svc_extract.extract_fighter(svc_prog, guile_round.SVC_TABLE)
+    ground = kc.stock_ground_reference(kof_prog)
+    _, steps_dir = round_fighter.round_tables(
+        fighter, guile_round.INTRO_ANIMATION, ground=ground,
+        voice_step=guile_round.VOICE_STEP, special_handlers={0x080: BASE})
+
+    def flags2(action):
+        off = 2 * word(steps_dir, 2 * action)
+        out = []
+        while off < len(steps_dir):
+            step = S.decode_step(steps_dir, off)
+            out.append(step['flags'][2])
+            if step['control_a'] & 0xC0:
+                break
+            off = step['end']
+        return out
+
+    # Close/far/crouch A: active step 1 allows both special (0x07) and rapid (0x08); recovery keeps 0x08.
+    for action in (kc.ACT_STAND_A_CLOSE, kc.ACT_STAND_A_FAR, kc.ACT_CROUCH_A):
+        f = flags2(action)
+        assert f[0] & 0x0F == 0
+        assert f[1] & 0x0F == 0x0F
+        assert f[2] & 0x0F == 0x08
+    # Crouch B: never special-cancelable in SVC.
+    assert all((v & 0x07) == 0 for v in flags2(kc.ACT_CROUCH_B))
+    # Close C: SVC marks frames 7, 8 and 9 (including post-hitbox frame 9) as special-cancelable.
+    cl_c = flags2(kc.ACT_STAND_C_CLOSE)
+    assert [cl_c[i] & 0x0F for i in (6, 7, 8, 9, 10)] == [0, 7, 7, 7, 0]
+    # Far C and Crouch D: no special or rapid cancel.
+    assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_STAND_C_FAR))
+    assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_CROUCH_D))

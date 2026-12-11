@@ -156,17 +156,21 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 step_commands={0: command} if command else None,
                 box_kinds=compiler.box_kinds_for(action), attack=attack)
             if attack is not None and special_handlers:
-                # ADR 0003: special-cancel permission comes from SVC animation frame flags[1] & 0x04.
-                svc_cancel = any(step.is_frame and step.flags and step.flags[1] & 0x04
-                                 for step in animation.steps)
+                # ADR 0003: special-cancel permission comes per-frame from SVC flags[1] & 0x04.
+                # Rapid/chain-cancel permission (KOF 2003 bit 3, 0x08) follows SVC flags[1] & 0x10
+                # on light A punches ($040/$041/$042), carried through active and recovery steps
+                # like stock Ash.
+                svc_frames = [step for step in animation.steps if step.is_frame]
+                chain_normal = state in (0x040, 0x041, 0x042)
+                chain_open = False
                 decoded = svc.decode_script(script, 0)
-                boxes_live = {}
-                for step in decoded:
-                    boxes_live.update(step['boxes'])
-                    active = any((step['mask'] >> box_slot & 1) and (box[0] & 0x7F) >= 0x20
-                                 for box_slot, box in boxes_live.items())
+                for idx, step in enumerate(decoded):
+                    svc_f1 = svc_frames[idx].flags[1] if idx < len(svc_frames) and svc_frames[idx].flags else 0
+                    if chain_normal and (svc_f1 & 0x10):
+                        chain_open = True
+                    low_nibble = (0x07 if (svc_f1 & 0x04) else 0) | (0x08 if chain_open else 0)
                     step_flags = bytearray(step['flags'])
-                    step_flags[2] = ((step_flags[2] & 0xF0) | 0x07) if (svc_cancel and active) else (step_flags[2] & 0xF0)
+                    step_flags[2] = (step_flags[2] & 0xF0) | low_nibble
                     step['flags'] = bytes(step_flags)
                 script = b''.join(svc.encode_step(step) for step in decoded)
             if action == compiler.ACT_RUN_LOOP:

@@ -41,7 +41,7 @@ SCRIPT_REDIRECT = AREA               # replaces the table read of $02A5B2
 COMMAND_DISPATCH = AREA + 0x40       # a registered import's own command lists
 SCRIPT_ROOTS = AREA + 0x100          # 64 longs: special-move root by fighter ID; 0 = the stock table
 CANCEL_REDIRECT = SCRIPT_ROOTS + 4 * 64   # replaces the 37-entry table read of $03C6D6
-AREA_END = CANCEL_REDIRECT + 0x50
+AREA_END = CANCEL_REDIRECT + 0x80
 REDIRECT_SITE = 0x02A5B6             # `lea $07DC28.l,a0` (6 bytes) inside $02A5B2
 REDIRECT_SITE_HASH = hashlib.sha256(bytes.fromhex('41f90007dc28')).hexdigest()
 REDIRECT_RESUME = 0x02A5CC           # $02A5B2 after the root is in a0
@@ -404,9 +404,22 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
     if attack_kind is not None:
         for k in SVC_ATTACK_KINDS:
             kinds[k] = attack_kind
+    # Translate SVC op=$FB (instant horizontal pixel shift; negative = forward) into KOF 2003
+    # step command $04 (CMD_VELOCITY_ADD: facing-aware instant dx, dy in pixels).
+    merged_cmds = dict(step_commands) if step_commands else {}
+    pending_dx, frame_idx = 0, 0
+    for s in animation.steps:
+        if not s.is_frame:
+            if s.opcode == 0xFB and s.velocity_dx:
+                pending_dx += -s.velocity_dx
+        else:
+            if pending_dx and frame_idx not in merged_cmds:
+                merged_cmds[frame_idx] = (compiler.CMD_VELOCITY_ADD, struct.pack('>hh', pending_dx, 0))
+            pending_dx = 0
+            frame_idx += 1
     script = compiler.compile_animation_to_step_script(
         animation, fighter, action, sound_map={}, stop_motion=stop_motion,
-        step_commands=step_commands, box_kinds=kinds)
+        step_commands=merged_cmds or None, box_kinds=kinds)
     steps = _decoded(script)
     raw_flags = bytearray(flags if flags is not None else stock.body_flags)
     raw_flags[2] &= 0xF0   # no special-to-special cancel or Super Cancel (ADR 0003)
@@ -669,22 +682,36 @@ def _dispatch_code(command_lists: int) -> bytes:
 
 def _cancel_redirect_code(stock_insn: bytes) -> bytes:
     """Replaces $03C6DC (6-byte stock instruction read from the supplied program): stock fighters
-    resume at $03C6E2; registered imports with specials allow normal-to-special cancels only where
-    the normal's step flag +$52 & 7 (set from SVC's ADR 0003 cancel bit) permits."""
+    resume at $03C6E2; registered imports with specials allow:
+      * normal-to-special cancels (target >= $80) where step flag +$52 & 7 permits (SVC flags[1] & 0x04);
+      * light-punch rapid/chain cancels ($40-$42 -> $40-$45) where step flag +$52 & 8 permits."""
     allow = b'\x4e\xf9' + CANCEL_ALLOW.to_bytes(4, 'big')
     refuse = b'\x4e\xf9' + CANCEL_REFUSE.to_bytes(4, 'big')
     stock = stock_insn + b'\x4e\xf9' + CANCEL_STOCK_RESUME.to_bytes(4, 'big')
+    # Build bottom-up so every short branch displacement is exact by construction.
+    chain_tail = (
+        bytes.fromhex('082c00030052')                      # btst.b #3,$52(a4)
+        + bytes([0x66, len(refuse)])                       # bne.s allow
+    )
+    chain_d0_hi = bytes.fromhex('0c400045') + bytes([0x62, len(chain_tail)])  # cmpi.w #$45,d0; bhi.s refuse
+    chain_d0_lo = bytes.fromhex('0c400040') + bytes([0x65, len(chain_d0_hi) + len(chain_tail)])
+    chain_d3_hi = bytes.fromhex('0c430042') + bytes([0x62, len(chain_d0_lo) + len(chain_d0_hi) + len(chain_tail)])
+    check_chain = chain_d3_hi + chain_d0_lo + chain_d0_hi + chain_tail
+    special_check = (
+        bytes.fromhex('162c005202430007')                  # move.b $52(a4),d3; andi.w #7,d3
+        + bytes([0x66, 2 + len(check_chain) + len(refuse)])  # bne.s allow
+        + bytes([0x60, len(check_chain)])                  # bra.s refuse
+    )
+    target_branch = bytes.fromhex('0c400080') + bytes([0x65, len(special_check)])  # cmpi.w #$80,d0; bcs.s check_chain
+    body_after_d3 = target_branch + special_check + check_chain
     # On entry: d3 = 0, d0 = target state, a4 = fighter.
     own = (
         bytes.fromhex('362c0020')                          # move.w $20(a4),d3 (current state)
         + bytes.fromhex('0c430040')                        # cmpi.w #$40,d3
-        + bytes([0x65, len(refuse) + 22])                  # bcs.s allow (idle/walk/crouch)
+        + bytes([0x65, 6 + len(body_after_d3) + len(refuse)])  # bcs.s allow (idle/walk/crouch)
         + bytes.fromhex('0c43004b')                        # cmpi.w #$4b,d3
-        + bytes([0x62, 16])                                # bhi.s refuse (not a ground normal)
-        + bytes.fromhex('0c400080')                        # cmpi.w #$80,d0
-        + bytes([0x65, 10])                                # bcs.s refuse (target is command attack)
-        + bytes.fromhex('162c005202430007')                # move.b $52(a4),d3; andi.w #7,d3
-        + bytes([0x66, len(refuse)])                       # bne.s allow
+        + bytes([0x62, len(body_after_d3)])                # bhi.s refuse (not a ground normal)
+        + body_after_d3
         + refuse
         + allow
     )
@@ -708,7 +735,8 @@ def install_shared(data: bytearray, command_lists: int) -> None:
     area = bytes(data[AREA:AREA_END])
     redirect, dispatch = _redirect_code(), _dispatch_code(command_lists)
     if site == jump and csite == cjump:
-        saved_insn = area[CANCEL_REDIRECT - AREA + 64:CANCEL_REDIRECT - AREA + 70]
+        saved_at = CANCEL_REDIRECT - AREA + len(_cancel_redirect_code(b'\x00' * 6)) - 12
+        saved_insn = area[saved_at:saved_at + 6]
         cancel = _cancel_redirect_code(saved_insn)
         if (hashlib.sha256(saved_insn).hexdigest() == CANCEL_SITE_HASH
                 and area[:len(redirect)] == redirect
