@@ -38,6 +38,9 @@ import specials  # noqa: E402
 PRIVATE = ROOT / "private"
 START = 4880
 KYO, ASH = 0x1E, 0x00
+# A stock fighter with a quarter-circle + A/C projectile (state $080/$081 spawn it): the reference for the
+# quarter-circle projectiles, as Ash is for the charge ones (read from the supplied program, ticket 02).
+QCF_REFERENCE = 0x06
 CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of back or down
 AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
 PATTERN_STEP = 4             # frames per input of a pattern motion (VERIFIED RUNTIME in SVC; KOF's windows are wider)
@@ -69,6 +72,18 @@ STOCK_ROWS = (
                      strengths=(specials.Strength('b', 0x080, 0, 0), specials.Strength('d', 0x081, 0, 0)),
                      status='stock control'),
 )
+
+
+STOCK_QUARTER_CIRCLE = specials.Special(
+    'stock-quarter-circle', 'quarter-circle-forward', svc_action=0, svc_request=0,
+    strengths=(specials.Strength('a', 0x080, 0, 0, 0, 0), specials.Strength('c', 0x081, 0, 0, 0, 0)),
+    projectile=specials.Projectile(0, 0, 0, 0), status='stock control')
+STOCK_REFERENCES = (*STOCK_ROWS, STOCK_QUARTER_CIRCLE)
+
+
+def stock_fighter(motion):
+    """The stock fighter whose records are the control for a motion."""
+    return ASH if motion in ("charge-back-forward", "charge-down-up") else QCF_REFERENCE
 
 
 class Frame(NamedTuple):
@@ -242,7 +257,9 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
 
 
 def cases(fighter, stock, names=None):
-    rows = STOCK_ROWS if stock else declarations()[fighter]
+    declared = declarations()[fighter]
+    rows = ([row for row in STOCK_REFERENCES if row.motion in {s.motion for s in declared if not s.command_attack}]
+            if stock else declared)
     return [(special, strength, motion, side) for special in rows if not names or special.name in names
             for strength in special.strengths for motion in special.motions() for side in SIDES]
 
@@ -262,10 +279,10 @@ def main(argv=None):
     output.mkdir(parents=True, exist_ok=True)
     run_dir = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Replay evidence: {run_dir}", flush=True)
-    fighter = ASH if args.stock else args.fighter
 
     def run(case):
         special, strength, motion, side = case
+        fighter = stock_fighter(motion) if args.stock else args.fighter
         suffix = f"-{motion}" if len(special.motions()) > 1 else ""
         name = f"{fighter:02x}-{special.name}{suffix}-{strength.button}-{side.lower()}"
         try:

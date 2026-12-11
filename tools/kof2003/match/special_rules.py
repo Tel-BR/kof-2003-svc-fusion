@@ -47,6 +47,11 @@ class Outcome(NamedTuple):
     rival: int = 0           # projectile objects the opponent created
 
 
+def stock_reference(motion):
+    """The stock row (and fighter, sr.stock_fighter) that is the control for a motion."""
+    return next(row for row in sr.STOCK_REFERENCES if row.motion == motion)
+
+
 def other(side):
     return "P2" if side == "P1" else "P1"
 
@@ -155,7 +160,7 @@ def main(argv=None):
     run_dir = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Replay evidence: {run_dir}", flush=True)
     special = next(s for s in sr.declarations()[args.fighter] if s.name == args.special)
-    reference = next(s for s in sr.STOCK_ROWS if s.motion == special.motion)
+    reference = stock_reference(special.motion)
 
     def run(case):
         rule, index, side = case
@@ -164,7 +169,7 @@ def main(argv=None):
             own = run_rule(candidate, run_dir / name / "own", args.fighter, side, special,
                            special.strengths[index], rule)
             # Ash's C throws two objects, so his A is the one-projectile reference for both strengths.
-            stock = run_rule(candidate, run_dir / name / "stock", sr.ASH, side, reference,
+            stock = run_rule(candidate, run_dir / name / "stock", sr.stock_fighter(special.motion), side, reference,
                              reference.strengths[0], rule)
             try:
                 judge(rule, own, stock)

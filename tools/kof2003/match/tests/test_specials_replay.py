@@ -73,3 +73,12 @@ def test_a_run_is_a_double_tap_then_held_forward_with_the_button_pressed_during_
     assert press >= 100 + specials_replay.RUN_BUTTON_DELAY
     mirrored, _ = specials_replay.motion_lines("run", "d", "P2", 100)
     assert mirrored[0] == "100-101 p2left\n"
+
+
+def test_stock_controls_follow_the_declared_motions_with_a_stock_fighter_that_has_them():
+    cases = specials_replay.cases(0x31, True)
+    assert {motion for _, _, motion, _ in cases} == {"quarter-circle-forward"}
+    assert {special.name for special, _, _, _ in cases} == {"stock-quarter-circle"}
+    assert specials_replay.stock_fighter("quarter-circle-forward") == specials_replay.QCF_REFERENCE
+    assert specials_replay.stock_fighter("charge-back-forward") == specials_replay.ASH
+    assert specials_replay.stock_fighter("charge-down-up") == specials_replay.ASH
