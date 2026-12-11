@@ -82,3 +82,20 @@ def test_stock_controls_follow_the_declared_motions_with_a_stock_fighter_that_ha
     assert specials_replay.stock_fighter("quarter-circle-forward") == specials_replay.QCF_REFERENCE
     assert specials_replay.stock_fighter("charge-back-forward") == specials_replay.ASH
     assert specials_replay.stock_fighter("charge-down-up") == specials_replay.ASH
+
+def test_projectile_track_ignores_an_earlier_allocation_outside_the_declared_spawn_window():
+    frame = specials_replay.Frame(1, 0, 0, 0, 0, 0, 112, ())
+    rows = {tick: frame for tick in range(99, 113)}
+    for tick in range(102, 113):
+        pointers = (1, 2) if tick >= 108 else (1,)
+        rows[tick] = frame._replace(projectiles=pointers)
+
+    assert specials_replay.projectile_track(rows, 100, expected_spawn=9) == (2, (108, 109, 110, 111, 112))
+
+
+def test_projectile_track_rejects_an_allocation_after_the_declared_spawn_window():
+    frame = specials_replay.Frame(1, 0, 0, 0, 0, 0, 112, ())
+    rows = {tick: frame for tick in range(99, 114)}
+    rows[112] = rows[113] = frame._replace(projectiles=(1,))
+
+    assert specials_replay.projectile_track(rows, 100, expected_spawn=9) is None

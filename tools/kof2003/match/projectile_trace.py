@@ -13,14 +13,18 @@ def trace_projectile(
     start: int,
     *,
     matches_spawn: Callable[[Sample], bool] | None = None,
+    latest_spawn: int | None = None,
 ) -> tuple[int, tuple[int, ...]] | None:
     """Return the slot and contiguous frames of the first matching allocation.
 
     Snapshots belong to one thrower. Each sampled frame, even an empty one, has
     an entry. A candidate can finish initializing after its slot first appears.
+    The last eligible spawn frame does not limit how long the slot is tracked.
     """
     candidates: set[int] = set()
     for frame in sorted(tick for tick in snapshots if tick >= start):
+        if latest_spawn is not None and frame > latest_spawn:
+            break
         previous = snapshots.get(frame - 1)
         if previous is None:
             candidates.clear()

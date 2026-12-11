@@ -120,11 +120,16 @@ def projectile_probes(address):
     return (Probe(address + 0x1E, 2), Probe(address + 0x20, 4), Probe(address + 0x24, 4), Probe(address + 0x28, 4))
 
 
-def projectile_track(rows, start):
-    """Follow one new object in the replay's thrower-specific projectile list."""
+def projectile_track(rows, start, *, expected_spawn=None):
+    """Follow one new allocation from the thrower within the expected spawn window."""
+    earliest, latest = start, None
+    if expected_spawn is not None:
+        earliest = max(start, start + expected_spawn - SPAWN_TOLERANCE)
+        latest = start + expected_spawn + SPAWN_TOLERANCE
     return trace_projectile(
         {tick: dict.fromkeys(live_projectiles(frame)) for tick, frame in rows.items()},
-        start,
+        earliest,
+        latest_spawn=latest,
     )
 
 
@@ -234,15 +239,15 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
                 raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
             detail += f", {before - after} HP"
         return detail
-    allocation = projectile_track(rows, entry)
+    expected_spawn = special.projectile.spawn_frame or None
+    allocation = projectile_track(rows, entry, expected_spawn=expected_spawn)
     if allocation is None:
-        raise ValueError("no projectile object appeared in the thrower's projectile list")
+        window = f" within {SPAWN_TOLERANCE} frames of the declared spawn (+{expected_spawn})" if expected_spawn else ""
+        raise ValueError(f"no projectile object appeared in the thrower's projectile list{window}")
     address, ticks = allocation
     spawn = ticks[0]
-    if special.projectile.spawn_frame and abs((spawn - entry) - special.projectile.spawn_frame) > SPAWN_TOLERANCE:
-        raise ValueError(f"projectile on state frame {spawn - entry}, SVC draws it on frame {special.projectile.spawn_frame}")
     flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address))
-    if projectile_track(flight, entry) != allocation:
+    if projectile_track(flight, entry, expected_spawn=expected_spawn) != allocation:
         raise ValueError("the projectile allocation differed between the planning and flight replays")
     track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in ticks]
     sign = 1 if side == "P1" else -1   # both sides start facing the opponent
