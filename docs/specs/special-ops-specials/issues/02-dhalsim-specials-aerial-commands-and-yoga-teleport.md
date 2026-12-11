@@ -2,7 +2,7 @@
 title: "Dhalsim's specials, aerial command attacks and Yoga Teleport"
 triage: ready-for-agent
 status: open
-assignee: claude
+assignee: codex
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
