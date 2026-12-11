@@ -39,8 +39,11 @@ def move_sounds():
 # damage pass of the build reads them (None keeps the row out of the damage check).
 SVC_LIFE_NOTE = 'damage of 224; SVC varies by 1-2 between hits'
 FIRE = specials.Projectile(spawn_frame=15, offset_x=56, offset_y=64, svc_object=0x0313CC,
-                           # Owner, 2026-12-11: Yoga Fire clashes as a mid projectile, like the Sonic Boom.
-                           clash_height=(33, 97))
+                           # Owner, 2026-12-11: Yoga Fire clashes as a mid projectile, like the Sonic Boom (33 to 97).
+                           # The fireball is drawn 64 px up and a box is centred in 2 px steps, so 33-97 (centre 65)
+                           # cannot be encoded; 32-96 keeps the same reach (under the lowest stock top, 44, and over
+                           # the highest stock bottom, 79). Recorded in the ticket for the owner.
+                           clash_height=(32, 96), vanish_animation=0x09D)
 
 
 def _teleport(name, motion, request, animation, frames, state, *, aerial=False):

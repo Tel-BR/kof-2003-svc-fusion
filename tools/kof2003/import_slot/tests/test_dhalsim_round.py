@@ -135,7 +135,7 @@ def test_yoga_fire_is_a_mid_projectile_with_svc_timings_and_the_owner_clash_heig
     assert fire.motion == 'quarter-circle-forward'
     assert [(s.button, s.svc_frames, s.projectile_speed // specials.ONE_PIXEL) for s in fire.strengths] == [
         ('a', 40, 4), ('c', 39, 7)]
-    assert fire.projectile.spawn_frame == 15 and fire.projectile.clash_height == (33, 97)
+    assert fire.projectile.spawn_frame == 15 and fire.projectile.clash_height == (32, 96)
 
 
 def test_the_teleports_use_two_buttons_together_and_the_air_ones_need_their_height():

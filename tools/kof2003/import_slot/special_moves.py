@@ -511,6 +511,17 @@ def _effect_action(fighter, anim_id, stock, *, action):
     return _encoded(steps)
 
 
+def _vanish_action(fighter, anim_id, stock, *, action):
+    """A projectile's own vanishing animation: drawn where it ended, no boxes and no speed (it stays)."""
+    animation = fighter.animations[anim_id]
+    script = compiler.compile_animation_to_step_script(
+        animation, fighter, action, sound_map={}, stop_motion=True, box_kinds={})
+    steps = _decoded(script)
+    for step in steps:
+        step['flags'] = stock.projectile_flags
+    return _encoded(steps)
+
+
 def _arc_cmd(vx_16_16: int, vy_16_16: int, gravity_16_16: int) -> Tuple[int, bytes]:
     """CMD_JUMP_ARC_X setting both vx and vy (even when vx == 0) plus gravity."""
     vx = round(vx_16_16 / 256)
@@ -546,6 +557,10 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             if len(values) != 1:
                 raise ValueError(f'{special.name}: strengths with different SVC damage need their own index')
             proj_index = alloc_attack(special.strengths[0].svc_attack_index, None)
+            vanish = None
+            if special.projectile.vanish_animation is not None:
+                vanish = next(free)
+                actions[vanish] = _vanish_action(fighter, special.projectile.vanish_animation, stock, action=vanish)
             for strength in special.strengths:
                 body = next(free)
                 actions[body] = body_action(
@@ -559,7 +574,8 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                 projectile_scripts.append([ss.command(action=projectile, on_hit=flying + 1, on_guard=flying + 1,
                                                       on_struck=flying + 1, wait=(ss.WAIT_STEP, 0xFF)),
                                            ss.command(end=0xFFFF)])
-                projectile_scripts.append([ss.command(end=0xFFFF)])
+                projectile_scripts.append([ss.command(action=vanish, wait=(ss.WAIT_STEP, 0)), ss.command(end=0xFFFF)]
+                                          if vanish is not None else [ss.command(end=0xFFFF)])
                 # KOF moves the object on the frame that places it; SVC draws it at offset_x first.
                 x = special.projectile.offset_x - round(strength.projectile_speed / 0x10000)
                 commands = [

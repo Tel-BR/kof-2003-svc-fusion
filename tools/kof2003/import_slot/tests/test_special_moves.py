@@ -238,3 +238,49 @@ def test_guile_normal_cancel_flags_preserve_svc_per_frame_special_and_rapid_wind
     # Far C and Crouch D: no special or rapid cancel.
     assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_STAND_C_FAR))
     assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_CROUCH_D))
+
+
+# --- a projectile's own vanishing animation (specials ticket 02) -----------------------------------------
+
+@pytest.fixture(scope='module')
+def yoga_fire():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import dhalsim_round
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, dhalsim_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    fire = next(s for s in dhalsim_round.SPECIALS if s.name == 'yoga-fire')
+    result = special_moves.compile_specials(
+        fighter, program, (fire,), stock, base=BASE, table=dhalsim_round.SVC_TABLE,
+        free_actions=special_moves.FREE_ACTIONS, sound_words={2593: 0xE001, 2624: 0xE002})
+    return fire, stock, result
+
+
+def test_a_projectile_that_ends_plays_its_vanishing_animation_before_it_is_deleted(yoga_fire):
+    fire, _, result = yoga_fire
+    assert fire.projectile.vanish_animation == 0x09D
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 2 * len(fire.strengths))
+    for flying in range(0, len(projectiles), 2):
+        fly, gone = projectiles[flying]
+        ends = {fly.params[bit][0] for bit in (ss.ON_HIT, ss.ON_GUARD, ss.ON_STRUCK)}
+        assert ends == {flying + 1}
+        vanish, delete = projectiles[flying + 1]
+        assert vanish.params[ss.ACTION][0] in result.actions
+        assert vanish.params[ss.ACTION][0] != fly.params[ss.ACTION][0]
+        assert vanish.wait == (ss.WAIT_STEP, 0) and delete.end_state == 0xFFFF
+
+
+def test_the_vanishing_steps_carry_no_box_and_only_stop_the_object_where_it_ended(yoga_fire):
+    import kof_compiler as kc
+    import svc_solo_slice as S
+    fire, _, result = yoga_fire
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 2 * len(fire.strengths))
+    for flying in range(0, len(projectiles), 2):
+        action = projectiles[flying + 1][0].params[ss.ACTION][0]
+        script, at = result.actions[action], 0
+        while at < len(script):
+            step = S.decode_step(script, at)
+            assert not step['boxes'] and step['command'] in (kc.CMD_NONE, kc.CMD_VELOCITY_ZERO)
+            at = step['end']

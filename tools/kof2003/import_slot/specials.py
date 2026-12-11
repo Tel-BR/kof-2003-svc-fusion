@@ -52,6 +52,9 @@ class Projectile(NamedTuple):
     # (bottom, top) px above the floor of the box that meets other projectiles; None keeps SVC's box.
     # What the projectile hits is always SVC's own attack box.
     clash_height: Optional[Tuple[int, int]] = None
+    # SVC animation the projectile plays when it ends on a hit, a guard or a clash (the shared impact spark
+    # stays KOF 2003's); None deletes the object at once, as the Sonic Boom does.
+    vanish_animation: Optional[int] = None
 
 
 class Special(NamedTuple):
