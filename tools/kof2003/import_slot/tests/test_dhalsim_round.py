@@ -17,6 +17,7 @@ import intro_voice  # noqa: E402
 import kof_compiler as compiler  # noqa: E402
 import match_install as match  # noqa: E402
 import normal_attacks  # noqa: E402
+import specials  # noqa: E402
 import svc_extract  # noqa: E402
 import svc_solo_slice as svc  # noqa: E402
 from pushbox_fixture import GROUND_REFERENCE, STOCK_EFFECTS  # noqa: E402
@@ -115,3 +116,38 @@ def test_dhalsim_round_declaration_and_voice_coexist_with_trio_on_approved_candi
     assert int.from_bytes(roms['271-pd.bin'][0x16D66:0x16D68], 'big') == 0x1A30
     for voice in (intro_voice.GUILE, intro_voice.CHUNLI, intro_voice.DHALSIM):
         assert intro_voice.install(roms, v1, m1, voice) == roms
+
+
+# --- the specials declaration (specials ticket 02) ------------------------------------------------------
+
+def test_the_declaration_lists_every_special_teleport_and_command_attack_of_the_measurement_record():
+    names = {special.name for special in dhalsim_round.SPECIALS}
+    assert names == {
+        'yoga-fire', 'yoga-flame', 'yoga-blast',
+        'yoga-teleport-forward', 'yoga-teleport-back', 'yoga-teleport-forward-air', 'yoga-teleport-back-air',
+        'back-command', 'down-forward-high-command', 'down-forward-slide-command', 'run-kick',
+        'air-back-command', 'air-dive'}
+    assert {special.name for special in dhalsim_round.installed_specials()} == names
+
+
+def test_yoga_fire_is_a_mid_projectile_with_svc_timings_and_the_owner_clash_height():
+    fire = next(special for special in dhalsim_round.SPECIALS if special.name == 'yoga-fire')
+    assert fire.motion == 'quarter-circle-forward'
+    assert [(s.button, s.svc_frames, s.projectile_speed // specials.ONE_PIXEL) for s in fire.strengths] == [
+        ('a', 40, 4), ('c', 39, 7)]
+    assert fire.projectile.spawn_frame == 15 and fire.projectile.clash_height == (33, 97)
+
+
+def test_the_teleports_use_two_buttons_together_and_the_air_ones_need_their_height():
+    teleports = [special for special in dhalsim_round.SPECIALS if special.name.startswith('yoga-teleport')]
+    assert len(teleports) == 4
+    for special in teleports:
+        assert [s.button for s in special.strengths] == ['ac', 'bd']
+        assert special.aerial == special.name.endswith('-air')
+        assert bool(special.air_height) == special.aerial
+    assert {s.motion for s in teleports} == {'forward-down-down-forward', 'back-down-down-back'}
+
+
+def test_every_declared_state_is_unique_and_in_the_special_range():
+    states = [s.state for special in dhalsim_round.SPECIALS for s in special.strengths]
+    assert len(states) == len(set(states)) == 29

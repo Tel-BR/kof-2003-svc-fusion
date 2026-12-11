@@ -10,6 +10,7 @@ from prepare_route_f import (trio_attack_voices, trio_hit_voices, trio_intro_wor
                              trio_win_sounds)
 import kof_compiler
 import round_fighter
+import specials
 import svc_solo_slice as svc
 
 FIGHTER = 'dhalsim'                  # Color Edit's name for this fighter
@@ -29,6 +30,86 @@ STRETCH_SOUND_CUE = 2636
 
 def move_sounds():
     return {STRETCH_SOUND_CUE: trio_sfx_word(SLOT, 'stretch')}
+
+
+# --- Fighter Declaration: specials, teleports and command attacks (specials ticket 02) -------------------
+# Every value is from the one MAME 0.289 pass of 2026-12-11, both sides
+# (private/work/special-ops-specials/measure/dhalsim/dhalsim-specials-record.md). Rows say how far they are
+# verified; attack indices marked "read" come from the SVC parameter blocks, the others are filled when the
+# damage pass of the build reads them (None keeps the row out of the damage check).
+SVC_LIFE_NOTE = 'damage of 224; SVC varies by 1-2 between hits'
+FIRE = specials.Projectile(spawn_frame=15, offset_x=56, offset_y=64, svc_object=0x0313CC,
+                           # Owner, 2026-12-11: Yoga Fire clashes as a mid projectile, like the Sonic Boom.
+                           clash_height=(33, 97))
+
+
+def _teleport(name, motion, request, animation, frames, state, *, aerial=False):
+    """Yoga Teleport: A+C moves 32 px, B+D 160 px; no hurtbox on frames 0-45 (VERIFIED RUNTIME)."""
+    height = {'air_height': 0x20} if aerial else {}
+    return specials.Special(
+        name, motion, svc_action=request, svc_request=request,
+        strengths=(specials.Strength('ac', state, animation, frames), specials.Strength('bd', state + 1, animation, frames)),
+        aerial=aerial, status='VERIFIED RUNTIME', start_sound_row=2627, **height)
+
+
+SPECIALS = specials.validate((
+    specials.Special(
+        'yoga-fire', 'quarter-circle-forward', svc_action=0x050B6E, svc_request=0x050BDC,
+        strengths=(specials.Strength('a', 0x080, 0x080, 40, 0x082, 4 * specials.ONE_PIXEL, svc_attack_index=0x2A),
+                   specials.Strength('c', 0x081, 0x081, 39, 0x083, 7 * specials.ONE_PIXEL, svc_attack_index=0x2B)),
+        projectile=FIRE, svc_hit_loss=(13, 14), status='VERIFIED RUNTIME', start_sound_row=2593,
+        spawn_sound_row=2624),
+    specials.Special(
+        'yoga-flame', 'half-circle-back', svc_action=0x050C9E, svc_request=0x050D08,
+        strengths=(specials.Strength('a', 0x082, 0x085, 38, svc_attack_index=0x2C),
+                   specials.Strength('c', 0x083, 0x086, 39, svc_attack_index=0x2D)),
+        status='VERIFIED RUNTIME', start_sound_row=2594, spawn_sound_row=2625),
+    specials.Special(
+        'yoga-blast', 'half-circle-back', svc_action=0x050E78, svc_request=0x050EE2,
+        strengths=(specials.Strength('b', 0x084, 0x08A, 48, svc_attack_index=0x2E),
+                   specials.Strength('d', 0x085, 0x08B, 64, svc_attack_index=0x2F)),
+        svc_hit_loss=(21, 23), status='VERIFIED RUNTIME', start_sound_row=2595, spawn_sound_row=2611),
+    # The teleports: the ground ones last 64 frames, the air ones 77 from a neutral jump.
+    _teleport('yoga-teleport-forward', 'forward-down-down-forward', 0x050FC0, 0x096, 64, 0x097),
+    _teleport('yoga-teleport-back', 'back-down-down-back', 0x0510D2, 0x096, 64, 0x099),
+    _teleport('yoga-teleport-forward-air', 'forward-down-down-forward', 0x051100, 0x099, 77, 0x09B, aerial=True),
+    _teleport('yoga-teleport-back-air', 'back-down-down-back', 0x05135C, 0x099, 77, 0x09D, aerial=True),
+    # Ground command attacks (owner, 2026-12-10).
+    specials.Special(
+        'back-command', 'back', svc_action=0x052068, svc_request=0x052068,
+        strengths=(specials.Strength('a', 0x078, 0x0C0, 20), specials.Strength('b', 0x079, 0x0C1, 34),
+                   specials.Strength('c', 0x07A, 0x0C2, 46), specials.Strength('d', 0x07B, 0x0C3, 41)),
+        status='VERIFIED RUNTIME', command_attack=True),
+    specials.Special(
+        'down-forward-high-command', 'down-forward', svc_action=0x05213E, svc_request=0x05213E,
+        strengths=(specials.Strength('a', 0x07C, 0x0C9, 35), specials.Strength('c', 0x07D, 0x0CB, 46)),
+        status='VERIFIED RUNTIME', command_attack=True, crouch_end=True),
+    specials.Special(
+        'down-forward-slide-command', 'down-forward', svc_action=0x0521B6, svc_request=0x0521B6,
+        strengths=(specials.Strength('b', 0x07E, 0x0D0, 39), specials.Strength('d', 0x07F, 0x0D3, 44)),
+        status='VERIFIED RUNTIME', command_attack=True, low=True),
+    # D at any point of the run (owner, 2026-12-11): KOF 2003 state $023, the imported forward-forward.
+    specials.Special(
+        'run-kick', 'run', svc_action=0x0524E2, svc_request=0x0524E2,
+        strengths=(specials.Strength('d', 0x090, 0x0C4, 55),),
+        status='VERIFIED RUNTIME', command_attack=True),
+    # Aerial command attacks: back + A/B/C/D last until landing; down + C/D dive (VERIFIED RUNTIME).
+    specials.Special(
+        'air-back-command', 'back', svc_action=0x0522BE, svc_request=0x0522BE,
+        strengths=(specials.Strength('a', 0x091, 0x0C5, 0), specials.Strength('b', 0x092, 0x0C6, 0),
+                   specials.Strength('c', 0x093, 0x0C7, 0), specials.Strength('d', 0x094, 0x0C8, 0)),
+        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x20),
+    specials.Special(
+        'air-dive', 'down', svc_action=0x0523B0, svc_request=0x0523B0,
+        strengths=(specials.Strength('c', 0x095, 0x090, 55), specials.Strength('d', 0x096, 0x08F, 43)),
+        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x20),
+))
+# Every special and command attack of Dhalsim's SVC inventory (supers and the Exceed are not built).
+INSTALLED_SPECIALS = tuple(special.name for special in SPECIALS)
+
+
+def installed_specials():
+    return tuple(special for special in SPECIALS if special.name in INSTALLED_SPECIALS)
 
 
 def round_tables(fighter, intro_animation=INTRO_ANIMATION, voice=False, *, ground):

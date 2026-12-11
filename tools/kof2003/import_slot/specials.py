@@ -14,7 +14,7 @@ ONE_PIXEL = 0x10000
 # KOF 2003's command reader governs input: these are the motions the native scenarios enter.
 # The two charge motions use the stock charge records (Ash's); the pattern motions name a shape that the
 # build finds in the supplied program (special_records); the single directions are command attacks.
-MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down", "down-forward",
+MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down", "down-forward", "run",
            "quarter-circle-forward", "quarter-circle-back", "half-circle-forward", "half-circle-back",
            "forward-down-down-forward", "back-down-down-back")
 

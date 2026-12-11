@@ -41,6 +41,7 @@ KYO, ASH = 0x1E, 0x00
 CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of back or down
 AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
 PATTERN_STEP = 4             # frames per input of a pattern motion (VERIFIED RUNTIME in SVC; KOF's windows are wider)
+RUN_BUTTON_DELAY = 16        # frames from the first tap to the button: inside the run, past its start
 ENTRY_WINDOW = 6             # frames after the button for the state to commit
 RECOVERY_SLACK = 40          # frames after the SVC length for the return to Standing Idle
 SPAWN_TOLERANCE = 2          # frames
@@ -87,7 +88,8 @@ class Frame(NamedTuple):
 
 def declarations():
     import guile_round  # noqa: E402  (declaration modules import the build tools)
-    return {0x30: guile_round.SPECIALS}
+    import dhalsim_round
+    return {0x30: guile_round.SPECIALS, 0x31: dhalsim_round.SPECIALS}
 
 
 def probes(side):
@@ -126,6 +128,10 @@ def motion_lines(motion, button, side, start, air=False):
         press = start + CHARGE_FRAMES + 1
         return [f"{start}-{start + CHARGE_FRAMES - 1} {hold}\n", f"{start + CHARGE_FRAMES}-{press - 1} {release}\n",
                 f"{press}-{press + 1} {release}+{pressed}\n"], press
+    if motion == "run":    # forward, release, forward held (KOF's run), then the button inside the run
+        press = start + RUN_BUTTON_DELAY
+        return [f"{start}-{start + 1} {p}{forward}\n", f"{start + 4}-{press - 1} {p}{forward}\n",
+                f"{press}-{press + 1} {p}{forward}+{pressed}\n"], press
     if motion in special_records.PATTERN_MOTIONS:
         inputs = [direction(bits) for bits in special_records.PATTERN_MOTIONS[motion]]
         lines = [f"{start + PATTERN_STEP * i}-{start + PATTERN_STEP * (i + 1) - 1} {name}\n"

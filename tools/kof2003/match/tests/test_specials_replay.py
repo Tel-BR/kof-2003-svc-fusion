@@ -54,3 +54,22 @@ def test_an_aerial_move_jumps_first_and_enters_the_motion_in_the_air():
 def test_a_command_attack_with_a_single_direction_is_one_direction_then_the_button():
     lines, press = specials_replay.motion_lines("down", "c", "P1", 100)
     assert lines == ["100-101 down\n", "102-103 down+c\n"] and press == 102
+
+
+def test_dhalsim_gets_one_scenario_per_strength_and_side_generated_from_his_declaration():
+    cases = specials_replay.cases(0x31, False)
+    assert len(cases) == 29 * 2
+    assert {motion for _, _, motion, _ in cases} >= {"quarter-circle-forward", "half-circle-back", "run",
+                                                      "forward-down-down-forward", "back-down-down-back"}
+    assert {(special.name, strength.button, side) for special, strength, _, side in cases
+            if special.name == "yoga-teleport-forward"} == {
+        ("yoga-teleport-forward", button, side) for button in ("ac", "bd") for side in ("P1", "P2")}
+
+
+def test_a_run_is_a_double_tap_then_held_forward_with_the_button_pressed_during_it():
+    lines, press = specials_replay.motion_lines("run", "d", "P1", 100)
+    assert lines[0] == "100-101 right\n"
+    assert lines[-1] == f"{press}-{press + 1} right+d\n"
+    assert press >= 100 + specials_replay.RUN_BUTTON_DELAY
+    mirrored, _ = specials_replay.motion_lines("run", "d", "P2", 100)
+    assert mirrored[0] == "100-101 p2left\n"
