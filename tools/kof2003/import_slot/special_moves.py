@@ -31,6 +31,7 @@ import jump_motion
 import kof_compiler as compiler
 import normal_attacks
 import relocate_action_tables as tables
+import special_records as records_of
 import special_scripts as ss
 import svc_extract as E
 import svc_solo_slice as S
@@ -151,6 +152,8 @@ class StockSpecials:
     command_low: Optional[AttackProps] = None    # stock low ground command attack (box kind from crouch B)
     whiff_sound: Optional[int] = None            # stock heavy swing sound for unvoiced command attacks
     land_flags: Optional[bytes] = None           # stock landing recovery step flags (Ash $0A8)
+    program: Optional[bytes] = None              # the supplied program, for records built from a motion name
+    forms: Optional[records_of.RecordForms] = None   # the stock record forms (special_records)
 
 
 def _first_action(program, fighter, kind, variant):
@@ -281,7 +284,8 @@ def stock_specials(program: bytes) -> StockSpecials:
                          _majority(clash, 'stock projectile box kind'), _mode(flags, 'stock projectile flags'),
                          properties, offset, wide,
                          rising=rising, command=command, command_low=command_low,
-                         whiff_sound=whiff_sound, land_flags=land_flags)
+                         whiff_sound=whiff_sound, land_flags=land_flags,
+                         program=program, forms=records_of.stock_forms(program))
 
 
 # --- compiling a fighter's specials ----------------------------------------------------------------------
@@ -298,17 +302,50 @@ class CompiledSpecials:
     effect_states: Optional[int] = None      # address of the effect state table ($079772)
 
 
+def _generated_records(stock, rows, donor_keys):
+    """Records built from the declared motion for every (motion, button) the donor lists do not hold:
+    (motions, command attacks). Two-button and air records are read first, then longer motions, so the
+    more specific command wins; command attacks come last, as in the stock lists."""
+    program, forms = getattr(stock, 'program', None), getattr(stock, 'forms', None)
+    motions, commands = [], []
+    if program is None or forms is None:
+        return motions, commands
+    for special in rows:
+        height = special.air_height if special.aerial else None
+        for motion in special.motions():
+            for strength in special.strengths:
+                if (motion, strength.button) in donor_keys:
+                    continue
+                if motion in records_of.PATTERN_MOTIONS:
+                    record = records_of.special_record(program, forms, motion, strength.button, strength.state,
+                                                       air_height=height)
+                    rank = (-len(strength.button), 0 if height else 1, -len(records_of.PATTERN_MOTIONS[motion]))
+                    motions.append((rank, record))
+                elif motion in records_of.DIRECTIONS and special.command_attack:
+                    commands.append((0, records_of.command_record(forms, motion, strength.button, strength.state,
+                                                                  air_height=height)))
+    return sorted(motions, key=lambda item: item[0]), commands
+
+
 def command_directory(stock: StockSpecials, rows) -> bytes:
     """Own command lists: +0 main subtable offset, +2 cancel subtable offset (0 = none), +4 cancel
     count, then the main subtable (one offset per posture, from the subtable) and the lists."""
     states = {(motion, strength.button): strength.state
               for special in rows for motion in special.motions() for strength in special.strengths}
+    donor_keys = {key for records in stock.records for key, _ in records}
+    built = _generated_records(stock, rows, donor_keys)
     lists = []
     for records in stock.records:
         out = bytearray()
+        if records:                      # the postures the donor reference is read in
+            for _, record in built[0]:
+                out += record
         for key, record in records:
             if key in states:
                 out += record[:10] + states[key].to_bytes(2, 'big')
+        if records:
+            for _, record in built[1]:
+                out += record
         lists.append(bytes(out) + b'\xff' * 4)
     header = 6
     sub = header

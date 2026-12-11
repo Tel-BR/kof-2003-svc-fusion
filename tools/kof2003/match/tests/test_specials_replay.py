@@ -22,3 +22,35 @@ def test_charge_lines_hold_ash_charge_then_press_on_release():
     lines, press = specials_replay.motion_lines("charge-back-forward", "a", "P2", 100)
     assert lines[0] == f"100-{100 + specials_replay.CHARGE_FRAMES - 1} p2down+p2right\n"
     assert lines[-1] == f"{press}-{press + 1} p2left+p2a\n"
+
+
+def test_a_quarter_circle_enters_each_direction_for_four_frames_then_presses_with_the_last_one():
+    lines, press = specials_replay.motion_lines("quarter-circle-forward", "a", "P1", 100)
+    assert lines == ["100-103 down\n", "104-107 down+right\n", "108-109 right\n", "110-111 right+a\n"]
+    assert press == 110
+
+
+def test_pattern_motions_are_mirrored_for_the_second_side():
+    lines, press = specials_replay.motion_lines("half-circle-back", "b", "P2", 100)
+    # forward, down-forward, down, down-back, back: P2 faces left, so forward is its left.
+    assert [line.split(" ", 1)[1] for line in lines] == [
+        "p2left\n", "p2down+p2left\n", "p2down\n", "p2down+p2right\n", "p2right\n", "p2right+p2b\n"]
+    assert lines[-1] == f"{press}-{press + 1} p2right+p2b\n"
+
+
+def test_two_buttons_are_pressed_together_with_the_last_direction():
+    lines, press = specials_replay.motion_lines("forward-down-down-forward", "ac", "P1", 100)
+    assert lines[-1] == f"{press}-{press + 1} down+right+a+c\n"
+
+
+def test_an_aerial_move_jumps_first_and_enters_the_motion_in_the_air():
+    ground, ground_press = specials_replay.motion_lines("quarter-circle-forward", "a", "P1", 100)
+    air, air_press = specials_replay.motion_lines("quarter-circle-forward", "a", "P1", 100, air=True)
+    assert air[0].endswith(" up\n") and air_press == ground_press + specials_replay.AIR_WAIT
+    assert air[1:] == specials_replay.motion_lines("quarter-circle-forward", "a", "P1",
+                                                   100 + specials_replay.AIR_WAIT)[0]
+
+
+def test_a_command_attack_with_a_single_direction_is_one_direction_then_the_button():
+    lines, press = specials_replay.motion_lines("down", "c", "P1", 100)
+    assert lines == ["100-101 down\n", "102-103 down+c\n"] and press == 102

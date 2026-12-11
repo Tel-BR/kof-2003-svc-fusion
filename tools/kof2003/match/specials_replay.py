@@ -32,12 +32,15 @@ from match.trio_fault_replay import HELD_INPUT, KO_SIDES, match_setup
 if str(Path(__file__).resolve().parents[1] / "import_slot") not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
 
+import special_records  # noqa: E402
 import specials  # noqa: E402
 
 PRIVATE = ROOT / "private"
 START = 4880
 KYO, ASH = 0x1E, 0x00
 CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of back or down
+AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
+PATTERN_STEP = 4             # frames per input of a pattern motion (VERIFIED RUNTIME in SVC; KOF's windows are wider)
 ENTRY_WINDOW = 6             # frames after the button for the state to commit
 RECOVERY_SLACK = 40          # frames after the SVC length for the return to Standing Idle
 SPAWN_TOLERANCE = 2          # frames
@@ -99,22 +102,43 @@ def projectile_probes(address):
     return (Probe(address + 0x1E, 2), Probe(address + 0x20, 4), Probe(address + 0x24, 4), Probe(address + 0x28, 4))
 
 
-def motion_lines(motion, button, side, start):
-    """Charge, release and press (or direction + button) with KOF's reader: returns (lines, button frame)."""
+def motion_lines(motion, button, side, start, air=False):
+    """The motion with KOF's reader, then the button(s): returns (lines, button frame).
+
+    Charge motions hold, release and press; pattern motions enter each direction for PATTERN_STEP frames
+    and press the buttons together on the last one; a single direction is held with the button. An aerial
+    move jumps first and enters the motion AIR_WAIT frames later."""
     p = "" if side == "P1" else "p2"
     back, forward = ("left", "right") if side == "P1" else ("right", "left")
+    if air:
+        lines, press = motion_lines(motion, button, side, start + AIR_WAIT)
+        return [f"{start}-{start + 1} {p}up\n", *lines], press
+    pressed = "+".join(f"{p}{letter}" for letter in button)
+    names = {special_records.DOWN: f"{p}down", special_records.UP: f"{p}up",
+             special_records.FORWARD: f"{p}{forward}", special_records.BACK: f"{p}{back}"}
+
+    def direction(bits):
+        return "+".join(name for bit, name in names.items() if bits & bit)
+
     if motion in ("charge-back-forward", "charge-down-up"):
         hold, release = ((f"{p}down+{p}{back}", f"{p}{forward}") if motion == "charge-back-forward"
                          else (f"{p}down", f"{p}up"))
         press = start + CHARGE_FRAMES + 1
         return [f"{start}-{start + CHARGE_FRAMES - 1} {hold}\n", f"{start + CHARGE_FRAMES}-{press - 1} {release}\n",
-                f"{press}-{press + 1} {release}+{p}{button}\n"], press
-    direction = {"forward": f"{p}{forward}", "back": f"{p}{back}",
-                 "down-forward": f"{p}down+{p}{forward}"}.get(motion)
-    if direction is None:
+                f"{press}-{press + 1} {release}+{pressed}\n"], press
+    if motion in special_records.PATTERN_MOTIONS:
+        inputs = [direction(bits) for bits in special_records.PATTERN_MOTIONS[motion]]
+        lines = [f"{start + PATTERN_STEP * i}-{start + PATTERN_STEP * (i + 1) - 1} {name}\n"
+                 for i, name in enumerate(inputs[:-1])]
+        last = start + PATTERN_STEP * (len(inputs) - 1)
+        press = last + 2
+        return [*lines, f"{last}-{last + 1} {inputs[-1]}\n", f"{press}-{press + 1} {inputs[-1]}+{pressed}\n"], press
+    bits = {"forward": special_records.FORWARD, "back": special_records.BACK, "down": special_records.DOWN,
+            "down-forward": special_records.DOWN | special_records.FORWARD}.get(motion)
+    if bits is None:
         raise ValueError(f"unknown motion {motion}")
     press = start + 2
-    return [f"{start}-{press - 1} {direction}\n", f"{press}-{press + 1} {direction}+{p}{button}\n"], press
+    return [f"{start}-{press - 1} {direction(bits)}\n", f"{press}-{press + 1} {direction(bits)}+{pressed}\n"], press
 
 
 def replay(candidate, out, fighter, side, special, strength, extra=(), *, opponent=KYO, more=(),
@@ -122,7 +146,7 @@ def replay(candidate, out, fighter, side, special, strength, extra=(), *, oppone
     """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
-    lines, press = motion_lines(motion or special.motion, strength.button, side, START)
+    lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial)
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")

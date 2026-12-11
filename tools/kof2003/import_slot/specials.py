@@ -12,7 +12,11 @@ from typing import NamedTuple, Optional, Tuple
 
 ONE_PIXEL = 0x10000
 # KOF 2003's command reader governs input: these are the motions the native scenarios enter.
-MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down-forward")
+# The two charge motions use the stock charge records (Ash's); the pattern motions name a shape that the
+# build finds in the supplied program (special_records); the single directions are command attacks.
+MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down", "down-forward",
+           "quarter-circle-forward", "quarter-circle-back", "half-circle-forward", "half-circle-back",
+           "forward-down-down-forward", "back-down-down-back")
 
 
 class Arc(NamedTuple):
@@ -60,6 +64,7 @@ class Special(NamedTuple):
     svc_hit_loss: Optional[Tuple[int, int]] = None   # measured SVC life lost on hit, of 224
     svc_chip_loss: Optional[int] = None              # measured SVC life lost on block, of 224
     aerial: bool = False
+    air_height: Optional[int] = None                 # minimum height of an aerial row, in the reader's units
     status: str = "HYPOTHESIS"
     start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
     spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile
@@ -88,9 +93,13 @@ def validate(specials):
                 raise ValueError(f"{special.name}: unknown motion {motion!r}")
         if not special.strengths:
             raise ValueError(f"{special.name}: no strengths")
+        if special.aerial and not special.air_height:
+            raise ValueError(f"{special.name}: an aerial row needs its air_height")
         for strength in special.strengths:
-            if strength.button not in "abcd" or len(strength.button) != 1:
-                raise ValueError(f"{special.name}: bad button {strength.button!r}")
+            # One button, or two pressed together ("ac", "bd"): the reader takes both bits in one record.
+            if (not 1 <= len(strength.button) <= 2 or len(set(strength.button)) != len(strength.button)
+                    or any(letter not in "abcd" for letter in strength.button)):
+                raise ValueError(f"{special.name}: bad buttons {strength.button!r}")
             if not 0x070 <= strength.state <= 0x0CF or strength.state in states:
                 raise ValueError(f"{special.name}: state ${strength.state:03X} is outside the special range or reused")
             states.add(strength.state)
