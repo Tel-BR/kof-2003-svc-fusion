@@ -246,7 +246,8 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
         raise ValueError(f"no projectile object appeared in the thrower's projectile list{window}")
     address, ticks = allocation
     spawn = ticks[0]
-    flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address))
+    flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address),
+                              positions=pos, motion=motion)
     if projectile_track(flight, entry, expected_spawn=expected_spawn) != allocation:
         raise ValueError("the projectile allocation differed between the planning and flight replays")
     track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in ticks]
