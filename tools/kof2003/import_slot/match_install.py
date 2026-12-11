@@ -330,6 +330,7 @@ REQUIRED = (*FIXED_RESOURCES, 'frames', 'steps', 'palettes', 'rows', 'tiles')
 # Specials (specials ticket 01): stubs, projectile states and the special-move root, in fixed space.
 OPTIONAL_FIXED = ('specials',)
 PROJECTILE_STATE_TABLE = special_moves.ss.PROJECTILE_STATES   # 64 longs, entries $25-$3F share a default
+EFFECT_STATE_TABLE = special_moves.ss.EFFECT_STATES           # 64 longs, entries $25-$3F share a default
 TEMPLATE_KEYS = ('template', 'template_id', 'template_fighter')
 ROUTINE_NAMES = ('routines_1', 'routines_2')
 
@@ -520,7 +521,9 @@ def _plan(resources, blobs):
         end = start + len(blobs[name])
         if start % 2 or not any(low <= start and end <= high for low, high in FIXED_RANGES):
             raise ValueError(f'{name!r} at {_span(start, end)} is outside the fixed slot space')
-        for key in ('root', 'projectile_states'):
+        for key in ('root', 'projectile_states', 'effect_states'):
+            if key == 'effect_states' and key not in resources[name]:
+                continue
             address = _number(resources[name].get(key), f'{name}.{key}')
             if not start <= address < end or address % 2:
                 raise ValueError(f'{name}.{key} 0x{address:X} is outside the specials resource')
@@ -718,6 +721,10 @@ def _slot_table_writes(program, slot, placed, bank, palette_index, rows, special
         entry('projectile state table', PROJECTILE_STATE_TABLE + 4 * slot,
               _number(specials['projectile_states'], 'projectile_states'),
               long(program, PROJECTILE_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
+        if 'effect_states' in specials:
+            entry('effect state table', EFFECT_STATE_TABLE + 4 * slot,
+                  _number(specials['effect_states'], 'effect_states'),
+                  long(program, EFFECT_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
     for item in _action_entries(slot):
         end = item.address + item.size
         if program[item.address:end] != program[item.source:item.source + item.size]:

@@ -70,7 +70,8 @@ def compiled():
     stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
     result = special_moves.compile_specials(
         fighter, program, guile_round.installed_specials(), stock, base=BASE, table=guile_round.SVC_TABLE,
-        free_actions=special_moves.FREE_ACTIONS, sound_words={2511: 0xE01F, 2544: 0xE020})
+        free_actions=special_moves.FREE_ACTIONS,
+        sound_words={2511: 0xE01F, 2544: 0xE020, 2512: 0xE021, 2545: 0xE022, 2550: 0xE023})
     return stock, result
 
 
@@ -81,10 +82,12 @@ def scripts_of(blob, root, kind, count):
 
 def test_the_sonic_boom_compiles_to_a_move_that_spawns_its_projectile_at_the_declared_point(compiled):
     stock, result = compiled
-    sonic = guile_round.installed_specials()[0]
-    assert sorted(result.handlers) == [strength.state for strength in sonic.strengths]
-    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(sonic.strengths))
-    for strength, script in zip(sonic.strengths, moves):
+    installed = guile_round.installed_specials()
+    sonic = installed[0]
+    expected_states = sorted(s.state for m in installed for s in m.strengths)
+    assert sorted(result.handlers) == expected_states
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(expected_states))
+    for strength, script in zip(sonic.strengths, moves[:len(sonic.strengths)]):
         action, spawn, end = script
         assert action.params[ss.ACTION][0] in result.actions
         flags_and_variant, x, y = spawn.params[ss.SPAWN]
@@ -117,7 +120,9 @@ def test_the_projectile_clash_box_covers_the_declared_heights_and_its_attack_box
     low, high = sonic.projectile.clash_height
     # Under the lowest top (44 px) and over the highest bottom (79 px) measured on stock projectiles.
     assert low < 44 and high > 79
-    for projectile in sorted(result.actions)[1::2]:
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 4)
+    proj_actions = [projectiles[i][0].params[ss.ACTION][0] for i in (0, 2)]
+    for projectile in proj_actions:
         script, at, bands = result.actions[projectile], 0, {}
         while at < len(script):
             step = S.decode_step(script, at)
@@ -131,15 +136,36 @@ def test_the_projectile_clash_box_covers_the_declared_heights_and_its_attack_box
 
 def test_the_projectile_damage_keeps_svc_fraction_of_life_and_the_cues_are_on_their_steps(compiled):
     stock, result = compiled
-    assert result.attacks == {stock.projectile_index: 7}      # table value; KOF's modifiers take 6 of 112 from Kyo
+    assert result.attacks[stock.projectile_index] == 7         # table value; KOF's modifiers take 6 of 112 from Kyo
     import svc_solo_slice as S
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(result.handlers))
+    boom_bodies = [moves[i][0].params[ss.ACTION][0] for i in (0, 1)]
     sounds = []
-    for action, script in result.actions.items():
-        at = 0
+    for action in boom_bodies:
+        script, at = result.actions[action], 0
         while at < len(script):
             step = S.decode_step(script, at)
             if step['sound']:
                 sounds.append((action, step['sound']))
             at = step['end']
-    bodies = sorted(result.actions)[::2]
-    assert sounds == [(body, cue) for body in bodies for cue in (0xE01F, 0xE020)]
+    assert sounds == [(body, cue) for body in boom_bodies for cue in (0xE01F, 0xE020)]
+
+
+def test_somersault_kick_and_ground_command_attacks_compile_with_effects_and_states(compiled):
+    stock, result = compiled
+    assert result.effect_states is not None
+    effects = scripts_of(result.blob, result.root, ss.KIND_EFFECT, 2)
+    for script in effects:
+        assert script[0].word & (1 << ss.FOLLOW_OWNER)
+        assert script[1].end_state == 0xFFFF
+    states = result.effect_states - BASE
+    for variant in range(2):
+        stub = long(result.blob, states + 4 * variant) - BASE
+        assert ss.state_stub(result.blob, stub) == (variant, ss.KIND_EFFECT, ss.EFFECT_INTERPRETER)
+    all_strengths = [s for m in guile_round.installed_specials() for s in m.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(all_strengths))
+    by_state = {s.state: script for s, script in zip(all_strengths, moves)}
+    assert by_state[0x07B][-1].end_state == ss.END_CROUCH
+    assert any(cmd.wait == (ss.WAIT_LAND, 0) for cmd in by_state[0x07C])
+    assert any(cmd.wait == (ss.WAIT_LAND, 0) for cmd in by_state[0x082])
+    assert any(ss.SPAWN_EFFECT in cmd.params for cmd in by_state[0x082])

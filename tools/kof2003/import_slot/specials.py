@@ -12,7 +12,15 @@ from typing import NamedTuple, Optional, Tuple
 
 ONE_PIXEL = 0x10000
 # KOF 2003's command reader governs input: these are the motions the native scenarios enter.
-MOTIONS = ("charge-back-forward", "charge-down-up")
+MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down-forward")
+
+
+class Arc(NamedTuple):
+    """SVC launch kinematics for rising specials and hopping command attacks (16.16 px/frame)."""
+    vx: int                     # horizontal speed, 16.16 px/frame
+    vy: int                     # vertical launch speed, 16.16 px/frame
+    gravity: int                # gravity subtracted each frame, 16.16 px/frame^2
+    stop_vx_at_apex: bool = False  # True when SVC drops vx on the fall phase (Somersault Kick)
 
 
 class Strength(NamedTuple):
@@ -23,6 +31,13 @@ class Strength(NamedTuple):
     projectile_animation: Optional[int] = None
     projectile_speed: Optional[int] = None  # 16.16 px per frame, from the SVC action
     svc_attack_index: Optional[int] = None  # SVC +$EF: row of its damage table ($0A712A)
+    # Multi-phase rising/hopping moves (startup -> rise -> optional fall -> landing recovery)
+    rise_animation: Optional[int] = None
+    fall_animation: Optional[int] = None
+    land_animation: Optional[int] = None
+    effect_animation: Optional[int] = None
+    arc: Optional[Arc] = None
+    svc_hit_loss: Optional[Tuple[int, int]] = None   # per-strength hit loss override, of 224
 
 
 class Projectile(NamedTuple):
@@ -48,6 +63,16 @@ class Special(NamedTuple):
     status: str = "HYPOTHESIS"
     start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
     spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile
+    # Step 2 additions: ground command attacks and rising specials
+    command_attack: bool = False                     # direction + button (no chip, normal-class guard/gauge)
+    alt_motion: Optional[str] = None                 # second accepted motion for the same state (e.g. Knee Bazooka)
+    low: bool = False                                # must be guarded crouching (Slide Kick)
+    crouch_end: bool = False                         # ends in crouching idle ($005) instead of standing ($000)
+    knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
+    extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)
+
+    def motions(self):
+        return (self.motion, self.alt_motion) if self.alt_motion else (self.motion,)
 
     def scenarios(self):
         """(special, strength) pairs, one native scenario per side each."""
@@ -58,8 +83,9 @@ def validate(specials):
     """Reject rows that the generators cannot use; return the rows."""
     states = set()
     for special in specials:
-        if special.motion not in MOTIONS:
-            raise ValueError(f"{special.name}: unknown motion {special.motion!r}")
+        for motion in special.motions():
+            if motion not in MOTIONS:
+                raise ValueError(f"{special.name}: unknown motion {motion!r}")
         if not special.strengths:
             raise ValueError(f"{special.name}: no strengths")
         for strength in special.strengths:

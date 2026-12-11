@@ -388,20 +388,24 @@ def slot_rows(svc_program: bytes, table: int, stock: StockNormals, projectiles=N
                 row[index] = damage[index] + stock.damage_offsets[index]
             else:
                 row[index] = stock.properties[address][index]
-        for index, value in special_damage.items():
+        for index, spec in special_damage.items():
+            value, category = spec if isinstance(spec, tuple) else (spec, None)
+            props = category.properties if category is not None else special.properties
+            offset = category.damage_offset if category is not None else special.damage_offset
             if address == DAMAGE:
                 row[index] = value
             elif address == ALT_DAMAGE:
-                row[index] = (value + special.damage_offset) & 0xFF
+                row[index] = (value + offset) & 0xFF
             else:
-                row[index] = special.properties[address]
+                row[index] = props[address]
         out += row
     out += stock.small_defence + stock.small_guard + bytes(4 * (len(tables.SMALL_TABLES) - 2))
     wide = bytearray(tables.WIDE_ROW_SIZE)
     for index in damage:
         wide[index] = stock.wide[index]
-    for index in special_damage:
-        wide[index] = special.wide
+    for index, spec in special_damage.items():
+        _, category = spec if isinstance(spec, tuple) else (spec, None)
+        wide[index] = category.wide if category is not None else special.wide
     out += wide
     out += svc_close_thresholds(svc_program, table) * ID_COUNT
     for fighter in ORIGINAL_IDS:

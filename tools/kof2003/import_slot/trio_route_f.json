@@ -358,5 +358,41 @@
     "sha256": "9e600f9f20b0e8390c55755b63c5095b76068a2e8a9f72880fe8d8276aa6eced",
     "descriptor_address": 26262,
     "svc_row": 2544
+  },
+  {
+    "sample_id": 33,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "special-somersault-kick",
+    "category": "voice",
+    "offset": 5920256,
+    "length": 6656,
+    "sha256": "8358e3eb731eccb439ec0496c97137d46e496d08fcd88a9377af702ae8258708",
+    "descriptor_address": 23538,
+    "svc_row": 2512
+  },
+  {
+    "sample_id": 34,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "special-somersault-kick-sfx",
+    "category": "sfx",
+    "offset": 2080256,
+    "length": 16896,
+    "sha256": "988e0b691c02813f07c076bcdefc337dfafa8171594a4d828a54f41351037f02",
+    "descriptor_address": 26268,
+    "svc_row": 2545
+  },
+  {
+    "sample_id": 35,
+    "slot": 48,
+    "fighter": "Guile",
+    "role": "special-spin-sobat",
+    "category": "sfx",
+    "offset": 6582272,
+    "length": 4608,
+    "sha256": "ad7de5f3d4819533d024c20deba2ae1e739ccc2c2fb289179bbf5e0bfaed1f77",
+    "descriptor_address": 26298,
+    "svc_row": 2550
   }
 ]

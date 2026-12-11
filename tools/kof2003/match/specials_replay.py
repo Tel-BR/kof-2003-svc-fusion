@@ -43,6 +43,7 @@ RECOVERY_SLACK = 40          # frames after the SVC length for the return to Sta
 SPAWN_TOLERANCE = 2          # frames
 OFFSET_TOLERANCE_PX = 4
 FIGHTER_X = {"P1": 300, "P2": 460}
+MELEE_X = {"P1": 350, "P2": 410}
 # Each side's projectile list: four object pointers that the stock bullet allocator ($02A0A2) fills
 # (-$2D4(a5) for P1, -$2B4(a5) for P2, a5 = $108000).
 PROJECTILE_LISTS = {"P1": 0x107D2C, "P2": 0x107D4C}
@@ -98,26 +99,29 @@ def projectile_probes(address):
 
 
 def motion_lines(motion, button, side, start):
-    """Charge, release and press with KOF's reader: returns (lines, button frame)."""
+    """Charge, release and press (or direction + button) with KOF's reader: returns (lines, button frame)."""
     p = "" if side == "P1" else "p2"
     back, forward = ("left", "right") if side == "P1" else ("right", "left")
-    if motion == "charge-back-forward":
-        hold, release = f"{p}down+{p}{back}", f"{p}{forward}"
-    elif motion == "charge-down-up":
-        hold, release = f"{p}down", f"{p}up"
-    else:
+    if motion in ("charge-back-forward", "charge-down-up"):
+        hold, release = ((f"{p}down+{p}{back}", f"{p}{forward}") if motion == "charge-back-forward"
+                         else (f"{p}down", f"{p}up"))
+        press = start + CHARGE_FRAMES + 1
+        return [f"{start}-{start + CHARGE_FRAMES - 1} {hold}\n", f"{start + CHARGE_FRAMES}-{press - 1} {release}\n",
+                f"{press}-{press + 1} {release}+{p}{button}\n"], press
+    direction = {"forward": f"{p}{forward}", "back": f"{p}{back}",
+                 "down-forward": f"{p}down+{p}{forward}"}.get(motion)
+    if direction is None:
         raise ValueError(f"unknown motion {motion}")
-    press = start + CHARGE_FRAMES + 1
-    return [f"{start}-{start + CHARGE_FRAMES - 1} {hold}\n", f"{start + CHARGE_FRAMES}-{press - 1} {release}\n",
-            f"{press}-{press + 1} {release}+{p}{button}\n"], press
+    press = start + 2
+    return [f"{start}-{press - 1} {direction}\n", f"{press}-{press + 1} {direction}+{p}{button}\n"], press
 
 
 def replay(candidate, out, fighter, side, special, strength, extra=(), *, opponent=KYO, more=(),
-           positions=FIGHTER_X, extra_frames=0):
+           positions=FIGHTER_X, extra_frames=0, motion=None):
     """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
-    lines, press = motion_lines(special.motion, strength.button, side, START)
+    lines, press = motion_lines(motion or special.motion, strength.button, side, START)
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
@@ -150,8 +154,9 @@ def signed(value, bits=32):
     return value - (1 << bits) if value >> (bits - 1) else value
 
 
-def assess(candidate, out, fighter, side, special, strength):
-    rows, _, press = replay(candidate, out, fighter, side, special, strength)
+def assess(candidate, out, fighter, side, special, strength, motion=None):
+    pos = FIGHTER_X if special.projectile is not None else MELEE_X
+    rows, _, press = replay(candidate, out, fighter, side, special, strength, positions=pos, motion=motion)
     entry = next((tick for tick in sorted(rows) if press <= tick <= press + ENTRY_WINDOW
                   and rows[tick].state == strength.state), None)
     if entry is None:
@@ -163,6 +168,14 @@ def assess(candidate, out, fighter, side, special, strength):
         raise ValueError(f"not back in Standing Idle within {end - entry} frames of the special")
     detail = f"${strength.state:03X} at +{entry - press}f, idle after {back - entry}f"
     if special.projectile is None:
+        before, after = rows[START - 1].opponent_hp, rows[max(rows)].opponent_hp
+        hit_loss = strength.svc_hit_loss or special.svc_hit_loss
+        if hit_loss:
+            low = KOF_LIFE * hit_loss[0] // SVC_LIFE - 1
+            high = -(-KOF_LIFE * hit_loss[1] // SVC_LIFE) + 1
+            if not low <= before - after <= high:
+                raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
+            detail += f", {before - after} HP"
         return detail
     spawn = next((tick for tick in sorted(rows) if tick >= entry and live_projectiles(rows[tick])), None)
     if spawn is None:
@@ -197,8 +210,8 @@ def assess(candidate, out, fighter, side, special, strength):
 
 def cases(fighter, stock, names=None):
     rows = STOCK_ROWS if stock else declarations()[fighter]
-    return [(special, strength, side) for special in rows if not names or special.name in names
-            for strength in special.strengths for side in SIDES]
+    return [(special, strength, motion, side) for special in rows if not names or special.name in names
+            for strength in special.strengths for motion in special.motions() for side in SIDES]
 
 
 def main(argv=None):
@@ -219,10 +232,11 @@ def main(argv=None):
     fighter = ASH if args.stock else args.fighter
 
     def run(case):
-        special, strength, side = case
-        name = f"{fighter:02x}-{special.name}-{strength.button}-{side.lower()}"
+        special, strength, motion, side = case
+        suffix = f"-{motion}" if len(special.motions()) > 1 else ""
+        name = f"{fighter:02x}-{special.name}{suffix}-{strength.button}-{side.lower()}"
         try:
-            return name, "PASS", assess(candidate, run_dir / name, fighter, side, special, strength)
+            return name, "PASS", assess(candidate, run_dir / name, fighter, side, special, strength, motion=motion)
         except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
             return name, "FAIL", str(error)
 

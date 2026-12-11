@@ -155,6 +155,20 @@ def round_tables(fighter, intro_animation, *, ground, sound_word=None, voice_ste
                 stop_motion=action in compiler.STATIONARY_ACTIONS or attack is not None,
                 step_commands={0: command} if command else None,
                 box_kinds=compiler.box_kinds_for(action), attack=attack)
+            if attack is not None and special_handlers:
+                # ADR 0003: special-cancel permission comes from SVC animation frame flags[1] & 0x04.
+                svc_cancel = any(step.is_frame and step.flags and step.flags[1] & 0x04
+                                 for step in animation.steps)
+                decoded = svc.decode_script(script, 0)
+                boxes_live = {}
+                for step in decoded:
+                    boxes_live.update(step['boxes'])
+                    active = any((step['mask'] >> box_slot & 1) and (box[0] & 0x7F) >= 0x20
+                                 for box_slot, box in boxes_live.items())
+                    step_flags = bytearray(step['flags'])
+                    step_flags[2] = ((step_flags[2] & 0xF0) | 0x07) if (svc_cancel and active) else (step_flags[2] & 0xF0)
+                    step['flags'] = bytes(step_flags)
+                script = b''.join(svc.encode_step(step) for step in decoded)
             if action == compiler.ACT_RUN_LOOP:
                 if mugen_run is not None:
                     script = mugen.run_script(script, mugen_run.layers(mugen_first_frame),
@@ -241,7 +255,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
                   ground, ko_sound_word=None, attack_voices=None, hit_voices=None, safe_fall_voice=None,
                   move_sounds=None, win_sounds=None, saved_palettes=None, mugen_run=None,
-                  specials=(), stock_specials=None, special_sounds=None):
+                  specials=(), stock_specials=None, special_sounds=None, specials_at=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
@@ -291,7 +305,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                                                voice=voice, at=sound_at if specials else None)
     compiled = None
     if specials:
-        base = (sound_at + len(sound_blob) + 3) // 4 * 4
+        base = specials_at if specials_at is not None else (sound_at + len(sound_blob) + 3) // 4 * 4
         compiled = special_moves.compile_specials(
             fighter, program, specials, stock_specials, base=base, table=table,
             free_actions=special_moves.FREE_ACTIONS, sound_words=special_sounds if voice else None)
@@ -328,8 +342,10 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         'palettes': (round_palettes(program, table, saved_palettes), {'index': palette_index}),
     }
     if compiled is not None:
-        files['specials'] = (compiled.blob, {'at': base, 'root': compiled.root,
-                                             'projectile_states': compiled.projectile_states})
+        meta = {'at': base, 'root': compiled.root, 'projectile_states': compiled.projectile_states}
+        if compiled.effect_states is not None:
+            meta['effect_states'] = compiled.effect_states
+        files['specials'] = (compiled.blob, meta)
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / 'fighter'
         staged.mkdir()

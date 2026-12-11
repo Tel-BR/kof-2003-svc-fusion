@@ -53,9 +53,9 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 32, 652)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 35, 712)
         descriptor = struct.Struct('<HBBB3xIII')
-        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(32)] == [
+        assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(35)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),
             (4, 0x30, 0), (5, 0x31, 0), (6, 0x32, 0),
             (7, 0x30, 0), (8, 0x30, 0), (9, 0x31, 0), (10, 0x31, 0), (11, 0x32, 0), (12, 0x32, 0),
@@ -66,8 +66,8 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
             (23, 0x31, 0), (24, 0x32, 0),
             # Win poses (Basic Combat 02): Guile's two, Dhalsim's one, Chun-Li's three.
             (25, 0x30, 0), (26, 0x30, 0), (27, 0x31, 0), (28, 0x32, 0), (29, 0x32, 0), (30, 0x32, 0),
-            # Guile's Sonic Boom: the voice at the command and the launch effect.
-            (31, 0x30, 0), (32, 0x30, 1),
+            # Guile's specials & ground command attacks: Sonic Boom, Somersault Kick, Spin/Sobat.
+            (31, 0x30, 0), (32, 0x30, 1), (33, 0x30, 0), (34, 0x30, 1), (35, 0x30, 1),
         ]
         # Dhalsim's stretch effect is read past V1, from the second donor V ROM.
         _, _, _, _, _, stretch_offset, stretch_length = descriptor.unpack_from(pack, 12 + 20 * 12)

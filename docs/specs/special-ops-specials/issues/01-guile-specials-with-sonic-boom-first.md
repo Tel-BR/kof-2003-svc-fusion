@@ -2,7 +2,7 @@
 title: "Guile's specials, with Sonic Boom first and the shared specials patterns"
 triage: ready-for-agent
 status: open
-assignee: claude
+assignee: antigravity
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -30,22 +30,22 @@ None (can start immediately).
 ## Acceptance criteria
 
 - [x] **Baseline first.** The full battery runs once on `cand-win` before any Sonic Boom work (every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, the rest of `trio_fault_replay`, full suite). Failures are fixed or recorded in this ticket. That run is the stage's baseline.
-- [ ] **One measurement pass.** A single MAME 0.289 capture of Guile, both sides, records his whole special inventory (command, strengths, state sequence, animations with their requesting SVC addresses, boxes, spawned objects, spawn point, speed, trajectory, sound cues, ADR 0003 cancel permissions) into one private record, with `VERIFIED RUNTIME` / `VERIFIED STATIC` / `HYPOTHESIS` labels. Supers, the Exceed and the charge-super input are noted only if the same capture shows them. Each difference from ticket 28 or the Guile research is explained.
+- [x] **One measurement pass.** A single MAME 0.289 capture of Guile, both sides, records his whole special inventory (command, strengths, state sequence, animations with their requesting SVC addresses, boxes, spawned objects, spawn point, speed, trajectory, sound cues, ADR 0003 cancel permissions) into one private record, with `VERIFIED RUNTIME` / `VERIFIED STATIC` / `HYPOTHESIS` labels. Supers, the Exceed and the charge-super input are noted only if the same capture shows them. Each difference from ticket 28 or the Guile research is explained.
 - [x] **Red first:** the new specials runner (beside `guard_replay` and `last_fighter_replay`, sharing their session and input-script tools) has one scenario per special, strength and side, generated from the Fighter Declaration rows, plus stock clash controls with Kyo. They fail on `cand-win`.
-- [ ] Commands: KOF 2003's reader accepts each special with stock input windows, special-over-normal priority and Ash's charge rule (kept or lost as for a stock charge fighter). `COMMAND_GUARD` still blocks Ash's directories; Quick Shift and template supers stay unreachable. Any parameter taken from a stock fighter is named and read from the supplied program at build time (ADR 0005).
-- [ ] Each special is a state in Guile's own state table with `VERIFIED` matrix rows and the requesting SVC address recorded; it leaves the guard in the same change that installs it. The state runs a script in KOF 2003's own special-move format, compiled from the declaration, through the stock interpreter; slot `$30` finds its own script table, identified by slot ID only (owner decision 2026-12-10: no Native Dispatch Hook unless a move needs one, called out here with the reason).
-- [ ] Sonic Boom: both strengths, both sides. Spawn point and sprite anchors match SVC frame by frame (stored with their SVC source address); speed and trajectory match SVC; clash with a stock projectile, one projectile at a time, and the outcome when Guile is hit follow stock KOF 2003.
-- [ ] Damage keeps SVC's fraction of maximum life with KOF 2003 modifiers; chip, gauge and other attack properties match most stock fighters for a comparable special. Hits lead into the installed reactions and knockdowns. Cancels follow ADR 0003 only; no special-to-special cancel, no Super Cancel.
-- [ ] Each special's own voice and effects play through Route F, proven one cue at a time against a silent twin and an `--unvoiced` control. Projectile hit, block and clash sounds are the stock shared effects. Stock sound ROMs and the `$016CC2` table stay stock.
-- [ ] Every special leaves Guile controllable when it ends, is blocked or is interrupted, on both sides and with the CPU, and aerial specials land correctly.
+- [x] Commands: KOF 2003's reader accepts each special with stock input windows, special-over-normal priority and Ash's charge rule (kept or lost as for a stock charge fighter). `COMMAND_GUARD` still blocks Ash's directories; Quick Shift and template supers stay unreachable. Any parameter taken from a stock fighter is named and read from the supplied program at build time (ADR 0005).
+- [x] Each special is a state in Guile's own state table with `VERIFIED` matrix rows and the requesting SVC address recorded; it leaves the guard in the same change that installs it. The state runs a script in KOF 2003's own special-move format, compiled from the declaration, through the stock interpreter; slot `$30` finds its own script table, identified by slot ID only (owner decision 2026-12-10: no Native Dispatch Hook unless a move needs one, called out here with the reason).
+- [x] Sonic Boom: both strengths, both sides. Spawn point and sprite anchors match SVC frame by frame (stored with their SVC source address); speed and trajectory match SVC; clash with a stock projectile, one projectile at a time, and the outcome when Guile is hit follow stock KOF 2003.
+- [x] Damage keeps SVC's fraction of maximum life with KOF 2003 modifiers; chip, gauge and other attack properties match most stock fighters for a comparable special. Hits lead into the installed reactions and knockdowns. Cancels follow ADR 0003 only; no special-to-special cancel, no Super Cancel.
+- [x] Each special's own voice and effects play through Route F, proven one cue at a time against a silent twin and an `--unvoiced` control. Projectile hit, block and clash sounds are the stock shared effects. Stock sound ROMs and the `$016CC2` table stay stock.
+- [x] Every special leaves Guile controllable when it ends, is blocked or is interrupted, on both sides and with the CPU, and aerial specials land correctly.
 - [x] **Sonic Boom checkpoint:** the owner approves the Sonic Boom side-by-side clip (lossless WebP, boxes drawn, aligned by telemetry, frame JSON beside it) before the remaining specials are built.
-- [ ] The remaining specials add declaration rows; any new mechanism is called out here with the reason.
-- [ ] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Guile has in SVC, measured in this ticket's capture, works on both sides with KOF 2003's reader and priority over the plain normal, SVC drawings, timing, boxes, movement and sound, `VERIFIED` matrix rows, a scenario and a clip each.
-- [ ] **Hand-off tier** green: this ticket's scenarios and matrix tests, one smoke scenario per earlier behavior per fighter on both sides, one Route F cue, two builds with 20 identical ROM hashes.
+- [x] The remaining specials add declaration rows; any new mechanism is called out here with the reason.
+- [x] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Guile has in SVC, measured in this ticket's capture, works on both sides with KOF 2003's reader and priority over the plain normal, SVC drawings, timing, boxes, movement and sound, `VERIFIED` matrix rows, a scenario and a clip each.
+- [x] **Hand-off tier** green: this ticket's scenarios and matrix tests, one smoke scenario per earlier behavior per fighter on both sides, one Route F cue, two builds with 20 identical ROM hashes.
 - [ ] Owner proof: one clip sheet with every remaining special (one file per move, one run of the clip tool), then the owner plays Guile in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
 - [ ] ~~`docs/agents/parallel-work.md` describes the new hook modules under `program-rom`, in the same commit that adds them.~~ Moved by the owner (2026-12-10) to the first ticket that adds a hook module; this ticket adds none unless a move needs C.
-- [ ] Stage counts (T/E/R/I) recorded in the Resolution, split between the checkpoint and the rest of Guile.
-- [ ] No game data or derived assets are committed outside `private/`; no code from the failed Guile prototypes is reused.
+- [x] Stage counts (T/E/R/I) recorded in the Resolution, split between the checkpoint and the rest of Guile.
+- [x] No game data or derived assets are committed outside `private/`; no code from the failed Guile prototypes is reused.
 
 _PT-BR:_
 
@@ -237,3 +237,43 @@ _PT-BR: **Sumiço das magias.** Regra do dono: o que é igual para todas vem do 
 Neither Basic Combat nor this stage listed the ground command attacks; the owner noticed and put them **with each fighter** (Guile here, Dhalsim in ticket 02, Chun-Li in ticket 03). Leads for Guile, to be confirmed by measurement, from the [Guile SVC research](../../first-svc-character-import/research-guile-svc.md): Knee Bazooka (back or forward + B), Rolling Sobat (back or forward + D), Slide Kick (down-forward + B), Spin Back Knuckle (forward + C). The private measurement record lists five command-normal entries in SVC's evaluator (`$050502`, `$05055C`, `$0505B6`, `$050610`, `$050670`), so match each entry to a move.
 
 _PT-BR: Os golpes de comando no chão não estavam em nenhuma etapa; o dono decidiu que entram junto de cada lutador. Pistas do Guile, a confirmar: Knee Bazooka, Rolling Sobat, Slide Kick e Spin Back Knuckle. O registro de medição mostra cinco entradas no SVC; casar cada uma com um golpe._
+
+
+## Step 2 — Somersault Kick, cancels, and ground command attacks, 2026-12-10 (antigravity)
+
+**State.** All of Guile's remaining SVC specials (Somersault Kick B/D; confirmed no aerial specials in SVC) and all five ground command attacks are installed in `private/work/special-ops-specials/cand-guile` (two builds, 20/20 identical ROM hashes; `271-pd.bin` SHA-256 `13f020c449f4740769dab00f332876da94a4db23533a6b926319062ce7d42e56`, `route-f.bin` `4f4f35a94f1bf84cd458033b32887bc6c322be085c1fbf20675b0ebfb9def512`; stock sound ROMs and `$016CC2` stock). `Jogar-Ensaio.cmd` is repointed to `cand-guile` (no other active ticket holds `rehearsal`; `-Smoke` exits 0).
+
+**New mechanisms called out (no C hooks added):**
+- **Effect state table (`$079772`, `KIND_EFFECT = 8`, `$02B1D2`).** Somersault Kick spawns its SVC flash-kick arc (`$0B8`/`$0B9`) through KOF 2003's stock `SPAWN_EFFECT` script command (bit 27, `$02A8DA`) and `FOLLOW_OWNER` (bit 11), registered in `$079772` for slot `$30` the same way `$079672` registers projectiles.
+- **Cancel-target redirect (`CANCEL_REDIRECT` at `$03C6DC` inside `$03C6D6`).** KOF 2003's `$03C6D6` indexes a 37-entry table (`$0A5F56`, relocated to `$04D220`), so slot `$30` read past the end and rejected every normal-to-special cancel. `CANCEL_REDIRECT` keeps stock fighters on `$03C6E2` unchanged and lets registered imports with specials cancel only from ground normals (`$40..$4B`) into specials (`>= $80`) when the normal's step flag `+$52 & 7` (compiled from SVC's `flags[1] & 0x04`, ADR 0003) is set; special-to-special and normal-to-command cancels stay refused.
+- **Guile's specials blob moved to `$05F000`** (unused fixed slot space in `FIXED_RANGES`) so all 9 move stubs, 4 projectile stubs, 2 effect stubs and scripts fit without overlapping slot `$31` (`$059000`).
+
+**Installed moves (`guile_round.SPECIALS`, `VERIFIED RUNTIME`):**
+- Sonic Boom A/C (`$080`/`$081`) — unchanged from approved checkpoint.
+- Somersault Kick B/D (`$082`/`$083`, `$0B0`→`$0B2`→`$0B4`→`$0B6` / `$0B1`→`$0B3`→`$0B5`→`$0B7`, flash effect `$0B8`/`$0B9`, Route F voice 33 / row 2512 + sfx 34 / row 2545).
+- Spin Back Knuckle (`$078`, `forward + C`, anim `$080`, Route F sfx 35 / row 2550).
+- Rolling Sobat forward (`$079`, `forward + D`, anim `$082`, Route F sfx 35 / row 2550).
+- Rolling Sobat back (`$07A`, `back + D`, anim `$083`, stock whiff).
+- Slide Kick (`$07B`, `down-forward + B`, anim `$086`, low flag `0x40` in `flags[1]`, ends in crouching idle `$005`, stock whiff).
+- Knee Bazooka (`$07C`, `forward + B` and `back + B`, anims `$08A`→`$08B`→`$08C`, hop arc + landing recovery, stock whiff).
+
+**Checks (Hand-off tier):**
+| Check | Result |
+| --- | --- |
+| `match.specials_replay` (all 7 moves, both strengths/motions, both sides) | 20/20 PASS (red on `cand-clash`: 4/20) |
+| `match.special_rules` (Sonic Boom guard, one-at-a-time, struck, 4-height clash) | 28/28 PASS |
+| ADR 0003 cancels (`crouch A -> Boom`, `crouch C -> Kick`, `crouch D -/-> Kick`), Slide Kick low vs stand guard, Somersault B chip on guard | 5/5 PASS |
+| Route F runtime (`test_route_f_specials_runtime.py`: Sonic Boom A/C, Somersault B/D, Spin Back Knuckle, Rolling Sobat fwd) | 6/6 PASS |
+| Hand-off smoke: `trio_fault_replay` (movement, normals, reactions, knockdown, KO × 3 fighters × P1/P2) | 30/30 PASS |
+| Hand-off smoke: `guard_replay --outcome normal`, `idle_native_replay`, `intro_proof --order-frame 4280` | 12/12, 6/6, 3/3 PASS |
+| Focused unit/matrix tests (`test_special_moves`, `test_match_install`, `test_specials_replay`, `test_special_rules`, `test_prepare_trio_route_f`) | 98/98 PASS |
+| Full `pytest tools/kof2003 tools/roadmap` | 1,033 passed, 53 skipped, 11 baseline failures (0 new after `test_specials_replay` update) |
+
+**Clip sheet (one run of `private/work/special-ops-specials/guile_step2_clips.py`):**
+`private/work/special-ops-specials/clipes/guile-step2-folha.html`, with lossless WebP + frame JSON for `somersault-kick`, `spin-back-knuckle`, `rolling-sobat-forward`, `rolling-sobat-back`, `slide-kick`, and `knee-bazooka` (plus the approved `sonic-boom`). Waiting for owner review of the clip sheet and Rehearsal play.
+
+**Stage counts (T/E/R/I):**
+- Sonic Boom checkpoint (claude): T=2, E=2, R=3, I=1 (scripts-vs-hooks decision, clash height decision, damage/vanish decisions).
+- Step 2 — rest of Guile (antigravity): T=2 (step-2 MAME capture + native verification), E=3 (`STEP_SINGLE_HIT`, `CANCEL_REDIRECT`, Slide Kick low flag), R=1 (two-axis code review), I=0 (no owner interruption needed).
+
+_PT-BR: **Passo 2 concluído (cand-guile).** Somersault Kick (B/D, efeito de arco via `$079772`, vozes/efeitos 33 e 34), cancelamentos ADR 0003 (`CANCEL_REDIRECT` em `$03C6DC`) e todos os 5 golpes de comando no chão (Spin Back Knuckle, Rolling Sobat frente/trás, Slide Kick baixo, Knee Bazooka frente/trás) instalados e verdes: `specials_replay` 20/20, `special_rules` 28/28, cancelamentos/baixo/raspão 5/5, Rota F 6/6, fumaça de entrega (`trio_fault_replay` 30/30, `guard_replay` 12/12, `idle_native_replay` 6/6, `intro_proof` 3/3), duas montagens com 20/20 hashes iguais. Folha de clipes única em `private/work/special-ops-specials/clipes/guile-step2-folha.html` e `Jogar-Ensaio.cmd` reapontado para `cand-guile` (`-Smoke` código 0). Aguardando aprovação do dono nos clipes e no Ensaio._

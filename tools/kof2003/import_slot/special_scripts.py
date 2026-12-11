@@ -24,9 +24,12 @@ SCRIPT_LOOKUP = 0x02A5B2
 SCRIPT_TABLE = 0x07DC28
 MOVE_INTERPRETER = 0x02A600
 PROJECTILE_INTERPRETER = 0x02B07E
+EFFECT_INTERPRETER = 0x02B1D2
 KIND_MOVE = 3
 KIND_PROJECTILE = 7
+KIND_EFFECT = 8
 PROJECTILE_STATES = 0x079672      # per-ID long: the fighter's projectile state table
+EFFECT_STATES = 0x079772          # per-ID long: the fighter's effect state table ($02A4BA)
 SPAWN_PROJECTILE = 0x02A820       # bits 24/25 read (flags | variant, x, y)
 
 # (bit, words read) in the order the interpreter reads them ($02A6C4, then $02AA12).
@@ -36,13 +39,17 @@ PHASE_TWO = ((20, 1), (21, 1), (22, 1), (23, 1), (16, None), (0, 1), (15, 2), (1
              (17, 1), (18, 1), (8, 1), (6, 1))
 END = 31
 ACTION = 28                       # word: action to play ($0272FC)
+SPAWN_EFFECT = 27                 # three words: variant, x, y offsets ($02A8DA, EFFECT S)
 SPAWN = 25                        # three words: flags | projectile variant, x, y offsets ($02A010)
 ON_HIT = 20                       # word: next state when the attack hits (+$D9 bit 0, not bit 2)
 ON_GUARD = 21                     # word: next state when it is blocked (+$D9 bits 0 and 2)
 ON_STRUCK = 23                    # word: next state when the object is struck or clashes (+$DB bits 0/1)
+FOLLOW_OWNER = 11                 # effect tracks its owner's position (Ash Nivose effect)
 CANCEL_INDEX = 0                  # word: cancel-list index written to the command object (+$0A)
 WAIT_STEP = 0                     # parameter 0: the action ended; $FF: never; n: step n reached
 WAIT_EVENT = 1                    # parameter: the action's step-flag event bits (+$52/+$53 high nibbles)
+WAIT_LAND = 2                     # parameter 0: vy < 0 and y <= 0, snap to floor ($02AEB4)
+END_CROUCH = 5                    # Crouching Idle state ($005)
 
 
 @dataclass
@@ -72,8 +79,8 @@ class Command:
         return bytes(out)
 
 
-def command(*, action=None, spawn=None, on_hit=None, on_guard=None, on_struck=None, wait=None, end=None,
-            extra_bits=0, extra_params=None) -> Command:
+def command(*, action=None, spawn=None, spawn_effect=None, on_hit=None, on_guard=None, on_struck=None,
+            wait=None, end=None, extra_bits=0, extra_params=None) -> Command:
     params = dict(extra_params or {})
     word = extra_bits
     for bit, value in ((ACTION, action), (ON_HIT, on_hit), (ON_GUARD, on_guard), (ON_STRUCK, on_struck)):
@@ -83,6 +90,9 @@ def command(*, action=None, spawn=None, on_hit=None, on_guard=None, on_struck=No
     if spawn is not None:
         word |= 1 << SPAWN
         params[SPAWN] = tuple(spawn)
+    if spawn_effect is not None:
+        word |= 1 << SPAWN_EFFECT
+        params[SPAWN_EFFECT] = tuple(spawn_effect)
     if end is not None:
         word |= 1 << END
     elif wait is None:

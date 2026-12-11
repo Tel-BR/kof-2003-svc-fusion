@@ -44,13 +44,56 @@ SPECIALS = specials.validate((
         start_sound_row=2511, spawn_sound_row=2544),
     specials.Special(
         'somersault-kick', 'charge-down-up', svc_action=0x04FD96, svc_request=0x04FE4C,
-        strengths=(specials.Strength('b', 0x082, 0x0B0, 49, svc_attack_index=0x22),
-                   specials.Strength('d', 0x083, 0x0B1, 54, svc_attack_index=0x23)),
-        svc_hit_loss=(18, 21), status='VERIFIED RUNTIME', start_sound_row=2512),
+        strengths=(
+            specials.Strength(
+                'b', 0x082, 0x0B0, 49, svc_attack_index=0x22,
+                rise_animation=0x0B2, fall_animation=0x0B4, land_animation=0x0B6, effect_animation=0x0B8,
+                arc=specials.Arc(vx=0x18000, vy=0x70000, gravity=0x7000, stop_vx_at_apex=True),
+                svc_hit_loss=(17, 18)),
+            specials.Strength(
+                'd', 0x083, 0x0B1, 54, svc_attack_index=0x23,
+                rise_animation=0x0B3, fall_animation=0x0B5, land_animation=0x0B7, effect_animation=0x0B9,
+                arc=specials.Arc(vx=0x28000, vy=0x90000, gravity=0x8000, stop_vx_at_apex=True),
+                svc_hit_loss=(18, 21)),
+        ),
+        svc_hit_loss=(17, 21), svc_chip_loss=1, status='VERIFIED RUNTIME',
+        start_sound_row=2512, extra_start_sound_row=2545, knockdown=True),
+    # Ground command attacks (owner 2026-12-10; measured in capture_step2, both sides).
+    specials.Special(
+        'spin-back-knuckle', 'forward', svc_action=0x050502, svc_request=0x050528,
+        strengths=(specials.Strength('c', 0x078, 0x080, 36, svc_attack_index=0x1A),),
+        svc_hit_loss=(18, 18), status='VERIFIED RUNTIME',
+        start_sound_row=2550, command_attack=True),
+    specials.Special(
+        'rolling-sobat-forward', 'forward', svc_action=0x05055C, svc_request=0x050582,
+        strengths=(specials.Strength('d', 0x079, 0x082, 31, svc_attack_index=0x1C),),
+        svc_hit_loss=(15, 15), status='VERIFIED RUNTIME',
+        start_sound_row=2550, command_attack=True),
+    specials.Special(
+        'rolling-sobat-back', 'back', svc_action=0x0505B6, svc_request=0x0505DC,
+        strengths=(specials.Strength('d', 0x07A, 0x083, 31, svc_attack_index=0x1C),),
+        svc_hit_loss=(15, 15), status='VERIFIED RUNTIME', command_attack=True),
+    specials.Special(
+        'slide-kick', 'down-forward', svc_action=0x050610, svc_request=0x05063C,
+        strengths=(specials.Strength('b', 0x07B, 0x086, 24, svc_attack_index=0x1D),),
+        svc_hit_loss=(12, 13), status='VERIFIED RUNTIME',
+        command_attack=True, low=True, crouch_end=True),
+    specials.Special(
+        'knee-bazooka', 'forward', svc_action=0x050670, svc_request=0x0506C4,
+        strengths=(
+            specials.Strength(
+                'b', 0x07C, 0x08A, 38, svc_attack_index=0x1B,
+                rise_animation=0x08B, land_animation=0x08C,
+                arc=specials.Arc(vx=0x30000, vy=0x40000, gravity=0x8800)),
+        ),
+        svc_hit_loss=(8, 9), status='VERIFIED RUNTIME',
+        command_attack=True, alt_motion='back'),
 ))
-# The ticket installs one move at a time, each after the owner approves the previous clip. The other
-# rows stay declared (their scenarios fail until the move is installed).
-INSTALLED_SPECIALS = ('sonic-boom',)
+# All of Guile's SVC specials (no aerial specials in SVC) and ground command attacks.
+INSTALLED_SPECIALS = (
+    'sonic-boom', 'somersault-kick',
+    'spin-back-knuckle', 'rolling-sobat-forward', 'rolling-sobat-back', 'slide-kick', 'knee-bazooka',
+)
 
 
 def installed_specials():
@@ -87,7 +130,8 @@ def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, grou
         win_sounds=trio_win_sounds(SLOT),
         ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run,
         specials=moves, stock_specials=stock_specials,
-        special_sounds=trio_special_sounds(SLOT) if moves else None)
+        special_sounds=trio_special_sounds(SLOT) if moves else None,
+        specials_at=0x5F000)
     return run.tile_count if run is not None else 0
 
 

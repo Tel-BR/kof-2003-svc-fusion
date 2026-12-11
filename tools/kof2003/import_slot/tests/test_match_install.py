@@ -54,8 +54,9 @@ def stock_like_program():
                        (0x300000, 0x380000), (0x600000, 0x900000),
                        (special_moves.AREA, special_moves.AREA_END)):
         data[start:end] = b'\xff' * (end - start)
-    # The script lookup the specials stage redirects: `lea $07DC28.l,a0`.
+    # The script and cancel-target lookups the specials stage redirects.
     data[special_moves.REDIRECT_SITE:special_moves.REDIRECT_SITE + 6] = bytes.fromhex('41f90007dc28')
+    data[special_moves.CANCEL_SITE:special_moves.CANCEL_SITE + 6] = bytes.fromhex('243c000000ff')
     # Selection's own preconditions: original navigation and Group $2C directories.
     data[0x9523] = 10
     put_word(data, 0x9556, 10)
@@ -189,7 +190,8 @@ def owned_ranges(slot, files, bank):
     ranges += [(r, r + 4) for r in tables.MATRIX_REFERENCES] + [(i, i + 2) for i in tables.MATRIX_STRIDES]
     ranges += [(i, i + 2) for i, _, _ in match.GUARDS]
     ranges += [(special_moves.AREA, special_moves.AREA_END),
-               (special_moves.REDIRECT_SITE, special_moves.REDIRECT_SITE + 6)]
+               (special_moves.REDIRECT_SITE, special_moves.REDIRECT_SITE + 6),
+               (special_moves.CANCEL_SITE, special_moves.CANCEL_SITE + 6)]
     ranges += [(s, s + 6) for s in selection.FRAME_SITES]
     ranges += [(s, s + len(match.DIRECTORY_CODE)) for s in match.DIRECTORY_SITES]
     ranges += [(match.STATE_DIRECTORY + 4 * slot, match.STATE_DIRECTORY + 4 * slot + 4),
