@@ -2,7 +2,7 @@
 title: "Dhalsim's specials, aerial command attacks and Yoga Teleport"
 triage: ready-for-agent
 status: open
-assignee: codex
+assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -196,3 +196,20 @@ Native replay passed 58/58 scenarios across both player sides after keeping posi
 _PT-BR: O candidato `private/work/special-ops-specials/cand-dhalsim-ensaio-jbgz4l` foi recompilado a partir do worktree `private/worktrees/special-ops-specials-02`, com a implementação que já estava nele. Duas montagens produziram os mesmos 20 hashes. O `Jogar-Ensaio.cmd` da raiz abre esse candidato e passou em `-Smoke`. A reprodução pelo menu normal confirmou o Dhalsim líder após a seleção de ordem, a entrada, o HUD e a liberação do combate._
 
 _PT-BR: Passaram os 58 cenários nativos nos dois lados após usar a mesma distância e a mesma entrada nas duas passadas do teste de projétil. Assim o Yoga Flame acertou à mesma distância nas duas. Um teste separado confirmou o Yoga Blast B e D contra um adversário pulando, nos dois lados. O teste do dono e a matriz completa de aceitação seguem pendentes._
+
+### 2026-12-11 ? Owner playtest feedback and handoff to Claude
+
+The owner tested `cand-dhalsim-ensaio-jbgz4l` and reported the following observations. Reproduce and compare against SVC before correcting them. The 58/58 replay result above does not establish these behaviors.
+
+- Dhalsim's fire moves do not apply the burn effect to the opponent. SVC applies it; compare the KOF effects used by Kyo and K'.
+- After the aerial Yoga Teleport, SVC permits the commands available during a normal jump. The candidate does not.
+- The running D special kick should knock the opponent down.
+- Down-forward + C should hit multiple times.
+- Back + C is a headbutt and should hit twice.
+- The owner again requests a damage review across imported fighters. They consider the current rule substantially weaker than the stock KOF roster. See [ticket 04](04-convert-imported-damage-to-kof-2003-scale.md), which already documents this discrepancy, measured starting estimates and the owner's decision process. Do not claim its factors are final.
+
+The worktree `private/worktrees/special-ops-specials-02` on branch `impl/special-ops-specials-02` contains 11 uncommitted implementation files inherited from the prior agents. Preserve and inspect them. The six unrelated modified files in the main checkout remain outside this work. The owner has not approved this candidate.
+
+_PT-BR: O dono testou `cand-dhalsim-ensaio-jbgz4l` e relatou que os golpes de fogo n?o queimam o oponente, o teleporte a?reo n?o libera todos os comandos de um pulo normal, corrida + D n?o derruba, baixo-frente + C deveria atingir v?rias vezes e tr?s + C ? uma cabe?ada que deveria atingir duas vezes. Reproduzir e comparar com o SVC. Os 58/58 cen?rios acima n?o comprovam esses comportamentos._
+
+_PT-BR: O dono voltou a pedir revis?o do dano de todos os importados, pois considera a regra atual muito fraca frente ao elenco do KOF. O [ticket 04](04-convert-imported-damage-to-kof-2003-scale.md) j? registra a diferen?a, estimativas iniciais e o processo de decis?o. Os fatores ainda precisam de valida??o. O worktree informado cont?m 11 arquivos de implementa??o n?o commitados, herdados dos agentes anteriores. Preserve e confira esse trabalho. Os seis arquivos sem rela??o no checkout principal ficam fora desta tarefa. O candidato ainda n?o foi aprovado pelo dono._
