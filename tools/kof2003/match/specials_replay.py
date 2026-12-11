@@ -9,7 +9,12 @@ standing stock Kyo, and checks only what a player can observe:
 * a projectile special puts a KOF 2003 projectile object in the thrower's projectile list on the
   declared spawn frame, in front of the thrower, and it travels at the declared speed;
 * a projectile hit takes SVC's fraction of a life bar (SVC life 224, KOF 112) from the opponent;
-* the fighter is back in Standing Idle and obeys input when the move ends.
+* the fighter is back in Standing Idle and obeys input when the move ends;
+* a move that hits several times in SVC (`Strength.svc_hits`) takes that many separate drops of life;
+* a knockdown move sends the opponent into a knockdown state;
+* a burning projectile (`Projectile.burn`) leaves the opponent's burn palette at the stock red fire;
+* after an aerial teleport the fighter, still falling, can start the jump attacks KOF 2003 allows
+  (`fall_attack_cases`).
 
 `--stock` replays the same charge motions with stock Ash (Ventose and Nivose share the commands),
 which gives the KOF 2003 reference the imported moves follow for latency, projectile list and recovery.
@@ -37,6 +42,7 @@ import special_records  # noqa: E402
 import specials  # noqa: E402
 
 PRIVATE = ROOT / "private"
+STOCK_PROGRAM = PRIVATE / "work/decryption-mame/results/kof2003-port/271-pd.bin"
 START = 4880
 KYO, ASH = 0x1E, 0x00
 # A stock fighter with a quarter-circle + A/C projectile (state $080/$081 spawn it): the reference for the
@@ -51,7 +57,7 @@ RECOVERY_SLACK = 40          # frames after the SVC length for the return to Sta
 SPAWN_TOLERANCE = 2          # frames
 OFFSET_TOLERANCE_PX = 4
 FIGHTER_X = {"P1": 300, "P2": 460}
-LONG_MELEE_X = {"P1": 310, "P2": 450}
+LONG_MELEE_X = {"P1": 315, "P2": 445}
 RUN_MELEE_X = {"P1": 280, "P2": 480}
 MELEE_X = {"P1": 350, "P2": 410}
 CLOSE_MELEE_X = {"P1": 365, "P2": 395}
@@ -64,6 +70,17 @@ FREE_SLOT = 0xFFFFFFFF       # the allocator looks for a negative long
 def live_projectiles(frame):
     return tuple(p for p in frame.projectiles if not p & 0x80000000)
 KOF_LIFE, SVC_LIFE = 112, 224
+# The opponent's states after a knockdown hit: the launched and falling states, and the sweep's (VERIFIED RUNTIME).
+KNOCKDOWN_STATES = frozenset((*range(0x0FA, 0x118), 0x120, 0x121))
+# A hit by an attack step of burn class N (+$50 bits 3-5) sets the defender's palette byte (+$91) to this
+# table's Nth byte: Kyo's red fire is class 1, the first entry (VERIFIED STATIC and RUNTIME).
+BURN_PALETTE_TABLE = 0x0A5BAE
+BURN_PALETTE_OFFSET = 0x91
+# Jump attacks after an aerial teleport: the button is pressed this many frames after the teleport's own,
+# when Dhalsim has reappeared and is falling (the teleport lasts 64 frames on the ground, 77 from a jump).
+FALL_ATTACK_DELAY = 66
+STOCK_AIR_C = 0x052
+FALL_ATTACKS = (("air-c", None, "c"), ("air-back-c", "back", "c"), ("air-down-d", "down", "d"))
 # Stock controls: Ash's records for the same charge commands, read from his command list $79872 entry
 # (state numbers only; the replay checks them the same way).
 STOCK_ROWS = (
@@ -216,6 +233,17 @@ def signed(value, bits=32):
     return value - (1 << bits) if value >> (bits - 1) else value
 
 
+def hp_drops(rows):
+    """(tick, life lost) for every frame on which the opponent lost life: one entry per separate hit."""
+    ticks = sorted(rows)
+    return [(b, rows[a].opponent_hp - rows[b].opponent_hp) for a, b in zip(ticks, ticks[1:])
+            if rows[b].opponent_hp < rows[a].opponent_hp]
+
+
+def is_knockdown(special, strength):
+    return special.knockdown if strength.knockdown is None else strength.knockdown
+
+
 def assess(candidate, out, fighter, side, special, strength, motion=None):
     pos = (FIGHTER_X if (special.projectile is not None and not special.projectile.follow_owner)
            else RUN_MELEE_X if (motion or special.motion) == "run"
@@ -236,12 +264,27 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
     if special.projectile is None:
         before, after = rows[START - 1].opponent_hp, rows[max(rows)].opponent_hp
         hit_loss = strength.svc_hit_loss or special.svc_hit_loss
+        drops = hp_drops(rows)
+        if strength.svc_hits:
+            # Each hit is a separate drop of life; the first one is SVC's fraction (later ones are scaled).
+            if len(drops) != strength.svc_hits:
+                raise ValueError(f"{len(drops)} separate hits, SVC {strength.svc_hits}"
+                                 f" (life lost per hit: {[loss for _, loss in drops]})")
+            detail += f", {len(drops)} hits {[loss for _, loss in drops]} HP"
+            lost = drops[0][1]
+        else:
+            lost = before - after
+            detail += f", {lost} HP" if hit_loss else ""
         if hit_loss:
             low = KOF_LIFE * hit_loss[0] // SVC_LIFE - 1
             high = -(-KOF_LIFE * hit_loss[1] // SVC_LIFE) + 1
-            if not low <= before - after <= high:
-                raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
-            detail += f", {before - after} HP"
+            if not low <= lost <= high:
+                raise ValueError(f"opponent lost {lost} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
+        if is_knockdown(special, strength):
+            seen = list(dict.fromkeys(rows[tick].opponent_state_action >> 16 for tick in sorted(rows) if tick >= press))
+            if not KNOCKDOWN_STATES.intersection(seen):
+                raise ValueError("the opponent was not knocked down; his states: " + ", ".join(f"${s:03X}" for s in seen))
+            detail += ", knockdown"
         return detail
     expected_spawn = special.projectile.spawn_frame or None
     allocation = projectile_track(rows, entry, expected_spawn=expected_spawn)
@@ -274,7 +317,68 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
         high = -(-KOF_LIFE * special.svc_hit_loss[1] // SVC_LIFE) + 1
         if not low <= before - after <= high:
             raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
+    if special.projectile.burn and special.svc_hit_loss:
+        detail += f", {burn_check(candidate, out / 'burn', fighter, side, special, strength, pos, motion)}"
     return detail + f", {before - after} HP"
+
+
+def burn_check(candidate, out, fighter, side, special, strength, positions, motion):
+    """The opponent's burn palette after the hit equals the stock one for the stock fire class."""
+    import special_moves  # noqa: E402
+    program = STOCK_PROGRAM.read_bytes()
+    fire_class = special_moves.stock_hit_rules(program)[1]
+    expected = program[BURN_PALETTE_TABLE + fire_class - 1]
+    opponent = SIDES["P2" if side == "P1" else "P1"].objects[0]
+    rows, extras, press = replay(candidate, out, fighter, side, special, strength,
+                                 (Probe(opponent + BURN_PALETTE_OFFSET, 1),), positions=positions, motion=motion)
+    if not hp_drops(rows):
+        raise ValueError("the hit never landed, so the burn could not be checked")
+    seen = sorted({extras[tick][0] for tick in rows if tick >= press})
+    if expected not in seen:
+        raise ValueError(f"the opponent's burn palette never became ${expected:02X} (class {fire_class}); "
+                         f"values seen: {', '.join(f'${v:02X}' for v in seen)}")
+    return f"burn ${expected:02X}"
+
+
+def air_attack_states(fighter):
+    """Attack name -> the state KOF 2003 or the fighter's own row enters, for the jump attacks to try."""
+    rows = {special.name: special for special in declarations()[fighter]}
+    if "air-back-command" not in rows or "air-dive" not in rows:
+        return {}
+    return {"air-c": STOCK_AIR_C,
+            "air-back-c": next(s.state for s in rows["air-back-command"].strengths if s.button == "c"),
+            "air-down-d": next(s.state for s in rows["air-dive"].strengths if s.button == "d")}
+
+
+def fall_attack_cases(fighter):
+    """(special, strength, attack, side) for every aerial teleport strength, jump attack and side."""
+    states = air_attack_states(fighter)
+    return [(special, strength, attack, side) for special in declarations()[fighter]
+            if special.aerial for strength in special.strengths
+            if strength.teleport is not None and strength.teleport.fall_animation is not None
+            for attack, _, _ in FALL_ATTACKS if attack in states for side in SIDES]
+
+
+def assess_fall_attack(candidate, out, fighter, side, special, strength, attack):
+    """Teleport in the air, then press a jump attack while falling: the fighter must enter its state."""
+    _, direction, button = next(item for item in FALL_ATTACKS if item[0] == attack)
+    expected = air_attack_states(fighter)[attack]
+    _, press = motion_lines(special.motion, strength.button, side, START, air=True)
+    at = press + FALL_ATTACK_DELAY
+    if direction:
+        lines, attack_press = motion_lines(direction, button, side, at - 2)
+    else:
+        prefix = "" if side == "P1" else "p2"
+        lines, attack_press = [f"{at}-{at + 1} {prefix}{button}\n"], at
+    rows, _, press = replay(candidate, out, fighter, side, special, strength, more=lines, positions=FIGHTER_X)
+    if rows[press + 3].state != strength.state:
+        raise ValueError(f"the teleport ${strength.state:03X} did not start")
+    entry = next((tick for tick in sorted(rows) if attack_press <= tick <= attack_press + ENTRY_WINDOW
+                  and rows[tick].state == expected), None)
+    if entry is None:
+        seen = ", ".join(f"${s:03X}" for s in dict.fromkeys(rows[t].state for t in sorted(rows) if t >= attack_press - 2))
+        raise ValueError(f"no ${expected:03X} within {ENTRY_WINDOW} frames of the {attack} press; states: {seen}")
+    return f"${expected:03X} at +{entry - attack_press}f after the teleport's fall began"
 
 
 def cases(fighter, stock, names=None):
@@ -311,8 +415,19 @@ def main(argv=None):
         except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
             return name, "FAIL", str(error)
 
+    def run_fall(case):
+        special, strength, attack, side = case
+        name = f"{args.fighter:02x}-{special.name}-{strength.button}-{attack}-{side.lower()}"
+        try:
+            return name, "PASS", assess_fall_attack(candidate, run_dir / name, args.fighter, side, special,
+                                                   strength, attack)
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    falls = [] if args.stock else [case for case in fall_attack_cases(args.fighter)
+                                   if not args.special or case[0].name in args.special]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = tuple(pool.map(run, cases(args.fighter, args.stock, args.special)))
+        results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls))
     for name, status, detail in results:
         print(f"{name:32s} {status}  {detail}", flush=True)
     failed = sum(status != "PASS" for _, status, _ in results)

@@ -61,6 +61,9 @@ class Strength(NamedTuple):
     knockdown: Optional[bool] = None                 # per-strength knockdown override (e.g. df+D sweep)
     start_sound_row: Optional[int] = None            # per-strength start voice override (e.g. air dive C vs D)
     extra_start_sound_row: Optional[int] = None      # per-strength second start sound override
+    # How many separate times the move hits a standing opponent in SVC (VERIFIED RUNTIME); the native scenarios
+    # check it. None means one hit (or a count the build does not constrain).
+    svc_hits: Optional[int] = None
 
 
 class Projectile(NamedTuple):
@@ -77,6 +80,9 @@ class Projectile(NamedTuple):
     # True for attached flames (Yoga Flame / Yoga Blast): stationary, follows owner, vanishes on owner hurt or end.
     follow_owner: bool = False
     knockdown: bool = False     # True when the projectile knocks down on hit (Yoga Flame / Yoga Blast)
+    # True for fire: every attack step of the projectile carries KOF 2003's burn class (the stock red fire),
+    # so a hit burns the opponent as Kyo's fire does. SVC burns on these hits (VERIFIED RUNTIME).
+    burn: bool = False
 
 
 class Special(NamedTuple):

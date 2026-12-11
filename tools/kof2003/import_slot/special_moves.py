@@ -159,6 +159,8 @@ class StockSpecials:
     land_flags: Optional[bytes] = None           # stock landing recovery step flags (Ash $0A8)
     program: Optional[bytes] = None              # the supplied program, for records built from a motion name
     forms: Optional[records_of.RecordForms] = None   # the stock record forms (special_records)
+    multi_hit_kind: Optional[int] = None         # box kind of the non-final hits of stock multi-window actions
+    fire_class: int = 0                          # burn class (+$50 bits 3-5) of Kyo's attack steps (red fire)
 
 
 def _first_action(program, fighter, kind, variant):
@@ -203,6 +205,55 @@ def _attack_boxes(program: bytes, fighter: int, action: int) -> List[Tuple[int, 
     if not found:
         raise ValueError(f'stock fighter ${fighter:02X} action ${action:03X} has no attack box')
     return found
+
+
+MULTI_HIT_ACTIONS = range(0x0A0, 0x200)     # stock actions scanned for attack records sent more than once
+FIRE_FIGHTER = 0x1E                           # Kyo: his attack steps burn with the stock red fire
+FIRE_ACTIONS = range(0x0A0, 0x400)
+STOCK_SCAN_MAX_STEPS = 80                     # longer stock actions are not single moves
+BURN_CLASS_SHIFT = 3                          # burn class: bits 3-5 of a step's first flag byte
+BURN_CLASS_MASK = 0x07 << BURN_CLASS_SHIFT
+
+
+def _attacking_steps(steps):
+    """Per step, the kinds of the attack boxes that are active in it (box kind 0x20 and up)."""
+    boxes, found = {}, []
+    for step in steps:
+        boxes.update(step['boxes'])
+        found.append([box[0] for slot, box in sorted(boxes.items())
+                      if step['mask'] >> slot & 1 and box[0] & 0x7F >= 0x20])
+    return found
+
+
+def stock_hit_rules(program: bytes) -> Tuple[int, int]:
+    """(multi-hit box kind, fire burn class) as the stock program has them.
+
+    KOF 2003 takes every attack record a step sends as a new hit, so a stock action that sends attack
+    records in more than one step hits more than once. The records before the last one use one box kind
+    far more than any other: the stock light-hit kind, whose reaction pushes the opponent back slowly
+    enough for the next record to land. The burn class is the nonzero class most of Kyo's attack steps carry.
+    """
+    kinds, classes = Counter(), Counter()
+    for fighter in compiler.STOCK_FIGHTER_IDS:
+        for action in FIRE_ACTIONS:
+            try:
+                steps = compiler.stock_action_steps(program, fighter, action)
+            except (ValueError, IndexError, KeyError, struct.error):
+                continue
+            if not steps or len(steps) > STOCK_SCAN_MAX_STEPS:
+                continue
+            if fighter == FIRE_FIGHTER:
+                classes.update(step['flags'][0] >> BURN_CLASS_SHIFT & 7
+                               for step, on in zip(steps, _attacking_steps(steps)) if on)
+            if action in MULTI_HIT_ACTIONS:
+                sent = [[box[0] for box in step['boxes'].values() if box[0] & 0x7F >= 0x20] for step in steps]
+                sent = [records for records in sent if records]
+                for records in sent[:-1]:
+                    kinds.update(records)
+    classes.pop(0, None)
+    if not kinds or not classes:
+        raise ValueError('the stock program has no multi-hit actions or no burning attack steps')
+    return _mode(kinds.elements(), 'stock multi-hit box kind'), _mode(classes.elements(), 'stock burn class')
 
 
 def stock_specials(program: bytes) -> StockSpecials:
@@ -289,6 +340,7 @@ def stock_specials(program: bytes) -> StockSpecials:
     ac_box_kind, ac_index = _attack_boxes(program, 0x1E, ac_body)[0]
     air_command = _attack_props(program, 0x1E, ac_index, ac_box_kind)
     whiff_sound = normal_attacks._stock_profile(program, compiler.ACT_STAND_D_FAR).sound
+    multi_hit_kind, fire_class = stock_hit_rules(program)
     # The reference's slot, without its bit 15: that bit keeps the projectile behind the thrower ($02A8B2),
     # while most stock projectiles, and SVC's boom, are drawn over the thrower.
     spawn_flags = spawn.params[ss.SPAWN][0] >> 8 & 0x7F
@@ -299,7 +351,8 @@ def stock_specials(program: bytes) -> StockSpecials:
                          rising=rising, command=command, command_low=command_low,
                          command_sweep=command_sweep, air_command=air_command,
                          whiff_sound=whiff_sound, land_flags=land_flags,
-                         program=program, forms=records_of.stock_forms(program))
+                         program=program, forms=records_of.stock_forms(program),
+                         multi_hit_kind=multi_hit_kind, fire_class=fire_class)
 
 
 # --- compiling a fighter's specials ----------------------------------------------------------------------
@@ -445,8 +498,11 @@ def projectile_action(fighter, strength, stock, index, projectile, *, action, at
         animation, fighter, action, loop=loop, box_kinds=kinds,
         stop_motion=projectile.follow_owner, step_commands=step_cmds)
     steps = _decoded(script)
+    flags = bytearray(stock.projectile_flags)
+    if projectile.burn:
+        flags[0] = flags[0] & ~BURN_CLASS_MASK | stock.fire_class << BURN_CLASS_SHIFT
     for step in steps:
-        step['flags'] = stock.projectile_flags
+        step['flags'] = bytes(flags)
         for slot, box in step['boxes'].items():
             if box[0] == atk_kind:
                 step['boxes'][slot] = box[:1] + bytes([index]) + box[2:]
@@ -489,6 +545,17 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
         animation, fighter, action, sound_map=sound_map or {}, stop_motion=stop_motion,
         step_commands=merged_cmds or None, box_kinds=kinds)
     steps = _decoded(script)
+    # SVC marks the single-hit bit on frames before the attack is out too (Down-forward + C: frames 3-6 of a
+    # move whose box starts on frame 9). KOF 2003 keeps the whole action single-hit once any step has it
+    # (`+$0C` bit 2, cleared only by mask bit $10), so only the steps from the first active attack carry it.
+    first_attack = None
+    if attack_kind is not None:
+        shown = {}
+        for index, step in enumerate(steps):
+            shown.update(step['boxes'])
+            if any(step['mask'] >> slot & 1 and box[0] == attack_kind for slot, box in shown.items()):
+                first_attack = index
+                break
     raw_flags = bytearray(flags if flags is not None else stock.body_flags)
     raw_flags[2] &= 0xF0   # no special-to-special cancel or Super Cancel (ADR 0003)
     if low:
@@ -505,7 +572,8 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
         if preserve_special_cancel and (svc_f1 & 0x04):
             step_flags[2] = (step_flags[2] & 0xF0) | 0x07
         step['flags'] = bytes(step_flags)
-        if attack_kind is not None and svc_f0 & compiler.SVC_FRAME_SINGLE_HIT:
+        if (attack_kind is not None and svc_f0 & compiler.SVC_FRAME_SINGLE_HIT
+                and first_attack is not None and index >= first_attack):
             step['mask'] |= compiler.STEP_SINGLE_HIT
         if attack_kind is not None and attack_index is not None:
             for slot in list(step['boxes']):
@@ -524,6 +592,16 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
             for slot in list(prev_atk):
                 if not (step['mask'] >> slot & 1):
                     del prev_atk[slot]
+    # A move that hits more than once (no single-hit mark): every hit but the last uses the stock light-hit kind.
+    # The command-attack kind pushes the opponent 13.5 px per frame, out of reach before the next window; the
+    # light kind pushes 7 px per frame (VERIFIED RUNTIME, specials ticket 02). The last hit keeps the move's own.
+    if (attack_kind is not None and stock.multi_hit_kind is not None
+            and not any(step['mask'] & compiler.STEP_SINGLE_HIT for step in steps)):
+        windows = [step for step in steps if any(box[0] == attack_kind for box in step['boxes'].values())]
+        for step in windows[:-1]:
+            for slot, box in step['boxes'].items():
+                if box[0] == attack_kind:
+                    step['boxes'][slot] = bytes([stock.multi_hit_kind]) + box[1:]
     if sound_0 is not None:
         steps[0]['sound'] = sound_0
         steps[0]['control_b'] |= 0x80

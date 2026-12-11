@@ -152,16 +152,18 @@ def stub(variant: int, kind: int, interpreter: int) -> bytes:
 
 
 def air_fall_stub(fall_action: int) -> bytes:
-    """State stub (48 bytes) that enters KOF 2003's Neutral Jump fall loop ($025E92) with `fall_action`.
+    """State stub (52 bytes) that enters KOF 2003's Neutral Jump fall loop ($025E92) with `fall_action`.
 
     Used by Air Yoga Teleport (specials ticket 02, owner decision 3): mirrors $025E2C's flag setup, sets
     state $00B so landing ($025EA2) enters Neutral Jump Landing ($017), starts `fall_action` (SVC $09C
     with vy=-2, g=0.5), and hands off to $025E92/$025ECC so KOF 2003 natively accepts air normals and
-    aerial command attacks during the fall.
+    aerial command attacks during the fall. The teleport leaves `+$D6` set, whose bit 2 the input scan
+    ($024B40) reads as "an attack already started", so the stub clears it as a fresh jump's fall has it.
     """
     return (
         b'\x4e\xb9' + JUMP_SETUP.to_bytes(4, 'big')               # jsr $026edc.l
         + bytes.fromhex('02acffbffeff00d4')                       # andi.l #$ffbffeff,$d4(a4)
+        + bytes.fromhex('422c00d6')                               # clr.b $d6(a4)
         + bytes.fromhex('08ec000300d7')                           # bset.b #3,$d7(a4)
         + bytes.fromhex('397c') + NEUTRAL_JUMP.to_bytes(2, 'big') + bytes.fromhex('0020')  # move.w #$b,$20(a4)
         + b'\x30\x3c' + (fall_action & 0xFFFF).to_bytes(2, 'big')  # move.w #fall_action,d0

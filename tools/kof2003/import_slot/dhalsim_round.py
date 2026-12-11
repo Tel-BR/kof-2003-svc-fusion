@@ -53,16 +53,17 @@ def special_sounds():
 # (private/work/special-ops-specials/measure/dhalsim/dhalsim-specials-record.md) and VERIFIED STATIC
 # reads of Dhalsim's SVC action handlers ($050B6E..$05252E, param blocks +$EF = $1A..$2F).
 SVC_LIFE_NOTE = 'damage of 224; SVC varies by 1-2 between hits'
-FIRE = specials.Projectile(spawn_frame=15, offset_x=56, offset_y=64, svc_object=0x0313CC,
+# The three fire moves burn the opponent, as SVC does and as Kyo's fire does in KOF 2003 (owner, 2026-12-11).
+FIRE = specials.Projectile(spawn_frame=15, offset_x=56, offset_y=64, svc_object=0x0313CC, burn=True,
                            # Owner, 2026-12-11: Yoga Fire clashes as a mid projectile, like the Sonic Boom (33 to 97).
                            # The fireball is drawn 64 px up and a box is centred in 2 px steps, so 33-97 (centre 65)
                            # cannot be encoded; 32-96 keeps the same reach (under the lowest stock top, 44, and over
                            # the highest stock bottom, 79). Recorded in the ticket for the owner.
                            clash_height=(32, 96), vanish_animation=0x09D)
 FLAME = specials.Projectile(spawn_frame=19, offset_x=0, offset_y=0, svc_object=0x050DD0,
-                            vanish_animation=0x089, follow_owner=True, knockdown=True)
+                            vanish_animation=0x089, follow_owner=True, knockdown=True, burn=True)
 BLAST = specials.Projectile(spawn_frame=19, offset_x=0, offset_y=0, svc_object=0x050DD0,
-                            vanish_animation=0x08E, follow_owner=True, knockdown=True)
+                            vanish_animation=0x08E, follow_owner=True, knockdown=True, burn=True)
 
 
 def _teleport(name, motion, request, animation, frames, state, *, direction, aerial=False):
@@ -118,13 +119,18 @@ SPECIALS = specials.validate((
         'back-command', 'back', svc_action=0x052068, svc_request=0x052068,
         strengths=(specials.Strength('a', 0x078, 0x0C0, 20, svc_attack_index=0x1A),
                    specials.Strength('b', 0x079, 0x0C1, 34, svc_attack_index=0x1B, svc_hit_loss=(9, 10)),
-                   specials.Strength('c', 0x07A, 0x0C2, 46, svc_attack_index=0x1C),
+                   # A headbutt that hits twice (11 at +11, 5 at +27: VERIFIED RUNTIME, both sides).
+                   specials.Strength('c', 0x07A, 0x0C2, 46, svc_attack_index=0x1C, svc_hit_loss=(11, 11),
+                                     svc_hits=2),
                    specials.Strength('d', 0x07B, 0x0C3, 41, svc_attack_index=0x1D, svc_hit_loss=(15, 15))),
         status='VERIFIED RUNTIME', command_attack=True),
     specials.Special(
         'down-forward-high-command', 'down-forward', svc_action=0x05213E, svc_request=0x05213E,
         strengths=(specials.Strength('a', 0x07C, 0x0C9, 35, svc_attack_index=0x1F, svc_hit_loss=(9, 9)),
-                   specials.Strength('c', 0x07D, 0x0CB, 46, svc_attack_index=0x20, svc_hit_loss=(10, 11))),
+                   # Hits three times when the opponent is a little closer than at round start (10, 4, 2 at +20,
+                   # +28, +33: VERIFIED RUNTIME, `dfwalk`); from round-start distance the first hit pushes him out.
+                   specials.Strength('c', 0x07D, 0x0CB, 46, svc_attack_index=0x20, svc_hit_loss=(10, 11),
+                                     svc_hits=3)),
         status='VERIFIED RUNTIME', command_attack=True, crouch_end=True),
     specials.Special(
         'down-forward-slide-command', 'down-forward', svc_action=0x0521B6, svc_request=0x0521B6,
@@ -138,7 +144,10 @@ SPECIALS = specials.validate((
     # D at any point of the run (owner, 2026-12-11): KOF 2003 state $023, the imported forward-forward.
     specials.Special(
         'run-kick', 'run', svc_action=0x0524E2, svc_request=0x0524E2,
-        strengths=(specials.Strength('d', 0x090, 0x0C4, 55, svc_attack_index=0x1E, svc_hit_loss=(19, 19)),),
+        # The SVC hit launches the opponent (`dashfar`, VERIFIED RUNTIME): knockdown. SVC's box kind there is 17;
+        # that kind as a generic knockdown signal stays a HYPOTHESIS (one fighter only).
+        strengths=(specials.Strength('d', 0x090, 0x0C4, 55, svc_attack_index=0x1E, svc_hit_loss=(19, 19),
+                                     knockdown=True),),
         status='VERIFIED RUNTIME', command_attack=True),
     # Aerial command attacks: back + A/B/C/D last until landing; down + C/D dive at 6.5 px/f (VERIFIED RUNTIME).
     specials.Special(

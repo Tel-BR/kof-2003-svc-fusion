@@ -363,3 +363,128 @@ def test_command_directory_keeps_both_ground_and_air_back_commands_and_run_kick(
     states = {special_moves.record_state(r) for r in records}
     # Ground back+A/B/C/D ($078-$07B), air back+A/B/C/D ($091-$094), and run+D ($090) all present.
     assert {0x078, 0x079, 0x07A, 0x07B, 0x090, 0x091, 0x092, 0x093, 0x094} <= states
+
+
+# --- the owner's playtest of 2026-12-11: multi-hit command attacks, knockdown, burn, air teleport fall ----
+
+def _attack_kinds(step):
+    return [box[0] for box in step['boxes'].values() if box[0] & 0x7F >= 0x20]
+
+
+def hit_windows(script):
+    """Box kind of each step that sends an attack box: KOF 2003 takes every attack record as a new hit."""
+    return [kinds for kinds in (_attack_kinds(step) for step in special_moves._decoded(script)) if kinds]
+
+
+def attacking(script):
+    """Per step: does an attack box stay active in the step's mask?"""
+    boxes, flags = {}, []
+    for step in special_moves._decoded(script):
+        boxes.update(step['boxes'])
+        flags.append(any(step['mask'] >> slot & 1 and box[0] & 0x7F >= 0x20 for slot, box in boxes.items()))
+    return flags
+
+
+def single_hit_steps(script):
+    import kof_compiler as kc
+    return [i for i, step in enumerate(special_moves._decoded(script)) if step['mask'] & kc.STEP_SINGLE_HIT]
+
+
+def dhalsim_body_actions(result):
+    """State -> the action of the first command of its move script (single-phase moves)."""
+    import dhalsim_round
+    strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(strengths))
+    return {s.state: script[0].params[ss.ACTION][0] for s, script in zip(strengths, moves)}
+
+
+BACK_C, DOWN_FORWARD_C, RUN_D = 0x07A, 0x07D, 0x090
+
+
+def test_the_stock_multi_hit_kind_is_the_light_hit_kind_the_stock_two_window_actions_use(dhalsim_compiled):
+    stock, _ = dhalsim_compiled
+    assert stock.multi_hit_kind == 0x20
+
+
+def test_back_c_hits_twice_with_the_light_kind_on_the_first_hit(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[BACK_C]]
+    assert hit_windows(script) == [[stock.multi_hit_kind], [stock.command.box_kind]]
+    assert single_hit_steps(script) == []
+
+
+def test_down_forward_c_hits_three_times_and_keeps_no_single_hit_mark_from_its_startup(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[DOWN_FORWARD_C]]
+    assert hit_windows(script) == [[stock.multi_hit_kind], [stock.multi_hit_kind], [stock.command.box_kind]]
+    assert single_hit_steps(script) == []
+
+
+def test_every_other_command_attack_keeps_one_kind_and_marks_single_hit_only_from_its_first_attacking_step(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    bodies = dhalsim_body_actions(result)
+    multi = {bodies[BACK_C], bodies[DOWN_FORWARD_C]}
+    for action, script in result.actions.items():
+        if action in multi:
+            continue
+        kinds = {kind for window in hit_windows(script) for kind in window}
+        assert len(kinds) <= 1, f'action ${action:03X} mixes attack kinds {kinds}'
+        marked, active = single_hit_steps(script), attacking(script)
+        first = active.index(True) if True in active else len(active)
+        assert all(i >= first for i in marked), f'action ${action:03X} marks single hit before its attack is out'
+
+
+def test_the_run_kick_knocks_the_opponent_down_with_the_stock_rising_properties(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[RUN_D]]
+    windows = hit_windows(script)
+    assert windows and all(kind == [stock.rising.box_kind] for kind in windows)
+    index = next(box[1] for step in special_moves._decoded(script) for box in step['boxes'].values()
+                 if box[0] == stock.rising.box_kind)
+    assert result.attacks[index][1] == stock.rising
+
+
+def test_the_declaration_records_how_many_times_each_multi_hit_command_attack_hits_in_svc():
+    import dhalsim_round
+    hits = {s.state: s.svc_hits for sp in dhalsim_round.SPECIALS for s in sp.strengths if s.svc_hits}
+    assert hits == {BACK_C: 2, DOWN_FORWARD_C: 3}
+
+
+def test_the_three_fire_moves_are_declared_burning_and_the_stock_burn_class_is_kyos_red_fire(dhalsim_compiled):
+    import dhalsim_round
+    stock, _ = dhalsim_compiled
+    assert {s.name for s in dhalsim_round.SPECIALS if s.projectile and s.projectile.burn} == {
+        'yoga-fire', 'yoga-flame', 'yoga-blast'}
+    assert stock.fire_class == 1
+
+
+def burn_classes(result, scripts):
+    classes = set()
+    for script in scripts:
+        if ss.ACTION not in script[0].params:
+            continue
+        action = script[0].params[ss.ACTION][0]
+        steps = special_moves._decoded(result.actions[action])
+        if any(_attack_kinds(step) for step in steps):
+            classes |= {step['flags'][0] >> 3 & 7 for step in steps}
+    return classes
+
+
+def test_every_dhalsim_fire_projectile_step_carries_the_stock_burn_class(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    scripts = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 12)
+    assert burn_classes(result, scripts) == {stock.fire_class}
+
+
+def test_the_sonic_boom_stays_unburnt(compiled):
+    _, result = compiled
+    count = 2 * sum(len(sp.strengths) for sp in guile_round.installed_specials() if sp.projectile is not None)
+    scripts = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, count)
+    assert burn_classes(result, scripts) == {0}
+
+
+def test_the_air_teleport_fall_clears_the_attack_started_byte_so_jump_attacks_are_accepted():
+    stub = ss.air_fall_stub(0x0A5)
+    assert len(stub) == 52
+    # andi.l #$ffbffeff,$d4(a4) is followed by clr.b $d6(a4)
+    assert bytes.fromhex('02acffbffeff00d4' '422c00d6') in stub

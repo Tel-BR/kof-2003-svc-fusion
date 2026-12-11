@@ -99,3 +99,41 @@ def test_projectile_track_rejects_an_allocation_after_the_declared_spawn_window(
     rows[112] = rows[113] = frame._replace(projectiles=(1,))
 
     assert specials_replay.projectile_track(rows, 100, expected_spawn=9) is None
+
+
+# --- the owner's playtest of 2026-12-11: hits, knockdown, burn and the fall after an aerial teleport ------
+
+def frame(hp, state=0):
+    return specials_replay.Frame(1, 0x31, 0, 0, 0, state << 16, hp, ())
+
+
+def test_every_separate_drop_of_the_opponents_life_is_one_hit():
+    rows = {10: frame(112), 11: frame(112), 12: frame(106), 13: frame(106), 14: frame(104), 15: frame(104)}
+    assert specials_replay.hp_drops(rows) == [(12, 6), (14, 2)]
+
+
+def test_the_multi_hit_command_attacks_declare_their_svc_hit_counts():
+    rows = specials_replay.declarations()[0x31]
+    hits = {(special.name, strength.button): strength.svc_hits for special in rows
+            for strength in special.strengths if strength.svc_hits}
+    assert hits == {("back-command", "c"): 2, ("down-forward-high-command", "c"): 3}
+
+
+def test_the_run_kick_and_the_downward_slide_are_the_knockdown_command_attacks():
+    rows = specials_replay.declarations()[0x31]
+    knockdowns = {(special.name, strength.button) for special in rows if not special.projectile
+                  for strength in special.strengths if specials_replay.is_knockdown(special, strength)}
+    assert knockdowns == {("run-kick", "d"), ("down-forward-slide-command", "d")}
+
+
+def test_a_jump_attack_scenario_is_generated_for_each_aerial_teleport_strength_attack_and_side():
+    cases = specials_replay.fall_attack_cases(0x31)
+    assert len(cases) == 4 * 3 * 2
+    assert {special.name for special, _, _, _ in cases} == {"yoga-teleport-forward-air", "yoga-teleport-back-air"}
+    assert {attack for _, _, attack, _ in cases} == {"air-c", "air-back-c", "air-down-d"}
+    assert specials_replay.fall_attack_cases(0x30) == []
+
+
+def test_the_jump_attacks_tried_after_the_teleport_are_the_stock_air_c_and_dhalsims_own_air_commands():
+    assert specials_replay.air_attack_states(0x31) == {"air-c": 0x052, "air-back-c": 0x093, "air-down-d": 0x096}
+    assert specials_replay.air_attack_states(0x30) == {}
