@@ -26,6 +26,7 @@ from typing import NamedTuple
 
 from match.idle_proof import LIVE_FLAG, SIDES
 from match.probe_log import Probe, format_spec, read_log
+from match.projectile_trace import trace_projectile
 from match.run import ROOT, run_native
 from match.trio_fault_replay import HELD_INPUT, KO_SIDES, match_setup
 
@@ -117,6 +118,14 @@ def probes(side):
 
 def projectile_probes(address):
     return (Probe(address + 0x1E, 2), Probe(address + 0x20, 4), Probe(address + 0x24, 4), Probe(address + 0x28, 4))
+
+
+def projectile_track(rows, start):
+    """Follow one new object in the replay's thrower-specific projectile list."""
+    return trace_projectile(
+        {tick: dict.fromkeys(live_projectiles(frame)) for tick, frame in rows.items()},
+        start,
+    )
 
 
 def motion_lines(motion, button, side, start, air=False):
@@ -225,15 +234,17 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
                 raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
             detail += f", {before - after} HP"
         return detail
-    spawn = next((tick for tick in sorted(rows) if tick >= entry and live_projectiles(rows[tick])), None)
-    if spawn is None:
+    allocation = projectile_track(rows, entry)
+    if allocation is None:
         raise ValueError("no projectile object appeared in the thrower's projectile list")
+    address, ticks = allocation
+    spawn = ticks[0]
     if special.projectile.spawn_frame and abs((spawn - entry) - special.projectile.spawn_frame) > SPAWN_TOLERANCE:
         raise ValueError(f"projectile on state frame {spawn - entry}, SVC draws it on frame {special.projectile.spawn_frame}")
-    address = live_projectiles(rows[spawn])[0]
     flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address))
-    track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in sorted(extras)
-             if tick >= spawn and address in live_projectiles(flight[tick])]
+    if projectile_track(flight, entry) != allocation:
+        raise ValueError("the projectile allocation differed between the planning and flight replays")
+    track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in ticks]
     sign = 1 if side == "P1" else -1   # both sides start facing the opponent
     # The stock allocator copies the thrower's x; the object is placed on that frame or a later one.
     placed = next((i for i, (tick, x) in enumerate(track) if x != signed(flight[tick].x) / specials.ONE_PIXEL), 0)
