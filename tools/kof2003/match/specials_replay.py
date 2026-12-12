@@ -128,7 +128,8 @@ class Frame(NamedTuple):
 def declarations():
     import guile_round  # noqa: E402  (declaration modules import the build tools)
     import dhalsim_round
-    return {0x30: guile_round.SPECIALS, 0x31: dhalsim_round.SPECIALS}
+    import chunli_round
+    return {0x30: guile_round.SPECIALS, 0x31: dhalsim_round.SPECIALS, 0x32: chunli_round.SPECIALS}
 
 
 def probes(side):
@@ -156,17 +157,23 @@ def projectile_track(rows, start, *, expected_spawn=None):
     )
 
 
-def motion_lines(motion, button, side, start, air=False):
+def motion_lines(motion, button, side, start, air=False, air_jump="up"):
     """The motion with KOF's reader, then the button(s): returns (lines, button frame).
 
     Charge motions hold, release and press; pattern motions enter each direction for PATTERN_STEP frames
-    and press the buttons together on the last one; a single direction is held with the button. An aerial
-    move jumps first and enters the motion AIR_WAIT frames later."""
+    and press the buttons together on the last one; a single direction is held with the button; 'button'
+    presses the buttons with no direction. An aerial move jumps first (air_jump) and enters the motion
+    AIR_WAIT frames later."""
     p = "" if side == "P1" else "p2"
     back, forward = ("left", "right") if side == "P1" else ("right", "left")
     if air:
         lines, press = motion_lines(motion, button, side, start + AIR_WAIT)
-        return [f"{start}-{start + 1} {p}up\n", *lines], press
+        resolved = {"forward": forward, "back": back}
+        jump = "+".join(f"{p}{resolved.get(name, name)}" for name in air_jump.split("-"))
+        return [f"{start}-{start + 1} {jump}\n", *lines], press
+    if motion == "button":
+        press = start + 2
+        return [f"{press}-{press + 1} {'+'.join(f'{p}{letter}' for letter in button)}\n"], press
     pressed = "+".join(f"{p}{letter}" for letter in button)
     names = {special_records.DOWN: f"{p}down", special_records.UP: f"{p}up",
              special_records.FORWARD: f"{p}{forward}", special_records.BACK: f"{p}{back}"}
@@ -204,7 +211,8 @@ def replay(candidate, out, fighter, side, special, strength, extra=(), *, oppone
     """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
-    lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial)
+    lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial,
+                                air_jump=special.aerial_jump or "up")
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
@@ -290,7 +298,9 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
                 raise ValueError("the opponent was not knocked down; his states: " + ", ".join(f"${s:03X}" for s in seen))
             detail += ", knockdown"
         return detail
-    expected_spawn = special.projectile.spawn_frame or None
+    spawn = strength.projectile_spawn or (special.projectile.spawn_frame, special.projectile.offset_x,
+                                         special.projectile.offset_y)
+    expected_spawn = spawn[0] or None
     allocation = projectile_track(rows, entry, expected_spawn=expected_spawn)
     if allocation is None:
         window = f" within {SPAWN_TOLERANCE} frames of the declared spawn (+{expected_spawn})" if expected_spawn else ""
@@ -306,8 +316,8 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
     # The stock allocator copies the thrower's x; the object is placed on that frame or a later one.
     placed = next((i for i, (tick, x) in enumerate(track) if x != signed(flight[tick].x) / specials.ONE_PIXEL), 0)
     offset = sign * (track[placed][1] - signed(flight[track[placed][0]].x) / specials.ONE_PIXEL)
-    if special.projectile.offset_x and abs(offset - special.projectile.offset_x) > OFFSET_TOLERANCE_PX:
-        raise ValueError(f"projectile placed {offset:.1f}px in front, SVC {special.projectile.offset_x}px")
+    if spawn[1] and abs(offset - spawn[1]) > OFFSET_TOLERANCE_PX:
+        raise ValueError(f"projectile placed {offset:.1f}px in front, SVC {spawn[1]}px")
     moving = [round(sign * (b[1] - a[1]) * specials.ONE_PIXEL) for a, b in zip(track[placed:], track[placed + 1:])]
     steps = [step for step in moving if step][:5]
     if strength.projectile_speed and set(steps) != {strength.projectile_speed}:
@@ -383,6 +393,37 @@ def assess_fall_attack(candidate, out, fighter, side, special, strength, attack)
         seen = ", ".join(f"${s:03X}" for s in dict.fromkeys(rows[t].state for t in sorted(rows) if t >= attack_press - 2))
         raise ValueError(f"no ${expected:03X} within {ENTRY_WINDOW} frames of the {attack} press; states: {seen}")
     return f"${expected:03X} at +{entry - attack_press}f after the teleport's fall began"
+
+
+def kyo_clash_cases(fighter, names=None):
+    """Clash controls with stock Kyo for projectiles whose motion has no stock reference (Kikoken's HCF).
+
+    KOF 2003 has no half-circle projectile, so the control crosses motions: the imported projectile meets
+    Kyo's quarter-circle fireball and both die by the stock clash rule (ticket 03)."""
+    referenced = {row.motion for row in STOCK_REFERENCES}
+    return [(special, strength, side) for special in declarations()[fighter]
+            if special.projectile is not None and not special.projectile.follow_owner
+            and special.motion not in referenced and (not names or special.name in names)
+            for strength in special.strengths for side in SIDES]
+
+
+def assess_kyo_clash(candidate, out, fighter, side, special, strength):
+    opponent = "P2" if side == "P1" else "P1"
+    more, _ = motion_lines("quarter-circle-forward", "c", opponent, START)
+    watched = (*(Probe(PROJECTILE_LISTS[opponent] + 4 * slot, 4) for slot in range(4)),
+               Probe(KO_SIDES[side].member0_addr + 0x1C, 2))
+    rows, extras, press = replay(candidate, out, fighter, side, special, strength, watched, opponent=KYO,
+                                 more=more, positions={"P1": 270, "P2": 490}, extra_frames=80)
+    ticks = [tick for tick in sorted(rows) if tick >= press]
+    own = [set(live_projectiles(rows[tick])) for tick in ticks]
+    theirs = [{v for v in extras[tick][:4] if not v & 0x80000000} for tick in ticks]
+    if not any(own) or not any(theirs):
+        raise ValueError("one of the two projectiles never appeared")
+    if rows[max(rows)].opponent_hp != rows[START - 1].opponent_hp or extras[max(rows)][4] != extras[START - 1][4]:
+        raise ValueError("a life bar changed on the clash")
+    if own[-1] or theirs[-1]:
+        raise ValueError("a projectile survived the clash")
+    return f"clash with Kyo: both destroyed, no life lost"
 
 
 def cases(fighter, stock, names=None):
@@ -515,9 +556,19 @@ def main(argv=None):
             return name, "FAIL", str(error)
 
     attached = [] if args.stock else attached_recovery_cases(args.fighter, args.special)
+
+    def run_kyo_clash(case):
+        special, strength, side = case
+        name = f"{args.fighter:02x}-{special.name}-{strength.button}-{side.lower()}-kyo-clash"
+        try:
+            return name, "PASS", assess_kyo_clash(candidate, run_dir / name, args.fighter, side, special, strength)
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    kyo_clashes = [] if args.stock else kyo_clash_cases(args.fighter, args.special)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls),
-                   *pool.map(run_attached, attached))
+                   *pool.map(run_attached, attached), *pool.map(run_kyo_clash, kyo_clashes))
     for name, status, detail in results:
         print(f"{name:32s} {status}  {detail}", flush=True)
     failed = sum(status != "PASS" for _, status, _ in results)

@@ -16,7 +16,7 @@ ONE_PIXEL = 0x10000
 # build finds in the supplied program (special_records); the single directions are command attacks.
 MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down", "down-forward", "run",
            "quarter-circle-forward", "quarter-circle-back", "half-circle-forward", "half-circle-back",
-           "forward-down-down-forward", "back-down-down-back")
+           "forward-down-down-forward", "back-down-down-back", "button")
 
 
 class Arc(NamedTuple):
@@ -46,6 +46,9 @@ class Strength(NamedTuple):
     projectile_animation: Optional[int] = None
     projectile_speed: Optional[int] = None  # 16.16 px per frame, from the SVC action
     svc_attack_index: Optional[int] = None  # SVC +$EF: row of its damage table ($0A712A)
+    # Per-strength projectile spawn (state frame, px in front, px above the floor), when the strengths differ
+    # (Kikoken A dissipates at the spawn point, C leaves the hand): overrides the special's Projectile row.
+    projectile_spawn: Optional[Tuple[int, int, int]] = None
     # Multi-phase rising/hopping moves (startup -> rise -> optional fall -> landing recovery)
     rise_animation: Optional[int] = None
     fall_animation: Optional[int] = None
@@ -99,6 +102,7 @@ class Special(NamedTuple):
     svc_chip_loss: Optional[int] = None              # measured SVC life lost on block, of 224
     aerial: bool = False
     air_height: Optional[int] = None                 # minimum height of an aerial row, in the reader's units
+    aerial_jump: Optional[str] = None                # jump the aerial row needs ('up-forward' for Youshi Ken)
     status: str = "HYPOTHESIS"
     start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
     spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile

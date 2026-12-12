@@ -2,7 +2,7 @@
 title: "Chun-Li's specials, aerial command attacks and stage approval"
 triage: ready-for-agent
 status: open
-assignee:
+assignee: qwen
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -85,3 +85,99 @@ _PT-BR: Este ticket roda nas duas fases da ADR 0012. **Raciocínio alto:** medi�
 Start from the owner-approved `private/work/special-ops-specials/cand-dhalsim-codex-flame-blast` on `impl/special-ops-specials-02` (implementation `a12d1b5`). Program SHA-256 `42f084f4120a289823b92fd3720f319340a9d0fe90ca51e10360825bd184c178`, Route F SHA-256 `0d7f57d2b8cb75b7821f7b76508859ba5896427fc67c2458d6ec6b72f42727d4`, 20/20 ROM hashes matched across two builds. The [ticket 02 resolution](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md#resolution) records 104 passing Dhalsim replays, 20 passing Guile replays, and six pre-existing Yoga Fire rule failures with identical results on the prior build. Use these to distinguish regressions when running this ticket's full-stage tier. The native wait for an attached projectile's contact is already available in the compiler and runtime. This delivery did not complete any Chun-Li acceptance criteria.
 
 _PT-BR: A base aprovada pelo dono para a Chun-Li é `cand-dhalsim-codex-flame-blast` na branch `impl/special-ops-specials-02` (implementação `a12d1b5`). A resolução do ticket 02 traz os hashes, os replays verdes e as seis falhas anteriores do Yoga Fire a comparar na bateria completa. A espera nativa pelo contato de um projétil preso ao lutador já está disponível._
+
+### 2026-12-12 — High-reasoning phase opened: selection path and static inventory (qwen)
+
+Owner merged `impl/special-ops-specials-02` into the current branch first (merge `d1fbfa4`), so the approved Dhalsim code is the starting point here. Claim: qwen.
+
+- **P2 selection and entry (VERIFIED RUNTIME, owner's knowledge + HUD probes).** P2's default cursor is Ryu; one `down` selects Chun-Li, and one `left` from Guile also reaches her (owner). The mirror is proven by the round HUD: `cl-identify3-early` reads CHUN-LI vs CHUN-LI, both CHALLENGER, both idle. Working entry: `coin2` 1350, `start2` 1380, first P2 direction at **1560** (`p2down`), confirm `p2c` 1646 (`measure/chunli/pass.py`, `P2_CHUNLI`). Two traps cost probes: with the first P2 direction at 1600 the join is missed and the CPU takes the slot (`cl-identify` shows Iori CPU); and a select screen with a **single** portrait and name plate is P1's confirmed pick while the game waits for P2 — not a P2 hover (`cl-confirm-*`, CREDIT stays 01). The earlier claim in this comment that the old `P2_GUILE` path selects Chun-Li is **withdrawn**: `cl-identify2` HUD reads CHUN-LI vs GUILE, both CHALLENGER, so ticket 01/02's "against an idle Guile" stands. Grid facts: Guile = outer right column row 2, Chun-Li = inner right row 2, Terry = inner left row 2 (one more left crosses the centre).
+- **Static inventory (VERIFIED STATIC, `measure/chunli/standing-eval.txt`, `helpers.txt`, `helpers2.txt`).** Evaluators: standing `$02148C`, crouching `$02169A`, jumping `$021796` (returns nothing; air cases under standing `+$E0` bit 1), throws `$021406`/`$021452`. A second evaluator `$021836` carries another set (Kikoken candidate `$04FA20`, gated by `+$E1` bit 5 while a projectile is out); which evaluator fires per command is for the runtime pass to settle. Special exits: `$04E3BE` (P), `$04EE2A` (P) / `$04E6FE` (K) sharing one motion byte, `$04E60C` (K), `$04E94E` (K), `$04E806` (K), plus `$04FA20` (P) and `$04FD96` (K) in `$021836`. Supers `$04EA56`/`$04EBA0` (and `$04FF34`/`$0500EE`/`$0503E4`), Exceed `$04EC94` (B+D) / `$04FB2A` (A+C): noted only. Ground command helpers: forward+B `$04F036`, forward+C `$050502`, forward+D `$04F09A`/`$05055C`, down-forward+B `$04F0FE`/`$050610`, down-forward+D `$04F168`, back+D `$0505B6`, and a no-flip direction+B helper `$1DDE8` → `$050670`. Aerial: down+B `$04F254` (height ≥ `$20`, Yousou Kyaku) and C-only `$04F4AA` (height ≥ `$30`, jump animations `$8/$9/$C/$D/$66/$68`, Youshi Ken).
+- **Measurement pass running:** `measure/chunli/pass.py` (mirror, P2 = one `down`), 35 trials × both sides: every candidate motion (QCF/QCB/HCF/HCB/DP/RDP), both charges, B/D mash, ground commands, aerials and the Youshi Ken second-C / first-C-into-stomp windows. Analysis: `measure/chunli/analyze.py` → `report.txt`. Batch 2 adds the kick buttons on every motion, HCB+B/D, run commands and the aerial follow-up windows.
+- **Owner decision (2026-12-12):** Kikoken clashes as a **mid** projectile, `clash_height` 32–96, like the approved Yoga Fire and Sonic Boom; the attack box stays SVC's.
+- **Batch 1 facts (VR both sides).** Kikoken HCF+A/C: action handler `$04E448`, anims `$08C` 39f / `$08D` 55f; C projectile spawns +19 at dx+40 y68, 5 px/f, anim `$0A2`, hit 14/224 at +40; sounds 2435 (start), 2464 (spawn), 106+2450 (hit). Weak A: object at the spawn point, anim `$09C`, no travel in the logical x (HYPOTHESIS: drawn travel lives in the animation; settle with a frame-by-frame shot probe). Vanish (ticket 01 captures re-read): hit deletes the projectile and a burst object (`$019242`) plays `$002` ~13f; clash turns the projectile to `$092`; range end turns it to `$09C`. Charge down-up+B/D: handler `$04E9CA`, anims `$08E` 18 → `$08F` 29/89 → `$090` 11, travels +124/+204 px, 2 hits (10+5) / 6 hits (10,5,2,1,1,1), sounds 2437/2465/109/2450/161. Ground commands: f+B `$04F07E` `$086` 35f dx+32 hit 11; f+D `$04F0E2` `$087` 40f dx+32 hit 11; df+B `$04F14C` `$085` 35f hit 12 low; df+D `$04F1CA` `$083`15→`$084`22→`$09B`10, dx+88 hop y60, hit 11, landing 161. Aerials: Yousou Kyaku (neutral jump down+B) `$04F292` `$080` 21f + `$006` 4f, box 6–15; Youshi Ken (diagonal jump C) `$04F532` `$081` until landing, box 6–10, sounds 2417+206; C in a neutral jump and B in a diagonal jump are ordinary air normals (eligibility). HCB+A/C enters `$04EE64` `$09F` 25f with no box and no sound (the kick half of that motion is batch 2). No charge-back-forward special, no mash special: those inputs give normals.
+
+_PT-BR: O dono mergeou a branch do ticket 02 antes (merge `d1fbfa4`); claim qwen. Entrada e seleção do P2 verificadas pelo HUD com a ajuda do dono: coin2+start2, primeira direção em 1560 (`down` a partir do Ryu = Chun-Li), confirmação `p2c` em 1646; espelho CHUN-LI vs CHUN-LI. Duas armadilhas: primeira direção em 1600 perde a entrada (CPU assume); retrato único na seleção é o P1 confirmado esperando o P2, não um hover do P2. A afirmação anterior de que o "P2 Guile" antigo selecionava a Chun-Li foi **retirada** (o HUD prova Guile). Inventário estático lido dos avaliadores `$02148C`/`$021836` (arquivos em `measure/chunli/`). Passada de medição: 35 trials nos dois lados, com todas as motions candidatas, cargas, mash, comandos de chão e aéreos._
+
+### 2026-12-12 — Red first: 32/32 fail on ticket 02's candidate (qwen)
+
+`chunli_round.SPECIALS` now carries 9 rows / 14 strengths generated from the measurement record; the runner
+(`match.specials_replay --fighter 0x32`) gains one scenario per special, strength and side (28) plus four Kikoken
+clash controls with stock Kyo (cross-motion: KOF 2003 has no half-circle projectile, so the control meets Kyo's
+quarter-circle fireball). All 32 fail on `cand-dhalsim-codex-flame-blast`: the 28 with "no $0xx within 6 frames of
+the button" (the states are not installed; the inputs produce jumps/normals instead), the 4 clashes with "one of the
+two projectiles never appeared". Evidence: `private/work/special-ops-specials/red-chunli-final.log` (first attempt
+`red-chunli.log` had two Youshi Ken cases crashing on a literal `up+forward` input key; fixed in `motion_lines`,
+re-run clean in `red-chunli-youshi`, then the whole battery in `red-chunli-final`). Runner additions: `aerial_jump`
+(diagonal jump for Youshi Ken), the `button` motion, per-strength `projectile_spawn`, and `assess_kyo_clash`.
+Unit tests of the touched modules: 61 passed (`test_specials_replay`, `test_special_records`, `test_special_moves`).
+
+_PT-BR: 32/32 vermelhos no candidato do ticket 02: 28 cenários (um por especial, força e lado) falham pela ausência do estado declarado; 4 controles de choque do Kikoken com o Kyo falham porque o projétil importado não existe. Evidência em `red-chunli-final.log`; 61 testes de unidade verdes nos módulos tocados._
+
+### 2026-12-12 — Low-reasoning plan (qwen, high-reasoning phase exit, ADR 0012)
+
+Build from the record `private/work/special-ops-specials/measure/chunli/chunli-specials-record.md` (VR/VS/H labels,
+runs `../runs/cl-*`, summaries `report.txt`). Do not reopen settled facts or the owner decisions below.
+
+**Settled facts and decisions.** Inventory and every measured value: the record (Kikoken HCF+A/C `$04E3BE`; hop kick
+HCB+B/D `$04E6FE`; spinning bird charge-down-up+B/D `$04E94E`; tenshokyaku DP+B/D `$04E806`; commands f+B/f+D/df+B/df+D
+`$04F036/$04F09A/$04F0FE/$04F168`; Yousou Kyaku air down+B `$04F254`; Youshi Ken diagonal-jump C `$04F4AA` with the
+second-C chain into the `$082` stomp; the silent HCB+P pose and the supers/Exceed are noted only). Owner: Kikoken
+clashes mid 32-96; each imported projectile brings its own SVC vanish (ticket 01); damage keeps the SVC fraction
+until ticket 04. Selection entry pattern and its two traps: record header. `$021836` is Guile's evaluator, not a
+second Chun-Li set.
+
+**Open points (H) and how to settle each, before installing the move it affects.**
+1. Weak Kikoken drawn travel and anchors: logical x stays at the spawn (`cl-hcf-a-*`); run `pass.py hcf:a` with
+   shots every 2 frames from +8 to +30 on both sides and read the drawn ball; the box frames 12-17 are already VR.
+2. Tenshokyaku B damage: `dpclose:b` whiffed at a 70-frame walk-in; sweep the walk (40/55/70) like Dhalsim's `dfwalk`.
+3. Stomp bounce follow-ups: `stomphit:b@8` then a second press (C, down+B) at +30/+40/+50 during `$09D`; record which
+   commands the bounce accepts and where it returns to control.
+4. Requesting SVC address of each first animation: `../dhalsim/evals.py dis <handler>` and find the `move.w #anim,
+   $72(a4)`; write it into the matrix row and the declaration's `svc_request`.
+
+**Order of build.** (1) Settle H1-H4. (2) Matrix rows to `VERIFIED` with requesting addresses; per-frame boxes and
+cancel flags (`flags[1] & 0x04`) read by the compiler as for Guile/Dhalsim. (3) Install: `INSTALLED_SPECIALS` = all
+nine names, `prepare(..., stock_specials=...)` as `dhalsim_round`; Route F cues one at a time (her rows 2435, 2437,
+2438, 2452, 2416, 2417, 206 and spawn rows 2464, 2465, 2467, 2468; shared hit/landing cues stay stock), proven with
+the Route F runtime tests. (4) New mechanisms, each called out here because the patterns cannot express them:
+zero-speed dissipating projectile (weak Kikoken, trail `$09C`); per-outcome vanish (hit deletes the projectile and
+spawns the `$019242` burst anim `$002` ~13f, clash turns it to `$092`, range end to `$09C`); contact hold on the hop
+kick's active anim (6→13/11f on hit, reuse the flame hold mechanism); stomp hit bounce `$09D` 40-42f with a second
+landing cue and its follow-up cancels; Youshi Ken hit hold (21→32f) and the second-C chain into the stomp (a
+per-frame redirect gated on state `$07D`, like `CANCEL_REDIRECT`); diagonal-jump eligibility for the air C record
+(gate on the jump state, as `run_record` gates on Run). (5) Scenarios: turn the 32 reds green; add the chain, the
+bounce follow-ups and one cancel scenario per stomp outcome (hit/block/whiff); keep the Kyo clash controls and the
+stock Ash/Kyo references. (6) Clips: one sheet with every move, both sides, boxes drawn, SVC beside the candidate;
+then the owner plays Chun-Li in Rehearsal; repoint `Jogar-Ensaio.cmd` only as `parallel-work.md` step 5 allows.
+(7) Full tier at stage approval: every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, full
+suite; two builds with 20 identical ROM hashes; compare the six pre-existing Yoga Fire rule failures (ticket 02
+Resolution) with identical metrics to tell regressions apart. The full pytest suite on the merged branch already
+carries **7 pre-existing failures** (comment below): fix or record each before approval, as the spec did for the
+`cand-win` baseline. (8) Records: the three Fighter Declarations, the
+Specials Stage Playbook (canonical sections plus corrected facts: the P2 entry traps, the Guile-evaluator
+misattribution, the weak Kikoken's true range), the stage skill with progressive disclosure and `file://` links, the
+central T/E/R/I ledger summed from the three Resolutions, and the trio map marking the stage complete.
+
+**Checks and tiers.** Focused while iterating (the move's scenarios + matrix tests, one build); hand-off at the
+owner proof (focused + one smoke per earlier behavior per fighter both sides + one Route F cue per stage + two
+builds/20 hashes); full only at stage approval. `/code-review` runs in the low-reasoning phase before its commit.
+
+**Session counts so far (lower bounds for the ledger).** T: 0 new pytest cases yet (the 32 reds are native runner
+cases; 61 existing unit tests re-run green). E: 3 rework groups (P2 entry/selection harness, the `up+forward` input
+key, the analyzer read race). R: 3 owner rounds (cursor path, P2 confirm, Kikoken clash height). I: 4 insights (P2
+join window at 1560, single-portrait select screen, Guile-evaluator misattribution, weak Kikoken stationary).
+
+_PT-BR: Plano da fase de raciocínio baixo: resolver os quatro pontos abertos com as sondagens nomeadas; matriz VERIFIED com endereços requerentes; instalar as nove linhas com sons pela Rota F um a um; construir os mecanismos novos nomeados (projétil parado que se desfaz, sumiço por resultado, segurar no acerto do hop kick, quique da pisada com continuações, segurar e encadeamento do Youshi Ken, elegibilidade do pulo diagonal); verdes nos 32 + cenários de cadeia/continuação/cancelamento; folha de clipes e Ensaio com o dono; nível completo no aceite da etapa com as seis falhas anteriores do Yoga Fire como comparação; declarações, roteiro, skill, livro-caixa e mapa. Contagens mínimas desta sessão: T0/E3/R3/I4._
+
+### 2026-12-12 — Full suite: 7 pre-existing failures on the merged branch, not from this ticket (qwen)
+
+`python -m pytest tools -q`: **7 failed, 1100 passed, 53 skipped** (`private/work/special-ops-specials/suite-high-phase.log`).
+Attribution proven by stashing only this ticket's four tracked files and re-running the four failing test files:
+the same 7 fail without this ticket's changes (`7 failed, 43 passed`). They are: `test_crop_adjuster` (victory
+backdrop corner alpha; shift-click range keep), `test_dhalsim_round` and `test_guile_round` (normals now carry the
+move-specific stretch/voice sounds tickets 01/02 added, while these tests still expect stock-only effects), and
+`test_prepare_trio_route_f` (pack header expects 35 cues / 712 bytes, the merged manifest builds 44 / 892). The
+stage-approval full tier must fix or record each of them, like the spec's `cand-win` baseline rule. This ticket's
+own modules stay green: 61 passed in `test_specials_replay`, `test_special_records`, `test_special_moves`.
+
+_PT-BR: Suíte completa: 7 falhas preexistentes na branch mergeada (crop adjuster, sons de movimento do Guile/Dhalsim, cabeçalho do pacote Rota F), provadas por stash apenas dos quatro arquivos deste ticket: as mesmas 7 falham sem ele. O nível completo do aceite deve corrigir ou registrar cada uma. Os módulos deste ticket seguem verdes (61)._
