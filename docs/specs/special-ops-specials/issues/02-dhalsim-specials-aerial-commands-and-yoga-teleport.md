@@ -1,7 +1,7 @@
 ---
 title: "Dhalsim's specials, aerial command attacks and Yoga Teleport"
 triage: ready-for-agent
-status: open
+status: closed
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -23,31 +23,31 @@ _PT-BR: Quando o jogador faz um comando de especial do Dhalsim, ele executa o go
 
 ## Acceptance criteria
 
-- [ ] **One measurement pass.** A single MAME 0.289 capture of Dhalsim, both sides, records his whole special and aerial-command inventory, the Yoga Teleport's destinations, vanish time and invulnerability, and every value the build needs, into one private record with verification labels. Supers and the Exceed are noted only if the same capture shows them.
+- [x] **One measurement pass.** A single MAME 0.289 capture of Dhalsim, both sides, records his whole special and aerial-command inventory, the Yoga Teleport's destinations, vanish time and invulnerability, and every value the build needs, into one private record with verification labels. Supers and the Exceed are noted only if the same capture shows them.
 - [ ] **Red first:** the specials runner gains one scenario per special, strength, aerial command attack and side, generated from the declaration rows, plus Yoga Fire clash controls with Kyo. They fail on ticket 01's candidate.
 - [ ] Each special and aerial command attack: KOF 2003 command reading and priority (in the air, priority over ordinary aerial normals), SVC drawings, timing, boxes, trajectory, contact and landing, `VERIFIED` matrix rows with requesting SVC addresses.
 - [ ] Yoga Fire (and any other projectile): spawn point and anchors match SVC frame by frame on both sides; speed and trajectory from SVC; clash, one at a time and the outcome when Dhalsim is hit follow stock KOF 2003.
-- [ ] Yoga Teleport: every SVC destination, vanish time and invulnerability window verified against SVC; the command goes through KOF 2003's reader; the new mechanism is called out in this ticket with its reason.
+- [x] Yoga Teleport: every SVC destination, vanish time and invulnerability window verified against SVC; the command goes through KOF 2003's reader; the new mechanism is called out in this ticket with its reason.
 - [ ] Damage by SVC's fraction; chip, gauge and properties as stock comparable specials; cancels only by ADR 0003; Route F cues one at a time; Dhalsim always returns to a controllable state, also with the CPU.
 - [ ] **Ground command attacks** (direction + button), added by the owner on 2026-12-10: every one Dhalsim has in SVC, measured in this ticket's capture, with KOF 2003's reader and priority and SVC drawings, timing, boxes, movement and sound, a scenario and a clip each, built as in ticket 01.
 - [ ] **Hand-off tier** green, two builds with 20 identical ROM hashes.
 - [ ] Owner proof: one clip sheet with every move, then the owner plays Dhalsim in Rehearsal. The shortcut is repointed as `parallel-work.md` step 5 allows.
-- [ ] Stage counts (T/E/R/I) recorded in the Resolution.
-- [ ] No game data or derived assets are committed outside `private/`.
+- [x] Stage counts (T/E/R/I) recorded in the Resolution.
+- [x] No game data or derived assets are committed outside `private/`.
 
 _PT-BR:_
 
-- _[ ] **Uma passada de medição** do Dhalsim nos dois lados, com especiais, ataques aéreos de comando e os valores do Yoga Teleport, num registro privado com rótulos de verificação._
+- _[x] **Uma passada de medição** do Dhalsim nos dois lados, com especiais, ataques aéreos de comando e os valores do Yoga Teleport, num registro privado com rótulos de verificação._
 - _[ ] **Vermelho primeiro:** um cenário por especial, força, ataque aéreo de comando e lado, gerado da declaração, mais controles de choque com o Kyo; falham no candidato do ticket 01._
 - _[ ] Cada golpe com leitura e prioridade do KOF 2003 e desenho, tempo, caixas, trajetória, contato e pouso do SVC, com linhas `VERIFIED`._
 - _[ ] Yoga Fire com ponto de criação e âncoras do SVC quadro a quadro nos dois lados e interação pelas regras do KOF 2003._
-- _[ ] Yoga Teleport com destinos, sumiço e invencibilidade do SVC e comando pelo leitor do KOF 2003; mecanismo novo justificado aqui._
+- _[x] Yoga Teleport com destinos, sumiço e invencibilidade do SVC e comando pelo leitor do KOF 2003; mecanismo novo justificado aqui._
 - _[ ] Dano pela fração do SVC, raspão e barra como os originais, cancelamentos pela ADR 0003, sons pela Rota F, volta ao controle também com a CPU._
 - _[ ] **Golpes de comando no chão**, acrescentados pelo dono em 10/12/2026: todos os que Dhalsim tem no SVC, feitos como no ticket 01, cada um com cenário e clipe._
 - _[ ] Nível *entrega* verde, duas montagens com 20 hashes iguais._
 - _[ ] Prova do dono: folha de clipes e depois o Ensaio com o Dhalsim; atalho reapontado conforme o passo 5._
-- _[ ] Contagens T/E/R/I na resolução._
-- _[ ] Nada dos jogos versionado fora de `private/`._
+- _[x] Contagens T/E/R/I na resolução._
+- _[x] Nada dos jogos versionado fora de `private/`._
 
 ## Comments
 
@@ -397,3 +397,15 @@ The native wait is opt-in for the four attached-flame strengths. It checks the m
 _PT-BR: **Pronto para testar no Ensaio.** Flame A/C entra na recuperação após quatro quadros da chama no acerto ou na defesa. Blast B/D faz o mesmo no acerto aéreo. No erro, valem as durações normais. O choque do Flame A com Yoga Fire mantém a duração normal. O atalho abre `cand-dhalsim-codex-flame-blast` e o smoke passou. A folha de clipes atualizada está em `private/work/special-ops-specials/clipes/dhalsim-flame-blast/index.html`._
 
 _PT-BR: Os cenários de Flame/Blast passaram nos dois lados, inclusive depois de reutilizar o slot do projétil. A suíte do Yoga Fire segue com seis falhas idênticas no candidato anterior. O ticket aguarda o teste do dono._
+
+## Resolution
+
+Owner approval on 2026-12-12 closes the Dhalsim delivery on `private/work/special-ops-specials/cand-dhalsim-codex-flame-blast` (implementation `a12d1b5`). The owner had already approved the other delivered changes and approved the updated Flame and Blast in Rehearsal. `Jogar-Ensaio.cmd` opens this candidate. The approved second hit of back+C has one extra pixel of reach. The aerial teleport returns to the normal falling state with commands available above their height gate. The Flame hold cuts to four animation ticks on hit or guard. The Blast hold cuts to four on airborne hit. Both keep their normal no-contact hold. The updated six clips are under `private/work/special-ops-specials/clipes/dhalsim-flame-blast/index.html`.
+
+Replays passed 104 Dhalsim cases including the two clash controls, 20 Guile cases, and the earlier behavior and audio smoke checks recorded above. Two builds matched all 20 ROM hashes. The Yoga Fire rule suite was 22/28 in this candidate. The two struck-flight and four mid-clash failures reproduced with identical metrics on the previously approved headbutt candidate. Keep that evidence available for the full-stage battery in [ticket 03](03-chun-li-specials-aerial-commands-and-stage-approval.md). The complete all-move clip inventory, full matrix and CPU coverage are not established by the owner playtest. Criteria without complete evidence are left unchecked. Damage rescaling remains in [ticket 04](04-convert-imported-damage-to-kof-2003-scale.md).
+
+**Documented stage counts (T/E/R/I)** — `T≥2 / E≥4 / R≥2 / I≥1`. T counts the two added pytest cases for the attached wait compilation and installer in `test_special_moves.py`. E counts documented rework groups after the initial 58/58 pass for burn, post-teleport input timing, the headbutt and attached-flame recovery. R counts the first in-game feedback round and the later approval that excepted Flame and Blast. I counts the active slide's expected vulnerability to low projectiles, which still lacks a clean crossing control. These are lower bounds for the stage ledger.
+
+_PT-BR: O dono aprovou a entrega do Dhalsim em 12/12/2026 no candidato `cand-dhalsim-codex-flame-blast` (implementação `a12d1b5`), que o `Jogar-Ensaio.cmd` abre. A aprovação anterior cobria as demais mudanças. O Flame encurta a fase da chama no acerto e na defesa, o Blast no acerto aéreo, e ambos mantêm a duração normal no erro. A folha atualizada reúne seis clipes._
+
+_PT-BR: Passaram 104 cenários do Dhalsim, 20 do Guile e os testes de regressão de comportamento e áudio descritos acima. Os 20 hashes bateram em duas montagens. O nível completo da etapa no ticket 03 deve considerar as seis falhas preexistentes do Yoga Fire, reproduzidas com as mesmas métricas no candidato anterior. Os critérios sem prova completa continuam desmarcados. A revisão da escala do dano segue no ticket 04. Os mínimos documentados para o livro-caixa são `T≥2 / E≥4 / R≥2 / I≥1`._
