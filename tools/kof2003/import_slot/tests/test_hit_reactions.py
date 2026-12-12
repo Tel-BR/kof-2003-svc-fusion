@@ -56,8 +56,7 @@ def test_ground_hit_reactions_match_kof_hitstun_pushback_and_flags():
         profile = ref.ground[spec.action]
         assert sum(step['duration'] for step in decoded) == profile.duration, f'${spec.action:03X}'
         assert decoded[0]['command'] == compiler.CMD_LAUNCH_ARC
-        # The light-hit push is deliberately scaled (owner, specials ticket 02); heavy/launcher unchanged.
-        assert decoded[0]['operands'] == hits.scaled_light_pushback(profile.pushback_operands)
+        assert decoded[0]['operands'] == profile.pushback_operands
         assert all(step['flags'] == profile.flags for step in decoded)
         assert decoded[-1]['control_a'] & (svc.END_RESTART | svc.END_HOLD) == svc.END_RESTART
 

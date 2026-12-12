@@ -26,32 +26,13 @@ Zero copyrighted game data: holds only addresses, layout specs, and compilation 
 """
 from __future__ import annotations
 
-import struct
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Dict, Iterable, Mapping, Optional, Tuple
 
 import kof_compiler as compiler
 import svc_extract as E
 import svc_solo_slice as S
-
-# Owner decision (specials ticket 02, 2026-12-11): the stock light-hit push is scaled down so the
-# non-final hits of multi-hit command attacks keep the opponent inside the next window's reach on
-# BOTH sides. With the stock light push, Dhalsim's back+C second hit lands on P1 by ~0.4 px, but on
-# P2 the engine's mirrored-position rounding loses one pixel and it misses at every gap (VERIFIED
-# RUNTIME, qwen-02 exactx.py: the second-window gap is 58.5914 px on both sides, truncating to 58 on
-# P1 and 59 on P2). SVC does not push the opponent before the second hit. Only the light level
-# (7 px/frame) is scaled; the heavy (13.5) and launcher (18) pushes are unchanged.
-LIGHT_HIT_PUSHBACK_SCALE = 0.95
-LIGHT_HIT_PUSHBACK_VX = 0x0700      # stock light-hit push speed (8.8); the level this scales
-
-
-def scaled_light_pushback(operands: bytes) -> bytes:
-    """The ground-hit pushback operands with the light-hit level scaled (owner, specials ticket 02)."""
-    vx, x_scale, vy, ay = struct.unpack('>hHhh', operands)
-    if abs(vx) == LIGHT_HIT_PUSHBACK_VX:
-        vx = round(vx * LIGHT_HIT_PUSHBACK_SCALE)
-    return struct.pack('>hHhh', vx, x_scale, vy, ay)
 
 # Verified SVC Chaos reaction animation table & engine request sites (maincpu.bin).
 SVC_REACTION_ANIM_TABLE = compiler.SVC_REACTION_ANIM_TABLE
@@ -591,9 +572,7 @@ def compile_hit_reaction_actions(fighter: E.FighterData,
     """Compile ground/air hit reactions, knockdowns, wake-ups ($059/$05A), safe-fall ($056) and dizzy ($058)."""
     actions: Dict[int, bytes] = {}
     for spec in GROUND_HIT_SPECS:
-        profile = replace(stock_hits.ground[spec.action],
-                          pushback_operands=scaled_light_pushback(stock_hits.ground[spec.action].pushback_operands))
-        actions[spec.action] = compile_ground_hit_action(fighter, spec, profile)
+        actions[spec.action] = compile_ground_hit_action(fighter, spec, stock_hits.ground[spec.action])
     for spec in AIR_HIT_SPECS:
         air_script, land_script = compile_air_hit_pair(fighter, spec, stock_hits.air[spec.air_action])
         actions[spec.air_action] = air_script

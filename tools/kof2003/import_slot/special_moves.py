@@ -517,7 +517,8 @@ def projectile_action(fighter, strength, stock, index, projectile, *, action, at
 def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_index=None,
                  stop_motion=True, step_commands=None, sound_0=None, sound_1=None,
                  sound_map=None, mark_event=False, hold_end=False, flags=None, low=False,
-                 body_kinds=SPECIAL_BODY_KINDS, preserve_special_cancel=False):
+                 body_kinds=SPECIAL_BODY_KINDS, preserve_special_cancel=False,
+                 final_hit_extra_half_width=0):
     """Compile one SVC animation into a KOF 2003 special/command-attack step script."""
     animation = fighter.animations[anim_id]
     frames = [step for step in animation.steps if step.is_frame]
@@ -595,13 +596,22 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
     # A move that hits more than once (no single-hit mark): every hit but the last uses the stock light-hit kind.
     # The command-attack kind pushes the opponent 13.5 px per frame, out of reach before the next window; the
     # light kind pushes 7 px per frame (VERIFIED RUNTIME, specials ticket 02). The last hit keeps the move's own.
-    if (attack_kind is not None and stock.multi_hit_kind is not None
-            and not any(step['mask'] & compiler.STEP_SINGLE_HIT for step in steps)):
+    if attack_kind is not None:
         windows = [step for step in steps if any(box[0] == attack_kind for box in step['boxes'].values())]
-        for step in windows[:-1]:
-            for slot, box in step['boxes'].items():
+        if stock.multi_hit_kind is not None and not any(step['mask'] & compiler.STEP_SINGLE_HIT for step in steps):
+            for step in windows[:-1]:
+                for slot, box in step['boxes'].items():
+                    if box[0] == attack_kind:
+                        step['boxes'][slot] = bytes([stock.multi_hit_kind]) + box[1:]
+        if final_hit_extra_half_width:
+            if len(windows) != 2:
+                raise ValueError(f'action ${action:03X}: the final-hit allowance requires two attack windows')
+            for slot, box in windows[-1]['boxes'].items():
                 if box[0] == attack_kind:
-                    step['boxes'][slot] = bytes([stock.multi_hit_kind]) + box[1:]
+                    width = box[4] + final_hit_extra_half_width
+                    if not box[4] < width <= 255:
+                        raise ValueError(f'action ${action:03X}: invalid final-hit half-width {width}')
+                    windows[-1]['boxes'][slot] = box[:4] + bytes([width]) + box[5:]
     if sound_0 is not None:
         steps[0]['sound'] = sound_0
         steps[0]['control_b'] |= 0x80
@@ -863,7 +873,8 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     fighter, strength.svc_animation, stock, action=body,
                     attack_kind=props.box_kind, attack_index=atk_index,
                     stop_motion=True, sound_0=snd0, sound_map=anim_sounds, low=special.low,
-                    preserve_special_cancel=special.command_attack)
+                    preserve_special_cancel=special.command_attack,
+                    final_hit_extra_half_width=strength.final_hit_extra_half_width)
                 commands = [
                     ss.command(action=body, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0)),
                     ss.command(end=ss.END_CROUCH if special.crouch_end else 0),

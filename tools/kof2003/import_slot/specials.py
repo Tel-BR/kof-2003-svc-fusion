@@ -64,6 +64,7 @@ class Strength(NamedTuple):
     # How many separate times the move hits a standing opponent in SVC (VERIFIED RUNTIME); the native scenarios
     # check it. None means one hit (or a count the build does not constrain).
     svc_hits: Optional[int] = None
+    final_hit_extra_half_width: int = 0              # port-specific allowance in pixels
 
 
 class Projectile(NamedTuple):
@@ -135,6 +136,11 @@ def validate(specials):
             if not 0x070 <= strength.state <= 0x0CF or strength.state in states:
                 raise ValueError(f"{special.name}: state ${strength.state:03X} is outside the special range or reused")
             states.add(strength.state)
+            if strength.final_hit_extra_half_width and (
+                    strength.final_hit_extra_half_width < 0 or strength.svc_hits != 2
+                    or not special.command_attack or special.aerial or special.projectile
+                    or strength.teleport or strength.slide or strength.rise_animation is not None):
+                raise ValueError(f"{special.name}: final-hit allowance requires a two-hit ground command attack")
             if (strength.projectile_animation is None) != (special.projectile is None):
                 raise ValueError(f"{special.name}: projectile strength without a projectile row, or the reverse")
     return tuple(specials)

@@ -121,7 +121,7 @@ SPECIALS = specials.validate((
                    specials.Strength('b', 0x079, 0x0C1, 34, svc_attack_index=0x1B, svc_hit_loss=(9, 10)),
                    # A headbutt that hits twice (11 at +11, 5 at +27: VERIFIED RUNTIME, both sides).
                    specials.Strength('c', 0x07A, 0x0C2, 46, svc_attack_index=0x1C, svc_hit_loss=(11, 11),
-                                     svc_hits=2),
+                                     svc_hits=2, final_hit_extra_half_width=1),
                    specials.Strength('d', 0x07B, 0x0C3, 41, svc_attack_index=0x1D, svc_hit_loss=(15, 15))),
         status='VERIFIED RUNTIME', command_attack=True),
     specials.Special(

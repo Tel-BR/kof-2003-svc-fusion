@@ -411,6 +411,12 @@ def test_back_c_hits_twice_with_the_light_kind_on_the_first_hit(dhalsim_compiled
     script = result.actions[dhalsim_body_actions(result)[BACK_C]]
     assert hit_windows(script) == [[stock.multi_hit_kind], [stock.command.box_kind]]
     assert single_hit_steps(script) == []
+    attack_boxes = [box for step in special_moves._decoded(script) for box in step['boxes'].values()
+                    if box[0] & 0x7F >= 0x20]
+    first, second = attack_boxes
+    assert first[2:4] == second[2:4]
+    assert first[5] == second[5]
+    assert (first[4], second[4]) == (15, 16)
 
 
 def test_down_forward_c_hits_three_times_and_keeps_no_single_hit_mark_from_its_startup(dhalsim_compiled):
