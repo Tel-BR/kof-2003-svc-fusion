@@ -59,7 +59,8 @@ import relocate_action_tables as tables  # noqa: E402
 import relocate_frames as frames  # noqa: E402
 import round_intro  # noqa: E402
 import selection_install as selection  # noqa: E402
-import special_moves  # noqa: E402
+import special_moves
+import special_scripts  # noqa: E402
 import stage_guard  # noqa: E402
 import wire_slot_lookups  # noqa: E402
 from selection_install import long, put_long, put_word, word  # noqa: E402
@@ -687,6 +688,7 @@ class SlotPlan(NamedTuple):
     frame_window: tuple[int, int]
     step_end: int
     metadata: dict
+    attached_contact_wait: bool = False
 
 
 def _check_empty_storage(program: bytes, plan: SlotPlan) -> None:
@@ -725,6 +727,9 @@ def _slot_table_writes(program, slot, placed, bank, palette_index, rows, special
             entry('effect state table', EFFECT_STATE_TABLE + 4 * slot,
                   _number(specials['effect_states'], 'effect_states'),
                   long(program, EFFECT_STATE_TABLE + 4 * UNUSED_REFERENCE_ID))
+        if 'run_state' in specials:
+            entry('run command state', special_moves.RUN_STATES + 2 * slot,
+                  _number(specials['run_state'], 'run_state'), 0, size=2)
     for item in _action_entries(slot):
         end = item.address + item.size
         if program[item.address:end] != program[item.source:item.source + item.size]:
@@ -759,10 +764,16 @@ def _plan_slot(program: bytes, slot, fighter, resources, blobs, *, round_lifecyc
         'tiles': tiles, 'counts': counts, 'visual_acceptance': False,
     }
     window = bank, min(bank + frames.WINDOW_DATA, len(program))
-    return SlotPlan(slot, writes, ranges, window, placed['steps'] + len(blobs['steps']), metadata)
+    attached_contact_wait = resources.get('specials', {}).get('attached_contact_wait', False)
+    if type(attached_contact_wait) is not bool:
+        raise ValueError('specials.attached_contact_wait must be a boolean')
+    return SlotPlan(slot, writes, ranges, window, placed['steps'] + len(blobs['steps']),
+                    metadata, attached_contact_wait)
 
 
 def _write_slot(program: bytearray, plan: SlotPlan) -> None:
+    if plan.attached_contact_wait:
+        special_scripts.install_attached_contact_wait(program)
     for item, data in plan.writes:
         program[item.start:item.end] = data
 

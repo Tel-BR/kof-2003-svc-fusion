@@ -96,7 +96,7 @@ def prepare(args):
         guile_tiles = guile_round.prepare(svc_program, c5, c6, selection, guile, voice=voiced,
                                           ground=ground, palettes=palettes, stock_specials=stock_specials)
         dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground,
-                              palettes=palettes, extra_tiles=guile_tiles)
+                              palettes=palettes, extra_tiles=guile_tiles, stock_specials=stock_specials)
         chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground,
                              palettes=palettes)
         program, s1 = match_hud.install_hud(base_program, selection_files[FIX].read_bytes())

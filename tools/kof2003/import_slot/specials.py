@@ -12,7 +12,11 @@ from typing import NamedTuple, Optional, Tuple
 
 ONE_PIXEL = 0x10000
 # KOF 2003's command reader governs input: these are the motions the native scenarios enter.
-MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down-forward")
+# The two charge motions use the stock charge records (Ash's); the pattern motions name a shape that the
+# build finds in the supplied program (special_records); the single directions are command attacks.
+MOTIONS = ("charge-back-forward", "charge-down-up", "forward", "back", "down", "down-forward", "run",
+           "quarter-circle-forward", "quarter-circle-back", "half-circle-forward", "half-circle-back",
+           "forward-down-down-forward", "back-down-down-back")
 
 
 class Arc(NamedTuple):
@@ -23,8 +27,19 @@ class Arc(NamedTuple):
     stop_vx_at_apex: bool = False  # True when SVC drops vx on the fall phase (Somersault Kick)
 
 
+class Teleport(NamedTuple):
+    """SVC vanish/hidden/reappear teleport (ground, or air with an attackable fall)."""
+    hidden_animation: int       # SVC animation while vanished (no hurtbox)
+    reappear_animation: int     # SVC animation on reappear (after shift_x)
+    shift_x: int                # instant horizontal shift in facing direction, px
+    fall_animation: Optional[int] = None      # air teleport fall animation ($09C)
+    fall_vy: int = -2 * ONE_PIXEL             # 16.16 px/frame (-2 px/f in SVC)
+    fall_gravity: int = 0x8000                # 16.16 px/frame^2 (0.5 in SVC)
+    reappear_sound_row: Optional[int] = None  # SVC sound row played on reappear
+
+
 class Strength(NamedTuple):
-    button: str                 # 'a', 'b', 'c' or 'd'
+    button: str                 # 'a', 'b', 'c' or 'd' (or two together: 'ac', 'bd')
     state: int                  # state in the fighter's own 721-entry table
     svc_animation: int          # SVC animation the move requests (light/heavy variant)
     svc_frames: int             # measured SVC state length, frames
@@ -38,6 +53,18 @@ class Strength(NamedTuple):
     effect_animation: Optional[int] = None
     arc: Optional[Arc] = None
     svc_hit_loss: Optional[Tuple[int, int]] = None   # per-strength hit loss override, of 224
+    # Multi-phase ground moves (attached flames: startup -> hold -> recovery; slides: startup -> slide -> recovery)
+    hold_animation: Optional[int] = None
+    recovery_animation: Optional[int] = None
+    slide: Optional[Tuple[int, int]] = None          # (vx 16.16 px/frame, SVC 0.16 x_scale decel)
+    teleport: Optional[Teleport] = None
+    knockdown: Optional[bool] = None                 # per-strength knockdown override (e.g. df+D sweep)
+    start_sound_row: Optional[int] = None            # per-strength start voice override (e.g. air dive C vs D)
+    extra_start_sound_row: Optional[int] = None      # per-strength second start sound override
+    # How many separate times the move hits a standing opponent in SVC (VERIFIED RUNTIME); the native scenarios
+    # check it. None means one hit (or a count the build does not constrain).
+    svc_hits: Optional[int] = None
+    final_hit_extra_half_width: int = 0              # port-specific allowance in pixels
 
 
 class Projectile(NamedTuple):
@@ -48,6 +75,17 @@ class Projectile(NamedTuple):
     # (bottom, top) px above the floor of the box that meets other projectiles; None keeps SVC's box.
     # What the projectile hits is always SVC's own attack box.
     clash_height: Optional[Tuple[int, int]] = None
+    # SVC animation the projectile plays when it ends on a hit, a guard or a clash (the shared impact spark
+    # stays KOF 2003's); None deletes the object at once, as the Sonic Boom does.
+    vanish_animation: Optional[int] = None
+    # True for attached flames (Yoga Flame / Yoga Blast): stationary, follows owner, vanishes on owner hurt or end.
+    follow_owner: bool = False
+    knockdown: bool = False     # True when the projectile knocks down on hit (Yoga Flame / Yoga Blast)
+    # True for fire: every attack step of the projectile carries KOF 2003's burn class (the stock red fire),
+    # so a hit burns the opponent as Kyo's fire does. SVC burns on these hits (VERIFIED RUNTIME).
+    burn: bool = False
+    contact_hold_frames: Optional[int] = None       # shorten the owner's hold on hit
+    recover_on_guard: bool = False                  # guard also qualifies as contact
 
 
 class Special(NamedTuple):
@@ -60,6 +98,7 @@ class Special(NamedTuple):
     svc_hit_loss: Optional[Tuple[int, int]] = None   # measured SVC life lost on hit, of 224
     svc_chip_loss: Optional[int] = None              # measured SVC life lost on block, of 224
     aerial: bool = False
+    air_height: Optional[int] = None                 # minimum height of an aerial row, in the reader's units
     status: str = "HYPOTHESIS"
     start_sound_row: Optional[int] = None            # SVC sound row requested when the move starts
     spawn_sound_row: Optional[int] = None            # SVC sound row requested when it spawns its projectile
@@ -70,6 +109,7 @@ class Special(NamedTuple):
     crouch_end: bool = False                         # ends in crouching idle ($005) instead of standing ($000)
     knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
     extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)
+    extra_spawn_sound_row: Optional[int] = None      # second SVC sound row played on spawn (Yoga Blast flame sfx)
 
     def motions(self):
         return (self.motion, self.alt_motion) if self.alt_motion else (self.motion,)
@@ -88,12 +128,29 @@ def validate(specials):
                 raise ValueError(f"{special.name}: unknown motion {motion!r}")
         if not special.strengths:
             raise ValueError(f"{special.name}: no strengths")
+        projectile = special.projectile
+        if projectile:
+            hold = projectile.contact_hold_frames
+            if hold is not None and (not 1 <= hold < 0x80 or not projectile.follow_owner
+                                     or projectile.vanish_animation is None):
+                raise ValueError(f"{special.name}: contact hold needs an attached projectile with a vanish action")
+            if projectile.recover_on_guard and hold is None:
+                raise ValueError(f"{special.name}: guard recovery needs a contact hold")
+        if special.aerial and not special.air_height:
+            raise ValueError(f"{special.name}: an aerial row needs its air_height")
         for strength in special.strengths:
-            if strength.button not in "abcd" or len(strength.button) != 1:
-                raise ValueError(f"{special.name}: bad button {strength.button!r}")
+            # One button, or two pressed together ("ac", "bd"): the reader takes both bits in one record.
+            if (not 1 <= len(strength.button) <= 2 or len(set(strength.button)) != len(strength.button)
+                    or any(letter not in "abcd" for letter in strength.button)):
+                raise ValueError(f"{special.name}: bad buttons {strength.button!r}")
             if not 0x070 <= strength.state <= 0x0CF or strength.state in states:
                 raise ValueError(f"{special.name}: state ${strength.state:03X} is outside the special range or reused")
             states.add(strength.state)
+            if strength.final_hit_extra_half_width and (
+                    strength.final_hit_extra_half_width < 0 or strength.svc_hits != 2
+                    or not special.command_attack or special.aerial or special.projectile
+                    or strength.teleport or strength.slide or strength.rise_animation is not None):
+                raise ValueError(f"{special.name}: final-hit allowance requires a two-hit ground command attack")
             if (strength.projectile_animation is None) != (special.projectile is None):
                 raise ValueError(f"{special.name}: projectile strength without a projectile row, or the reverse")
     return tuple(specials)

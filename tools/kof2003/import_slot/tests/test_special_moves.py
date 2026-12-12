@@ -238,3 +238,293 @@ def test_guile_normal_cancel_flags_preserve_svc_per_frame_special_and_rapid_wind
     # Far C and Crouch D: no special or rapid cancel.
     assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_STAND_C_FAR))
     assert all((v & 0x0F) == 0 for v in flags2(kc.ACT_CROUCH_D))
+
+
+# --- a projectile's own vanishing animation (specials ticket 02) -----------------------------------------
+
+@pytest.fixture(scope='module')
+def yoga_fire():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import dhalsim_round
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, dhalsim_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    fire = next(s for s in dhalsim_round.SPECIALS if s.name == 'yoga-fire')
+    result = special_moves.compile_specials(
+        fighter, program, (fire,), stock, base=BASE, table=dhalsim_round.SVC_TABLE,
+        free_actions=special_moves.FREE_ACTIONS, sound_words={2593: 0xE001, 2624: 0xE002})
+    return fire, stock, result
+
+
+def test_a_projectile_that_ends_plays_its_vanishing_animation_before_it_is_deleted(yoga_fire):
+    fire, _, result = yoga_fire
+    assert fire.projectile.vanish_animation == 0x09D
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 2 * len(fire.strengths))
+    for flying in range(0, len(projectiles), 2):
+        fly, gone = projectiles[flying]
+        ends = {fly.params[bit][0] for bit in (ss.ON_HIT, ss.ON_GUARD, ss.ON_STRUCK)}
+        assert ends == {flying + 1}
+        vanish, delete = projectiles[flying + 1]
+        assert vanish.params[ss.ACTION][0] in result.actions
+        assert vanish.params[ss.ACTION][0] != fly.params[ss.ACTION][0]
+        assert vanish.wait == (ss.WAIT_STEP, 0) and delete.end_state == 0xFFFF
+
+
+def test_the_vanishing_steps_carry_no_box_and_only_stop_the_object_where_it_ended(yoga_fire):
+    import kof_compiler as kc
+    import svc_solo_slice as S
+    fire, _, result = yoga_fire
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 2 * len(fire.strengths))
+    for flying in range(0, len(projectiles), 2):
+        action = projectiles[flying + 1][0].params[ss.ACTION][0]
+        script, at = result.actions[action], 0
+        while at < len(script):
+            step = S.decode_step(script, at)
+            assert not step['boxes'] and step['command'] in (kc.CMD_NONE, kc.CMD_VELOCITY_ZERO)
+            at = step['end']
+
+
+# --- Dhalsim's full specials, attached flames, teleports and command attacks (specials ticket 02) --------
+
+@pytest.fixture(scope='module')
+def dhalsim_compiled():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import dhalsim_round
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, dhalsim_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    sounds = {**dhalsim_round.move_sounds(), **dhalsim_round.special_sounds()}
+    result = special_moves.compile_specials(
+        fighter, program, dhalsim_round.installed_specials(), stock, base=BASE,
+        table=dhalsim_round.SVC_TABLE, free_actions=special_moves.FREE_ACTIONS, sound_words=sounds)
+    return stock, result
+
+
+def test_dhalsim_compiles_all_29_strengths_plus_the_air_teleport_fall_stub(dhalsim_compiled):
+    import dhalsim_round
+    _, result = dhalsim_compiled
+    declared = {s.state for sp in dhalsim_round.installed_specials() for s in sp.strengths}
+    assert declared < set(result.handlers)
+    assert len(result.handlers) == len(declared) + 1
+    assert 0x09F in result.handlers
+    assert result.run_state == 0x090
+
+
+def test_attached_flames_follow_their_owner_and_vanish_on_hit_owner_hurt_or_end(dhalsim_compiled):
+    _, result = dhalsim_compiled
+    # Projectiles: 4 for Yoga Fire (2 flying + 2 vanish), 4 for Yoga Flame, 4 for Yoga Blast = 12.
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 12)
+    for flying in (4, 6, 8, 10):
+        active, vanish_end, delete = projectiles[flying]
+        assert active.word & (1 << ss.FOLLOW_OWNER)
+        assert ss.OWNER_HURT in active.params and active.params[ss.OWNER_HURT] == (flying + 1,)
+        assert {active.params[b][0] for b in (ss.ON_HIT, ss.ON_GUARD, ss.ON_STRUCK)} == {flying + 1}
+        assert active.wait == (ss.WAIT_STEP, 0)
+        assert vanish_end.word & (1 << ss.FOLLOW_OWNER) and delete.end_state == 0xFFFF
+        vanish_only, v_del = projectiles[flying + 1]
+        assert vanish_only.word & (1 << ss.FOLLOW_OWNER) and v_del.end_state == 0xFFFF
+
+
+def test_only_the_attached_flame_spawns_use_the_contact_wait(dhalsim_compiled):
+    import dhalsim_round
+    _, result = dhalsim_compiled
+    strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(strengths))
+    waits = {strength.state: [(i, cmd.wait[1] & ss.ATTACHED_CONTACT_GUARD)
+                              for i, cmd in enumerate(move)
+                              if cmd.wait and cmd.wait[0] == ss.WAIT_ATTACHED_CONTACT]
+             for strength, move in zip(strengths, moves)}
+    assert result.attached_contact_wait
+    assert {state: wait for state, wait in waits.items() if wait} == {
+        0x082: [(2, ss.ATTACHED_CONTACT_GUARD)], 0x083: [(2, ss.ATTACHED_CONTACT_GUARD)],
+        0x084: [(2, 0)], 0x085: [(2, 0)],
+    }
+    for state in (0x082, 0x083, 0x084, 0x085):
+        assert ss.SPAWN in moves[next(i for i, s in enumerate(strengths) if s.state == state)][2].params
+
+
+def test_attached_contact_wait_install_requires_free_space_and_is_repeatable():
+    program = bytearray(b'\xff' * (ss.ATTACHED_CONTACT_WAIT_PC + 8))
+    table_entry = ss.WAIT_TABLE + 4 * ss.WAIT_ATTACHED_CONTACT
+    program[table_entry:table_entry + 4] = ss.WAIT_STEP_PC.to_bytes(4, 'big')
+    occupied = bytearray(program)
+    occupied[ss.ATTACHED_CONTACT_WAIT_PC] = 0
+    with pytest.raises(ValueError, match='occupied'):
+        ss.install_attached_contact_wait(occupied)
+    ss.install_attached_contact_wait(program)
+    assert int.from_bytes(program[table_entry:table_entry + 4], 'big') == ss.ATTACHED_CONTACT_WAIT_PC
+    assert int.from_bytes(program[-4:], 'big') == ss.WAIT_STEP_PC
+    first = bytes(program)
+    ss.install_attached_contact_wait(program)
+    assert bytes(program) == first
+
+
+def test_teleports_have_no_hurtboxes_during_vanish_shift_on_reappear_and_air_enters_fall(dhalsim_compiled):
+    import struct
+    import dhalsim_round
+    import kof_compiler as kc
+    import svc_solo_slice as S
+    _, result = dhalsim_compiled
+    all_strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(all_strengths))
+    by_state = {s.state: script for s, script in zip(all_strengths, moves)}
+    for state, expected_dx, expected_end in (
+        (0x097, 32, 0), (0x098, 160, 0), (0x099, -32, 0), (0x09A, -160, 0),
+        (0x09B, 32, 0x09F), (0x09C, 160, 0x09F), (0x09D, -32, 0x09F), (0x09E, -160, 0x09F),
+    ):
+        vanish, hidden, reappear, end = by_state[state]
+        assert end.end_state == expected_end
+        for cmd in (vanish, hidden):
+            act = result.actions[cmd.params[ss.ACTION][0]]
+            assert all(not step['boxes'] for step in S.decode_script(act, 0))
+        reapp_steps = S.decode_script(result.actions[reappear.params[ss.ACTION][0]], 0)
+        assert reapp_steps[0]['command'] == kc.CMD_VELOCITY_ADD
+        assert struct.unpack('>hh', reapp_steps[0]['operands']) == (expected_dx, 0)
+
+
+def test_command_directory_keeps_both_ground_and_air_back_commands_and_run_kick(dhalsim_compiled):
+    _, result = dhalsim_compiled
+    main = word(result.commands, 0)
+    at = main + word(result.commands, main)
+    records = []
+    while result.commands[at:at + 4] != b'\xff' * 4:
+        records.append(result.commands[at:at + special_moves.RECORD])
+        at += special_moves.RECORD
+    states = {special_moves.record_state(r) for r in records}
+    # Ground back+A/B/C/D ($078-$07B), air back+A/B/C/D ($091-$094), and run+D ($090) all present.
+    assert {0x078, 0x079, 0x07A, 0x07B, 0x090, 0x091, 0x092, 0x093, 0x094} <= states
+
+
+# --- the owner's playtest of 2026-12-11: multi-hit command attacks, knockdown, burn, air teleport fall ----
+
+def _attack_kinds(step):
+    return [box[0] for box in step['boxes'].values() if box[0] & 0x7F >= 0x20]
+
+
+def hit_windows(script):
+    """Box kind of each step that sends an attack box: KOF 2003 takes every attack record as a new hit."""
+    return [kinds for kinds in (_attack_kinds(step) for step in special_moves._decoded(script)) if kinds]
+
+
+def attacking(script):
+    """Per step: does an attack box stay active in the step's mask?"""
+    boxes, flags = {}, []
+    for step in special_moves._decoded(script):
+        boxes.update(step['boxes'])
+        flags.append(any(step['mask'] >> slot & 1 and box[0] & 0x7F >= 0x20 for slot, box in boxes.items()))
+    return flags
+
+
+def single_hit_steps(script):
+    import kof_compiler as kc
+    return [i for i, step in enumerate(special_moves._decoded(script)) if step['mask'] & kc.STEP_SINGLE_HIT]
+
+
+def dhalsim_body_actions(result):
+    """State -> the action of the first command of its move script (single-phase moves)."""
+    import dhalsim_round
+    strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(strengths))
+    return {s.state: script[0].params[ss.ACTION][0] for s, script in zip(strengths, moves)}
+
+
+BACK_C, DOWN_FORWARD_C, RUN_D = 0x07A, 0x07D, 0x090
+
+
+def test_the_stock_multi_hit_kind_is_the_light_hit_kind_the_stock_two_window_actions_use(dhalsim_compiled):
+    stock, _ = dhalsim_compiled
+    assert stock.multi_hit_kind == 0x20
+
+
+def test_back_c_hits_twice_with_the_light_kind_on_the_first_hit(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[BACK_C]]
+    assert hit_windows(script) == [[stock.multi_hit_kind], [stock.command.box_kind]]
+    assert single_hit_steps(script) == []
+    attack_boxes = [box for step in special_moves._decoded(script) for box in step['boxes'].values()
+                    if box[0] & 0x7F >= 0x20]
+    first, second = attack_boxes
+    assert first[2:4] == second[2:4]
+    assert first[5] == second[5]
+    assert (first[4], second[4]) == (15, 16)
+
+
+def test_down_forward_c_hits_three_times_and_keeps_no_single_hit_mark_from_its_startup(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[DOWN_FORWARD_C]]
+    assert hit_windows(script) == [[stock.multi_hit_kind], [stock.multi_hit_kind], [stock.command.box_kind]]
+    assert single_hit_steps(script) == []
+
+
+def test_every_other_command_attack_keeps_one_kind_and_marks_single_hit_only_from_its_first_attacking_step(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    bodies = dhalsim_body_actions(result)
+    multi = {bodies[BACK_C], bodies[DOWN_FORWARD_C]}
+    for action, script in result.actions.items():
+        if action in multi:
+            continue
+        kinds = {kind for window in hit_windows(script) for kind in window}
+        assert len(kinds) <= 1, f'action ${action:03X} mixes attack kinds {kinds}'
+        marked, active = single_hit_steps(script), attacking(script)
+        first = active.index(True) if True in active else len(active)
+        assert all(i >= first for i in marked), f'action ${action:03X} marks single hit before its attack is out'
+
+
+def test_the_run_kick_knocks_the_opponent_down_with_the_stock_rising_properties(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    script = result.actions[dhalsim_body_actions(result)[RUN_D]]
+    windows = hit_windows(script)
+    assert windows and all(kind == [stock.rising.box_kind] for kind in windows)
+    index = next(box[1] for step in special_moves._decoded(script) for box in step['boxes'].values()
+                 if box[0] == stock.rising.box_kind)
+    assert result.attacks[index][1] == stock.rising
+
+
+def test_the_declaration_records_how_many_times_each_multi_hit_command_attack_hits_in_svc():
+    import dhalsim_round
+    hits = {s.state: s.svc_hits for sp in dhalsim_round.SPECIALS for s in sp.strengths if s.svc_hits}
+    assert hits == {BACK_C: 2, DOWN_FORWARD_C: 3}
+
+
+def test_the_three_fire_moves_are_declared_burning_and_the_stock_burn_class_is_kyos_red_fire(dhalsim_compiled):
+    import dhalsim_round
+    stock, _ = dhalsim_compiled
+    assert {s.name for s in dhalsim_round.SPECIALS if s.projectile and s.projectile.burn} == {
+        'yoga-fire', 'yoga-flame', 'yoga-blast'}
+    assert stock.fire_class == 1
+
+
+def burn_classes(result, scripts):
+    classes = set()
+    for script in scripts:
+        if ss.ACTION not in script[0].params:
+            continue
+        action = script[0].params[ss.ACTION][0]
+        steps = special_moves._decoded(result.actions[action])
+        if any(_attack_kinds(step) for step in steps):
+            classes |= {step['flags'][0] >> 3 & 7 for step in steps}
+    return classes
+
+
+def test_every_dhalsim_fire_projectile_step_carries_the_stock_burn_class(dhalsim_compiled):
+    stock, result = dhalsim_compiled
+    scripts = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 12)
+    assert burn_classes(result, scripts) == {stock.fire_class}
+
+
+def test_the_sonic_boom_stays_unburnt(compiled):
+    _, result = compiled
+    count = 2 * sum(len(sp.strengths) for sp in guile_round.installed_specials() if sp.projectile is not None)
+    scripts = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, count)
+    assert burn_classes(result, scripts) == {0}
+
+
+def test_the_air_teleport_fall_clears_the_attack_started_byte_so_jump_attacks_are_accepted():
+    stub = ss.air_fall_stub(0x0A5)
+    assert len(stub) == 52
+    # andi.l #$ffbffeff,$d4(a4) is followed by clr.b $d6(a4)
+    assert bytes.fromhex('02acffbffeff00d4' '422c00d6') in stub

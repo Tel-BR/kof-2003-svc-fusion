@@ -394,5 +394,113 @@
     "sha256": "ad7de5f3d4819533d024c20deba2ae1e739ccc2c2fb289179bbf5e0bfaed1f77",
     "descriptor_address": 26298,
     "svc_row": 2550
+  },
+  {
+    "sample_id": 36,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-fire",
+    "category": "voice",
+    "offset": 4855040,
+    "length": 8448,
+    "sha256": "fd282e2380e8b6434fb43fdc3ca6ab6448049573fdb1c3ab45483a6d70d2d8ce",
+    "descriptor_address": 23712,
+    "svc_row": 2593
+  },
+  {
+    "sample_id": 37,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-fire-sfx",
+    "category": "sfx",
+    "offset": 2690560,
+    "length": 15360,
+    "sha256": "97166b82f27411b558552e66a21a844dc7b2430969468236d51e70aef4f5cc97",
+    "descriptor_address": 25596,
+    "svc_row": 2624
+  },
+  {
+    "sample_id": 38,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-flame",
+    "category": "voice",
+    "offset": 5387008,
+    "length": 7680,
+    "sha256": "b3e88007c7437b3d90f63a74cfc1a5237b8d9db0a414540905c4248a7e0c496c",
+    "descriptor_address": 23718,
+    "svc_row": 2594
+  },
+  {
+    "sample_id": 39,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-flame-sfx",
+    "category": "sfx",
+    "offset": 2980352,
+    "length": 14848,
+    "sha256": "a9cca4a5749576868683296a7138b1c443c6c17f93c4d111f04b797299d10c34",
+    "descriptor_address": 25986,
+    "svc_row": 2625
+  },
+  {
+    "sample_id": 40,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-blast",
+    "category": "voice",
+    "offset": 6945792,
+    "length": 3328,
+    "sha256": "913c2585c72b2501c07b765da26b719ae7487188f843bf4a5e2a39bc076938ae",
+    "descriptor_address": 23724,
+    "svc_row": 2595
+  },
+  {
+    "sample_id": 41,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-blast-2",
+    "category": "voice",
+    "offset": 6452224,
+    "length": 4352,
+    "sha256": "fa74ef10a2be9a5228aa34988e586b3576b4bfc37ffd336b21d2c029a93f5021",
+    "descriptor_address": 23760,
+    "svc_row": 2611
+  },
+  {
+    "sample_id": 42,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-teleport-sfx",
+    "category": "sfx",
+    "offset": 8566528,
+    "length": 6912,
+    "sha256": "051d885f4bc4eed1682e37e62ca4e0dca714e2e48b19a343b02ea9b11eebf2eb",
+    "descriptor_address": 25902,
+    "svc_row": 2627
+  },
+  {
+    "sample_id": 43,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-yoga-teleport-voice",
+    "category": "voice",
+    "offset": 6942208,
+    "length": 3584,
+    "sha256": "4a4744585f6b571ca2d71a5272dba998ab04b7d21ec6abc94392c2c93014e9a6",
+    "descriptor_address": 23622,
+    "svc_row": 2578
+  },
+  {
+    "sample_id": 44,
+    "slot": 49,
+    "fighter": "Dhalsim",
+    "role": "special-air-dive-sfx",
+    "category": "sfx",
+    "offset": 5597184,
+    "length": 7680,
+    "sha256": "eab2d6711b48457fe54efb7d1a36601fbfb9ae1c2b3ecc120d8f29eed686e9fc",
+    "descriptor_address": 25704,
+    "svc_row": 2631
   }
 ]

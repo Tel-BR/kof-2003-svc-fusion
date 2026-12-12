@@ -73,3 +73,15 @@ _PT-BR: O Kikoken tem o próprio sumiço (estouro roxo com anel, no acerto e no 
 Owner (2026-12-10): Chun-Li's ground command attacks belong to this ticket, besides the aerial ones. Inventory them in the same SVC capture.
 
 _PT-BR: Os golpes de comando no chão também são deste ticket; levantar na mesma captura._
+
+### 2026-12-11 — Two phases (ADR 0012) (claude)
+
+This ticket runs in the two phases of [ADR 0012](../../../adr/0012-every-ticket-has-a-high-and-a-low-reasoning-phase.md). **High-reasoning phase:** the measurement pass, the inventory and every owner decision (Kikoken clash height, the Youshi Ken and Yousou Kyaku follow-ups), ending with a `Low-reasoning plan` comment here. Ticket 02's measurement tools (`private/work/special-ops-specials/measure/dhalsim/`) and its KOF 2003 reader facts are the starting point. **Low-reasoning phase:** declaration rows, red scenarios, installation, sounds, clips, the full tier, the playbook, skill and counts ledger from that plan.
+
+_PT-BR: Este ticket roda nas duas fases da ADR 0012. **Raciocínio alto:** medição, inventário e todas as decisões do dono (altura de choque do Kikoken, continuações do Youshi Ken e do Yousou Kyaku), terminando com um comentário `Low-reasoning plan` aqui; as ferramentas de medição e os fatos do leitor do KOF do ticket 02 são o ponto de partida. **Raciocínio baixo:** linhas da declaração, cenários vermelhos, instalação, sons, clipes, nível completo, roteiro, skill e contagens, pelo plano._
+
+### 2026-12-12 — Approved Dhalsim baseline from ticket 02 (codex)
+
+Start from the owner-approved `private/work/special-ops-specials/cand-dhalsim-codex-flame-blast` on `impl/special-ops-specials-02` (implementation `a12d1b5`). Program SHA-256 `42f084f4120a289823b92fd3720f319340a9d0fe90ca51e10360825bd184c178`, Route F SHA-256 `0d7f57d2b8cb75b7821f7b76508859ba5896427fc67c2458d6ec6b72f42727d4`, 20/20 ROM hashes matched across two builds. The [ticket 02 resolution](02-dhalsim-specials-aerial-commands-and-yoga-teleport.md#resolution) records 104 passing Dhalsim replays, 20 passing Guile replays, and six pre-existing Yoga Fire rule failures with identical results on the prior build. Use these to distinguish regressions when running this ticket's full-stage tier. The native wait for an attached projectile's contact is already available in the compiler and runtime. This delivery did not complete any Chun-Li acceptance criteria.
+
+_PT-BR: A base aprovada pelo dono para a Chun-Li é `cand-dhalsim-codex-flame-blast` na branch `impl/special-ops-specials-02` (implementação `a12d1b5`). A resolução do ticket 02 traz os hashes, os replays verdes e as seis falhas anteriores do Yoga Fire a comparar na bateria completa. A espera nativa pelo contato de um projétil preso ao lutador já está disponível._

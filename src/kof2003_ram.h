@@ -125,7 +125,7 @@
 #define KOF_OBJ_WANTED_STATE        0x140u /* u16 */
 #define KOF_OBJ_PREV_STATE          0x142u /* u16 */
 #define KOF_OBJ_MOVE_SCRIPT_PTR     0x144u /* u32 */
-#define KOF_OBJ_SCRIPT_TIMER        0x150u /* u16 */
+#define KOF_OBJ_MOVE_TICK           0x150u /* u8: current move script tick; +$151 stores the previous tick */
 #define KOF_OBJ_SCRIPT_TRAVEL       0x152u /* u16 */
 #define KOF_OBJ_SCRIPT_PHASE        0x154u /* u8  */
 #define KOF_OBJ_SCRIPT_WAIT_KIND    0x155u /* u8  */

@@ -79,6 +79,22 @@ Options of a template-timed action: `cancels=False` drops the template's cancel 
 - `KOF_REHEARSAL_OBJECTS=0x30`: every object owned by ID `$30` (8-character name at `+$10`, owner ID at `+$1E`), printed when it appears, changes action or frame word, or goes. A residual sprite is an object whose frame word has pose 0 and never goes.
 - `KOF_REHEARSAL_DUMP=start-end@first-last`: up to 1 KiB of work RAM per frame.
 
+## 7. Lessons from Dhalsim's specials (2026-12-11)
+
+From the owner's playtest of [specials ticket 02](../special-ops-specials/issues/02-dhalsim-specials-aerial-commands-and-yoga-teleport.md); the ticket has the evidence. Labels: VR verified at runtime, VS verified statically, H hypothesis.
+
+1. **SVC's attack box kind names the hit (VS).** 12 light, 13 heavy, 14 sweep, 17 launch, 24 dive or projectile, 27 flame. KOF 2003's box kind decides the reaction and the pushback, so collapsing every command attack into one stock kind loses this.
+2. **SVC counts a new hit when the attack slot turns on again after a gap, or a new attack box record arrives on an active frame (VR: Dhalsim back + C and down-forward + C, Terry's close C).** Re-sending the box in KOF 2003 starts a new hit the same way, so the count follows SVC's drawing.
+3. **Non-final hits of a multi-hit move need the stock non-final kind (`$20`, light) (VR).** KOF pushes the opponent right after the hitstop; SVC does not push him before the next hit. Stock two-hit close C attacks (Clark and 12 others) keep the heavy kind only because their gap is 1–2 frames.
+4. **SVC's single-hit bit (`flags[0]` bit 6) counts only on frames whose attack slot is active (VR).** Copied from startup frames it makes the whole action single-hit in KOF. The normals compiler copies it the same way.
+5. **An air move that ends in the jump's fall must clear `+$D6` (VR).** Otherwise air normals and aerial command attacks are refused for the rest of the fall.
+6. **Elemental hits are `+$50` bits 3–5 on each attack step (VS):** 1 red fire (Kyo), 2 purple (Iori), 3 green (Ash), 4 electric. No per-attack fire byte was found in SVC (H), so the declaration names the element.
+7. **Knockdown may follow SVC's kind 14/17/27 (H, one fighter).** Until a second fighter confirms it, the declaration keeps the knockdown flag.
+8. **Measure in SVC at more than one distance.** From round start Dhalsim's down-forward + C hits once; a little closer it hits three times.
+9. **Scenarios check what the player sees:** separate HP drops, knockdown state, burn palette, moves available after an air special. Total damage and state entry did not catch any of the playtest points.
+10. **Test hypotheses before rebuilding.** Patching data in a copied candidate's `271-pd.bin` (attack tables, box records, step masks) takes effect at once; patching code does not, because the player is recompiled. `KOF_REHEARSAL_POKE` changes RAM on one frame.
+11. **SVC's capture of the opponent's animations shows a knockdown** (launch `$11B`, fall, lying `$148`, wake-up `$048`) and can be checked automatically.
+
 # Roteiro de importação: trazendo um personagem exclusivo do SVC para o KOF 2003
 
 O que a primeira importação (Guile no ID `$30`, tickets 04 e 05) ensinou, escrito para o próximo lutador levar dias e não semanas. Leia junto com a [anatomia da vaga](slot-anatomy.md) e o [livro-caixa de sons](sound-ledger.md). Endereços são do 68000 do KOF 2003, salvo quando dizem SVC. Nada dos jogos aqui: só endereços, tamanhos, contagens e regras.
@@ -150,3 +166,19 @@ Opções de uma ação no tempo do molde: `cancels=False` tira as permissões de
 - `KOF_REHEARSAL_TRACE=1`: ID, estado, ação e palavra de quadro do jogador 1 a cada quadro. Para repetir uma sessão do dono, converter as linhas `[rehearsal-input]` do log em roteiro (o P2 é a CPU, então a repetição é exata).
 - `KOF_REHEARSAL_OBJECTS=0x30`: todo objeto do ID `$30` (nome de 8 letras em `+$10`, ID do dono em `+$1E`), impresso quando aparece, muda de ação ou de quadro, ou some. Um sprite residual é um objeto com a pose 0 que nunca some.
 - `KOF_REHEARSAL_DUMP=inicio-fim@primeiro-ultimo`: até 1 KiB da RAM por quadro.
+
+## 7. Lições dos especiais do Dhalsim (11/12/2026)
+
+Do teste do dono no [ticket 02 dos especiais](../special-ops-specials/issues/02-dhalsim-specials-aerial-commands-and-yoga-teleport.md), onde estão as evidências.
+
+1. **O tipo da caixa de golpe do SVC diz que golpe é** (12 fraco, 13 forte, 14 rasteira, 17 lança, 24 mergulho ou projétil, 27 chama). No KOF esse tipo decide a reação e o empurrão; usar um tipo só para todos os golpes de comando perde isso.
+2. **O SVC conta um acerto novo quando a caixa volta a ficar ativa depois de uma pausa ou é redesenhada num quadro ativo** (confirmado no Dhalsim e no C de perto do Terry). O KOF faz o mesmo ao reenviar a caixa.
+3. **Nos golpes de vários acertos, os acertos do meio usam o tipo fraco (`$20`).** O KOF empurra logo depois do acerto e o SVC não. Os C de perto de dois acertos do KOF (Clark e outros 12) só usam o tipo forte porque o intervalo é de 1 a 2 quadros.
+4. **A marca de "acerta uma vez" do SVC só vale nos quadros com o golpe ativo.** Copiada da preparação, trava o golpe num acerto. O conversor dos normais copia do mesmo jeito.
+5. **Golpe aéreo que termina na queda do pulo precisa limpar `+$D6`**, senão o lutador não ataca na queda.
+6. **Fogo e choque no KOF são os bits 3–5 do byte `+$50` de cada passo de ataque** (1 fogo vermelho do Kyo, 2 roxo do Iori, 3 verde do Ash, 4 elétrico). Não achamos no SVC um byte de fogo por golpe (hipótese), então a declaração diz o elemento.
+7. **A derrubada talvez venha do tipo 14/17/27 do SVC** (hipótese, um lutador só); até outro lutador confirmar, a declaração marca a derrubada.
+8. **Medir no SVC em mais de uma distância.**
+9. **Os cenários conferem o que o jogador vê:** acertos separados, derrubada, cor da queimadura, golpes depois de um golpe aéreo.
+10. **Testar hipóteses antes de recompilar:** mudar dados numa cópia do `271-pd.bin` do candidato vale na hora; mudar código não, porque o player é recompilado. `KOF_REHEARSAL_POKE` muda a RAM num quadro.
+11. **A captura das animações do oponente no SVC mostra a derrubada** (lançado `$11B`, queda, deitado `$148`, levantando `$048`) e pode ser conferida sozinha.

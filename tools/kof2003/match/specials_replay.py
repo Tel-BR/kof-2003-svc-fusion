@@ -9,7 +9,12 @@ standing stock Kyo, and checks only what a player can observe:
 * a projectile special puts a KOF 2003 projectile object in the thrower's projectile list on the
   declared spawn frame, in front of the thrower, and it travels at the declared speed;
 * a projectile hit takes SVC's fraction of a life bar (SVC life 224, KOF 112) from the opponent;
-* the fighter is back in Standing Idle and obeys input when the move ends.
+* the fighter is back in Standing Idle and obeys input when the move ends;
+* a move that hits several times in SVC (`Strength.svc_hits`) takes that many separate drops of life;
+* a knockdown move sends the opponent into a knockdown state;
+* a burning projectile (`Projectile.burn`) leaves the opponent's burn palette at the stock red fire;
+* after an aerial teleport the fighter, still falling, can start the jump attacks KOF 2003 allows
+  (`fall_attack_cases`).
 
 `--stock` replays the same charge motions with stock Ash (Ventose and Nivose share the commands),
 which gives the KOF 2003 reference the imported moves follow for latency, projectile list and recovery.
@@ -18,6 +23,7 @@ which gives the KOF 2003 reference the imported moves follow for latency, projec
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from itertools import groupby
 from pathlib import Path
 from subprocess import CalledProcessError
 import sys
@@ -26,23 +32,34 @@ from typing import NamedTuple
 
 from match.idle_proof import LIVE_FLAG, SIDES
 from match.probe_log import Probe, format_spec, read_log
+from match.projectile_trace import trace_projectile
 from match.run import ROOT, run_native
 from match.trio_fault_replay import HELD_INPUT, KO_SIDES, match_setup
 
 if str(Path(__file__).resolve().parents[1] / "import_slot") not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "import_slot"))
 
+import special_records  # noqa: E402
 import specials  # noqa: E402
 
 PRIVATE = ROOT / "private"
+STOCK_PROGRAM = PRIVATE / "work/decryption-mame/results/kof2003-port/271-pd.bin"
 START = 4880
 KYO, ASH = 0x1E, 0x00
+# A stock fighter with a quarter-circle + A/C projectile (state $080/$081 spawn it): the reference for the
+# quarter-circle projectiles, as Ash is for the charge ones (read from the supplied program, ticket 02).
+QCF_REFERENCE = 0x06
 CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of back or down
+AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
+PATTERN_STEP = 4             # frames per input of a pattern motion (VERIFIED RUNTIME in SVC; KOF's windows are wider)
+RUN_BUTTON_DELAY = 16        # frames from the first tap to the button: inside the run, past its start
 ENTRY_WINDOW = 6             # frames after the button for the state to commit
 RECOVERY_SLACK = 40          # frames after the SVC length for the return to Standing Idle
 SPAWN_TOLERANCE = 2          # frames
 OFFSET_TOLERANCE_PX = 4
 FIGHTER_X = {"P1": 300, "P2": 460}
+LONG_MELEE_X = {"P1": 315, "P2": 445}
+RUN_MELEE_X = {"P1": 280, "P2": 480}
 MELEE_X = {"P1": 350, "P2": 410}
 CLOSE_MELEE_X = {"P1": 365, "P2": 395}
 # Each side's projectile list: four object pointers that the stock bullet allocator ($02A0A2) fills
@@ -54,6 +71,20 @@ FREE_SLOT = 0xFFFFFFFF       # the allocator looks for a negative long
 def live_projectiles(frame):
     return tuple(p for p in frame.projectiles if not p & 0x80000000)
 KOF_LIFE, SVC_LIFE = 112, 224
+# The opponent's states after a knockdown hit: the launched and falling states, and the sweep's (VERIFIED RUNTIME).
+KNOCKDOWN_STATES = frozenset((*range(0x0FA, 0x118), 0x120, 0x121))
+# A hit by an attack step of burn class N (+$50 bits 3-5) sets the defender's palette byte (+$91) to this
+# table's Nth byte: Kyo's red fire is class 1, the first entry (VERIFIED STATIC and RUNTIME).
+BURN_PALETTE_TABLE = 0x0A5BAE
+BURN_PALETTE_OFFSET = 0x91
+# Jump attacks after an aerial teleport: the button is pressed this many frames after the teleport's own,
+# when Dhalsim has reappeared and is falling (the teleport lasts 64 frames on the ground, 77 from a jump).
+# It must land while he is still at or above the air command attacks' minimum height (air_height 32 px, as
+# SVC): at +66 he has fallen to ~21 px and the command records rightly refuse (VERIFIED RUNTIME, qwen-02
+# teleheight.py); at +60 he is ~48 px up and falling, and air back+C / down+D start.
+FALL_ATTACK_DELAY = 60
+STOCK_AIR_C = 0x052
+FALL_ATTACKS = (("air-c", None, "c"), ("air-back-c", "back", "c"), ("air-down-d", "down", "d"))
 # Stock controls: Ash's records for the same charge commands, read from his command list $79872 entry
 # (state numbers only; the replay checks them the same way).
 STOCK_ROWS = (
@@ -65,6 +96,18 @@ STOCK_ROWS = (
                      strengths=(specials.Strength('b', 0x080, 0, 0), specials.Strength('d', 0x081, 0, 0)),
                      status='stock control'),
 )
+
+
+STOCK_QUARTER_CIRCLE = specials.Special(
+    'stock-quarter-circle', 'quarter-circle-forward', svc_action=0, svc_request=0,
+    strengths=(specials.Strength('a', 0x080, 0, 0, 0, 0), specials.Strength('c', 0x081, 0, 0, 0, 0)),
+    projectile=specials.Projectile(0, 0, 0, 0), status='stock control')
+STOCK_REFERENCES = (*STOCK_ROWS, STOCK_QUARTER_CIRCLE)
+
+
+def stock_fighter(motion):
+    """The stock fighter whose records are the control for a motion."""
+    return ASH if motion in ("charge-back-forward", "charge-down-up") else QCF_REFERENCE
 
 
 class Frame(NamedTuple):
@@ -84,7 +127,8 @@ class Frame(NamedTuple):
 
 def declarations():
     import guile_round  # noqa: E402  (declaration modules import the build tools)
-    return {0x30: guile_round.SPECIALS}
+    import dhalsim_round
+    return {0x30: guile_round.SPECIALS, 0x31: dhalsim_round.SPECIALS}
 
 
 def probes(side):
@@ -99,22 +143,60 @@ def projectile_probes(address):
     return (Probe(address + 0x1E, 2), Probe(address + 0x20, 4), Probe(address + 0x24, 4), Probe(address + 0x28, 4))
 
 
-def motion_lines(motion, button, side, start):
-    """Charge, release and press (or direction + button) with KOF's reader: returns (lines, button frame)."""
+def projectile_track(rows, start, *, expected_spawn=None):
+    """Follow one new allocation from the thrower within the expected spawn window."""
+    earliest, latest = start, None
+    if expected_spawn is not None:
+        earliest = max(start, start + expected_spawn - SPAWN_TOLERANCE)
+        latest = start + expected_spawn + SPAWN_TOLERANCE
+    return trace_projectile(
+        {tick: dict.fromkeys(live_projectiles(frame)) for tick, frame in rows.items()},
+        earliest,
+        latest_spawn=latest,
+    )
+
+
+def motion_lines(motion, button, side, start, air=False):
+    """The motion with KOF's reader, then the button(s): returns (lines, button frame).
+
+    Charge motions hold, release and press; pattern motions enter each direction for PATTERN_STEP frames
+    and press the buttons together on the last one; a single direction is held with the button. An aerial
+    move jumps first and enters the motion AIR_WAIT frames later."""
     p = "" if side == "P1" else "p2"
     back, forward = ("left", "right") if side == "P1" else ("right", "left")
+    if air:
+        lines, press = motion_lines(motion, button, side, start + AIR_WAIT)
+        return [f"{start}-{start + 1} {p}up\n", *lines], press
+    pressed = "+".join(f"{p}{letter}" for letter in button)
+    names = {special_records.DOWN: f"{p}down", special_records.UP: f"{p}up",
+             special_records.FORWARD: f"{p}{forward}", special_records.BACK: f"{p}{back}"}
+
+    def direction(bits):
+        return "+".join(name for bit, name in names.items() if bits & bit)
+
     if motion in ("charge-back-forward", "charge-down-up"):
         hold, release = ((f"{p}down+{p}{back}", f"{p}{forward}") if motion == "charge-back-forward"
                          else (f"{p}down", f"{p}up"))
         press = start + CHARGE_FRAMES + 1
         return [f"{start}-{start + CHARGE_FRAMES - 1} {hold}\n", f"{start + CHARGE_FRAMES}-{press - 1} {release}\n",
-                f"{press}-{press + 1} {release}+{p}{button}\n"], press
-    direction = {"forward": f"{p}{forward}", "back": f"{p}{back}",
-                 "down-forward": f"{p}down+{p}{forward}"}.get(motion)
-    if direction is None:
+                f"{press}-{press + 1} {release}+{pressed}\n"], press
+    if motion == "run":    # forward, release, forward held (KOF's run), then the button inside the run
+        press = start + RUN_BUTTON_DELAY
+        return [f"{start}-{start + 1} {p}{forward}\n", f"{start + 4}-{press - 1} {p}{forward}\n",
+                f"{press}-{press + 1} {p}{forward}+{pressed}\n"], press
+    if motion in special_records.PATTERN_MOTIONS:
+        inputs = [direction(bits) for bits in special_records.PATTERN_MOTIONS[motion]]
+        lines = [f"{start + PATTERN_STEP * i}-{start + PATTERN_STEP * (i + 1) - 1} {name}\n"
+                 for i, name in enumerate(inputs[:-1])]
+        last = start + PATTERN_STEP * (len(inputs) - 1)
+        press = last + 2
+        return [*lines, f"{last}-{last + 1} {inputs[-1]}\n", f"{press}-{press + 1} {inputs[-1]}+{pressed}\n"], press
+    bits = {"forward": special_records.FORWARD, "back": special_records.BACK, "down": special_records.DOWN,
+            "down-forward": special_records.DOWN | special_records.FORWARD}.get(motion)
+    if bits is None:
         raise ValueError(f"unknown motion {motion}")
     press = start + 2
-    return [f"{start}-{press - 1} {direction}\n", f"{press}-{press + 1} {direction}+{p}{button}\n"], press
+    return [f"{start}-{press - 1} {direction(bits)}\n", f"{press}-{press + 1} {direction(bits)}+{pressed}\n"], press
 
 
 def replay(candidate, out, fighter, side, special, strength, extra=(), *, opponent=KYO, more=(),
@@ -122,7 +204,7 @@ def replay(candidate, out, fighter, side, special, strength, extra=(), *, oppone
     """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
-    lines, press = motion_lines(motion or special.motion, strength.button, side, START)
+    lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial)
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
@@ -155,8 +237,21 @@ def signed(value, bits=32):
     return value - (1 << bits) if value >> (bits - 1) else value
 
 
+def hp_drops(rows):
+    """(tick, life lost) for every frame on which the opponent lost life: one entry per separate hit."""
+    ticks = sorted(rows)
+    return [(b, rows[a].opponent_hp - rows[b].opponent_hp) for a, b in zip(ticks, ticks[1:])
+            if rows[b].opponent_hp < rows[a].opponent_hp]
+
+
+def is_knockdown(special, strength):
+    return special.knockdown if strength.knockdown is None else strength.knockdown
+
+
 def assess(candidate, out, fighter, side, special, strength, motion=None):
-    pos = (FIGHTER_X if special.projectile is not None
+    pos = (FIGHTER_X if (special.projectile is not None and not special.projectile.follow_owner)
+           else RUN_MELEE_X if (motion or special.motion) == "run"
+           else LONG_MELEE_X if special.name == "down-forward-high-command"
            else CLOSE_MELEE_X if (motion or special.motion) == "back"
            else MELEE_X)
     rows, _, press = replay(candidate, out, fighter, side, special, strength, positions=pos, motion=motion)
@@ -173,22 +268,40 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
     if special.projectile is None:
         before, after = rows[START - 1].opponent_hp, rows[max(rows)].opponent_hp
         hit_loss = strength.svc_hit_loss or special.svc_hit_loss
+        drops = hp_drops(rows)
+        if strength.svc_hits:
+            # Each hit is a separate drop of life; the first one is SVC's fraction (later ones are scaled).
+            if len(drops) != strength.svc_hits:
+                raise ValueError(f"{len(drops)} separate hits, SVC {strength.svc_hits}"
+                                 f" (life lost per hit: {[loss for _, loss in drops]})")
+            detail += f", {len(drops)} hits {[loss for _, loss in drops]} HP"
+            lost = drops[0][1]
+        else:
+            lost = before - after
+            detail += f", {lost} HP" if hit_loss else ""
         if hit_loss:
             low = KOF_LIFE * hit_loss[0] // SVC_LIFE - 1
             high = -(-KOF_LIFE * hit_loss[1] // SVC_LIFE) + 1
-            if not low <= before - after <= high:
-                raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
-            detail += f", {before - after} HP"
+            if not low <= lost <= high:
+                raise ValueError(f"opponent lost {lost} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
+        if is_knockdown(special, strength):
+            seen = list(dict.fromkeys(rows[tick].opponent_state_action >> 16 for tick in sorted(rows) if tick >= press))
+            if not KNOCKDOWN_STATES.intersection(seen):
+                raise ValueError("the opponent was not knocked down; his states: " + ", ".join(f"${s:03X}" for s in seen))
+            detail += ", knockdown"
         return detail
-    spawn = next((tick for tick in sorted(rows) if tick >= entry and live_projectiles(rows[tick])), None)
-    if spawn is None:
-        raise ValueError("no projectile object appeared in the thrower's projectile list")
-    if special.projectile.spawn_frame and abs((spawn - entry) - special.projectile.spawn_frame) > SPAWN_TOLERANCE:
-        raise ValueError(f"projectile on state frame {spawn - entry}, SVC draws it on frame {special.projectile.spawn_frame}")
-    address = live_projectiles(rows[spawn])[0]
-    flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address))
-    track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in sorted(extras)
-             if tick >= spawn and address in live_projectiles(flight[tick])]
+    expected_spawn = special.projectile.spawn_frame or None
+    allocation = projectile_track(rows, entry, expected_spawn=expected_spawn)
+    if allocation is None:
+        window = f" within {SPAWN_TOLERANCE} frames of the declared spawn (+{expected_spawn})" if expected_spawn else ""
+        raise ValueError(f"no projectile object appeared in the thrower's projectile list{window}")
+    address, ticks = allocation
+    spawn = ticks[0]
+    flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address),
+                              positions=pos, motion=motion)
+    if projectile_track(flight, entry, expected_spawn=expected_spawn) != allocation:
+        raise ValueError("the projectile allocation differed between the planning and flight replays")
+    track = [(tick, signed(extras[tick][2]) / specials.ONE_PIXEL) for tick in ticks]
     sign = 1 if side == "P1" else -1   # both sides start facing the opponent
     # The stock allocator copies the thrower's x; the object is placed on that frame or a later one.
     placed = next((i for i, (tick, x) in enumerate(track) if x != signed(flight[tick].x) / specials.ONE_PIXEL), 0)
@@ -208,13 +321,151 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
         high = -(-KOF_LIFE * special.svc_hit_loss[1] // SVC_LIFE) + 1
         if not low <= before - after <= high:
             raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
+    if special.projectile.burn and special.svc_hit_loss:
+        detail += f", {burn_check(candidate, out / 'burn', fighter, side, special, strength, pos, motion)}"
     return detail + f", {before - after} HP"
 
 
+def burn_check(candidate, out, fighter, side, special, strength, positions, motion):
+    """The opponent's burn palette after the hit equals the stock one for the stock fire class."""
+    import special_moves  # noqa: E402
+    program = STOCK_PROGRAM.read_bytes()
+    fire_class = special_moves.stock_hit_rules(program)[1]
+    expected = program[BURN_PALETTE_TABLE + fire_class - 1]
+    opponent = SIDES["P2" if side == "P1" else "P1"].objects[0]
+    rows, extras, press = replay(candidate, out, fighter, side, special, strength,
+                                 (Probe(opponent + BURN_PALETTE_OFFSET, 1),), positions=positions, motion=motion)
+    if not hp_drops(rows):
+        raise ValueError("the hit never landed, so the burn could not be checked")
+    seen = sorted({extras[tick][0] for tick in rows if tick >= press})
+    if expected not in seen:
+        raise ValueError(f"the opponent's burn palette never became ${expected:02X} (class {fire_class}); "
+                         f"values seen: {', '.join(f'${v:02X}' for v in seen)}")
+    return f"burn ${expected:02X}"
+
+
+def air_attack_states(fighter):
+    """Attack name -> the state KOF 2003 or the fighter's own row enters, for the jump attacks to try."""
+    rows = {special.name: special for special in declarations()[fighter]}
+    if "air-back-command" not in rows or "air-dive" not in rows:
+        return {}
+    return {"air-c": STOCK_AIR_C,
+            "air-back-c": next(s.state for s in rows["air-back-command"].strengths if s.button == "c"),
+            "air-down-d": next(s.state for s in rows["air-dive"].strengths if s.button == "d")}
+
+
+def fall_attack_cases(fighter):
+    """(special, strength, attack, side) for every aerial teleport strength, jump attack and side."""
+    states = air_attack_states(fighter)
+    return [(special, strength, attack, side) for special in declarations()[fighter]
+            if special.aerial for strength in special.strengths
+            if strength.teleport is not None and strength.teleport.fall_animation is not None
+            for attack, _, _ in FALL_ATTACKS if attack in states for side in SIDES]
+
+
+def assess_fall_attack(candidate, out, fighter, side, special, strength, attack):
+    """Teleport in the air, then press a jump attack while falling: the fighter must enter its state."""
+    _, direction, button = next(item for item in FALL_ATTACKS if item[0] == attack)
+    expected = air_attack_states(fighter)[attack]
+    _, press = motion_lines(special.motion, strength.button, side, START, air=True)
+    at = press + FALL_ATTACK_DELAY
+    if direction:
+        lines, attack_press = motion_lines(direction, button, side, at - 2)
+    else:
+        prefix = "" if side == "P1" else "p2"
+        lines, attack_press = [f"{at}-{at + 1} {prefix}{button}\n"], at
+    rows, _, press = replay(candidate, out, fighter, side, special, strength, more=lines, positions=FIGHTER_X)
+    if rows[press + 3].state != strength.state:
+        raise ValueError(f"the teleport ${strength.state:03X} did not start")
+    entry = next((tick for tick in sorted(rows) if attack_press <= tick <= attack_press + ENTRY_WINDOW
+                  and rows[tick].state == expected), None)
+    if entry is None:
+        seen = ", ".join(f"${s:03X}" for s in dict.fromkeys(rows[t].state for t in sorted(rows) if t >= attack_press - 2))
+        raise ValueError(f"no ${expected:03X} within {ENTRY_WINDOW} frames of the {attack} press; states: {seen}")
+    return f"${expected:03X} at +{entry - attack_press}f after the teleport's fall began"
+
+
 def cases(fighter, stock, names=None):
-    rows = STOCK_ROWS if stock else declarations()[fighter]
+    declared = declarations()[fighter]
+    rows = ([row for row in STOCK_REFERENCES if row.motion in {s.motion for s in declared if not s.command_attack}]
+            if stock else declared)
     return [(special, strength, motion, side) for special in rows if not names or special.name in names
             for strength in special.strengths for motion in special.motions() for side in SIDES]
+
+
+def attached_recovery_cases(fighter, names=None):
+    cases = []
+    for special in declarations()[fighter]:
+        if special.name not in ("yoga-flame", "yoga-blast") or (names and special.name not in names):
+            continue
+        outcomes = ("hit", "guard", "whiff") if special.name == "yoga-flame" else ("hit", "whiff")
+        for strength in special.strengths:
+            controls = (*outcomes, "clash") if special.name == "yoga-flame" and strength.button == "a" else outcomes
+            cases.extend((special, strength, side, outcome) for side in SIDES for outcome in controls)
+    return cases
+
+
+def assess_attached_recovery(candidate, out, fighter, special, strength, side, outcome):
+    opponent = "P2" if side == "P1" else "P1"
+    prefix, back = ("p2", "right") if opponent == "P2" else ("", "left")
+    owner = SIDES[side].objects[0]
+    target = SIDES[opponent].objects[0]
+    inputs = []
+    positions = MELEE_X
+    airborne = special.name == "yoga-blast"
+    if outcome == "guard":
+        inputs = [f"{START}-{START + 110} {prefix}down+{prefix}{back}\n"]
+    elif outcome == "hit" and airborne:
+        inputs = [f"{START + 28}-{START + 30} {prefix}up\n"]
+    elif outcome == "whiff" and not airborne:
+        positions = {"P1": 270, "P2": 490}
+    probes = (Probe(owner + 0x150, 1), Probe(target + 0x28, 4))
+    opponent_id = KYO
+    if outcome == "clash":
+        positions = {"P1": 280, "P2": 480}
+        inputs, _ = motion_lines("quarter-circle-forward", "c", opponent, START)
+        opponent_id = fighter
+        probes += (Probe(PROJECTILE_LISTS[opponent], 4), Probe(KO_SIDES[side].member0_addr + 0x1C, 2))
+    rows, extra, press = replay(candidate, out, fighter, side, special, strength, probes,
+                               more=inputs, positions=positions, opponent=opponent_id)
+    drops = hp_drops(rows)
+    if outcome in ("whiff", "clash") and drops:
+        raise ValueError(f"{outcome} lost HP: {drops}")
+    if outcome in ("hit", "guard"):
+        if len(drops) != 1:
+            raise ValueError(f"expected one {outcome} contact, got {drops}")
+        contact, damage = drops[0]
+        defended = rows[contact + 2].opponent_state_action >> 16 in range(0x029, 0x02F)
+        if defended != (outcome == "guard"):
+            raise ValueError(f"expected {outcome}, got {'guard' if defended else 'hit'} ({damage} HP)")
+        if airborne and signed(extra[contact - 1][1]) <= 0:
+            raise ValueError("Yoga Blast did not hit an airborne opponent")
+    in_move = [tick for tick, row in rows.items() if tick >= press and row.state == strength.state]
+    phases = [next(group) for _, group in groupby(in_move, lambda tick: rows[tick].state_action)]
+    if len(phases) != 3:
+        raise ValueError(f"expected startup, hold and recovery, observed {len(phases)} phases")
+    _, hold, recovery = phases
+    hold_ticks = (extra[recovery][0] - extra[hold][0]) & 0xFF
+    if outcome == "clash":
+        attached = projectile_track(rows, press, expected_spawn=special.projectile.spawn_frame + 1)
+        opposing_ticks = [tick for tick in rows if extra[tick][2] < 0x80000000]
+        if (attached is None or not opposing_ticks or not set(attached[1]).intersection(opposing_ticks)
+                or attached[1][-1] >= recovery or opposing_ticks[-1] >= recovery
+                or extra[min(rows)][3] != extra[max(rows)][3]):
+            raise ValueError("the attached flame and the travelling fireball did not clash during the hold")
+    if outcome in ("whiff", "clash"):
+        # Preserve the native no-contact action lengths measured on the approved build.
+        expected = {"a": 21, "b": 18, "c": 40, "d": 34}[strength.button]
+        if hold_ticks != expected or recovery - hold != expected:
+            raise ValueError(f"{outcome} held {hold_ticks} animation ticks / {recovery - hold} frames, expected {expected}")
+    else:
+        if outcome == "guard" and recovery - hold != 4:
+            raise ValueError(f"guard held {recovery - hold} frames, expected 4")
+        if recovery < contact:
+            raise ValueError(f"recovery began before the {outcome}")
+        if hold_ticks != 4:
+            raise ValueError(f"{outcome} held {hold_ticks} animation ticks, expected 4")
+    return f"{outcome}: hold {hold_ticks} animation ticks"
 
 
 def main(argv=None):
@@ -232,10 +483,10 @@ def main(argv=None):
     output.mkdir(parents=True, exist_ok=True)
     run_dir = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Replay evidence: {run_dir}", flush=True)
-    fighter = ASH if args.stock else args.fighter
 
     def run(case):
         special, strength, motion, side = case
+        fighter = stock_fighter(motion) if args.stock else args.fighter
         suffix = f"-{motion}" if len(special.motions()) > 1 else ""
         name = f"{fighter:02x}-{special.name}{suffix}-{strength.button}-{side.lower()}"
         try:
@@ -243,8 +494,30 @@ def main(argv=None):
         except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
             return name, "FAIL", str(error)
 
+    def run_fall(case):
+        special, strength, attack, side = case
+        name = f"{args.fighter:02x}-{special.name}-{strength.button}-{attack}-{side.lower()}"
+        try:
+            return name, "PASS", assess_fall_attack(candidate, run_dir / name, args.fighter, side, special,
+                                                   strength, attack)
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    falls = [] if args.stock else [case for case in fall_attack_cases(args.fighter)
+                                   if not args.special or case[0].name in args.special]
+    def run_attached(case):
+        special, strength, side, outcome = case
+        name = f"{args.fighter:02x}-{special.name}-{strength.button}-{side.lower()}-{outcome}-recovery"
+        try:
+            detail = assess_attached_recovery(candidate, run_dir / name, args.fighter, *case)
+            return name, "PASS", detail
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    attached = [] if args.stock else attached_recovery_cases(args.fighter, args.special)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = tuple(pool.map(run, cases(args.fighter, args.stock, args.special)))
+        results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls),
+                   *pool.map(run_attached, attached))
     for name, status, detail in results:
         print(f"{name:32s} {status}  {detail}", flush=True)
     failed = sum(status != "PASS" for _, status, _ in results)

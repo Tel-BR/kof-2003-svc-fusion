@@ -119,3 +119,33 @@ def test_lua_captures_frame_records_and_exits_at_last_frame(run_lua):
     assert b0["h"] == 8
     assert f1["p1"]["push"]["w"] == 18
     assert f1["p1"]["push"]["h"] == 40
+
+
+def test_projectile_capture_ignores_an_ended_animation_with_a_stale_owner(tmp_path, monkeypatch):
+    from match.projectile_trace import read_svc_projectile_frames, trace_projectile
+
+    output = tmp_path / "projectile.tsv"
+    monkeypatch.setenv("PROJECTILE_LOG", str(output))
+    monkeypatch.setenv("CAPTURE_FIRST", "1")
+    monkeypatch.setenv("REPLAY_OFFSET", "1")
+    runtime = lupa.LuaRuntime()
+    runtime.execute(FAKE_MAME)
+    runtime.execute("fake.prog.read_i16 = fake.prog.read_u16")
+    runtime.execute(LUA.with_name("svc_projectiles.lua").read_text(encoding="utf-8"))
+    fake = runtime.globals().fake
+    first, second = 0x101000, 0x100B00
+
+    fake.frame()
+    for base, owner in ((first, 0x10A100), (second, 0x10A380)):
+        fake.prog.mem[base] = 0x2000
+        fake.prog.mem[base + 0x84] = owner
+        fake.prog.mem[base + 0x72] = 0x12
+    fake.frame()
+    fake.prog.mem[first + 0x72] = 0x13
+    fake.frame()
+    fake.prog.mem[first + 0x7C] = 0x80
+    fake.frame()
+
+    log = output.read_text(encoding="ascii")
+    assert trace_projectile(read_svc_projectile_frames(log, "P1"), 2) == (first, (2, 3))
+    assert trace_projectile(read_svc_projectile_frames(log, "P2"), 2) == (second, (2, 3, 4))

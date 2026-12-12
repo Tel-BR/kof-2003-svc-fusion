@@ -76,6 +76,13 @@ Do not skip `/to-spec`. When working through a map, resolve one ticket per sessi
 (research tickets excepted), claim it before starting, record the resolution in the
 ticket and add a pointer to the map's "Decisions so far".
 
+Every implementation ticket runs in two phases ([ADR 0012](docs/adr/0012-every-ticket-has-a-high-and-a-low-reasoning-phase.md)):
+a high-reasoning phase (facts, design, the owner's decisions) that ends with a
+`Low-reasoning plan` comment in the ticket and a notice to the owner that this is a good
+moment to change model, then a low-reasoning phase that builds from that plan and stops,
+back to the high phase, when something is not in it. Claiming a ticket without that plan
+starts the high-reasoning phase.
+
 ### Fluxo de trabalho
 
 O repositório segue o fluxo do mattpocock/skills: `/wayfinder` até o caminho ficar
@@ -83,6 +90,13 @@ claro, depois `/to-spec` → `/to-tickets` → `/implement` (com `/tdd` e `/code
 Não pule o `/to-spec`. Ao percorrer um mapa, resolva um ticket por sessão (exceto
 pesquisa), faça o claim antes de começar, registre a resolução no ticket e um ponteiro
 em "Decisions so far" no mapa.
+
+Todo ticket de implementação roda em duas fases ([ADR 0012](docs/adr/0012-every-ticket-has-a-high-and-a-low-reasoning-phase.md)):
+uma de raciocínio alto (fatos, desenho, decisões do dono), que termina com um comentário
+`Low-reasoning plan` no ticket e um aviso ao dono de que é um bom momento para trocar de
+modelo, e outra de raciocínio baixo, que constrói por esse plano e para, voltando à fase
+alta, quando algo não estiver nele. Fazer o claim de um ticket sem esse plano começa a
+fase de raciocínio alto.
 
 ## Ticket references
 
