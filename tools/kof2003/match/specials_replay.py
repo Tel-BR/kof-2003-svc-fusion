@@ -78,7 +78,10 @@ BURN_PALETTE_TABLE = 0x0A5BAE
 BURN_PALETTE_OFFSET = 0x91
 # Jump attacks after an aerial teleport: the button is pressed this many frames after the teleport's own,
 # when Dhalsim has reappeared and is falling (the teleport lasts 64 frames on the ground, 77 from a jump).
-FALL_ATTACK_DELAY = 66
+# It must land while he is still at or above the air command attacks' minimum height (air_height 32 px, as
+# SVC): at +66 he has fallen to ~21 px and the command records rightly refuse (VERIFIED RUNTIME, qwen-02
+# teleheight.py); at +60 he is ~48 px up and falling, and air back+C / down+D start.
+FALL_ATTACK_DELAY = 60
 STOCK_AIR_C = 0x052
 FALL_ATTACKS = (("air-c", None, "c"), ("air-back-c", "back", "c"), ("air-down-d", "down", "d"))
 # Stock controls: Ash's records for the same charge commands, read from his command list $79872 entry
