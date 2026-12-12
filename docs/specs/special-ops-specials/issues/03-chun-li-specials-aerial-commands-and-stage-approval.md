@@ -181,3 +181,40 @@ stage-approval full tier must fix or record each of them, like the spec's `cand-
 own modules stay green: 61 passed in `test_specials_replay`, `test_special_records`, `test_special_moves`.
 
 _PT-BR: Suíte completa: 7 falhas preexistentes na branch mergeada (crop adjuster, sons de movimento do Guile/Dhalsim, cabeçalho do pacote Rota F), provadas por stash apenas dos quatro arquivos deste ticket: as mesmas 7 falham sem ele. O nível completo do aceite deve corrigir ou registrar cada uma. Os módulos deste ticket seguem verdes (61)._
+
+### 2026-12-12 — Low-reasoning phase stopped: back to high reasoning (claude)
+
+**Why (ADR 0012): a fact contradicts the plan, and it needs a mechanism the plan did not foresee.** The Kikoken's
+vanish is animation `$0A2` of SVC table `$25` (`$04E5C2`: `+$70` = `$25`, `+$72` = `$0A2`, `VERIFIED STATIC`), the
+same purple burst on a hit and on a clash (shot sheets of ticket 01's captures, `VERIFIED RUNTIME`). The plan's
+`$092` on a clash is the **Sonic Boom's** own vanish, seen on Guile's projectile in the same capture; `$002` of
+`$019242` is not the Kikoken's burst (`HYPOTHESIS`: it is the hit spark). So there is no per-outcome vanish to
+build, but the compiler only reads a fighter's own table (18): importing a table `$25` animation (11 frames, its
+own records, tiles and probably palette) is new machinery. The owner's decision (SVC's own burst; King's only with
+his word) stands.
+
+**Settled in this phase** (record, section "Low-reasoning phase"; scripts `measure/chunli/probe_h*.py`, `table25.py`):
+
+- Weak Kikoken (`VERIFIED RUNTIME`): the object never moves; the ball is drawn by `$09C` itself. Zero speed, play once.
+- Tenshokyaku B: one hit of 17/224. In the declaration.
+- Stomp bounce `$09D` (`VERIFIED RUNTIME`): B, C, D and down+B are accepted on the press frame: air normals `$05E`
+  (B) and `$070` (D), Youshi Ken `$081` (C), Yousou Kyaku `$080` again (down+B); each lands and returns to idle.
+- Requesting addresses of every first animation: in the declaration's `svc_request`.
+
+**For the high-reasoning phase**, besides the vanish:
+
+- How the bounce hands over to air normals and air commands from inside a special state (the plan names the
+  follow-up cancels but not how KOF 2003 reads an air normal there).
+- Values the existing patterns need and the plan does not list: `svc_attack_index` (`+$EF`) of every strength, and
+  the arcs of tenshokyaku, hop kick and down-forward+D. Seen in the handlers, to be verified (`HYPOTHESIS`, params
+  `+$50`/`+$58`/`+$5C`, 16.16): tenshokyaku B `$18000`/`$60000`/`$5000`, D `$28000`/`$88000`/`$6000`; hop kick
+  `$A0000`/`$18000`/`$8000` (roles differ: `$A0000` is likely a slide speed); down-forward+D `$30000`/`$78000`/`$8000`.
+
+Nothing was installed; the 32 scenarios stay red. The `assignee: qwen` of the high-reasoning phase is left as it was.
+
+_PT-BR: A fase de raciocínio baixo parou (ADR 0012): o sumiço do Kikoken é a animação `$0A2` da tabela SVC `$25`
+(estouro roxo, igual no acerto e no choque), e não o `$092` do plano, que é o sumiço do Sonic Boom. Importar uma
+animação de outra tabela é um mecanismo novo. Os quatro pontos abertos foram resolvidos (Kikoken fraco parado;
+Tenshokyaku B 17/224; o quique da pisada aceita B, D, C e baixo+B; endereços requerentes na declaração). Faltam
+também na fase alta: como o quique entrega o controle aos golpes aéreos, os índices de ataque `+$EF` e os arcos.
+Nada foi instalado; os 32 cenários seguem vermelhos; o `assignee: qwen` foi mantido._
