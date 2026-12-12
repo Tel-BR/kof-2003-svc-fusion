@@ -2,7 +2,7 @@
 title: "Chun-Li's specials, aerial command attacks and stage approval"
 triage: ready-for-agent
 status: open
-assignee: qwen
+assignee: claude
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -218,3 +218,159 @@ animação de outra tabela é um mecanismo novo. Os quatro pontos abertos foram 
 Tenshokyaku B 17/224; o quique da pisada aceita B, D, C e baixo+B; endereços requerentes na declaração). Faltam
 também na fase alta: como o quique entrega o controle aos golpes aéreos, os índices de ataque `+$EF` e os arcos.
 Nada foi instalado; os 32 cenários seguem vermelhos; o `assignee: qwen` foi mantido._
+
+### 2026-12-12 — High-reasoning phase 2 and Low-reasoning plan v2 (claude, ADR 0012)
+
+This replaces the earlier `Low-reasoning plan` (qwen). Do not reopen the facts below; every one is in
+`private/work/special-ops-specials/measure/chunli/chunli-specials-record.md` (sections "Low-reasoning phase" and
+"High-reasoning phase 2") with its label and script. No owner decision is open. Owner decisions that stand: Kikoken
+clashes mid 32-96; each projectile brings its own SVC vanish; SVC damage fraction until ticket 04; shared SVC sound
+effects stay out of Route F (guile-adelheid ticket 27 rule 2).
+
+**Facts this plan rests on (new in phase 2).**
+
+- **Attack indices** (`svc_attack_index`, VS + VR read tap): Kikoken A `$20` C `$21`; hop kick B `$27` D `$28`;
+  Spinning Bird B `$23` D `$24`; Tenshokyaku B `$25` D `$26`; f+B `$1A`; f+D `$1E`; df+B `$1B`; df+D `$1F`; Yousou
+  Kyaku `$1C`; Youshi Ken and its chained stomp `$1D`. Damage must be read from the **normalised** SVC program
+  (`svc_extract.load_svc_rom`), as the build already does.
+- **Hits (VR):** Tenshokyaku B one hit 17 (its startup `$091` carries the attack box), D **three** hits (16, 8, 3);
+  Spinning Bird B 2, D 6; Youshi Ken 8 on a standing opponent (the 16 in the record was on a jumping one).
+- **Knockdown (VR):** Tenshokyaku B and D, df+D. Not: hop kick, Spinning Bird, Kikoken, f+B, f+D, df+B.
+- **Arcs** (`Arc(vx, vy, gravity)`, 16.16, VS, heights match VR): hop kick `(0xA0000, 0x18000, 0x8000)`;
+  Tenshokyaku B `(0x18000, 0x60000, 0x5000, stop_vx_at_apex=True)`, D `(0x28000, 0x88000, 0x6000, True)`;
+  df+D `(0x30000, 0x78000, 0x8000)`; stomp bounce `(0, 0xA0000, 0x9000)`. Spinning Bird spins at vx `0x28000`.
+- **Tenshokyaku** switches rise -> fall at the apex: 19 frames (B), 22 (D); `$093` is 21 ticks, `$094` 45.
+- **No contact holds exist:** the longer hit lengths of the hop kick and Youshi Ken are the hit freeze, which KOF
+  2003 applies by itself. Drop the plan-v1 "contact hold" items.
+- **Stomp bounce** (`$09D`, VS `$04F3B0`): A/B/D play the **forward-jump fall** normals (`$055`/`$05E`/`$070`, same
+  attack indices 3/9/21 as the forward-jump normals Basic Combat installed), C enters Youshi Ken, down+B enters
+  Yousou Kyaku again. Blocked or whiffed stomp: no bounce, landing `$006`.
+- **Youshi Ken chain:** the second C is accepted from frame 2 of `$081` (the event frame) until landing, and plays
+  `$082` with index `$1D`. Youshi Ken itself needs a diagonal jump (SVC anims `$8/$9/$C/$D/$66/$68`): in KOF 2003
+  that is the forward/back air states `$00C $00D $00F $010 $012 $013 $015 $016`, never `$00B $00E $011 $014`.
+- **KOF 2003 script facts (VS, stock program):** a move script's `ON_HIT` (bit 20) sets the fighter's **state** on a
+  hit, not a command index (`$02AB24` -> `$02732A` -> `$026A3C`). `CANCEL_INDEX` (bit 0) is how stock moves open a
+  per-move cancel list (e.g. stock `$01` move 8); the dispatch tries the cancel list before the main list, and the
+  index is reset when a move script starts (`$02A656`) and on the return to neutral (`$026C4A`).
+- **`CANCEL_REDIRECT` only allows normal->special and command->special cancels into states >= `$80`.** Chun-Li's
+  specials were declared at `$070`-`$077`: renumber them (below).
+- **HCB+A/C is a command grab** (`$04EE64`): throws stage, not built. The bounce's grab check (`$04F31C`) is an air
+  throw: throws stage.
+- **Kikoken vanish** is table `$25` anim `$0A2`: records 1124-1134, palette byte `$18`, 299 tiles in `$6641C`-`$66933`
+  of graphics pair 3 (`269-c7r.c7`/`269-c8r.c8`). Only the C Kikoken has it; the A Kikoken is deleted on hit and
+  clash with no burst (`$04E512`/`$04E51E`). The extractor caps tables >= 36 at 1000 records, so read those records
+  directly. Palette byte `$18` is the fighter's first SVC effect palette, which `round_palettes` already installs at
+  slot 8 (`svc_solo_slice.EFFECT_SLOT`).
+- **Stock "special hit" properties** for non-knockdown ground specials: the most common first-box kind of stock
+  special states `$080`-`$0BF`, excluding the rising kind (`$36`) and the projectile kind (`$33`), is `$34` (27
+  states; attack class `$706A2` = 6, like the rising special). Each property table takes its mode over those states
+  (`measure/chunli/rush.py`).
+- **Free program space (VS, approved candidate):** `$0BB388`-`$0F8000` is all `$FF`; Guile's and Dhalsim's specials
+  sit at `$05F000`/`$05F400`, so Chun-Li's goes at `specials_at=0x0BC000`.
+
+**Declaration rows (`chunli_round.SPECIALS`), exactly:**
+
+| Row | Strengths (button, state, SVC anim, frames, index, hit loss) | Shape |
+|---|---|---|
+| `kikoken` HCF | A `$080` `$08C` 39 `$20` `(0, 0)`; C `$081` `$08D` 55 `$21` `(13, 14)` | projectile; A: `projectile_animation=$09C`, speed 0, spawn `(11, 0, 0)`; C: `$0A2`, 5 px/f, spawn `(19, 40, 68)`; `KIKOKEN` gets `vanish_animation=0x0A2, vanish_table=0x25` |
+| `hop-kick` HCB | B `$082` `$096` 51 `$27` `(21, 22)`; D `$083` `$097` 53 `$28` `(22, 22)` | startup + `rise_animation` `$098`/`$099` with the hop arc + `land_animation=$09A`; no hold/recovery fields |
+| `spinning-bird-kick` charge down-up | B `$084` `$08E` 58 `$23` `(10, 10)` 2 hits; D `$085` `$08E` 118 `$24` `(10, 10)` 6 hits | new `spin=(0x28000, cycles)` with `hold_animation=$08F`, `recovery_animation=$090` |
+| `tenshokyaku` DP | B `$086` `$091` 55 `$25` `(17, 17)`; D `$087` `$092` 84 `$26` `(16, 16)` 3 hits | rise `$093`/`$094` + fall `$095` + land `$0A3`, arcs above, `knockdown=True` |
+| `forward-command` | B `$078` `$086` 35 `$1A` `(11, 11)`; D `$079` `$087` 40 `$1E` `(11, 11)` | as declared |
+| `down-forward-low-command` | B `$07A` `$085` 35 `$1B` `(12, 12)` | `low=True` |
+| `down-forward-hop-command` | D `$07B` `$083` 47 `$1F` `(11, 12)` | add the df+D arc and `knockdown=True` |
+| `yousou-kyaku` air down | B `$07C` `$080` 71 `$1C` `(11, 12)` | `land_animation=$006`; new `bounce=Bounce(state=0x07E, animation=0x09D, arc=Arc(0, 0xA0000, 0x9000), jump_state=0x00C)` |
+| `youshi-ken` air button | C `$07D` `$081` 32 `$1D` `(8, 8)` | `aerial_jump='up-forward'`; new `cancel_from_frame=2`; start sound 2417 only (drop row 206) |
+| `youshi-ken-stomp` (new) air button | C `$088` `$082` 22 `$1D` `(8, 8)` | aerial command attack; `svc_action=0x04F580`, `svc_request=0x04F59E`; new `chain_from='youshi-ken'` (its record lives only in that row's cancel list); no own sound |
+
+Sounds: start rows 2435 (Kikoken), 2452 (hop kick), 2437 (Spinning Bird), 2438 (Tenshokyaku), 2416 (f+B/f+D),
+2417 (df+B, df+D, Yousou, Youshi); spawn/rise rows 2464, 2467, 2465, 2468. Shared rows (103, 106, 109, 127, 161, 206,
+2421, 2450) are not routed.
+
+**Order of build.**
+
+1. Declaration rows and `specials.py` fields (`Projectile.vanish_table`, `Strength.spin`, `Strength.cancel_from_frame`,
+   `Special.bounce` with a `Bounce` tuple, `Special.chain_from`) with `validate` rules and unit tests. Re-run the red
+   battery on ticket 02's candidate (states changed) and keep the log as `red-chunli-v2.log`.
+2. Compiler (`special_moves.py`), each with a unit test, all reached through existing seams:
+   a. projectile rows: one attack index per strength; per-strength spawn (x, y) for the spawn command and for
+      `_tall_box`'s origin; speed 0 compiles once (no loop, no velocity) and its script ends with the action, any
+      contact deleting it (no vanish).
+   b. multi-phase rows: the startup gets the move's attack kind and index (Tenshokyaku's startup hits); the rise's
+      first step plays `spawn_sound_row`; when a row has `fall_animation` and no `effect_animation`, trim the rise
+      action to `floor(vy / gravity)` ticks and wait `(WAIT_STEP, 0)` before the fall (Guile's rows have effects and
+      must compile byte-identical: check his hashes).
+   c. `spin`: startup, then the spin action (velocity set on step 0, `stop_motion=False`) issued `cycles` times, the
+      spawn sound on cycles 1, 3, 5 (SVC plays it every second cycle), then the recovery.
+   d. `StockSpecials.special_hit`: kind `$34` and property modes as in `rush.py`; used for non-knockdown,
+      non-command, non-aerial, non-projectile rows (hop kick, Spinning Bird). Test that the stock program yields `$34`.
+   e. `special_records.air_button_record(forms, buttons, state, air_height)`: the `run_record` trick on the air form
+      (`+4 = $F0`, direction 0); refuse if `forms.air_command[0] & 0x30 != 0x10`. `_generated_records` uses it for
+      motion `button` on aerial command rows that have no `chain_from`.
+   f. Youshi gate: the special-move root grows from 9 to 10 longs; root `+$24` (word) = the row with `aerial_jump`'s
+      state (0 = none). In `_cancel_redirect_code`, for a registered import, when `d0` equals that word, allow only
+      the forward/back air states listed above, else refuse. Only `d2`, `d3`, `a0`, `a1` may be clobbered (`d0` is
+      the target); recompute `d3 = 4 * slot` before the run gate. Keep the code under 256 bytes (154 today).
+   g. cancel lists: `command_directory` writes `+2` (cancel subtable) and `+4` (count) when a row has `chain_from`;
+      list 0 holds the chained records. The parent's move command carries `CANCEL_INDEX` 0
+      (`extra_bits=1 << ss.CANCEL_INDEX`, `extra_params={ss.CANCEL_INDEX: (0,)}`), and its steps from
+      `cancel_from_frame` on carry `flags[2] |= 7`.
+   h. bounce: the Yousou body command gets `on_hit=bounce.state`; register a stub at that state that is
+      `air_fall_stub` with the jump state as a parameter (`$00C`, so the landing is `$018` and Youshi Ken passes the
+      gate); its action is `$09D` with the bounce arc on step 0, `hold_end`, air hurt kinds.
+3. Route F: add Chun-Li's special samples to `trio_route_f.json` (rows above; voices `special-*`, effects
+   `special-*-sfx`) by the procedure of `docs/playbooks/pre-fight-intro.md` step 2 with
+   `private/work/special-ops-trio/audio-trace`. If rows 2416/2417 play the same V ranges as her attack-light/heavy
+   samples (11/12), reuse them as `dhalsim_round.special_sounds` does. Update `test_prepare_trio_route_f`'s counts.
+4. Install: `chunli_round.prepare(..., stock_specials=None, specials_at=0x0BC000)` and `special_sounds()` like
+   `dhalsim_round`; `INSTALLED_SPECIALS` = every row; `prepare_trio_route_f` passes `stock_specials` to Chun-Li.
+   Build `cand-chunli-specials`; focused tier; Guile and Dhalsim smoke.
+5. Kikoken vanish (last; the other rows do not depend on it): new module `import_slot/borrowed_animation.py` reads the
+   table's records directly, its pose records and tiles; `prepare_round` takes `borrowed_pairs={3: (c7, c8)}`,
+   copies the 299 tiles packed after the donor and MUGEN tiles (one more `resources['tiles']` entry), remaps each
+   frame with `relocate_frames.remap_frame`, appends them with `mugen_run.extend_frames` at `first_free_frame`;
+   `compile_specials` compiles the vanish from a fighter view (`dataclasses.replace`, synthetic `PoseRecord`s whose
+   `pose_num` is the new frame) and the C strength's projectile script uses it on hit, guard and clash.
+6. Scenarios (`specials_replay`): projectile hit loss reads `strength.svc_hit_loss` first (Kikoken A expects 0 at
+   round-start distance); new cases: Youshi chain (C then C 12 frames later -> `$088`); bounce follow-ups after a
+   stomp hit (B -> forward-jump B `$050`, C -> `$07D`, down+B -> `$07C`); stomp blocked and whiffed -> landing and
+   idle, no bounce; neutral-jump C stays a normal (not `$07D`); a diagonal-jump C after a finished Youshi Ken enters
+   `$07D`, not `$088`. Keep the Kyo clash controls; for the A Kikoken let Kyo throw first so his fireball meets her
+   stationary ball (adjust timing, not the move).
+7. Clips: one sheet, every move, both sides, SVC beside the candidate, boxes drawn, plus the Kikoken burst on hit and
+   clash. **Then stop and hand over to the owner** (clip review, then Rehearsal), repointing `Jogar-Ensaio.cmd` only
+   as `parallel-work.md` step 5 allows. Show him these known differences, each his to accept or reject: the bounce
+   lands with the forward-jump landing instead of `$006`; while rising, the bounce's normals use the forward-jump
+   rise variant where SVC draws the fall one; no wall push on the bounce; Spinning Bird stays on the ground (SVC
+   lifts her 1 px).
+8. After his approval: full tier (every native battery, every Route F runtime test, `idle_proof`, `intro_proof`, full
+   suite, two builds with 20 identical hashes, the six Yoga Fire rule failures compared, the 7 pre-existing suite
+   failures fixed or recorded), then the records: three Fighter Declarations (`docs/fighters/*.md`), Specials Stage
+   Playbook (corrected facts: P2 entry traps, the Guile-evaluator misattribution, the Kikoken vanish being table
+   `$25` not `$092`, contact holds being hit freeze, raw vs normalised program for damage, the extractor's
+   1000-record cap, HCB+P being a grab), stage skill, T/E/R/I ledger, trio map.
+
+**Open points (HYPOTHESIS), settled by the named scenario; stop (back to high reasoning) if one fails:**
+the cancel index reader writes `+$0A` only when `$150(a4) > 3` (chain scenario); the index is clear after a finished
+Youshi Ken (the "after a finished Youshi Ken" scenario); each spin cycle registers a new hit (Spinning Bird hit
+counts); the burst's colours match SVC (clip). One is not a stop: if a bounce B enters neutral-jump B (`$04F`) instead
+of `$050`, record it and add it to the known differences.
+
+**Checks and tiers.** Focused while iterating; hand-off tier at step 7; full only at step 8. `/code-review` before
+each commit of the low-reasoning phase.
+
+**Session counts (add to the qwen counts).** T 0; E 2 (plan v1's vanish misattribution; damage read from the raw
+program); R 0; I 6 (hit freeze, not contact holds; vanish from another table; `ON_HIT` takes a state; `CANCEL_INDEX`
+cancel lists; bounce normals are the forward-jump fall normals; HCB+P is a grab).
+
+_PT-BR: Fase de raciocínio alto 2 concluída; este plano substitui o anterior e não há decisão do dono em aberto.
+Fatos novos: índices de ataque e golpes que derrubam (Tenshokyaku e df+D); Tenshokyaku D acerta três vezes; arcos
+do SVC; as "seguradas no contato" são só a pausa de impacto; o quique da pisada usa os normais da queda do pulo para
+frente e aceita C (Youshi Ken) e baixo+B; o 2º C do Youshi Ken vale do quadro 2 até o pouso; o Youshi Ken só sai de
+pulo diagonal; meia-lua para trás + soco é agarrada de comando (etapa de arremessos); o sumiço do Kikoken vem da
+tabela `$25` (299 tiles no par 3 da C ROM) e só o Kikoken forte o tem. Os especiais mudam para os estados `$080`
+em diante, porque o KOF só deixa cancelar normal em especial a partir de `$80`. Ordem: linhas da declaração,
+mecanismos no compilador (cada um com teste), Rota F, instalação, sumiço do Kikoken por último, cenários, clipes e
+**parada para o dono** revisar os clipes e jogar; depois o nível completo e os registros. Diferenças conhecidas para
+o dono aceitar ou não: pouso do quique, variante de subida dos normais no quique, sem empurrão na parede, Spinning
+Bird no chão._
