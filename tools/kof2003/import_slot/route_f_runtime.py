@@ -27,11 +27,13 @@ def attach_hooks(name, source):
         source = replace(source, marker, call + marker, name)
 
     if name == "exec.c":
+        source = '#include "kof_attached_projectile.h"\n' + source
         # Try Route F before stock lookup and oracle comparison. Original sound
         # words continue through the unmodified dispatch and verification path.
         marker = "        if (CPU.stopped) { ng_cycles = ng_next_event; break; }\n"
         source = replace(source, marker, marker +
                          "        if (!s_interp_only && kof_route_f_dispatch()) continue;\n"
+                         "        if (!s_interp_only && kof_attached_projectile_dispatch()) continue;\n"
                          "#ifdef KOF2003_ROUTE_F_REPLAY\n"
                          "        if (kof_route_f_replay_injecting()) return;\n"
                          "#endif\n", name)

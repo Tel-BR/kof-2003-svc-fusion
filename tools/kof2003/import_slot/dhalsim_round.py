@@ -61,9 +61,11 @@ FIRE = specials.Projectile(spawn_frame=15, offset_x=56, offset_y=64, svc_object=
                            # the highest stock bottom, 79). Recorded in the ticket for the owner.
                            clash_height=(32, 96), vanish_animation=0x09D)
 FLAME = specials.Projectile(spawn_frame=19, offset_x=0, offset_y=0, svc_object=0x050DD0,
-                            vanish_animation=0x089, follow_owner=True, knockdown=True, burn=True)
+                            vanish_animation=0x089, follow_owner=True, knockdown=True, burn=True,
+                            contact_hold_frames=4, recover_on_guard=True)
 BLAST = specials.Projectile(spawn_frame=19, offset_x=0, offset_y=0, svc_object=0x050DD0,
-                            vanish_animation=0x08E, follow_owner=True, knockdown=True, burn=True)
+                            vanish_animation=0x08E, follow_owner=True, knockdown=True, burn=True,
+                            contact_hold_frames=4)
 
 
 def _teleport(name, motion, request, animation, frames, state, *, direction, aerial=False):

@@ -59,7 +59,8 @@ import relocate_action_tables as tables  # noqa: E402
 import relocate_frames as frames  # noqa: E402
 import round_intro  # noqa: E402
 import selection_install as selection  # noqa: E402
-import special_moves  # noqa: E402
+import special_moves
+import special_scripts  # noqa: E402
 import stage_guard  # noqa: E402
 import wire_slot_lookups  # noqa: E402
 from selection_install import long, put_long, put_word, word  # noqa: E402
@@ -687,6 +688,7 @@ class SlotPlan(NamedTuple):
     frame_window: tuple[int, int]
     step_end: int
     metadata: dict
+    attached_contact_wait: bool = False
 
 
 def _check_empty_storage(program: bytes, plan: SlotPlan) -> None:
@@ -762,10 +764,16 @@ def _plan_slot(program: bytes, slot, fighter, resources, blobs, *, round_lifecyc
         'tiles': tiles, 'counts': counts, 'visual_acceptance': False,
     }
     window = bank, min(bank + frames.WINDOW_DATA, len(program))
-    return SlotPlan(slot, writes, ranges, window, placed['steps'] + len(blobs['steps']), metadata)
+    attached_contact_wait = resources.get('specials', {}).get('attached_contact_wait', False)
+    if type(attached_contact_wait) is not bool:
+        raise ValueError('specials.attached_contact_wait must be a boolean')
+    return SlotPlan(slot, writes, ranges, window, placed['steps'] + len(blobs['steps']),
+                    metadata, attached_contact_wait)
 
 
 def _write_slot(program: bytearray, plan: SlotPlan) -> None:
+    if plan.attached_contact_wait:
+        special_scripts.install_attached_contact_wait(program)
     for item, data in plan.writes:
         program[item.start:item.end] = data
 

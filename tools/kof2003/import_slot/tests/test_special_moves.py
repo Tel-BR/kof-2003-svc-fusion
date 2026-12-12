@@ -329,6 +329,40 @@ def test_attached_flames_follow_their_owner_and_vanish_on_hit_owner_hurt_or_end(
         assert vanish_only.word & (1 << ss.FOLLOW_OWNER) and v_del.end_state == 0xFFFF
 
 
+def test_only_the_attached_flame_spawns_use_the_contact_wait(dhalsim_compiled):
+    import dhalsim_round
+    _, result = dhalsim_compiled
+    strengths = [s for sp in dhalsim_round.installed_specials() for s in sp.strengths]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, len(strengths))
+    waits = {strength.state: [(i, cmd.wait[1] & ss.ATTACHED_CONTACT_GUARD)
+                              for i, cmd in enumerate(move)
+                              if cmd.wait and cmd.wait[0] == ss.WAIT_ATTACHED_CONTACT]
+             for strength, move in zip(strengths, moves)}
+    assert result.attached_contact_wait
+    assert {state: wait for state, wait in waits.items() if wait} == {
+        0x082: [(2, ss.ATTACHED_CONTACT_GUARD)], 0x083: [(2, ss.ATTACHED_CONTACT_GUARD)],
+        0x084: [(2, 0)], 0x085: [(2, 0)],
+    }
+    for state in (0x082, 0x083, 0x084, 0x085):
+        assert ss.SPAWN in moves[next(i for i, s in enumerate(strengths) if s.state == state)][2].params
+
+
+def test_attached_contact_wait_install_requires_free_space_and_is_repeatable():
+    program = bytearray(b'\xff' * (ss.ATTACHED_CONTACT_WAIT_PC + 8))
+    table_entry = ss.WAIT_TABLE + 4 * ss.WAIT_ATTACHED_CONTACT
+    program[table_entry:table_entry + 4] = ss.WAIT_STEP_PC.to_bytes(4, 'big')
+    occupied = bytearray(program)
+    occupied[ss.ATTACHED_CONTACT_WAIT_PC] = 0
+    with pytest.raises(ValueError, match='occupied'):
+        ss.install_attached_contact_wait(occupied)
+    ss.install_attached_contact_wait(program)
+    assert int.from_bytes(program[table_entry:table_entry + 4], 'big') == ss.ATTACHED_CONTACT_WAIT_PC
+    assert int.from_bytes(program[-4:], 'big') == ss.WAIT_STEP_PC
+    first = bytes(program)
+    ss.install_attached_contact_wait(program)
+    assert bytes(program) == first
+
+
 def test_teleports_have_no_hurtboxes_during_vanish_shift_on_reappear_and_air_enters_fall(dhalsim_compiled):
     import struct
     import dhalsim_round

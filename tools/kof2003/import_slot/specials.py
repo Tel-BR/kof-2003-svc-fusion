@@ -84,6 +84,8 @@ class Projectile(NamedTuple):
     # True for fire: every attack step of the projectile carries KOF 2003's burn class (the stock red fire),
     # so a hit burns the opponent as Kyo's fire does. SVC burns on these hits (VERIFIED RUNTIME).
     burn: bool = False
+    contact_hold_frames: Optional[int] = None       # shorten the owner's hold on hit
+    recover_on_guard: bool = False                  # guard also qualifies as contact
 
 
 class Special(NamedTuple):
@@ -126,6 +128,14 @@ def validate(specials):
                 raise ValueError(f"{special.name}: unknown motion {motion!r}")
         if not special.strengths:
             raise ValueError(f"{special.name}: no strengths")
+        projectile = special.projectile
+        if projectile:
+            hold = projectile.contact_hold_frames
+            if hold is not None and (not 1 <= hold < 0x80 or not projectile.follow_owner
+                                     or projectile.vanish_animation is None):
+                raise ValueError(f"{special.name}: contact hold needs an attached projectile with a vanish action")
+            if projectile.recover_on_guard and hold is None:
+                raise ValueError(f"{special.name}: guard recovery needs a contact hold")
         if special.aerial and not special.air_height:
             raise ValueError(f"{special.name}: an aerial row needs its air_height")
         for strength in special.strengths:

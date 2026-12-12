@@ -23,6 +23,7 @@ which gives the KOF 2003 reference the imported moves follow for latency, projec
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from itertools import groupby
 from pathlib import Path
 from subprocess import CalledProcessError
 import sys
@@ -392,6 +393,81 @@ def cases(fighter, stock, names=None):
             for strength in special.strengths for motion in special.motions() for side in SIDES]
 
 
+def attached_recovery_cases(fighter, names=None):
+    cases = []
+    for special in declarations()[fighter]:
+        if special.name not in ("yoga-flame", "yoga-blast") or (names and special.name not in names):
+            continue
+        outcomes = ("hit", "guard", "whiff") if special.name == "yoga-flame" else ("hit", "whiff")
+        for strength in special.strengths:
+            controls = (*outcomes, "clash") if special.name == "yoga-flame" and strength.button == "a" else outcomes
+            cases.extend((special, strength, side, outcome) for side in SIDES for outcome in controls)
+    return cases
+
+
+def assess_attached_recovery(candidate, out, fighter, special, strength, side, outcome):
+    opponent = "P2" if side == "P1" else "P1"
+    prefix, back = ("p2", "right") if opponent == "P2" else ("", "left")
+    owner = SIDES[side].objects[0]
+    target = SIDES[opponent].objects[0]
+    inputs = []
+    positions = MELEE_X
+    airborne = special.name == "yoga-blast"
+    if outcome == "guard":
+        inputs = [f"{START}-{START + 110} {prefix}down+{prefix}{back}\n"]
+    elif outcome == "hit" and airborne:
+        inputs = [f"{START + 28}-{START + 30} {prefix}up\n"]
+    elif outcome == "whiff" and not airborne:
+        positions = {"P1": 270, "P2": 490}
+    probes = (Probe(owner + 0x150, 1), Probe(target + 0x28, 4))
+    opponent_id = KYO
+    if outcome == "clash":
+        positions = {"P1": 280, "P2": 480}
+        inputs, _ = motion_lines("quarter-circle-forward", "c", opponent, START)
+        opponent_id = fighter
+        probes += (Probe(PROJECTILE_LISTS[opponent], 4), Probe(KO_SIDES[side].member0_addr + 0x1C, 2))
+    rows, extra, press = replay(candidate, out, fighter, side, special, strength, probes,
+                               more=inputs, positions=positions, opponent=opponent_id)
+    drops = hp_drops(rows)
+    if outcome in ("whiff", "clash") and drops:
+        raise ValueError(f"{outcome} lost HP: {drops}")
+    if outcome in ("hit", "guard"):
+        if len(drops) != 1:
+            raise ValueError(f"expected one {outcome} contact, got {drops}")
+        contact, damage = drops[0]
+        defended = rows[contact + 2].opponent_state_action >> 16 in range(0x029, 0x02F)
+        if defended != (outcome == "guard"):
+            raise ValueError(f"expected {outcome}, got {'guard' if defended else 'hit'} ({damage} HP)")
+        if airborne and signed(extra[contact - 1][1]) <= 0:
+            raise ValueError("Yoga Blast did not hit an airborne opponent")
+    in_move = [tick for tick, row in rows.items() if tick >= press and row.state == strength.state]
+    phases = [next(group) for _, group in groupby(in_move, lambda tick: rows[tick].state_action)]
+    if len(phases) != 3:
+        raise ValueError(f"expected startup, hold and recovery, observed {len(phases)} phases")
+    _, hold, recovery = phases
+    hold_ticks = (extra[recovery][0] - extra[hold][0]) & 0xFF
+    if outcome == "clash":
+        attached = projectile_track(rows, press, expected_spawn=special.projectile.spawn_frame + 1)
+        opposing_ticks = [tick for tick in rows if extra[tick][2] < 0x80000000]
+        if (attached is None or not opposing_ticks or not set(attached[1]).intersection(opposing_ticks)
+                or attached[1][-1] >= recovery or opposing_ticks[-1] >= recovery
+                or extra[min(rows)][3] != extra[max(rows)][3]):
+            raise ValueError("the attached flame and the travelling fireball did not clash during the hold")
+    if outcome in ("whiff", "clash"):
+        # Preserve the native no-contact action lengths measured on the approved build.
+        expected = {"a": 21, "b": 18, "c": 40, "d": 34}[strength.button]
+        if hold_ticks != expected or recovery - hold != expected:
+            raise ValueError(f"{outcome} held {hold_ticks} animation ticks / {recovery - hold} frames, expected {expected}")
+    else:
+        if outcome == "guard" and recovery - hold != 4:
+            raise ValueError(f"guard held {recovery - hold} frames, expected 4")
+        if recovery < contact:
+            raise ValueError(f"recovery began before the {outcome}")
+        if hold_ticks != 4:
+            raise ValueError(f"{outcome} held {hold_ticks} animation ticks, expected 4")
+    return f"{outcome}: hold {hold_ticks} animation ticks"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("candidate", type=Path)
@@ -429,8 +505,19 @@ def main(argv=None):
 
     falls = [] if args.stock else [case for case in fall_attack_cases(args.fighter)
                                    if not args.special or case[0].name in args.special]
+    def run_attached(case):
+        special, strength, side, outcome = case
+        name = f"{args.fighter:02x}-{special.name}-{strength.button}-{side.lower()}-{outcome}-recovery"
+        try:
+            detail = assess_attached_recovery(candidate, run_dir / name, args.fighter, *case)
+            return name, "PASS", detail
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    attached = [] if args.stock else attached_recovery_cases(args.fighter, args.special)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls))
+        results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls),
+                   *pool.map(run_attached, attached))
     for name, status, detail in results:
         print(f"{name:32s} {status}  {detail}", flush=True)
     failed = sum(status != "PASS" for _, status, _ in results)

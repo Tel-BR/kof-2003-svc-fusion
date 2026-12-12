@@ -368,6 +368,7 @@ class CompiledSpecials:
     attacks: Dict[int, object] = field(default_factory=dict)  # attack index -> KOF damage or (damage, AttackProps)
     effect_states: Optional[int] = None      # address of the effect state table ($079772)
     run_state: Optional[int] = None          # run-only command state ($023) for RUN_STATES
+    attached_contact_wait: bool = False
 
 
 def _generated_records(stock, rows, donor_keys):
@@ -746,11 +747,20 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     recovery = next(free)
                     actions[recovery] = _step_action(
                         fighter, strength.recovery_animation, stock, action=recovery, stop_motion=True)
+                    spawn_wait = (ss.WAIT_STEP, 0)
+                    if proj.contact_hold_frames is not None:
+                        startup_ticks = sum(step['duration'] for step in _decoded(actions[startup]))
+                        # The wait sees the clock before the interpreter increments it for recovery.
+                        min_tick = startup_ticks + proj.contact_hold_frames
+                        if min_tick >= ss.ATTACHED_CONTACT_GUARD:
+                            raise ValueError(f'{special.name}: contact hold exceeds the script wait parameter')
+                        guard_flag = ss.ATTACHED_CONTACT_GUARD if proj.recover_on_guard else 0
+                        spawn_wait = (ss.WAIT_ATTACHED_CONTACT, min_tick | guard_flag)
                     commands = [
                         ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0)),
                         ss.command(action=hold, wait=stock.event_wait),
                         ss.command(spawn=((stock.spawn_flags << 8) | flying, proj.offset_x, proj.offset_y),
-                                   wait=(ss.WAIT_STEP, 0)),
+                                   wait=spawn_wait),
                         ss.command(action=recovery, wait=(ss.WAIT_STEP, 0)),
                         ss.command(end=0),
                     ]
@@ -969,7 +979,9 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             if len(blob) % 2:
                 blob += b'\xff'
     return CompiledSpecials(move_stubs, actions, command_directory(stock, rows), bytes(blob), root,
-                            projectile_table, attacks, effect_states=effect_table, run_state=run_state)
+                            projectile_table, attacks, effect_states=effect_table, run_state=run_state,
+                            attached_contact_wait=any(s.projectile and s.projectile.contact_hold_frames is not None
+                                                      for s in rows))
 
 
 # --- shared install ---------------------------------------------------------------------------------------

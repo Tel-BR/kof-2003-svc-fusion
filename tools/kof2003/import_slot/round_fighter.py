@@ -352,6 +352,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
             meta['effect_states'] = compiled.effect_states
         if compiled.run_state is not None:
             meta['run_state'] = compiled.run_state
+        if compiled.attached_contact_wait:
+            meta['attached_contact_wait'] = True
         files['specials'] = (compiled.blob, meta)
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / 'fighter'

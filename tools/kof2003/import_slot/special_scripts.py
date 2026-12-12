@@ -50,6 +50,11 @@ CANCEL_INDEX = 0                  # word: cancel-list index written to the comma
 WAIT_STEP = 0                     # parameter 0: the action ended; $FF: never; n: step n reached
 WAIT_EVENT = 1                    # parameter: the action's step-flag event bits (+$52/+$53 high nibbles)
 WAIT_LAND = 2                     # parameter 0: vy < 0 and y <= 0, snap to floor ($02AEB4)
+WAIT_ATTACHED_CONTACT = 31        # unused stock wait alias, opt-in for a spawn + wait command
+ATTACHED_CONTACT_GUARD = 0x80     # parameter bit 7 allows guard; bits 0–6 are earliest move tick
+ATTACHED_CONTACT_WAIT_PC = 0x0BB380
+WAIT_TABLE = 0x02ADE8
+WAIT_STEP_PC = 0x02AE68
 END_CROUCH = 5                    # Crouching Idle state ($005)
 NEUTRAL_JUMP = 0x00B              # Neutral Jump state ($00B -> handler $025E2C, fall loop $025E92)
 JUMP_SETUP = 0x026EDC
@@ -126,6 +131,21 @@ def decode(data: bytes, at: int, limit: int = 64) -> List[Command]:
         commands.append(Command(value, params, wait=(data[at], data[at + 1])))
         at += 2
     return commands
+
+
+def install_attached_contact_wait(data: bytearray) -> None:
+    """Place the native dispatch entry, with a normal step-end wait for the interpreter."""
+    slot = WAIT_TABLE + 4 * WAIT_ATTACHED_CONTACT
+    target = ATTACHED_CONTACT_WAIT_PC.to_bytes(4, 'big')
+    fallback = bytes.fromhex('74004ef9') + WAIT_STEP_PC.to_bytes(4, 'big')  # moveq #0,d2; jmp WAIT_STEP
+    pc = ATTACHED_CONTACT_WAIT_PC
+    current = data[slot:slot + 4]
+    if current == target and data[pc:pc + len(fallback)] == fallback:
+        return
+    if current != WAIT_STEP_PC.to_bytes(4, 'big') or data[pc:pc + len(fallback)] != b'\xff' * len(fallback):
+        raise ValueError('attached projectile wait slot or routine space is occupied')
+    data[pc:pc + len(fallback)] = fallback
+    data[slot:slot + 4] = target
 
 
 def script_address(program: bytes, fighter: int, kind: int, variant: int) -> int:
