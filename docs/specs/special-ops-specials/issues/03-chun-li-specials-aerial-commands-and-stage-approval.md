@@ -2,7 +2,7 @@
 title: "Chun-Li's specials, aerial command attacks and stage approval"
 triage: ready-for-agent
 status: open
-assignee: claude
+assignee:
 touches: [rehearsal, program-rom, graphics-rom, sound-rom, import-tools]
 ---
 
@@ -453,4 +453,16 @@ _PT-BR: Segundo Ensaio do dono e correções (candidato `chunli-v12`): o quique 
 (+1 px/quadro como no SVC, vertical no pulo neutro); o ↘D sai do chão já no primeiro quadro, troca de sprite no
 ápice e só anda na horizontal perto do topo, como no SVC; no Spinning Bird nenhum acerto empurra a mais e o último
 não derruba (dano ainda acima do SVC: 13 contra 10 em 112); →B e ↘B cancelam em Tenshokyaku no SVC e no candidato;
-o empurrão do Youshi Ken depois do acerto é igual ao do SVC (28 contra 30 px). Em aberto: Tenshokyaku D e Hyakuretsu._
+o empurrão do Youshi Ken depois do acerto foi de 28 px no SVC e 30 px no candidato. Em aberto: Tenshokyaku D e Hyakuretsu._
+
+### 2026-12-13 — Owner's SVC recording (codex, high-reasoning phase 3)
+
+`VERIFIED RUNTIME`, MAME 0.289, recorded Chun-Li vs Ryu, `private/work/svc-guile/session-203448/inp/chunli.inp`.
+Frame numbers below use the recording's zero-based labels. The measurement record is
+`private/work/special-ops-specials/measure/chunli/chunli-specials-record.md`, with the frame analysis under `hr3/owner-203448/`.
+
+- **Youshi Ken, C then C:** both attacks connect before Ryu recovers from the first air hit. Damage frames are 3039/3055 and 6179/6195. In the first pair a new C press at 3047 is held through the end of hit freeze and the follow-up starts at 3050. The second press in the other pair starts the follow-up at 6190. First C into down+B also starts after a hit in the recording, with no second contact in those examples.
+- **Yousou Kyaku, down+B twice:** five airborne first hits and one grounded first hit let the second stomp start from the bounce. None of the six follow-ups connects. In the five air cases the box capture marks no vulnerable Ryu box during the second stomp's active frames. The owner raised Counter as a possible condition. Input-only variations with Ryu interrupted in the startup of an aerial attack still yield one contact. Active-attack trades interrupt Chun-Li's follow-up. A clean Counter that allows a second stomp is unverified.
+- **Tenshokyaku D, both corners:** three contacts on the right (3495/3516/3539, first contact on a grounded Ryu) and three on the left in the next round (7040/7061/7107, first contact on a low airborne Ryu). On the left the second contact causes the KO; the third still raises the combo count to three. A high airborne Ryu in the right corner takes two (3678/3701, first contact on the rising kick at height 89). Keep both corner examples and the two-hit control for candidate verification. Count contacts even when HP has stopped changing. The recording supplies no confirmed Tenshokyaku Counter comparison or Hyakuretsu Kyaku execution.
+
+_PT-BR: A gravação do dono no SVC confirma que os dois C do Youshi Ken acertam no mesmo combo aéreo. O primeiro C também permite sair em baixo+B depois de acertar, sem segundo contato nesses exemplos. A segunda pisada saiu do quique em seis tentativas e errou nas seis. Interromper o início de um ataque aéreo do Ryu também deu só um contato. Um Counter limpo que permita acertar a segunda pisada segue em aberto. O Tenshokyaku D deu três acertos nos dois cantos. No direito, o Ryu estava no chão (3495/3516/3539). No esquerdo, no round seguinte, ele estava baixo no ar (7040/7061/7107). O segundo golpe nocauteou e o terceiro ainda contou. No canto direito, quando a primeira batida pegou o Ryu mais alto, saíram dois acertos (3678/3701). Esses são os casos de referência para validar o Ensaio. A gravação também não traz um Counter confirmado de Tenshokyaku nem uma execução de Hyakuretsu Kyaku._
