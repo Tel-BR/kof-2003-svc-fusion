@@ -711,3 +711,85 @@ def test_the_stomp_bounces_only_on_a_hit_through_a_stub_that_borrows_the_forward
 def test_the_neutral_air_fall_stub_keeps_the_neutral_jump_by_default():
     assert bytes.fromhex('397c000b0020') in ss.air_fall_stub(0x123)
     assert bytes.fromhex('397c000c0020') in ss.air_fall_stub(0x123, 0x00C)
+
+
+# --- Rehearsal findings (ticket 03, high-reasoning phase 3) ---------------------------------------------------
+
+def test_the_hit_branch_is_the_reader_that_needs_the_not_guarded_bits():
+    # +$D9 bits 2/3 are set when the defender did not guard ($02364C/$03D096): bit 21's reader ($02AB56) needs
+    # them, so it is the hit branch; bit 20's ($02AB24) is the guard branch.
+    assert (ss.ON_HIT, ss.ON_GUARD) == (21, 20)
+    stomp = ss.command(action=1, on_hit=0x7E, wait=(ss.WAIT_LAND, 0))
+    assert stomp.word >> 21 & 1 and not stomp.word >> 20 & 1
+
+
+def test_the_air_jump_gate_divides_a_clean_long():
+    code = special_moves._cancel_redirect_code(bytes(6))
+    assert len(code) < 256
+    assert bytes.fromhex('48c284fc0003') in code      # ext.l d2 right before divu.w #3,d2
+
+
+def test_normals_chain_only_into_the_command_attacks_a_fighter_marks(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    rows, result = compile_rows({'forward-command', 'down-forward-low-command', 'down-forward-hop-command',
+                                 'kikoken'})
+    word = result.blob[result.root - BASE + special_moves.CHAIN_MASK_WORD:][:2]
+    states = {strength.state for row in rows if row.normal_chain for strength in row.strengths}
+    assert int.from_bytes(word, 'big') == sum(1 << (state - 0x078) for state in states) == 0x0F
+    code = special_moves._cancel_redirect_code(bytes(6))
+    assert bytes.fromhex('0529') + (special_moves.CHAIN_MASK_WORD + 1).to_bytes(2, 'big') in code
+
+
+def test_the_chained_stomp_record_is_not_a_command_attack_class(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    _, result = compile_rows({'youshi-ken', 'youshi-ken-stomp'})
+    directory = result.commands
+    cancel_sub = int.from_bytes(directory[2:4], 'big')
+    at = cancel_sub + int.from_bytes(directory[cancel_sub:cancel_sub + 2], 'big')
+    record = directory[at:at + 12]
+    assert record[3] & 7 == 0 and record[7] == 0x01 and int.from_bytes(record[10:12], 'big') == 0x088
+
+
+def test_the_hazanshu_cannot_be_guarded_crouching(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    rows, result = compile_rows({'hop-kick'})
+    for script in scripts_of(result.blob, result.root, ss.KIND_MOVE, 2):
+        actions = [c.params[ss.ACTION][0] for c in script if ss.ACTION in c.params]
+        rise = special_moves._decoded(result.actions[actions[1]])
+        assert all(step['flags'][1] & 0x20 for step in rise)
+
+
+def test_the_weak_kikoken_hits_once(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    _, result = compile_rows({'kikoken'})
+    weak = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)[0]
+    body = special_moves._decoded(result.actions[weak[0].params[ss.ACTION][0]])
+    sent = [i for i, step in enumerate(body) if any(b[0] == stock.projectile_kind for b in step['boxes'].values())]
+    assert len(sent) == 1
+    assert all(step['mask'] & special_moves.compiler.STEP_SINGLE_HIT for step in body[sent[0]:])
+
+
+def test_the_aerial_rows_hit_like_a_jump_attack_and_tenshokyaku_keeps_its_launch_on_every_hit(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    rows, result = compile_rows({'yousou-kyaku', 'tenshokyaku'})
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 3)
+    kinds = lambda action: [b[0] for step in special_moves._decoded(result.actions[action])
+                            for b in step['boxes'].values() if b[0] & 0x7F >= 0x20]
+    # declaration order: Tenshokyaku B, D, then Yousou Kyaku
+    yousou = moves[2][0].params[ss.ACTION][0]
+    assert stock.air_normal.box_kind in kinds(yousou)
+    assert stock.air_command.box_kind not in kinds(yousou) or stock.air_command.box_kind == stock.air_normal.box_kind
+    tensho_d = moves[1]
+    hits = [k for c in tensho_d if ss.ACTION in c.params for k in kinds(c.params[ss.ACTION][0])
+            if k in (stock.rising.box_kind, stock.multi_hit_kind)]
+    assert hits and set(hits) == {stock.rising.box_kind}
+
+
+def test_only_the_last_spin_turn_ends_the_action(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    rows, result = compile_rows({'spinning-bird-kick'})
+    import svc_solo_slice as S
+    for strength, script in zip(rows[0].strengths, scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)):
+        spin = special_moves._decoded(result.actions[script[1].params[ss.ACTION][0]])
+        ends = [i for i, step in enumerate(spin) if step['control_a'] & (S.END_RESTART | S.END_HOLD)]
+        assert ends == [len(spin) - 1]

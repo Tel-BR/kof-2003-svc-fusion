@@ -25,6 +25,11 @@ MUGEN_REVIEW = prepare_route_f.PRIVATE / 'work/mugen-svc-visual-review/review-da
 # Owner (2026-12-12): Kikoken clashes as mid, 32-96, like the approved Yoga Fire; each projectile brings its own
 # SVC vanish. The Kikoken's vanish is animation $0A2 of SVC table $25, not of her own table (a borrowed animation,
 # built last: plan v2 step 5).
+# Owner's Rehearsal (2026-12-13), settled in SVC (measure/chunli/hr3, VERIFIED RUNTIME both sides): the
+# Hazanshu (hop kick) is an overhead (crouch guard takes the hit); close C chains into f+B, f+D, df+B and df+D
+# on hit (close B into f+B, close D into f+D); a stomp on a jumping opponent is an air hit he lands from.
+# Air heights are in the KOF 2003 reader's units: her jump peaks at 50 there and at 99 px in SVC, so SVC's
+# gates ($20 stomp, $30 Youshi Ken) halve; the chained stomp has no gate in SVC (accepted until landing).
 # The specials sit at $080 and up: KOF 2003 only lets a normal cancel into a special from state $80 (plan v2).
 S = specials.Strength
 ONE = specials.ONE_PIXEL
@@ -53,7 +58,7 @@ SPECIALS = specials.validate((
                      rise_animation=0x098, land_animation=0x09A, arc=HOP_ARC),
                    S('d', 0x083, 0x097, 53, svc_attack_index=0x28, svc_hit_loss=(22, 22),
                      rise_animation=0x099, land_animation=0x09A, arc=HOP_ARC)),
-        status='VERIFIED RUNTIME', start_sound_row=2452, spawn_sound_row=2467),
+        overhead=True, status='VERIFIED RUNTIME', start_sound_row=2452, spawn_sound_row=2467),
     specials.Special(
         'spinning-bird-kick', 'charge-down-up', svc_action=0x04E94E, svc_request=0x04E964,
         strengths=(S('b', 0x084, 0x08E, 58, svc_attack_index=0x23, svc_hit_loss=(10, 10), svc_hits=2,
@@ -72,33 +77,34 @@ SPECIALS = specials.validate((
         'forward-command', 'forward', svc_action=0x04F036, svc_request=0x04F066,
         strengths=(S('b', 0x078, 0x086, 35, svc_attack_index=0x1A, svc_hit_loss=(11, 11)),
                    S('d', 0x079, 0x087, 40, svc_attack_index=0x1E, svc_hit_loss=(11, 11))),
-        status='VERIFIED RUNTIME', command_attack=True, start_sound_row=2416),
+        normal_chain=True, status='VERIFIED RUNTIME', command_attack=True, start_sound_row=2416),
     specials.Special(
         'down-forward-low-command', 'down-forward', svc_action=0x04F0FE, svc_request=0x04F134,
         strengths=(S('b', 0x07A, 0x085, 35, svc_attack_index=0x1B, svc_hit_loss=(12, 12)),),
-        status='VERIFIED RUNTIME', command_attack=True, low=True, start_sound_row=2417),
+        normal_chain=True, status='VERIFIED RUNTIME', command_attack=True, low=True, start_sound_row=2417),
     specials.Special(
         'down-forward-hop-command', 'down-forward', svc_action=0x04F168, svc_request=0x04F1B2,
         strengths=(S('d', 0x07B, 0x083, 47, svc_attack_index=0x1F, svc_hit_loss=(11, 12),
                      rise_animation=0x084, land_animation=0x09B, arc=DF_HOP_ARC),),
-        status='VERIFIED RUNTIME', command_attack=True, knockdown=True, start_sound_row=2417),
+        normal_chain=True, status='VERIFIED RUNTIME', command_attack=True, knockdown=True, start_sound_row=2417),
     specials.Special(
         'yousou-kyaku', 'down', svc_action=0x04F254, svc_request=0x04F27A,
         strengths=(S('b', 0x07C, 0x080, 71, svc_attack_index=0x1C, svc_hit_loss=(11, 12),
                      land_animation=0x006),),
-        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x20, start_sound_row=2417,
+        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x10, air_normal_hit=True, start_sound_row=2417,
         bounce=YOUSOU_BOUNCE),
     specials.Special(
         'youshi-ken', 'button', svc_action=0x04F4AA, svc_request=0x04F51A,
         strengths=(S('c', 0x07D, 0x081, 32, svc_attack_index=0x1D, svc_hit_loss=(8, 8), cancel_from_frame=2),),
-        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x30,
+        status='VERIFIED RUNTIME', command_attack=True, aerial=True, air_height=0x18, air_normal_hit=True,
         aerial_jump='up-forward', start_sound_row=2417),
     # The second C of Youshi Ken: a stomp, accepted from frame 2 until landing; its record lives only in the
     # Youshi Ken's cancel list (it is not on the command directory).
     specials.Special(
         'youshi-ken-stomp', 'button', svc_action=0x04F580, svc_request=0x04F59E,
         strengths=(S('c', 0x088, 0x082, 22, svc_attack_index=0x1D, svc_hit_loss=(8, 8)),),
-        status='HYPOTHESIS', command_attack=True, aerial=True, air_height=0x30, chain_from='youshi-ken'),
+        status='HYPOTHESIS', command_attack=True, aerial=True, air_height=0x01, air_normal_hit=True,
+        chain_from='youshi-ken'),
 ))
 INSTALLED_SPECIALS = tuple(special.name for special in SPECIALS)
 

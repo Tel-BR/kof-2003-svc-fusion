@@ -182,12 +182,19 @@ def run_record(forms: RecordForms, buttons: str, state: int) -> bytes:
     return _finish(forms.command + bytes([0xF0, button_mask(buttons), 0x00, 0x00]), state)
 
 
-def air_button_record(forms: RecordForms, buttons: str, state: int, air_height: int) -> bytes:
+def air_button_record(forms: RecordForms, buttons: str, state: int, air_height: int, *, chained=False) -> bytes:
     """An aerial command attack on a bare button (Youshi Ken's C): the run record's trick on the air form, so
-    +4 = $F0 masks every direction bit and any direction matches; CANCEL_REDIRECT gates which air states enter."""
+    +4 = $F0 masks every direction bit and any direction matches; CANCEL_REDIRECT gates which air states enter.
+
+    A chained record (read from a running move's cancel list) clears the class in +3 bits 0-2: the reader refuses
+    class 2-5 records while the matching +$DC bit is set ($029782), and a special state sets +$DC to $3D, so a
+    command-attack-class record never matches inside a move (Youshi Ken's second C, ticket 03, VERIFIED RUNTIME)."""
     if forms.air_command[0] & 0x30 != 0x10:
         raise ValueError(f'unexpected stock air command form header {forms.air_command.hex()}')
-    return _finish(forms.air_command + bytes([0xF0, button_mask(buttons), 0x00, air_height]), state)
+    head = bytearray(forms.air_command)
+    if chained:
+        head[3] &= 0xF8
+    return _finish(bytes(head) + bytes([0xF0, button_mask(buttons), 0x00, air_height]), state)
 
 
 def _finish(first_eight: bytes, state: int) -> bytes:

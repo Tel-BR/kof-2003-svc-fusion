@@ -53,7 +53,8 @@ CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of bac
 AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
 # Aerial rows whose contact needs a different jump or press height than the entry scenario (VERIFIED RUNTIME,
 # ticket 03 sweeps): Chun-Li's stomp falls on a forward jump, and Youshi Ken is accepted only while the jump
-# rises past the height gate (the press at +16 frames connects, +18 and later is a jump normal).
+# rises past the height gate. Ticket 03 Rehearsal: the gates were in SVC's scale (twice KOF's); halved, Youshi Ken
+# is accepted from +12, and +16 is where it reaches the opponent (VERIFIED RUNTIME, chunli-v7).
 SCENARIO_JUMP = {"yousou-kyaku": "up-forward"}
 SCENARIO_AIR_WAIT = {"yousou-kyaku": 12, "youshi-ken": 16}
 # Rows that only connect close to the opponent (Tenshokyaku whiffs from 60 px).
@@ -415,7 +416,7 @@ def assess_fall_attack(candidate, out, fighter, side, special, strength, attack)
 CLASH_DELAY = {"c": 8}
 
 
-YOUSHI_CHAIN_GAP = 12        # frames between the two C presses of a chained Youshi Ken
+YOUSHI_CHAIN_GAP = 8         # frames between the two C presses of a chained Youshi Ken (SVC chains at +10 and +20)
 CHAIN_SCENARIOS = ("chain", "neutral-jump", "second-jump", "spent-chain")
 
 
@@ -463,8 +464,10 @@ def assess_chain(candidate, out, fighter, side, scenario):
             raise ValueError(f"a neutral jump entered ${sorted(seen)[0]:03X}")
         return "a neutral-jump C stays a normal"
     entered = states(second, second + ENTRY_WINDOW + 2)
-    if strength.state not in entered or stomp.state in states(second, second + 40):
+    if strength.state not in entered:
         raise ValueError(f"the new jump's C entered {[hex(v) for v in dict.fromkeys(entered)]}")
+    if scenario == "second-jump" and stomp.state in states(second, second + 40):
+        raise ValueError("the new jump's C reached the stomp without a second press")
     if scenario == "spent-chain":
         third = second + YOUSHI_CHAIN_GAP
         if stomp.state not in states(third, third + ENTRY_WINDOW + 2):

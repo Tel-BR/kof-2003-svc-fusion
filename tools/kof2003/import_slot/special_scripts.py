@@ -41,8 +41,12 @@ END = 31
 ACTION = 28                       # word: action to play ($0272FC)
 SPAWN_EFFECT = 27                 # three words: variant, x, y offsets ($02A8DA, EFFECT S)
 SPAWN = 25                        # three words: flags | projectile variant, x, y offsets ($02A010)
-ON_HIT = 20                       # word: next state when the attack hits (+$D9 bit 0, not bit 2)
-ON_GUARD = 21                     # word: next state when it is blocked (+$D9 bits 0 and 2)
+# +$D9 after a contact ($02364C): bits 0/1 = contact, bits 2/3 = the defender did NOT guard ($03D096 returns
+# a guard state only for a guarded hit). So the bit-20 reader ($02AB24: bit 0 and not bit 2) is the guard
+# branch and the bit-21 reader ($02AB56: bits 0 and 2) the hit branch (VERIFIED STATIC; VERIFIED RUNTIME,
+# specials ticket 03: a landed stomp leaves +$D9 = $0F).
+ON_HIT = 21                       # word: next state when the attack hits (+$D9 bits 0 and 2)
+ON_GUARD = 20                     # word: next state when it is blocked (+$D9 bit 0, not bit 2)
 ON_STRUCK = 23                    # word: next state when the object is struck or clashes (+$DB bits 0/1)
 FOLLOW_OWNER = 11                 # effect/projectile tracks its owner's position (Ash Nivose, Kyo flame)
 OWNER_HURT = 17                   # word: next projectile state when owner is hurt/interrupted ($02AD52)

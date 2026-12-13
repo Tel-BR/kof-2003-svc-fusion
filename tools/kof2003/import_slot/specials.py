@@ -126,6 +126,9 @@ class Special(NamedTuple):
     command_attack: bool = False                     # direction + button (no chip, normal-class guard/gauge)
     alt_motion: Optional[str] = None                 # second accepted motion for the same state (e.g. Knee Bazooka)
     low: bool = False                                # must be guarded crouching (Slide Kick)
+    overhead: bool = False                           # must be guarded standing (Hazanshu)
+    air_normal_hit: bool = False                     # an airborne opponent it hits recovers, as from a jump attack
+    normal_chain: bool = False                       # command attack a special-cancelable normal may chain into
     crouch_end: bool = False                         # ends in crouching idle ($005) instead of standing ($000)
     knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
     extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)

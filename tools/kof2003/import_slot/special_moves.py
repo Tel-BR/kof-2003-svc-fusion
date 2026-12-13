@@ -43,6 +43,7 @@ COMMAND_DISPATCH = AREA + 0x40       # a registered import's own command lists
 SCRIPT_ROOTS = AREA + 0x100          # 64 longs: special-move root by fighter ID; 0 = the stock table
 CANCEL_REDIRECT = SCRIPT_ROOTS + 4 * 64   # replaces the 37-entry table read of $03C6D6
 AIR_JUMP_WORD = 0x24                 # root word: state of the row that needs a diagonal jump (0 = none)
+CHAIN_MASK_WORD = 0x26               # root word: bit n set = a special-cancelable normal may chain into state $78+n
 RUN_STATES = CANCEL_REDIRECT + 0x100 # 64 words: per-ID run-only command state ($023); 0 = none
 AREA_END = RUN_STATES + 2 * 64
 REDIRECT_SITE = 0x02A5B6             # `lea $07DC28.l,a0` (6 bytes) inside $02A5B2
@@ -157,6 +158,7 @@ class StockSpecials:
     command_low: Optional[AttackProps] = None    # stock low ground command attack (box kind from crouch B)
     command_sweep: Optional[AttackProps] = None  # stock low knockdown sweep command attack (from crouch D)
     air_command: Optional[AttackProps] = None    # stock aerial command attack (Kyo $07B, overhead box kind)
+    air_normal: Optional[AttackProps] = None     # stock forward-jump D (Kyo): an air hit the opponent recovers from
     whiff_sound: Optional[int] = None            # stock heavy swing sound for unvoiced command attacks
     land_flags: Optional[bytes] = None           # stock landing recovery step flags (Ash $0A8)
     program: Optional[bytes] = None              # the supplied program, for records built from a motion name
@@ -375,6 +377,10 @@ def stock_specials(program: bytes) -> StockSpecials:
     ac_body, _ = _first_action(program, 0x1E, ac_kind, ac_var)
     ac_box_kind, ac_index = _attack_boxes(program, 0x1E, ac_body)[0]
     air_command = _attack_props(program, 0x1E, ac_index, ac_box_kind)
+    # A stomp that lands on a jumping opponent does not knock him down in SVC: he recovers in the air and lands
+    # on his feet (ticket 03, `cl-stomphit`). Kyo's forward-jump D is that kind of air hit in KOF 2003.
+    an_box_kind, an_index = _attack_boxes(program, 0x1E, compiler.ACT_JUMP_D_FWD)[0]
+    air_normal = _attack_props(program, 0x1E, an_index, an_box_kind)
     whiff_sound = normal_attacks._stock_profile(program, compiler.ACT_STAND_D_FAR).sound
     multi_hit_kind, fire_class = stock_hit_rules(program)
     # The reference's slot, without its bit 15: that bit keeps the projectile behind the thrower ($02A8B2),
@@ -385,7 +391,7 @@ def stock_specials(program: bytes) -> StockSpecials:
                          _majority(clash, 'stock projectile box kind'), _mode(flags, 'stock projectile flags'),
                          properties, offset, wide,
                          rising=rising, command=command, command_low=command_low,
-                         command_sweep=command_sweep, air_command=air_command,
+                         command_sweep=command_sweep, air_command=air_command, air_normal=air_normal,
                          whiff_sound=whiff_sound, land_flags=land_flags,
                          program=program, forms=records_of.stock_forms(program),
                          multi_hit_kind=multi_hit_kind, fire_class=fire_class,
@@ -495,7 +501,7 @@ def command_directory(stock: StockSpecials, rows) -> bytes:
                         raise ValueError(f'{special.name}: only a bare-button row can be chained')
                     for strength in special.strengths:
                         records += records_of.air_button_record(stock.forms, strength.button, strength.state,
-                                                                special.air_height)
+                                                                special.air_height, chained=True)
             data[cancel_sub + 2 * index:cancel_sub + 2 * index + 2] = (len(data) - cancel_sub).to_bytes(2, 'big')
             data += records + b'\xff' * 4
         data[2:4] = cancel_sub.to_bytes(2, 'big')
@@ -546,12 +552,30 @@ def body_action(fighter, special, strength, stock, *, start_sound, spawn_sound, 
     script = compiler.compile_animation_to_step_script(animation, fighter, action, sound_map={},
                                                        stop_motion=True, box_kinds=kinds)
     steps = _decoded(script)
+    shown: Dict[int, bytes] = {}
+    attacking = False
     for index, step in enumerate(steps):
         step['flags'] = stock.event_flags if event and index == event[0] else stock.body_flags
-        if attack_index is not None:
-            for slot, box in step['boxes'].items():
-                if box[0] == stock.projectile_kind:
-                    step['boxes'][slot] = box[:1] + bytes([attack_index]) + box[2:]
+        # SVC's weak Kikoken hits once; KOF 2003 lets an attack hit again on each new step unless the step
+        # carries the single-hit mark, so every step from the first carried attack has it.
+        attacking |= any(box[0] == stock.projectile_kind for box in step['boxes'].values())
+        if attacking:
+            step['mask'] |= compiler.STEP_SINGLE_HIT
+        for slot in list(step['boxes']):
+            box = step['boxes'][slot]
+            if box[0] == stock.projectile_kind:
+                if attack_index is not None:
+                    box = box[:1] + bytes([attack_index]) + box[2:]
+                # Re-sending an unchanged attack box starts a second hit in KOF 2003 (the weak Kikoken hit twice
+                # up close, ticket 03 Rehearsal); the mask keeps the box active instead.
+                if shown.get(slot) == box:
+                    del step['boxes'][slot]
+                    continue
+                step['boxes'][slot] = box
+            shown[slot] = box
+        for slot in list(shown):
+            if not step['mask'] >> slot & 1:
+                del shown[slot]
     if start_sound is not None:
         steps[0]['sound'] = start_sound
     if spawn_sound is not None and event:
@@ -612,7 +636,7 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
                  stop_motion=True, step_commands=None, sound_0=None, sound_1=None,
                  sound_map=None, mark_event=False, hold_end=False, flags=None, low=False,
                  body_kinds=SPECIAL_BODY_KINDS, preserve_special_cancel=False,
-                 final_hit_extra_half_width=0, cancel_from_frame=None):
+                 final_hit_extra_half_width=0, cancel_from_frame=None, overhead=False, light_multi_hit=True):
     """Compile one SVC animation into a KOF 2003 special/command-attack step script."""
     animation = fighter.animations[anim_id]
     frames = [step for step in animation.steps if step.is_frame]
@@ -655,6 +679,8 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
     raw_flags[2] &= 0xF0   # no special-to-special cancel or Super Cancel (ADR 0003)
     if low:
         raw_flags[1] |= 0x40   # KOF 2003 low-attack guard flag (same bit as Crouch B/D)
+    if overhead:
+        raw_flags[1] |= 0x20   # cannot be guarded crouching ($03D096 tests +$51 bit 5; stock jump attacks, Kyo $0BF)
     base_flags = bytes(raw_flags)
     event_flags = bytearray(stock.event_flags)
     event_flags[2] &= 0xF0
@@ -694,7 +720,8 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
     # light kind pushes 7 px per frame (VERIFIED RUNTIME, specials ticket 02). The last hit keeps the move's own.
     if attack_kind is not None:
         windows = [step for step in steps if any(box[0] == attack_kind for box in step['boxes'].values())]
-        if stock.multi_hit_kind is not None and not any(step['mask'] & compiler.STEP_SINGLE_HIT for step in steps):
+        if (light_multi_hit and stock.multi_hit_kind is not None
+                and not any(step['mask'] & compiler.STEP_SINGLE_HIT for step in steps)):
             for step in windows[:-1]:
                 for slot, box in step['boxes'].items():
                     if box[0] == attack_kind:
@@ -749,6 +776,9 @@ def repeat_turns(script, turns, own_kind, light_kind):
     still lands 4 of 6 hits with it (ticket 03), so the push is not the whole cause."""
     steps = _decoded(script)
     result = [dict(step, boxes=dict(step['boxes'])) for _ in range(turns) for step in steps]
+    # Only the last turn ends the action: an end mark (S.END_RESTART/END_HOLD) inside would stop it after one turn.
+    for step in result[:-1]:
+        step['control_a'] &= ~(S.END_RESTART | S.END_HOLD)
     if light_kind is not None:
         # each emission of an attack box is one hit; all but the last become the light kind
         emissions = [(index, slot) for index, step in enumerate(result)
@@ -968,6 +998,7 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             is_kd = special.knockdown if strength.knockdown is None else strength.knockdown
             props = (stock.command_sweep if (is_kd and special.low and special.command_attack)
                      else stock.rising if is_kd
+                     else stock.air_normal if (special.aerial and special.command_attack and special.air_normal_hit)
                      else stock.air_command if (special.aerial and special.command_attack)
                      else stock.special_hit if not (special.command_attack or special.aerial)
                      else stock.command_low if special.low
@@ -1077,6 +1108,7 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                 actions[startup] = _step_action(
                     fighter, strength.svc_animation, stock, action=startup,
                     stop_motion=True, sound_0=s_start, sound_1=s_extra, body_kinds=body_kinds,
+                    overhead=special.overhead, light_multi_hit=not is_kd,
                     **(dict(attack_kind=props.box_kind, attack_index=atk_index) if apex else {}))
                 rise = next(free)
                 arc = strength.arc
@@ -1088,7 +1120,11 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     attack_kind=props.box_kind, attack_index=atk_index,
                     stop_motion=False, step_commands={0: _arc_cmd(arc.vx, arc.vy, arc.gravity)},
                     sound_0=rise_snd, mark_event=has_effect,
-                    hold_end=(strength.fall_animation is None), body_kinds=body_kinds)
+                    hold_end=(strength.fall_animation is None), body_kinds=body_kinds,
+                    overhead=special.overhead,
+                    # A launching move keeps its own kind on every hit, as stock multi-hit risers do (07/$0AB):
+                    # the light kind cannot reach the launched opponent (Tenshokyaku D, ticket 03).
+                    light_multi_hit=not is_kd)
                 if apex:
                     actions[rise] = trim_ticks(actions[rise], arc.vy // arc.gravity)
                 commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
@@ -1149,13 +1185,21 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
         for address in effect_stubs:
             blob += address.to_bytes(4, 'big')
     root = base + len(blob)
-    kinds = 10                   # nine script kinds, then the word at AIR_JUMP_WORD (the 10th long)
+    kinds = 10                   # nine script kinds, then the words at AIR_JUMP_WORD and CHAIN_MASK_WORD
     blob += bytes(4 * kinds)
     jumpers = [special for special in rows if special.aerial_jump]
     if len(jumpers) > 1:
         raise ValueError('only one row per fighter can need a diagonal jump')
     if jumpers:
         blob[root - base + AIR_JUMP_WORD:root - base + AIR_JUMP_WORD + 2] = jumpers[0].strengths[0].state.to_bytes(2, 'big')
+    chain_mask = 0
+    for special in rows:
+        if special.normal_chain:
+            for strength in special.strengths:
+                if not 0x078 <= strength.state <= 0x07F:
+                    raise ValueError(f'{special.name}: a normal chains only into command attack states $078-$07F')
+                chain_mask |= 1 << (strength.state - 0x078)
+    blob[root - base + CHAIN_MASK_WORD:root - base + CHAIN_MASK_WORD + 2] = chain_mask.to_bytes(2, 'big')
     encoded_moves = [b''.join(c.encode() for c in script) for script in move_scripts]
     encoded_projectiles = [b''.join(c.encode() for c in script) for script in projectile_scripts]
     encoded_effects = [b''.join(c.encode() for c in script) for script in effect_scripts]
@@ -1220,6 +1264,8 @@ def _cancel_redirect_code(stock_insn: bytes) -> bytes:
       * any other command from states < $40 (idle, walk, crouch, jumps, run);
       * normal-to-special ($40-$4B) and command-attack-to-special ($78-$7F) cancels (target >= $80)
         where step flag +$52 & 7 permits (SVC flags[1] & 0x04);
+      * normal-to-command-attack chains (target $78+n with bit n of the root's CHAIN_MASK_WORD) under the
+        same step flag (SVC close C into forward + B, ticket 03);
       * light-punch rapid/chain cancels ($40-$42 -> $40-$45) where step flag +$52 & 8 permits."""
     allow = b'\x4e\xf9' + CANCEL_ALLOW.to_bytes(4, 'big')
     refuse = b'\x4e\xf9' + CANCEL_REFUSE.to_bytes(4, 'big')
@@ -1238,13 +1284,22 @@ def _cancel_redirect_code(stock_insn: bytes) -> bytes:
         + bytes([0x66, 2 + len(check_chain) + len(refuse)])  # bne.s allow
         + bytes([0x60, len(check_chain)])                  # bra.s refuse
     )
-    target_branch = bytes.fromhex('0c400080') + bytes([0x65, len(special_check)])  # cmpi.w #$80,d0; bcs.s check_chain
-    body_after_d3 = target_branch + special_check + check_chain
+    # A normal may chain into a command attack its fighter marks (a1 = the fighter's root, set by the gate).
+    chain_target = (
+        bytes.fromhex('3400')                              # move.w d0,d2
+        + bytes.fromhex('04420078')                        # subi.w #$78,d2
+        + bytes.fromhex('0c420007')                        # cmpi.w #7,d2
+        + bytes([0x62, 4 + 2 + len(special_check)])        # bhi.s check_chain
+        + bytes.fromhex('0529') + (CHAIN_MASK_WORD + 1).to_bytes(2, 'big')  # btst d2,mask low byte(a1) (d3 kept)
+        + bytes([0x67, len(special_check)])                # beq.s check_chain
+    )
+    target_branch = bytes.fromhex('0c400080') + bytes([0x64, len(chain_target)])  # cmpi.w #$80,d0; bcc.s special_check
+    body_after_d3 = target_branch + chain_target + special_check + check_chain
     # Command-attack special cancel ($78-$7F -> >= $80 only, no chain).
     cmd_tail = (
         bytes.fromhex('0c400080')                          # cmpi.w #$80,d0
         + bytes([0x65, 2 + len(body_after_d3)])            # bcs.s refuse
-        + bytes([0x60, len(target_branch)])                # bra.s special_check
+        + bytes([0x60, len(target_branch) + len(chain_target)])   # bra.s special_check
     )
     cmd_hi = bytes.fromhex('0c43007f') + bytes([0x62, len(cmd_tail) + len(body_after_d3)])  # bhi.s refuse
     cmd_lo = bytes.fromhex('0c430078') + bytes([0x65, len(cmd_hi) + len(cmd_tail) + len(body_after_d3)])  # bcs.s refuse
@@ -1279,7 +1334,9 @@ def _cancel_redirect_code(stock_insn: bytes) -> bytes:
         bytes.fromhex('342c0020')                          # move.w $20(a4),d2 (current state)
         + bytes.fromhex('0442000c')                        # subi.w #$0C,d2
         + bytes.fromhex('0c42000a')                        # cmpi.w #$0A,d2
-        + bytes([0x62, 4 + 2 + 4 + 2 + 2])                 # bhi.s gate_refuse (past divu/swap/cmpi/beq/bra)
+        + bytes([0x62, 2 + 4 + 2 + 4 + 2 + 2])             # bhi.s gate_refuse (past ext/divu/swap/cmpi/beq/bra)
+        + bytes.fromhex('48c2')                            # ext.l d2: divu divides all 32 bits; the high word held
+                                                           # whatever was there (neutral-jump C took Youshi Ken)
         + bytes.fromhex('84fc0003')                        # divu.w #3,d2
         + bytes.fromhex('4842')                            # swap d2 (remainder)
         + bytes.fromhex('0c420002')                        # cmpi.w #2,d2
