@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from prepare_route_f import (trio_attack_voices, trio_hit_voices, trio_intro_word,
+from prepare_route_f import (trio_attack_voices, trio_hit_voices, trio_intro_word, trio_special_sounds,
                              trio_ko_word, trio_safe_fall_voice, trio_win_sounds)
 import kof_compiler
 import mugen_run
@@ -100,16 +100,29 @@ SPECIALS = specials.validate((
         strengths=(S('c', 0x088, 0x082, 22, svc_attack_index=0x1D, svc_hit_loss=(8, 8)),),
         status='HYPOTHESIS', command_attack=True, aerial=True, air_height=0x30, chain_from='youshi-ken'),
 ))
-# Nothing is installed yet: the red scenarios run on ticket 02's candidate (ticket 03, red first).
-INSTALLED_SPECIALS = ()
+INSTALLED_SPECIALS = tuple(special.name for special in SPECIALS)
+
+
+def special_sounds():
+    """Route F word per SVC sound row of Chun-Li's specials, from the manifest (svc_sound_rows.py wrote it)."""
+    words = dict(trio_special_sounds(SLOT))
+    rows = {special.start_sound_row for special in installed_specials()}
+    rows |= {special.spawn_sound_row for special in installed_specials()}
+    rows.discard(None)
+    missing = rows - words.keys()
+    if missing:
+        raise ValueError(f'Chun-Li sound rows without a Route F sample: {sorted(missing)}')
+    return words
 
 
 def installed_specials():
     return tuple(special for special in SPECIALS if special.name in INSTALLED_SPECIALS)
 
 
-def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, palettes=None, include_mugen_run=True):
+def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, palettes=None, include_mugen_run=True,
+            stock_specials=None):
     """palettes is the saved Color Edit store snapshot; this fighter reads its own entry."""
+    moves = installed_specials() if stock_specials is not None else ()
     pairs = {index: tuple(svc_dir / f'269-c{number}r.c{number}' for number in numbers)
              for index, numbers in ((1, (3, 4)), (2, (5, 6)))}
     run = mugen_run.load_run(MUGEN_REVIEW, mugen_run.CHUNLI) if include_mugen_run else None
@@ -120,7 +133,9 @@ def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, pale
         ko_sound_word=trio_ko_word(SLOT), attack_voices=trio_attack_voices(SLOT),
         hit_voices=trio_hit_voices(SLOT), safe_fall_voice=trio_safe_fall_voice(SLOT),
         win_sounds=trio_win_sounds(SLOT),
-        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run)
+        ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run,
+        specials=moves, stock_specials=stock_specials,
+        special_sounds=special_sounds() if moves else None, specials_at=None)
 
 
 if __name__ == '__main__':

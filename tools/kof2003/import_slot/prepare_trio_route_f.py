@@ -98,7 +98,7 @@ def prepare(args):
         dhalsim_round.prepare(svc_program, c5, c6, guile, dhalsim, voice=voiced, ground=ground,
                               palettes=palettes, extra_tiles=guile_tiles, stock_specials=stock_specials)
         chunli_round.prepare(svc_program, svc_dir, dhalsim, chunli, voice=voiced, ground=ground,
-                             palettes=palettes)
+                             palettes=palettes, stock_specials=stock_specials)
         program, s1 = match_hud.install_hud(base_program, selection_files[FIX].read_bytes())
         program, _ = match_install.prepare_trio(program, [
             folder / 'declaration.json' for folder in (guile, dhalsim, chunli)

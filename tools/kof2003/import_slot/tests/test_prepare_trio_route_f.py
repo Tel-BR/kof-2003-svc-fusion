@@ -53,7 +53,7 @@ def test_trio_preparation_preserves_stock_audio_and_builds_the_same_pack_twice()
         assert (outputs[2] / '271-pd.bin').read_bytes()[table] == (STOCK / '271-pd.bin').read_bytes()[table]
         pack = (outputs[0] / 'route-f.bin').read_bytes()
         assert pack == (outputs[1] / 'route-f.bin').read_bytes()
-        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 35, 712)
+        assert struct.unpack_from('<4sHHI', pack) == (b'RTF\x00', 1, 54, 1092)
         descriptor = struct.Struct('<HBBB3xIII')
         assert [descriptor.unpack_from(pack, 12 + 20 * index)[:3] for index in range(35)] == [
             (1, 0x30, 0), (2, 0x31, 0), (3, 0x32, 0),

@@ -212,7 +212,7 @@ def prepare(svc_program, odd, even, existing_roms, output, voice=False, *, groun
         move_sounds=move_sounds(), ground=ground, saved_palettes=(palettes or {}).get(FIGHTER),
         specials=moves, stock_specials=stock_specials,
         special_sounds=special_sounds() if moves else None,
-        specials_at=0x5F400)
+        specials_at=0x5F600)
 
 
 if __name__ == '__main__':

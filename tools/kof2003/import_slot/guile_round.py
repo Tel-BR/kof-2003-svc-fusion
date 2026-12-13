@@ -131,7 +131,7 @@ def prepare(svc_program, odd, even, selection_roms, output, voice=False, *, grou
         ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run,
         specials=moves, stock_specials=stock_specials,
         special_sounds=trio_special_sounds(SLOT) if moves else None,
-        specials_at=0x5F000)
+        specials_at=0x5F200)
     return run.tile_count if run is not None else 0
 
 

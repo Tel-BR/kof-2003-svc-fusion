@@ -508,7 +508,7 @@ def _route(words, row, what):
         return None
     if row not in words:
         raise ValueError(f'SVC sound row {row} ({what}) has no Route F word')
-    return words[row]
+    return words[row]      # None: the row is declared silent until its sample is routed
 
 
 def _decoded(script):
