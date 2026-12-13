@@ -608,7 +608,7 @@ def test_the_stock_program_yields_the_ordinary_special_hit_kind(chunli_compiled)
     assert stock.special_hit.box_kind not in (stock.rising.box_kind, stock.projectile_kind)
 
 
-def test_the_spinning_bird_plays_its_spin_action_once_with_every_turn_voiced_and_only_the_last_hit_heavy(chunli_compiled):
+def test_the_spinning_bird_plays_its_spin_action_once_with_every_turn_voiced_and_every_hit_light(chunli_compiled):
     stock, compile_rows = chunli_compiled
     rows, result = compile_rows({'spinning-bird-kick'})
     bird = rows[0]
@@ -626,8 +626,8 @@ def test_the_spinning_bird_plays_its_spin_action_once_with_every_turn_voiced_and
         # a window is a run of steps that emit an attack box; every hit but the last is the light kind
         kinds = [box[0] for step in spin for box in step['boxes'].values()
                  if box[0] in (stock.special_hit.box_kind, stock.multi_hit_kind)]
-        assert kinds and kinds[-1] == stock.special_hit.box_kind
-        assert set(kinds[:-1]) == {stock.multi_hit_kind}
+        # SVC's last spin hit neither knocks down nor pushes more: every hit is the light kind
+        assert kinds and set(kinds) == {stock.multi_hit_kind}
         assert end.end_state == 0
 
 
@@ -703,7 +703,9 @@ def test_the_stomp_bounces_only_on_a_hit_through_a_stub_that_borrows_the_forward
     assert stomp.params[ss.ON_HIT] == (bounce.state,)
     assert ss.ON_GUARD not in stomp.params and stomp.wait == (ss.WAIT_LAND, 0)
     at = result.handlers[bounce.state] - BASE
-    stub = result.blob[at:at + len(ss.air_fall_stub(0))]
+    stub = result.blob[at:at + len(ss.air_fall_stub(0, carry_vx=bounce.carry_vx))]
+    # a moving jump keeps its vx and gains one pixel forward; a neutral one stays vertical
+    assert stub.startswith(bytes.fromhex('4aac00346708'))
     assert bytes.fromhex('397c') + bounce.jump_state.to_bytes(2, 'big') + bytes.fromhex('0020') in stub
     assert bounce.state in result.handlers
 

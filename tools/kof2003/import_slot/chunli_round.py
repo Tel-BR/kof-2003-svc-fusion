@@ -38,10 +38,13 @@ KIKOKEN = specials.Projectile(spawn_frame=19, offset_x=40, offset_y=68, svc_obje
 HOP_ARC = specials.Arc(0xA0000, 0x18000, 0x8000)
 TENSHO_B_ARC = specials.Arc(0x18000, 0x60000, 0x5000, True)
 TENSHO_D_ARC = specials.Arc(0x28000, 0x88000, 0x6000, True)
-DF_HOP_ARC = specials.Arc(0x30000, 0x78000, 0x8000)
+# df+D: SVC moves x only while |vy| <= 4.5 (`$04F228`), so she rises straight, drifts over the top and drops straight.
+DF_HOP_ARC = specials.Arc(0x30000, 0x78000, 0x8000, vx_window=0x48000)
 # The stomp bounces off the opponent's head and falls like the forward jump (state $00C: landing $018).
+# Owner (2026-12-13): a forward jump's bounce keeps going forward. SVC `$04F2C2` keeps the jump's vx and adds one
+# pixel forward (VERIFIED RUNTIME `cl-hr3-fjstomp`: 3.3 -> 4.3 px/f); a neutral jump's bounce stays vertical.
 YOUSOU_BOUNCE = specials.Bounce(state=0x07E, animation=0x09D, arc=specials.Arc(0, 0xA0000, 0x9000),
-                                jump_state=0x00C)
+                                jump_state=0x00C, carry_vx=0x10000)
 
 SPECIALS = specials.validate((
     specials.Special(
@@ -64,7 +67,8 @@ SPECIALS = specials.validate((
         strengths=(S('b', 0x084, 0x08E, 58, svc_attack_index=0x23, svc_hit_loss=(10, 10), svc_hits=2,
                      hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 1)),
                    S('d', 0x085, 0x08E, 118, svc_attack_index=0x24, svc_hit_loss=(10, 10), svc_hits=6,
-                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 3))),
+                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 3),
+                     svc_hit_series=(10, 5, 2, 1, 1, 1))),
         status='VERIFIED RUNTIME', start_sound_row=2437, spawn_sound_row=2465),
     specials.Special(
         'tenshokyaku', 'forward-down-down-forward', svc_action=0x04E806, svc_request=0x04E81C,
@@ -85,7 +89,7 @@ SPECIALS = specials.validate((
     specials.Special(
         'down-forward-hop-command', 'down-forward', svc_action=0x04F168, svc_request=0x04F1B2,
         strengths=(S('d', 0x07B, 0x083, 47, svc_attack_index=0x1F, svc_hit_loss=(11, 12),
-                     rise_animation=0x084, land_animation=0x09B, arc=DF_HOP_ARC),),
+                     rise_animation=0x083, fall_animation=0x084, land_animation=0x09B, arc=DF_HOP_ARC),),
         normal_chain=True, status='VERIFIED RUNTIME', command_attack=True, knockdown=True, start_sound_row=2417),
     specials.Special(
         'yousou-kyaku', 'down', svc_action=0x04F254, svc_request=0x04F27A,

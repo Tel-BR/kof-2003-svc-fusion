@@ -25,6 +25,7 @@ class Arc(NamedTuple):
     vy: int                     # vertical launch speed, 16.16 px/frame
     gravity: int                # gravity subtracted each frame, 16.16 px/frame^2
     stop_vx_at_apex: bool = False  # True when SVC drops vx on the fall phase (Somersault Kick)
+    vx_window: Optional[int] = None  # SVC moves x only while |vy| <= this (df+D `$04F228`), 16.16
 
 
 class Teleport(NamedTuple):
@@ -44,6 +45,7 @@ class Bounce(NamedTuple):
     animation: int              # SVC animation played while bouncing
     arc: Arc                    # bounce launch kinematics, 16.16 px/frame
     jump_state: int             # forward/back air state whose landing and cancel rules the bounce borrows
+    carry_vx: int = 0           # 16.16 px/frame added to the jump's own horizontal speed (0 = vertical bounce)
 
 
 class Strength(NamedTuple):
@@ -70,6 +72,7 @@ class Strength(NamedTuple):
     slide: Optional[Tuple[int, int]] = None          # (vx 16.16 px/frame, SVC 0.16 x_scale decel)
     teleport: Optional[Teleport] = None
     knockdown: Optional[bool] = None                 # per-strength knockdown override (e.g. df+D sweep)
+    svc_hit_series: Optional[Tuple[int, ...]] = None  # measured SVC life lost per hit, of 224 (multi-hit moves)
     start_sound_row: Optional[int] = None            # per-strength start voice override (e.g. air dive C vs D)
     extra_start_sound_row: Optional[int] = None      # per-strength second start sound override
     # How many separate times the move hits a standing opponent in SVC (VERIFIED RUNTIME); the native scenarios

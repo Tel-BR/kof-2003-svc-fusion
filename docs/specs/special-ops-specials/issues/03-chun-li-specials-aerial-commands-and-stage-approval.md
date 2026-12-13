@@ -424,3 +424,33 @@ comando; a trava do Youshi Ken dividia um registrador sujo; Hazanshu é overhead
 derrubam, e a pisada que acerta dá um novo pulo. Tenshin Enbu fica para a etapa de arremessos. Em aberto:
 Tenshokyaku D (só 1 de 3 acertos, o lançamento do KOF é baixo demais), Hyakuretsu Kyaku (mecanismo novo),
 ↘D (remedir) e o choque de magias no Ensaio._
+
+### 2026-12-13 — Owner's second Rehearsal (`chunli-v7`) and fixes (claude)
+
+Owner: Youshi Ken chain, Hazanshu, close-C chains, weak Kikoken and Spinning Bird D count are good. Settled and fixed
+(candidate `chunli-v12`: Chun-Li 38/40, Guile 20/20, Dhalsim 104/104; `Jogar-Ensaio.cmd` opens it):
+
+- **Stomp bounce direction (VERIFIED STATIC `$04F2C2` + RUNTIME `cl-hr3-fjstomp`):** SVC keeps the jump's vx and adds
+  one pixel forward (3.3 -> 4.3 px/f); a neutral jump's bounce is vertical. The bounce now uses CMD_JUMP_ARC (`$16`,
+  vy and gravity only, `$01135A`) and its stub adds 1.0 to a nonzero vx (`Bounce.carry_vx`).
+- **df+D (VERIFIED STATIC `$04F168`-`$04F244`):** airborne from the first frame; `$083` while rising, `$084` from the
+  apex, `$09B` on landing; x moves only while |vy| <= 4.5. It was compiled as a grounded `$083` startup followed by a
+  full `$084` jump. Now `rise_animation == svc_animation` (no startup), `Arc.vx_window`, the rise held to the apex,
+  the hit in the fall. CMD `$14` sets vx and ax only (VERIFIED RUNTIME). Known difference: after a hit she keeps
+  drifting ~20 px forward until landing (SVC ~6): the closing command is lost in the hit freeze (HYPOTHESIS).
+- **Spinning Bird (VERIFIED RUNTIME `cl-hr3-cbird-d`):** the opponent is never pushed and the last hit neither knocks
+  down nor pushes more; he recovers 2 frames after her. Every turn's hits are now the light kind. Damage: SVC 10, 5,
+  2, 1, 1, 1 of 224; per-hit indices were tried, but KOF's own multi-hit scaling dominates: now 5, 1, 1, 2, 2, 2 of
+  112 (13; SVC 10). Open.
+- **Command attacks into specials:** f+B and df+B cancel into Tenshokyaku in SVC and in the candidate (VERIFIED
+  RUNTIME); the cancel comes out after the hit freeze in both. From a distance the opponent is already pushed out of
+  the Tenshokyaku startup in KOF. Kikoken could not be chained from df+B in SVC at +24.
+- **Youshi Ken push (VERIFIED RUNTIME):** after the hit SVC pushes 28 px, the candidate 30 px; the extra push the owner
+  saw is her body landing on the opponent before the hit (pushbox), spacing-dependent.
+- Still open: Tenshokyaku D juggle (1 of 3 hits; the knockdown reaction is not chosen by `$73E22`), Hyakuretsu Kyaku.
+
+_PT-BR: Segundo Ensaio do dono e correções (candidato `chunli-v12`): o quique da pisada mantém a direção do pulo
+(+1 px/quadro como no SVC, vertical no pulo neutro); o ↘D sai do chão já no primeiro quadro, troca de sprite no
+ápice e só anda na horizontal perto do topo, como no SVC; no Spinning Bird nenhum acerto empurra a mais e o último
+não derruba (dano ainda acima do SVC: 13 contra 10 em 112); →B e ↘B cancelam em Tenshokyaku no SVC e no candidato;
+o empurrão do Youshi Ken depois do acerto é igual ao do SVC (28 contra 30 px). Em aberto: Tenshokyaku D e Hyakuretsu._

@@ -175,7 +175,7 @@ def stub(variant: int, kind: int, interpreter: int) -> bytes:
             + b'\x28\xbc' + interpreter.to_bytes(4, 'big') + b'\x4e\xf9' + interpreter.to_bytes(4, 'big'))
 
 
-def air_fall_stub(fall_action: int, jump_state: int = NEUTRAL_JUMP) -> bytes:
+def air_fall_stub(fall_action: int, jump_state: int = NEUTRAL_JUMP, *, carry_vx: int = 0) -> bytes:
     """State stub (52 bytes) that enters KOF 2003's Neutral Jump fall loop ($025E92) with `fall_action`.
 
     Used by Air Yoga Teleport (specials ticket 02, owner decision 3): mirrors $025E2C's flag setup, sets
@@ -185,8 +185,14 @@ def air_fall_stub(fall_action: int, jump_state: int = NEUTRAL_JUMP) -> bytes:
     accepted commands from ($00B neutral; a stomp's bounce uses the forward jump $00C). The teleport leaves `+$D6` set, whose bit 2 the input scan
     ($024B40) reads as "an attack already started", so the stub clears it as a fresh jump's fall has it.
     """
+    # carry_vx (16.16): a fighter still moving sideways gains this much forward speed (SVC's stomp bounce
+    # `$04F2C2`: the jump's own vx plus one pixel forward; a neutral jump stays vertical). +$34 is vx, forward-positive.
+    carry = (bytes.fromhex('4aac0034') + bytes([0x67, 8])                       # tst.l $34(a4); beq.s +8
+             + bytes.fromhex('06ac') + carry_vx.to_bytes(4, 'big') + bytes.fromhex('0034')  # addi.l #v,$34(a4)
+             ) if carry_vx else b''
     return (
-        b'\x4e\xb9' + JUMP_SETUP.to_bytes(4, 'big')               # jsr $026edc.l
+        carry
+        + b'\x4e\xb9' + JUMP_SETUP.to_bytes(4, 'big')             # jsr $026edc.l
         + bytes.fromhex('02acffbffeff00d4')                       # andi.l #$ffbffeff,$d4(a4)
         + bytes.fromhex('422c00d6')                               # clr.b $d6(a4)
         + bytes.fromhex('08ec000300d7')                           # bset.b #3,$d7(a4)

@@ -768,7 +768,7 @@ def _vanish_action(fighter, anim_id, stock, *, action):
     return _encoded(steps)
 
 
-def repeat_turns(script, turns, own_kind, light_kind):
+def repeat_turns(script, turns, own_kind, light_kind, *, indices=None, light_last=False):
     """One action that plays `script` `turns` times; every hit but the last uses the stock light-hit kind.
 
     Intent: the knockback of the move's own kind (13.5 px per frame for a command attack) should not carry the
@@ -783,13 +783,21 @@ def repeat_turns(script, turns, own_kind, light_kind):
         # each emission of an attack box is one hit; all but the last become the light kind
         emissions = [(index, slot) for index, step in enumerate(result)
                      for slot, box in step['boxes'].items() if box[0] == own_kind]
-        for index, slot in emissions[:-1]:
+        for index, slot in (emissions if light_last else emissions[:-1]):
             result[index]['boxes'][slot] = bytes([light_kind]) + result[index]['boxes'][slot][1:]
+    if indices is not None:
+        # one attack index per hit: SVC scales each later hit of a combo down (Spinning Bird D 10, 5, 2, 1, 1, 1)
+        emissions = [(index, slot) for index, step in enumerate(result)
+                     for slot, box in step['boxes'].items() if box[0] in (own_kind, light_kind)]
+        for (index, slot), attack in zip(emissions, indices):
+            box = result[index]['boxes'][slot]
+            result[index]['boxes'][slot] = box[:1] + bytes([attack]) + box[2:]
     return _encoded(result)
 
 
 def trim_ticks(script, ticks):
-    """The same step script cut to its first `ticks` ticks (the last step shortened to fit)."""
+    """The same step script fitted to `ticks` ticks: cut (the last step shortened) or, when the animation is shorter,
+    its last step held until then (df+D: SVC holds $083 until the apex, `$04F1D4`)."""
     steps, used = [], 0
     for step in _decoded(script):
         if used >= ticks:
@@ -797,6 +805,14 @@ def trim_ticks(script, ticks):
         step['duration'] = min(step['duration'], ticks - used)
         used += step['duration']
         steps.append(step)
+    while used < ticks:
+        extra = min(255 - steps[-1]['duration'], ticks - used)
+        if extra <= 0:
+            raise ValueError(f'cannot hold the last step for {ticks - used} more ticks')
+        steps[-1]['duration'] += extra
+        used += extra
+    if not steps[-1]['control_a'] & (S.END_RESTART | S.END_HOLD):
+        steps[-1]['control_a'] |= S.END_HOLD     # the action must end there for a WAIT_STEP 0 to move on
     return _encoded(steps)
 
 
@@ -806,6 +822,41 @@ def _arc_cmd(vx_16_16: int, vy_16_16: int, gravity_16_16: int) -> Tuple[int, byt
     vy = round(vy_16_16 / 256)
     ay = jump_motion.gravity_operand(gravity_16_16) if gravity_16_16 else 0
     return compiler.CMD_JUMP_ARC_X, struct.pack('>hhh', vx, vy, ay)
+
+
+CMD_HORIZONTAL = 0x14    # vx, ax only ($011320); KOF's vertical twin is CMD_JUMP_ARC $16 ($01135A) (HYPOTHESIS: id)
+HIT_FREEZE_COVER = 14    # ticks a hit's freeze can last (stock hitstop is 10-12 frames)
+
+
+def command_at_tick(script, tick, command):
+    """The same step script with `command` (id, operands) run on animation tick `tick`; a step that spans the tick
+    is split there (the second part re-sends no box: the mask keeps the box active)."""
+    steps, used = [], 0
+    for step in _decoded(script):
+        start, end = used, used + step['duration']
+        used = end
+        if start < tick < end:
+            first = dict(step, duration=tick - start)
+            second = dict(step, duration=end - tick, boxes={}, sound=None)
+            first['control_a'] &= 0x0F
+            if step['command']:
+                raise ValueError(f'tick {tick} splits a step that already runs a command')
+            second['command'], second['operands'] = command
+            steps += [first, second]
+            continue
+        if start == tick:
+            if step['command']:
+                raise ValueError(f'tick {tick} lands on a step that already runs a command')
+            step['command'], step['operands'] = command
+        steps.append(step)
+    if tick >= used:
+        raise ValueError(f'tick {tick} is past the action ({used} ticks)')
+    return _encoded(steps)
+
+
+def _vertical_arc_cmd(vy_16_16: int, gravity_16_16: int) -> Tuple[int, bytes]:
+    """CMD_JUMP_ARC: vertical speed and gravity only, the horizontal speed kept ($01135A)."""
+    return compiler.CMD_JUMP_ARC, struct.pack('>hh', round(vy_16_16 / 256), jump_motion.gravity_operand(gravity_16_16))
 
 
 def _slide_cmd(vx_16_16: int, x_scale_16: int) -> Tuple[int, bytes]:
@@ -846,6 +897,14 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                 return existing
         idx = stock.projectile_index + len(attacks)
         attacks[idx] = val
+        return idx
+
+    def alloc_damage(dmg: int, props: AttackProps) -> int:
+        for existing, existing_val in attacks.items():
+            if existing_val == (dmg, props):
+                return existing
+        idx = stock.projectile_index + len(attacks)
+        attacks[idx] = (dmg, props)
         return idx
 
     def route_opt(row, label):
@@ -1019,7 +1078,11 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     attack_kind=props.box_kind, attack_index=atk_index, stop_motion=False, sound_0=spin_sound,
                     step_commands={0: (compiler.CMD_VELOCITY_SET,
                                        compiler.struct_pack_velocity(round(vx / 256), 0))}),
-                    cycles, props.box_kind, stock.multi_hit_kind)
+                    cycles, props.box_kind, stock.multi_hit_kind, light_last=True,
+                    # SVC's later hits lose damage (combo scaling): each hit gets its own index with SVC's loss
+                    # (in 224ths) halved to KOF's 112, at least 1 (HYPOTHESIS: KOF's own scaling on top, ticket 03).
+                    indices=None if strength.svc_hit_series is None else
+                    [atk_index] + [alloc_damage(max(1, -(-loss // 2)), props) for loss in strength.svc_hit_series[1:]])
                 recovery = next(free)
                 actions[recovery] = _step_action(
                     fighter, strength.recovery_animation, stock, action=recovery, stop_motion=True)
@@ -1069,9 +1132,11 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     bounce_action = next(free)
                     actions[bounce_action] = _step_action(
                         fighter, bounce.animation, stock, action=bounce_action, stop_motion=False,
-                        step_commands={0: _arc_cmd(bounce.arc.vx, bounce.arc.vy, bounce.arc.gravity)},
+                        # The jump's horizontal speed carries on (CMD_JUMP_ARC sets only vy and gravity).
+                        step_commands={0: _arc_cmd(bounce.arc.vx, bounce.arc.vy, bounce.arc.gravity)}
+                        if not bounce.carry_vx else {0: _vertical_arc_cmd(bounce.arc.vy, bounce.arc.gravity)},
                         hold_end=True, body_kinds=AIR_BODY_KINDS)
-                    bounce_stubs.append((bounce.state, bounce_action, bounce.jump_state))
+                    bounce_stubs.append((bounce.state, bounce_action, bounce.jump_state, bounce.carry_vx))
                     on_hit = bounce.state
                 commands = [ss.command(action=body, extra_bits=first_bits, extra_params=first_params,
                                        on_hit=on_hit, wait=(ss.WAIT_LAND, 0))]
@@ -1099,26 +1164,33 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                 ]
             else:
                 # Multi-phase rising special (Somersault Kick), hopping command attack (Knee Bazooka), or air dive
-                startup = next(free)
+                # A rise that is the requested animation itself leaves the ground at once (df+D: SVC `$04F168` sets
+                # the arc and plays $083 rising, $084 from the apex): no grounded startup.
+                airborne = strength.rise_animation == strength.svc_animation
+                startup = None if airborne else next(free)
                 body_kinds = AIR_BODY_KINDS if special.aerial else SPECIAL_BODY_KINDS
                 has_effect = strength.effect_animation is not None
                 # Tenshokyaku: SVC turns the rise into the fall at the apex, and its startup already carries the
                 # attack box. A rise with no effect to wait for is cut to the ticks the arc takes to reach the apex.
                 apex = strength.fall_animation is not None and not has_effect
-                actions[startup] = _step_action(
-                    fighter, strength.svc_animation, stock, action=startup,
-                    stop_motion=True, sound_0=s_start, sound_1=s_extra, body_kinds=body_kinds,
-                    overhead=special.overhead, light_multi_hit=not is_kd,
-                    **(dict(attack_kind=props.box_kind, attack_index=atk_index) if apex else {}))
+                if startup is not None:
+                    actions[startup] = _step_action(
+                        fighter, strength.svc_animation, stock, action=startup,
+                        stop_motion=True, sound_0=s_start, sound_1=s_extra, body_kinds=body_kinds,
+                        overhead=special.overhead, light_multi_hit=not is_kd,
+                        **(dict(attack_kind=props.box_kind, attack_index=atk_index) if apex else {}))
                 rise = next(free)
                 arc = strength.arc
                 rise_snd = stock.whiff_sound if (special.command_attack and not (strength.start_sound_row or special.start_sound_row)) else None
                 if not has_effect and special.spawn_sound_row:
                     rise_snd = route_opt(special.spawn_sound_row, 'rise')
+                if airborne:
+                    rise_snd = s_start
+                windowed = arc.vx_window is not None
                 actions[rise] = _step_action(
                     fighter, strength.rise_animation, stock, action=rise,
                     attack_kind=props.box_kind, attack_index=atk_index,
-                    stop_motion=False, step_commands={0: _arc_cmd(arc.vx, arc.vy, arc.gravity)},
+                    stop_motion=False, step_commands={0: _arc_cmd(0 if windowed else arc.vx, arc.vy, arc.gravity)},
                     sound_0=rise_snd, mark_event=has_effect,
                     hold_end=(strength.fall_animation is None), body_kinds=body_kinds,
                     overhead=special.overhead,
@@ -1127,7 +1199,15 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     light_multi_hit=not is_kd)
                 if apex:
                     actions[rise] = trim_ticks(actions[rise], arc.vy // arc.gravity)
-                commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
+                if windowed:
+                    # x moves only while |vy| <= the window: from tick (vy - window) / g of the rise to tick window / g
+                    # of the fall (the speed is set again with the vy the arc has then).
+                    opens = -(-(arc.vy - arc.vx_window) // arc.gravity)
+                    actions[rise] = command_at_tick(actions[rise], opens,
+                                                    _arc_cmd(arc.vx, arc.vy - opens * arc.gravity, arc.gravity))
+                first_bits = stock.first_bits
+                commands = ([] if startup is None else
+                            [ss.command(action=startup, extra_bits=first_bits, wait=(ss.WAIT_STEP, 0))])
                 if has_effect:
                     eff_variant = len(effect_scripts)
                     eff_act = next(free)
@@ -1139,13 +1219,32 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     commands.append(ss.command(action=rise, wait=stock.event_wait))
                     commands.append(ss.command(spawn_effect=(eff_variant, 0, 0), wait=(ss.WAIT_STEP, 0)))
                 else:
-                    commands.append(ss.command(action=rise, wait=(ss.WAIT_STEP, 0) if apex else (ss.WAIT_LAND, 0)))
+                    commands.append(ss.command(action=rise, extra_bits=first_bits if startup is None else 0,
+                                               wait=(ss.WAIT_STEP, 0) if apex else (ss.WAIT_LAND, 0)))
                 if strength.fall_animation is not None:
                     fall = next(free)
                     fall_cmds = {0: _arc_cmd(0, 0, arc.gravity)} if arc.stop_vx_at_apex else None
+                    # The fall carries the move's attack too (Tenshokyaku D's third hit, df+D's only hit).
                     actions[fall] = _step_action(
                         fighter, strength.fall_animation, stock, action=fall,
-                        stop_motion=False, step_commands=fall_cmds, hold_end=True)
+                        attack_kind=props.box_kind, attack_index=atk_index,
+                        stop_motion=False, step_commands=fall_cmds, hold_end=True, body_kinds=body_kinds,
+                        overhead=special.overhead, light_multi_hit=not is_kd)
+                    if windowed:
+                        # Close the window with CMD_HORIZONTAL (vx and ax only, $011320) from the closing tick on. A
+                        # command that falls inside a hit's freeze is skipped ($E bit 5), so the last step is first
+                        # played tick by tick with the command, then held (VERIFIED RUNTIME chunli-v10/v11).
+                        closes = -(-arc.vx_window // arc.gravity)
+                        stop = (CMD_HORIZONTAL, struct.pack('>hh', 0, 0))
+                        steps = _decoded(actions[fall])
+                        last = steps.pop()
+                        repeats = [dict(last, duration=1, boxes={} if i else last['boxes'], sound=None if i else
+                                        last['sound'], control_a=last['control_a'] & 0x0F, command=stop[0],
+                                        operands=stop[1]) for i in range(HIT_FREEZE_COVER)]
+                        before = sum(st['duration'] for st in steps)
+                        steps += repeats + [dict(last, boxes={}, sound=None, command=0, operands=b'')]
+                        actions[fall] = (command_at_tick(_encoded(steps), closes, stop) if closes < before
+                                         else _encoded(steps))
                     commands.append(ss.command(action=fall, wait=(ss.WAIT_LAND, 0)))
                 if strength.land_animation is not None:
                     land = next(free)
@@ -1166,9 +1265,9 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
     if air_fall_state is not None:
         move_stubs[air_fall_state] = base + len(blob)
         blob += ss.air_fall_stub(air_fall_action)
-    for state, action, jump_state in bounce_stubs:
+    for state, action, jump_state, carry_vx in bounce_stubs:
         move_stubs[state] = base + len(blob)
-        blob += ss.air_fall_stub(action, jump_state)
+        blob += ss.air_fall_stub(action, jump_state, carry_vx=carry_vx)
     projectile_stubs = []
     for variant in range(len(projectile_scripts)):
         projectile_stubs.append(base + len(blob))
