@@ -57,9 +57,9 @@ SPECIALS = specials.validate((
     specials.Special(
         'spinning-bird-kick', 'charge-down-up', svc_action=0x04E94E, svc_request=0x04E964,
         strengths=(S('b', 0x084, 0x08E, 58, svc_attack_index=0x23, svc_hit_loss=(10, 10), svc_hits=2,
-                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 2)),
+                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 1)),
                    S('d', 0x085, 0x08E, 118, svc_attack_index=0x24, svc_hit_loss=(10, 10), svc_hits=6,
-                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 6))),
+                     hold_animation=0x08F, recovery_animation=0x090, spin=(0x28000, 3))),
         status='VERIFIED RUNTIME', start_sound_row=2437, spawn_sound_row=2465),
     specials.Special(
         'tenshokyaku', 'forward-down-down-forward', svc_action=0x04E806, svc_request=0x04E81C,

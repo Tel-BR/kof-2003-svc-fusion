@@ -51,6 +51,13 @@ KYO, ASH = 0x1E, 0x00
 QCF_REFERENCE = 0x06
 CHARGE_FRAMES = 48           # Ash's stock charge patterns need 40 frames of back or down
 AIR_WAIT = 14                # frames from the jump press to entering an aerial move (HYPOTHESIS: ticket 02 checks it)
+# Aerial rows whose contact needs a different jump or press height than the entry scenario (VERIFIED RUNTIME,
+# ticket 03 sweeps): Chun-Li's stomp falls on a forward jump, and Youshi Ken is accepted only while the jump
+# rises past the height gate (the press at +16 frames connects, +18 and later is a jump normal).
+SCENARIO_JUMP = {"yousou-kyaku": "up-forward"}
+SCENARIO_AIR_WAIT = {"yousou-kyaku": 12, "youshi-ken": 16}
+# Rows that only connect close to the opponent (Tenshokyaku whiffs from 60 px).
+CLOSE_ROWS = ("tenshokyaku",)
 PATTERN_STEP = 4             # frames per input of a pattern motion (VERIFIED RUNTIME in SVC; KOF's windows are wider)
 RUN_BUTTON_DELAY = 16        # frames from the first tap to the button: inside the run, past its start
 ENTRY_WINDOW = 6             # frames after the button for the state to commit
@@ -157,7 +164,7 @@ def projectile_track(rows, start, *, expected_spawn=None):
     )
 
 
-def motion_lines(motion, button, side, start, air=False, air_jump="up"):
+def motion_lines(motion, button, side, start, air=False, air_jump="up", air_wait=None):
     """The motion with KOF's reader, then the button(s): returns (lines, button frame).
 
     Charge motions hold, release and press; pattern motions enter each direction for PATTERN_STEP frames
@@ -167,7 +174,7 @@ def motion_lines(motion, button, side, start, air=False, air_jump="up"):
     p = "" if side == "P1" else "p2"
     back, forward = ("left", "right") if side == "P1" else ("right", "left")
     if air:
-        lines, press = motion_lines(motion, button, side, start + AIR_WAIT)
+        lines, press = motion_lines(motion, button, side, start + (AIR_WAIT if air_wait is None else air_wait))
         resolved = {"forward": forward, "back": back}
         jump = "+".join(f"{p}{resolved.get(name, name)}" for name in air_jump.split("-"))
         return [f"{start}-{start + 1} {jump}\n", *lines], press
@@ -212,7 +219,8 @@ def replay(candidate, out, fighter, side, special, strength, extra=(), *, oppone
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
     lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial,
-                                air_jump=special.aerial_jump or "up")
+                                air_jump=SCENARIO_JUMP.get(special.name, special.aerial_jump or "up"),
+                                air_wait=SCENARIO_AIR_WAIT.get(special.name))
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
@@ -260,7 +268,7 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
     pos = (FIGHTER_X if (special.projectile is not None and not special.projectile.follow_owner)
            else RUN_MELEE_X if (motion or special.motion) == "run"
            else LONG_MELEE_X if special.name == "down-forward-high-command"
-           else CLOSE_MELEE_X if (motion or special.motion) == "back"
+           else CLOSE_MELEE_X if (motion or special.motion) == "back" or special.name in CLOSE_ROWS
            else MELEE_X)
     rows, _, press = replay(candidate, out, fighter, side, special, strength, positions=pos, motion=motion)
     entry = next((tick for tick in sorted(rows) if press <= tick <= press + ENTRY_WINDOW
@@ -306,7 +314,7 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
         window = f" within {SPAWN_TOLERANCE} frames of the declared spawn (+{expected_spawn})" if expected_spawn else ""
         raise ValueError(f"no projectile object appeared in the thrower's projectile list{window}")
     address, ticks = allocation
-    spawn = ticks[0]
+    spawned = ticks[0]
     flight, extras, _ = replay(candidate, out / "flight", fighter, side, special, strength, projectile_probes(address),
                               positions=pos, motion=motion)
     if projectile_track(flight, entry, expected_spawn=expected_spawn) != allocation:
@@ -323,15 +331,16 @@ def assess(candidate, out, fighter, side, special, strength, motion=None):
     if strength.projectile_speed and set(steps) != {strength.projectile_speed}:
         raise ValueError(f"projectile steps {sorted(set(s / specials.ONE_PIXEL for s in steps))} px, SVC "
                          f"{strength.projectile_speed / specials.ONE_PIXEL} px per frame")
-    detail += f", projectile +{spawn - entry}f, placed +{track[placed][0] - spawn}f at {offset:.0f}px, " \
+    detail += f", projectile +{spawned - entry}f, placed +{track[placed][0] - spawned}f at {offset:.0f}px, " \
               f"steps {sorted(set(s / specials.ONE_PIXEL for s in steps))}px"
     before, after = rows[START - 1].opponent_hp, rows[max(rows)].opponent_hp
-    if special.svc_hit_loss:
-        low = KOF_LIFE * special.svc_hit_loss[0] // SVC_LIFE - 1
-        high = -(-KOF_LIFE * special.svc_hit_loss[1] // SVC_LIFE) + 1
+    hit_loss = strength.svc_hit_loss or special.svc_hit_loss
+    if hit_loss:
+        low = KOF_LIFE * hit_loss[0] // SVC_LIFE - 1
+        high = -(-KOF_LIFE * hit_loss[1] // SVC_LIFE) + 1
         if not low <= before - after <= high:
             raise ValueError(f"opponent lost {before - after} HP, SVC fraction gives {low}-{high} of {KOF_LIFE}")
-    if special.projectile.burn and special.svc_hit_loss:
+    if special.projectile.burn and hit_loss:
         detail += f", {burn_check(candidate, out / 'burn', fighter, side, special, strength, pos, motion)}"
     return detail + f", {before - after} HP"
 
@@ -431,6 +440,7 @@ def cases(fighter, stock, names=None):
     rows = ([row for row in STOCK_REFERENCES if row.motion in {s.motion for s in declared if not s.command_attack}]
             if stock else declared)
     return [(special, strength, motion, side) for special in rows if not names or special.name in names
+            if special.chain_from is None       # a chained row is entered only by its parent's scenario
             for strength in special.strengths for motion in special.motions() for side in SIDES]
 
 

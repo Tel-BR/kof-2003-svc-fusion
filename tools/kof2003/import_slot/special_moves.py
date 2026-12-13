@@ -949,29 +949,26 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                      else stock.command)
             atk_index = alloc_attack(strength.svc_attack_index, props)
             if strength.spin is not None:
-                # Spinning Bird Kick: startup, then the spin issued once per cycle (the speed is set again on each
-                # cycle; SVC plays the spawn sound on every second one), then the recovery.
+                # Spinning Bird Kick: startup, then the spin animation played `cycles` times (one play is 29 ticks
+                # with two hits; the speed is set again on each play and SVC plays the spawn sound on each), then
+                # the recovery.
                 vx, cycles = strength.spin
                 startup = next(free)
                 actions[startup] = _step_action(
                     fighter, strength.svc_animation, stock, action=startup, stop_motion=True, sound_0=s_start)
                 spin_sound = route_opt(special.spawn_sound_row, 'spin')
-                spin_actions = []
-                for sound in ((spin_sound, None) if cycles > 1 and spin_sound is not None else (spin_sound,)):
-                    act = next(free)
-                    actions[act] = _step_action(
-                        fighter, strength.hold_animation, stock, action=act,
-                        attack_kind=props.box_kind, attack_index=atk_index, stop_motion=False, sound_0=sound,
-                        step_commands={0: (compiler.CMD_VELOCITY_SET,
-                                           compiler.struct_pack_velocity(round(vx / 256), 0))})
-                    spin_actions.append(act)
+                spin_action = next(free)
+                actions[spin_action] = _step_action(
+                    fighter, strength.hold_animation, stock, action=spin_action,
+                    attack_kind=props.box_kind, attack_index=atk_index, stop_motion=False, sound_0=spin_sound,
+                    step_commands={0: (compiler.CMD_VELOCITY_SET,
+                                       compiler.struct_pack_velocity(round(vx / 256), 0))})
                 recovery = next(free)
                 actions[recovery] = _step_action(
                     fighter, strength.recovery_animation, stock, action=recovery, stop_motion=True)
                 commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
-                for cycle in range(cycles):
-                    sounded = cycle % 2 == 0 or len(spin_actions) == 1
-                    commands.append(ss.command(action=spin_actions[0 if sounded else 1], wait=(ss.WAIT_STEP, 0)))
+                for _ in range(cycles):
+                    commands.append(ss.command(action=spin_action, wait=(ss.WAIT_STEP, 0)))
                 commands += [ss.command(action=recovery, wait=(ss.WAIT_STEP, 0)), ss.command(end=0)]
             elif strength.slide is not None:
                 # Three-phase ground slide (startup -> decelerating slide -> recovery -> crouch idle).

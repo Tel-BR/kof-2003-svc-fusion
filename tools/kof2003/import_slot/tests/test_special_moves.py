@@ -608,7 +608,7 @@ def test_the_stock_program_yields_the_ordinary_special_hit_kind(chunli_compiled)
     assert stock.special_hit.box_kind not in (stock.rising.box_kind, stock.projectile_kind)
 
 
-def test_the_spinning_bird_issues_its_spin_once_per_cycle_with_the_sound_on_every_second_one(chunli_compiled):
+def test_the_spinning_bird_plays_its_spin_once_per_turn_with_the_sound_on_every_turn(chunli_compiled):
     stock, compile_rows = chunli_compiled
     rows, result = compile_rows({'spinning-bird-kick'})
     bird = rows[0]
@@ -620,7 +620,7 @@ def test_the_spinning_bird_issues_its_spin_once_per_cycle_with_the_sound_on_ever
         assert all(c.wait == (ss.WAIT_STEP, 0) for c in script[:-1])
         sounded = [special_moves._decoded(result.actions[c.params[ss.ACTION][0]])[0]['sound'] is not None
                    for c in spins]
-        assert sounded == [cycle % 2 == 0 for cycle in range(cycles)]
+        assert all(sounded)
         spin = special_moves._decoded(result.actions[spins[0].params[ss.ACTION][0]])
         assert {box[0] for step in spin for box in step['boxes'].values()} >= {stock.special_hit.box_kind}
         assert end.end_state == 0
