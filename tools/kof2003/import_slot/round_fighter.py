@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import borrowed_animation
 import guard
 import hit_reactions
 import jump_motion
@@ -259,19 +260,22 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                   fixed, bank, steps_at, palette_index, tile_shift, voice_step, sound_word, voice,
                   ground, ko_sound_word=None, attack_voices=None, hit_voices=None, safe_fall_voice=None,
                   move_sounds=None, win_sounds=None, saved_palettes=None, mugen_run=None,
-                  specials=(), stock_specials=None, special_sounds=None, specials_at=None):
+                  specials=(), stock_specials=None, special_sounds=None, specials_at=None, borrowed_pairs=None):
     """Append the donor tiles to both graphics chips and publish the slot declaration together.
 
     saved_palettes maps 'C'/'D' to this fighter's saved Color Edit palettes (round_palettes).
 
     pairs maps each zero-based SVC graphics pair to its odd and even chip paths.
+    borrowed_pairs does the same for the pairs a borrowed vanish (another table's animation) draws from.
     tile_shift maps original SVC tile numbers into the final KOF graphics set.
     """
     private = match.PRIVATE.resolve()
     svc_program = svc_program.resolve()
     pairs = {index: tuple(path.resolve() for path in pair) for index, pair in pairs.items()}
     existing_chips = [(selection_roms / name).resolve() for name in ('selection-c9.bin', 'selection-c10.bin')]
-    sources = [svc_program, *existing_chips, *(path for pair in pairs.values() for path in pair)]
+    borrowed_pairs = {index: tuple(path.resolve() for path in pair) for index, pair in (borrowed_pairs or {}).items()}
+    sources = [svc_program, *existing_chips, *(path for pair in pairs.values() for path in pair),
+               *(path for pair in borrowed_pairs.values() for path in pair)]
     if not output.resolve().is_relative_to(private) or any(
             not path.is_relative_to(private) for path in sources):
         raise ValueError('inputs and output must stay under private/')
@@ -297,6 +301,22 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         records = mugen_run.records(mugen_dest, mugen.RUN_PALETTE)
         frames = mugen.extend_frames(frames, mugen_first_frame, records)
         mugen_tiles = [{'source_first': mugen_dest, 'first': mugen_dest, 'count': mugen_run.tile_count}]
+    # A vanish another table owns (Kikoken's burst): its tiles are packed after the donor's and the MUGEN run's,
+    # its frames follow theirs, and the animation is compiled from a view that names the new frames.
+    borrowed_views, borrowed_donors = {}, []
+    wanted = sorted({(row.projectile.vanish_table, row.projectile.vanish_animation) for row in specials
+                     if row.projectile is not None and row.projectile.vanish_table is not None})
+    next_tile = last + tile_shift + 1 + (mugen_run.tile_count if mugen_run is not None else 0)
+    for donor_table, animation_id in wanted:
+        donor = borrowed_animation.load(program, donor_table, animation_id)
+        if next_tile + donor.tile_count > match.ADDED_SPACE[1]:
+            raise ValueError(f'{fighter.name}: the borrowed animation tiles exceed the Added Space')
+        first_frame = mugen.first_free_frame(frames)
+        frames = mugen.extend_frames(frames, first_frame, borrowed_animation.frame_records(donor, next_tile))
+        borrowed_views[(donor_table, animation_id)] = borrowed_animation.fighter_view(
+            fighter, donor, animation_id, first_frame)
+        borrowed_donors.append((donor, next_tile))
+        next_tile += donor.tile_count
     # Specials: own command lists at +$2C00, the sound routing after them, then the specials resource.
     commands_at = fixed + 0x2C00
     commands = special_moves.command_directory(stock_specials, specials) if specials else b'\xff' * 4
@@ -313,7 +333,7 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
         all_special_sounds = {**(move_sounds or {}), **(special_sounds or {})} if voice else None
         compiled = special_moves.compile_specials(
             fighter, program, specials, stock_specials, base=base, table=table,
-            free_actions=special_moves.FREE_ACTIONS, sound_words=all_special_sounds)
+            free_actions=special_moves.FREE_ACTIONS, sound_words=all_special_sounds, borrowed=borrowed_views)
     state, steps = round_tables(fighter, intro_animation, ground=ground, voice_step=voice_step,
                                 sound_word=sound_word if voice else None,
                                 ko_sound_word=ko_sound_word if voice else None,
@@ -364,7 +384,8 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
             (staged / filename).write_bytes(blob)
             resources[name] = {'file': filename, **placement}
         resources['tiles'] = [{'source_first': first + svc.ADDED_SPACE_SHIFT,
-                               'first': destination, 'count': count}] + mugen_tiles
+                               'first': destination, 'count': count}] + mugen_tiles + [
+            {'source_first': at, 'first': at, 'count': donor.tile_count} for donor, at in borrowed_donors]
         declaration = {'fighter': fighter.name, 'slot_id': slot, 'resources': resources}
         (staged / 'declaration.json').write_text(json.dumps(declaration, indent=2), encoding='utf-8')
         for half, name in enumerate(('selection-c9.bin', 'selection-c10.bin')):
@@ -385,4 +406,6 @@ def prepare_round(svc_program, pairs, selection_roms, output, *, slot, table, in
                 if mugen_run is not None:
                     odd, even = mugen_run.chips()
                     output_chip.write(odd if half == 0 else even)
+                for donor, _ in borrowed_donors:
+                    output_chip.write(borrowed_animation.tile_chips(donor, borrowed_pairs)[half])
         match.publish_prepared_directory(staged, output)

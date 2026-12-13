@@ -135,7 +135,9 @@ def prepare(program, svc_dir, existing_roms, output, voice=True, *, ground, pale
         win_sounds=trio_win_sounds(SLOT),
         ground=ground, saved_palettes=(palettes or {}).get(FIGHTER), mugen_run=run,
         specials=moves, stock_specials=stock_specials,
-        special_sounds=special_sounds() if moves else None, specials_at=None)
+        special_sounds=special_sounds() if moves else None, specials_at=None,
+        # Kikoken's burst is animation $0A2 of SVC table $25, drawn from graphics pair 3 (chips c7 and c8).
+        borrowed_pairs={3: tuple(svc_dir / f'269-c{number}r.c{number}' for number in (7, 8))} if moves else None)
 
 
 if __name__ == '__main__':

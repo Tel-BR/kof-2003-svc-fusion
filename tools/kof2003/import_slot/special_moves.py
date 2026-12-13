@@ -741,6 +741,23 @@ def _vanish_action(fighter, anim_id, stock, *, action):
     return _encoded(steps)
 
 
+def repeat_turns(script, turns, own_kind, light_kind):
+    """One action that plays `script` `turns` times; every hit but the last uses the stock light-hit kind.
+
+    Intent: the knockback of the move's own kind (13.5 px per frame for a command attack) should not carry the
+    opponent out of reach of the next turn; the light kind pushes 7 px. HYPOTHESIS: on the replay Spinning Bird D
+    still lands 4 of 6 hits with it (ticket 03), so the push is not the whole cause."""
+    steps = _decoded(script)
+    result = [dict(step, boxes=dict(step['boxes'])) for _ in range(turns) for step in steps]
+    if light_kind is not None:
+        # each emission of an attack box is one hit; all but the last become the light kind
+        emissions = [(index, slot) for index, step in enumerate(result)
+                     for slot, box in step['boxes'].items() if box[0] == own_kind]
+        for index, slot in emissions[:-1]:
+            result[index]['boxes'][slot] = bytes([light_kind]) + result[index]['boxes'][slot][1:]
+    return _encoded(result)
+
+
 def trim_ticks(script, ticks):
     """The same step script cut to its first `ticks` ticks (the last step shortened to fit)."""
     steps, used = [], 0
@@ -775,8 +792,11 @@ def _anim_sound_map(fighter, anim_id, sound_words):
 
 
 def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, free_actions, sound_words,
-                     table) -> CompiledSpecials:
-    """Everything a fighter's declared specials need; `base` is where the blob will be placed."""
+                     table, borrowed=None) -> CompiledSpecials:
+    """Everything a fighter's declared specials need; `base` is where the blob will be placed.
+
+    `borrowed` maps (SVC table, animation) to a fighter view whose frames were appended to this fighter
+    (borrowed_animation.fighter_view): the vanish a projectile takes from another table."""
     actions, handlers, attacks = {}, {}, {}
     free = iter(free_actions)
     move_scripts, projectile_scripts, effect_scripts = [], [], []
@@ -811,11 +831,14 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             proj = special.projectile
             proj_props = stock.rising if proj.knockdown else None
             vanish = None
-            # A vanish borrowed from another SVC table is compiled by the borrowed-animation step (plan v2 step 5);
-            # until then such a projectile is deleted at once.
-            if proj.vanish_animation is not None and proj.vanish_table is None:
-                vanish = next(free)
-                actions[vanish] = _vanish_action(fighter, proj.vanish_animation, stock, action=vanish)
+            # A vanish from another SVC table needs its frames appended to this fighter (`borrowed`); without
+            # them such a projectile is deleted at once.
+            if proj.vanish_animation is not None:
+                source = fighter if proj.vanish_table is None else (borrowed or {}).get(
+                    (proj.vanish_table, proj.vanish_animation))
+                if source is not None:
+                    vanish = next(free)
+                    actions[vanish] = _vanish_action(source, proj.vanish_animation, stock, action=vanish)
             start_snd = route_opt(special.start_sound_row, 'start')
             spawn_snd = route_opt(special.spawn_sound_row, 'spawn')
             extra_spawn_snd = route_opt(special.extra_spawn_sound_row, 'spawn-sfx')
@@ -881,8 +904,10 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     projectile_scripts.append([ss.command(action=projectile, on_hit=flying + 1, on_guard=flying + 1,
                                                           on_struck=flying + 1, wait=(ss.WAIT_STEP, lifetime)),
                                                ss.command(end=0xFFFF)])
-                    projectile_scripts.append([ss.command(action=vanish, wait=(ss.WAIT_STEP, 0)), ss.command(end=0xFFFF)]
-                                              if vanish is not None else [ss.command(end=0xFFFF)])
+                    # A stationary ball (the weak Kikoken) is deleted on contact with no burst.
+                    burst = vanish if strength.projectile_speed else None
+                    projectile_scripts.append([ss.command(action=burst, wait=(ss.WAIT_STEP, 0)), ss.command(end=0xFFFF)]
+                                              if burst is not None else [ss.command(end=0xFFFF)])
                     # KOF moves the object on the frame that places it; SVC draws it at offset_x first.
                     x = spawn_x - round((strength.projectile_speed or 0) / 0x10000)
                     commands = [
@@ -949,26 +974,26 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                      else stock.command)
             atk_index = alloc_attack(strength.svc_attack_index, props)
             if strength.spin is not None:
-                # Spinning Bird Kick: startup, then the spin animation played `cycles` times (one play is 29 ticks
-                # with two hits; the speed is set again on each play and SVC plays the spawn sound on each), then
-                # the recovery.
+                # Spinning Bird Kick: startup, then one action that plays the spin animation `cycles` times (one
+                # turn is 29 ticks with two hits; the speed is set again and the spawn sound plays on each turn,
+                # as in SVC), then the recovery.
                 vx, cycles = strength.spin
                 startup = next(free)
                 actions[startup] = _step_action(
                     fighter, strength.svc_animation, stock, action=startup, stop_motion=True, sound_0=s_start)
                 spin_sound = route_opt(special.spawn_sound_row, 'spin')
                 spin_action = next(free)
-                actions[spin_action] = _step_action(
+                actions[spin_action] = repeat_turns(_step_action(
                     fighter, strength.hold_animation, stock, action=spin_action,
                     attack_kind=props.box_kind, attack_index=atk_index, stop_motion=False, sound_0=spin_sound,
                     step_commands={0: (compiler.CMD_VELOCITY_SET,
-                                       compiler.struct_pack_velocity(round(vx / 256), 0))})
+                                       compiler.struct_pack_velocity(round(vx / 256), 0))}),
+                    cycles, props.box_kind, stock.multi_hit_kind)
                 recovery = next(free)
                 actions[recovery] = _step_action(
                     fighter, strength.recovery_animation, stock, action=recovery, stop_motion=True)
                 commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
-                for _ in range(cycles):
-                    commands.append(ss.command(action=spin_action, wait=(ss.WAIT_STEP, 0)))
+                commands.append(ss.command(action=spin_action, wait=(ss.WAIT_STEP, 0)))
                 commands += [ss.command(action=recovery, wait=(ss.WAIT_STEP, 0)), ss.command(end=0)]
             elif strength.slide is not None:
                 # Three-phase ground slide (startup -> decelerating slide -> recovery -> crouch idle).

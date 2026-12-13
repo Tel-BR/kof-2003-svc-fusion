@@ -608,21 +608,26 @@ def test_the_stock_program_yields_the_ordinary_special_hit_kind(chunli_compiled)
     assert stock.special_hit.box_kind not in (stock.rising.box_kind, stock.projectile_kind)
 
 
-def test_the_spinning_bird_plays_its_spin_once_per_turn_with_the_sound_on_every_turn(chunli_compiled):
+def test_the_spinning_bird_plays_its_spin_action_once_with_every_turn_voiced_and_only_the_last_hit_heavy(chunli_compiled):
     stock, compile_rows = chunli_compiled
     rows, result = compile_rows({'spinning-bird-kick'})
     bird = rows[0]
     moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)
     for strength, script in zip(bird.strengths, moves):
         cycles = strength.spin[1]
-        startup, *spins, recovery, end = script
-        assert len(spins) == cycles
+        startup, spin_command, recovery, end = script
         assert all(c.wait == (ss.WAIT_STEP, 0) for c in script[:-1])
-        sounded = [special_moves._decoded(result.actions[c.params[ss.ACTION][0]])[0]['sound'] is not None
-                   for c in spins]
-        assert all(sounded)
-        spin = special_moves._decoded(result.actions[spins[0].params[ss.ACTION][0]])
-        assert {box[0] for step in spin for box in step['boxes'].values()} >= {stock.special_hit.box_kind}
+        spin = special_moves._decoded(result.actions[spin_command.params[ss.ACTION][0]])
+        turn = len(spin) // cycles
+        assert len(spin) == turn * cycles
+        # every turn starts with the spin speed and the voiced spawn sound
+        assert all(spin[index * turn]['sound'] is not None for index in range(cycles))
+        assert all(spin[index * turn]['command'] == spin[0]['command'] for index in range(cycles))
+        # a window is a run of steps that emit an attack box; every hit but the last is the light kind
+        kinds = [box[0] for step in spin for box in step['boxes'].values()
+                 if box[0] in (stock.special_hit.box_kind, stock.multi_hit_kind)]
+        assert kinds and kinds[-1] == stock.special_hit.box_kind
+        assert set(kinds[:-1]) == {stock.multi_hit_kind}
         assert end.end_state == 0
 
 

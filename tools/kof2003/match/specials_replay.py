@@ -213,14 +213,19 @@ def motion_lines(motion, button, side, start, air=False, air_jump="up", air_wait
     return [f"{start}-{press - 1} {direction(bits)}\n", f"{press}-{press + 1} {direction(bits)}+{pressed}\n"], press
 
 
+CHAIN_LAND_FRAMES = 140      # the jump and the move are over (the fighter is standing again) by then
+
+
 def replay(candidate, out, fighter, side, special, strength, extra=(), *, opponent=KYO, more=(),
-           positions=FIGHTER_X, extra_frames=0, motion=None):
+           positions=FIGHTER_X, extra_frames=0, motion=None, script_lines=None):
     """`more` are input lines added after the thrower's (the opponent's, or a second command)."""
     p1, p2 = (fighter, opponent) if side == "P1" else (opponent, fighter)
     setup = match_setup(candidate / "round-intro-30.txt", side="P1")
     lines, press = motion_lines(motion or special.motion, strength.button, side, START, air=special.aerial,
                                 air_jump=SCENARIO_JUMP.get(special.name, special.aerial_jump or "up"),
                                 air_wait=SCENARIO_AIR_WAIT.get(special.name))
+    if script_lines is not None:
+        lines = script_lines
     out.mkdir(parents=True, exist_ok=True)
     script = out / "input.txt"
     script.write_text(setup + "".join(lines) + "".join(more), encoding="ascii")
@@ -404,11 +409,76 @@ def assess_fall_attack(candidate, out, fighter, side, special, strength, attack)
     return f"${expected:03X} at +{entry - attack_press}f after the teleport's fall began"
 
 
-def kyo_clash_cases(fighter, names=None):
-    """Clash controls with stock Kyo for projectiles whose motion has no stock reference (Kikoken's HCF).
+# Frames the stock fireball's input waits so that it meets the imported ball (VERIFIED RUNTIME, ticket 03: the
+# stationary ball and the fast one meet a fireball thrown on the same frame and 8 frames later respectively;
+# without the delay the fast ball reaches the stock fighter before the two cross).
+CLASH_DELAY = {"c": 8}
 
-    KOF 2003 has no half-circle projectile, so the control crosses motions: the imported projectile meets
-    Kyo's quarter-circle fireball and both die by the stock clash rule (ticket 03)."""
+
+YOUSHI_CHAIN_GAP = 12        # frames between the two C presses of a chained Youshi Ken
+CHAIN_SCENARIOS = ("chain", "neutral-jump", "second-jump", "spent-chain")
+
+
+def chain_cases(fighter, names=None):
+    """(scenario, side) for the Youshi Ken chain controls: a row that declares chain_from has them."""
+    return [(scenario, side) for special in declarations()[fighter]
+            if special.chain_from is not None and (not names or special.chain_from in names)
+            for scenario in CHAIN_SCENARIOS for side in SIDES]
+
+
+def assess_chain(candidate, out, fighter, side, scenario):
+    """The second C of Youshi Ken and its neighbours (specials ticket 03, bounce and chain open points)."""
+    by_name = {special.name: special for special in declarations()[fighter]}
+    first = by_name[next(s.chain_from for s in by_name.values() if s.chain_from)]
+    strength = first.strengths[0]
+    stomp = next(s for s in by_name.values() if s.chain_from == first.name).strengths[0]
+    prefix = "" if side == "P1" else "p2"
+    jump = SCENARIO_JUMP.get(first.name, first.aerial_jump or "up")
+    wait = SCENARIO_AIR_WAIT.get(first.name)
+    lines, press = motion_lines(first.motion, strength.button, side, START, air=True, air_jump=jump, air_wait=wait)
+    second = None
+    if scenario == "neutral-jump":
+        lines, press = motion_lines(first.motion, strength.button, side, START, air=True, air_jump="up", air_wait=wait)
+    elif scenario == "chain":
+        second = press + YOUSHI_CHAIN_GAP
+        lines += [f"{second}-{second + 1} {prefix}{strength.button}\n"]
+    elif scenario in ("second-jump", "spent-chain"):
+        again = press + CHAIN_LAND_FRAMES
+        more, second = motion_lines(first.motion, strength.button, side, again, air=True, air_jump=jump, air_wait=wait)
+        lines += more
+        if scenario == "spent-chain":
+            lines += [f"{second + YOUSHI_CHAIN_GAP}-{second + YOUSHI_CHAIN_GAP + 1} {prefix}{strength.button}\n"]
+    rows, _, press = replay(candidate, out, fighter, side, first, strength, more=[], positions=FIGHTER_X,
+                            extra_frames=CHAIN_LAND_FRAMES + 80, script_lines=lines)
+    states = lambda lo, hi: [rows[t].state for t in sorted(rows) if lo <= t <= hi]
+    if scenario == "chain":
+        if rows[press + 3].state != strength.state:
+            raise ValueError(f"the first press did not enter ${strength.state:03X}")
+        if stomp.state not in states(second, second + ENTRY_WINDOW + 2):
+            raise ValueError(f"the second C did not enter the stomp ${stomp.state:03X}")
+        return f"${strength.state:03X}, then the stomp ${stomp.state:03X} {YOUSHI_CHAIN_GAP}f later"
+    if scenario == "neutral-jump":
+        seen = {strength.state, stomp.state} & set(states(press, press + 60))
+        if seen:
+            raise ValueError(f"a neutral jump entered ${sorted(seen)[0]:03X}")
+        return "a neutral-jump C stays a normal"
+    entered = states(second, second + ENTRY_WINDOW + 2)
+    if strength.state not in entered or stomp.state in states(second, second + 40):
+        raise ValueError(f"the new jump's C entered {[hex(v) for v in dict.fromkeys(entered)]}")
+    if scenario == "spent-chain":
+        third = second + YOUSHI_CHAIN_GAP
+        if stomp.state not in states(third, third + ENTRY_WINDOW + 2):
+            raise ValueError("the second C of the new Youshi Ken did not stomp")
+    return f"a new diagonal jump's C enters ${strength.state:03X}, not the stomp"
+
+
+def kyo_clash_cases(fighter, names=None):
+    """Clash controls with a stock quarter-circle fireball for projectiles whose motion has no stock reference
+    (Kikoken's HCF).
+
+    KOF 2003 has no half-circle projectile, so the control crosses motions: the imported projectile meets the
+    reference fighter's quarter-circle fireball and both die by the stock clash rule (ticket 03). Stock Kyo
+    (0x1E) throws nothing on this input, hence QCF_REFERENCE."""
     referenced = {row.motion for row in STOCK_REFERENCES}
     return [(special, strength, side) for special in declarations()[fighter]
             if special.projectile is not None and not special.projectile.follow_owner
@@ -418,10 +488,10 @@ def kyo_clash_cases(fighter, names=None):
 
 def assess_kyo_clash(candidate, out, fighter, side, special, strength):
     opponent = "P2" if side == "P1" else "P1"
-    more, _ = motion_lines("quarter-circle-forward", "c", opponent, START)
+    more, _ = motion_lines("quarter-circle-forward", "c", opponent, START + CLASH_DELAY.get(strength.button, 0))
     watched = (*(Probe(PROJECTILE_LISTS[opponent] + 4 * slot, 4) for slot in range(4)),
                Probe(KO_SIDES[side].member0_addr + 0x1C, 2))
-    rows, extras, press = replay(candidate, out, fighter, side, special, strength, watched, opponent=KYO,
+    rows, extras, press = replay(candidate, out, fighter, side, special, strength, watched, opponent=QCF_REFERENCE,
                                  more=more, positions={"P1": 270, "P2": 490}, extra_frames=80)
     ticks = [tick for tick in sorted(rows) if tick >= press]
     own = [set(live_projectiles(rows[tick])) for tick in ticks]
@@ -576,9 +646,20 @@ def main(argv=None):
             return name, "FAIL", str(error)
 
     kyo_clashes = [] if args.stock else kyo_clash_cases(args.fighter, args.special)
+
+    def run_chain(case):
+        scenario, side = case
+        name = f"{args.fighter:02x}-youshi-ken-{scenario}-{side.lower()}"
+        try:
+            return name, "PASS", assess_chain(candidate, run_dir / name, args.fighter, side, scenario)
+        except (ValueError, OSError, CalledProcessError, KeyError, StopIteration, IndexError) as error:
+            return name, "FAIL", str(error)
+
+    chains = [] if args.stock else chain_cases(args.fighter, args.special)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = (*pool.map(run, cases(args.fighter, args.stock, args.special)), *pool.map(run_fall, falls),
-                   *pool.map(run_attached, attached), *pool.map(run_kyo_clash, kyo_clashes))
+                   *pool.map(run_attached, attached), *pool.map(run_kyo_clash, kyo_clashes),
+                   *pool.map(run_chain, chains))
     for name, status, detail in results:
         print(f"{name:32s} {status}  {detail}", flush=True)
     failed = sum(status != "PASS" for _, status, _ in results)
