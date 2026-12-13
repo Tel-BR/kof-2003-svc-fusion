@@ -38,6 +38,14 @@ class Teleport(NamedTuple):
     reappear_sound_row: Optional[int] = None  # SVC sound row played on reappear
 
 
+class Bounce(NamedTuple):
+    """What a stomp does after it hits: the opponent's head bounces the attacker back up (Yousou Kyaku)."""
+    state: int                  # fighter state of the bounce, outside the strengths' states
+    animation: int              # SVC animation played while bouncing
+    arc: Arc                    # bounce launch kinematics, 16.16 px/frame
+    jump_state: int             # forward/back air state whose landing and cancel rules the bounce borrows
+
+
 class Strength(NamedTuple):
     button: str                 # 'a', 'b', 'c' or 'd' (or two together: 'ac', 'bd')
     state: int                  # state in the fighter's own 721-entry table
@@ -68,6 +76,11 @@ class Strength(NamedTuple):
     # check it. None means one hit (or a count the build does not constrain).
     svc_hits: Optional[int] = None
     final_hit_extra_half_width: int = 0              # port-specific allowance in pixels
+    # (vx 16.16 px/frame, cycles): the move spins on the spot, issuing its spin action `cycles` times
+    # (Spinning Bird Kick). Needs hold_animation (the spin) and recovery_animation.
+    spin: Optional[Tuple[int, int]] = None
+    # State frame from which a chained row (Special.chain_from) is accepted, until landing (Youshi Ken).
+    cancel_from_frame: Optional[int] = None
 
 
 class Projectile(NamedTuple):
@@ -81,6 +94,9 @@ class Projectile(NamedTuple):
     # SVC animation the projectile plays when it ends on a hit, a guard or a clash (the shared impact spark
     # stays KOF 2003's); None deletes the object at once, as the Sonic Boom does.
     vanish_animation: Optional[int] = None
+    # SVC animation table the vanish comes from, when it is not the fighter's own (Kikoken's burst is in table
+    # $25); None means the fighter's own table.
+    vanish_table: Optional[int] = None
     # True for attached flames (Yoga Flame / Yoga Blast): stationary, follows owner, vanishes on owner hurt or end.
     follow_owner: bool = False
     knockdown: bool = False     # True when the projectile knocks down on hit (Yoga Flame / Yoga Blast)
@@ -114,6 +130,9 @@ class Special(NamedTuple):
     knockdown: bool = False                          # launches/knocks down on hit (Somersault Kick)
     extra_start_sound_row: Optional[int] = None      # second SVC sound row played at start (Somersault sfx)
     extra_spawn_sound_row: Optional[int] = None      # second SVC sound row played on spawn (Yoga Blast flame sfx)
+    bounce: Optional[Bounce] = None                  # what a landed stomp does next (Yousou Kyaku)
+    # name of the row whose cancel list holds this row (Youshi Ken's second C)
+    chain_from: Optional[str] = None
 
     def motions(self):
         return (self.motion, self.alt_motion) if self.alt_motion else (self.motion,)
@@ -126,6 +145,7 @@ class Special(NamedTuple):
 def validate(specials):
     """Reject rows that the generators cannot use; return the rows."""
     states = set()
+    names = {special.name: special for special in specials}
     for special in specials:
         for motion in special.motions():
             if motion not in MOTIONS:
@@ -140,8 +160,25 @@ def validate(specials):
                 raise ValueError(f"{special.name}: contact hold needs an attached projectile with a vanish action")
             if projectile.recover_on_guard and hold is None:
                 raise ValueError(f"{special.name}: guard recovery needs a contact hold")
+            if projectile.vanish_table is not None and projectile.vanish_animation is None:
+                raise ValueError(f"{special.name}: a vanish table needs a vanish animation")
         if special.aerial and not special.air_height:
             raise ValueError(f"{special.name}: an aerial row needs its air_height")
+        if special.bounce:
+            bounce = special.bounce
+            if not (special.aerial and special.command_attack):
+                raise ValueError(f"{special.name}: a bounce belongs to an aerial command attack")
+            if not 0x070 <= bounce.state <= 0x0CF or bounce.state in states:
+                raise ValueError(f"{special.name}: bounce state ${bounce.state:03X} is outside the special range or reused")
+            states.add(bounce.state)
+        if special.chain_from is not None:
+            parent = names.get(special.chain_from)
+            if parent is None or parent is special:
+                raise ValueError(f"{special.name}: chain_from names no other row")
+            if not special.aerial or not parent.aerial:
+                raise ValueError(f"{special.name}: a chained row and its parent are both aerial")
+            if not any(strength.cancel_from_frame is not None for strength in parent.strengths):
+                raise ValueError(f"{special.name}: its parent {parent.name} declares no cancel_from_frame")
         for strength in special.strengths:
             # One button, or two pressed together ("ac", "bd"): the reader takes both bits in one record.
             if (not 1 <= len(strength.button) <= 2 or len(set(strength.button)) != len(strength.button)
@@ -155,6 +192,15 @@ def validate(specials):
                     or not special.command_attack or special.aerial or special.projectile
                     or strength.teleport or strength.slide or strength.rise_animation is not None):
                 raise ValueError(f"{special.name}: final-hit allowance requires a two-hit ground command attack")
+            if strength.spin is not None:
+                vx, cycles = strength.spin
+                if vx <= 0 or cycles < 1 or strength.hold_animation is None or strength.recovery_animation is None:
+                    raise ValueError(f"{special.name}: a spin needs vx > 0, cycles >= 1, a hold and a recovery animation")
+            if strength.cancel_from_frame is not None:
+                if not special.aerial or not 0 <= strength.cancel_from_frame < strength.svc_frames:
+                    raise ValueError(f"{special.name}: cancel_from_frame must lie inside an aerial move")
+                if not any(other.chain_from == special.name for other in specials):
+                    raise ValueError(f"{special.name}: cancel_from_frame without a row that chains from it")
             if (strength.projectile_animation is None) != (special.projectile is None):
                 raise ValueError(f"{special.name}: projectile strength without a projectile row, or the reverse")
     return tuple(specials)

@@ -170,6 +170,56 @@ def test_the_same_button_twice_is_refused():
         specials.validate((row('x', 'quarter-circle-forward', specials.Strength('aa', 0x080, 0, 1)),))
 
 
+def test_a_bounce_belongs_to_an_aerial_command_attack_and_its_state_is_unique():
+    bounce = specials.Bounce(0x07E, 0x09D, specials.Arc(0, 0xA0000, 0x9000), 0x00C)
+    stomp = row('stomp', 'down', specials.Strength('b', 0x07C, 0, 71), command_attack=True, aerial=True,
+                air_height=0x20, bounce=bounce)
+    assert specials.validate((stomp,)) == (stomp,)
+    with pytest.raises(ValueError, match='aerial command'):
+        specials.validate((row('stomp', 'down', specials.Strength('b', 0x07C, 0, 71), bounce=bounce),))
+    reused = row('other', 'down', specials.Strength('b', 0x07E, 0, 20), command_attack=True)
+    with pytest.raises(ValueError, match='reused'):
+        specials.validate((stomp, reused))
+
+
+def test_a_chained_row_needs_a_parent_that_opens_a_cancel_window():
+    parent = row('youshi', 'button', specials.Strength('c', 0x07D, 0, 32, cancel_from_frame=2),
+                 command_attack=True, aerial=True, air_height=0x30)
+    child = row('youshi-stomp', 'button', specials.Strength('c', 0x088, 0, 22), command_attack=True,
+                aerial=True, air_height=0x30, chain_from='youshi')
+    assert specials.validate((parent, child)) == (parent, child)
+    with pytest.raises(ValueError, match='chain_from'):
+        specials.validate((child,))
+    plain = row('youshi', 'button', specials.Strength('c', 0x07D, 0, 32), command_attack=True, aerial=True,
+                air_height=0x30)
+    with pytest.raises(ValueError, match='cancel_from_frame'):
+        specials.validate((plain, child))
+    with pytest.raises(ValueError, match='chains from'):
+        specials.validate((parent,))
+
+
+def test_a_spin_needs_a_hold_a_recovery_and_a_positive_speed():
+    ok = row('bird', 'charge-down-up', specials.Strength('b', 0x084, 0, 58, hold_animation=1, recovery_animation=2,
+                                                       spin=(0x28000, 2)))
+    assert specials.validate((ok,)) == (ok,)
+    for spin in ((0, 2), (0x28000, 0)):
+        bad = row('bird', 'charge-down-up', specials.Strength('b', 0x084, 0, 58, hold_animation=1,
+                                                             recovery_animation=2, spin=spin))
+        with pytest.raises(ValueError, match='spin'):
+            specials.validate((bad,))
+    with pytest.raises(ValueError, match='spin'):
+        specials.validate((row('bird', 'charge-down-up', specials.Strength('b', 0x084, 0, 58, spin=(0x28000, 2))),))
+
+
+def test_a_vanish_table_needs_a_vanish_animation():
+    shot = specials.Projectile(19, 40, 68, 0x1000, vanish_table=0x25)
+    ball = row('ball', 'half-circle-forward', specials.Strength('c', 0x081, 0, 55, 0x0A2, 0x50000), projectile=shot)
+    with pytest.raises(ValueError, match='vanish'):
+        specials.validate((ball,))
+    shot = shot._replace(vanish_animation=0x0A2)
+    assert specials.validate((ball._replace(projectile=shot),))
+
+
 def directory_lists(data):
     main = int.from_bytes(data[0:2], 'big')
     lists = []
