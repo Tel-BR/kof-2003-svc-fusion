@@ -1,0 +1,13 @@
+# Roteiro de captura da Chun-Li no SVC Chaos (svc_p2_bot.lua, P2_STEPS): Num 0 avança, Num . volta.
+# Especiais ticket 03: juggle da pisada e do Youshi Ken, Tenshokyaku D em counter, Hyakuretsu Kyaku.
+# id	texto que aparece na tela	ajuste do passo (p2=modo do P2, on=chaves ligadas)
+select	Ficha e start nos dois (5/1 e 6/2); P1 Chun-Li, P2 qualquer um	p2=manual,on=none
+intro	Deixe a intro rodar sem apertar nada	p2=manual
+stomp-jump	Pisada (baixo+B no ar) no P2 pulando; tente outra pisada no quique (várias vezes)	p2=jump,on=p2life+clock
+youshi-jump	Youshi Ken no P2 pulando: pulo diagonal + C, depois C de novo (várias vezes)	p2=jump
+stomp-stand	Pisada no P2 parado; tente outra pisada no quique	p2=stand
+youshi-stand	Youshi Ken (C, C) no P2 parado	p2=stand
+tensho-counter	Tenshokyaku D (frente, baixo, baixo-frente + D) acertando o P2 no meio de um golpe (counter)	p2=poke
+tensho-jump	Tenshokyaku D no P2 pulando	p2=jump
+hyakuretsu	Hyakuretsu: B de perto (ou C de perto) e aperte B rápido várias vezes; repita com D	p2=stand
+hyakuretsu-far	Hyakuretsu de longe: só apertar B rápido, depois D rápido	p2=stand
