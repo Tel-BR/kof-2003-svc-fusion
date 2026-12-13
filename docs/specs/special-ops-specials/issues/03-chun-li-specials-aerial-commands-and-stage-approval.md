@@ -374,3 +374,53 @@ mecanismos no compilador (cada um com teste), Rota F, instalação, sumiço do K
 **parada para o dono** revisar os clipes e jogar; depois o nível completo e os registros. Diferenças conhecidas para
 o dono aceitar ou não: pouso do quique, variante de subida dos normais no quique, sem empurrão na parede, Spinning
 Bird no chão._
+
+### 2026-12-13 — Owner's first Rehearsal and high-reasoning phase 3 (claude, ADR 0012)
+
+Owner played `cand-chunli-v2` (Rehearsal). Each finding was settled in SVC (MAME 0.289, both sides; probes
+`private/work/special-ops-specials/measure/chunli/hr3/probe.py`, runs `../runs/cl-hr3-*`) and on the candidate
+(`hr3_native.py`). Fixed in `8aae432`, candidate `chunli-v7` (Chun-Li 38/40, Guile 20/20, Dhalsim 104/104 replays;
+focused unit tests green except the 4 known voice/jump-sound failures). `Jogar-Ensaio.cmd` opens `chunli-v7`.
+
+**Corrected facts (VERIFIED STATIC + RUNTIME).**
+- `special_scripts.ON_HIT`/`ON_GUARD` were swapped. `+$D9` bits 2/3 mean "the defender did not guard"
+  (`$02364C` -> `$03D096`), so bit 21 (`$02AB56`, needs bits 0 and 2) is the hit branch and bit 20 the guard
+  branch. The stomp's `on_hit` never fired: no bounce, no follow-up. No other row used `on_hit` alone.
+- Air heights (`+7` of an air record, compared with `+$28` by `$02986E`) are in KOF 2003's scale: her jump peaks at
+  ~50 there and at 99 px in SVC. SVC's `$20`/`$30` gates halve to `$10` (stomp) and `$18` (Youshi Ken); the
+  chained stomp has no gate in SVC (accepted until landing), so `$01`.
+- A chained record must not carry a command-attack class (`+3` bits 0-2): `$029782` refuses class 2-5 while the
+  matching `+$DC` bit is set, and a special state sets `+$DC = $3D`. Cleared for cancel-list records.
+- The Youshi gate's `divu.w #3,d2` divided a dirty long (high word left over): neutral-jump C entered Youshi Ken.
+  `ext.l d2` first. Neutral-jump C is now the normal `$052`.
+- SVC (`cl-hr3-*`): Hazanshu (HCB+B/D) is an **overhead** (crouch guard takes the hit, stand guard blocks); now
+  step flags[1] bit 5 (`$03D096`, stock jump attacks). Close C chains into f+B, f+D, df+B, df+D, Kikoken and
+  Hyakuretsu on hit; close B into f+B; close D into f+D; f+B does not cancel into f+D. Built as a per-fighter
+  `CHAIN_MASK_WORD` (root `+$26`) read by `CANCEL_REDIRECT` under the same step flag as special cancels.
+- Weak Kikoken hit twice up close: its body re-sent the same attack box. Deduplicated and single-hit from the
+  first carried attack: one hit.
+- Spinning Bird D: the repeated turns kept an end mark inside, so the action stopped after one turn. Only the
+  last turn ends now: 6 hits as SVC (SVC: the opponent stays put, she passes through him).
+- A stomp/Youshi Ken that hits a jumping opponent is an air hit he lands from in SVC (no knockdown): the aerial
+  rows now use Kyo's forward-jump D properties (`air_normal_hit`). On hit the stomp starts a new forward jump in
+  which the stomp (and the other air moves) can be entered again; verified twice in one jump.
+- Tenshin Enbu (HCB+A/C) is a command grab: owner (2026-12-13) keeps it for the throws stage.
+
+**Still open (HYPOTHESIS, next session).**
+1. Tenshokyaku D: 1 of 3 hits. SVC launches the opponent high and slow (`cl-dpclose-d`: launch `$11E`, juggled
+   twice); KOF's Knockdown Front (`$0FA`, Ash's rising property) throws him low and fast, out of reach. The reaction
+   comes from the attack property tables (`$028C2E`); which byte picks a higher arc is not settled.
+2. Hyakuretsu Kyaku (`$04E60C`, anims `$088`-`$08B`): in SVC it comes from a hitting B/D press followed by more
+   presses (mash counter `$D4`, window `$D6`), not from a standalone mash at range. A new mechanism.
+3. df+D: owner reports drawing, movement and hit very different from SVC; to be re-measured frame by frame.
+4. Projectile clash against an opponent's fireball in Rehearsal (the CPU never threw one); the native Kyo-clash
+   controls pass.
+
+_PT-BR: O dono jogou o Ensaio e cada ponto foi conferido no SVC. Corrigido em `8aae432` (candidato `chunli-v7`):
+os ramos "acertou"/"defendeu" do script estavam trocados (a pisada nunca quicava); as alturas mínimas no ar
+estavam na escala do SVC (o pulo do KOF tem metade da altura); o registro do 2º C não pode ter classe de golpe de
+comando; a trava do Youshi Ken dividia um registrador sujo; Hazanshu é overhead; C de perto encadeia em →B, →D,
+↘B, ↘D; Kikoken fraco acerta uma vez; Spinning Bird D dá os 6 acertos; pisada e Youshi Ken em oponente no ar não
+derrubam, e a pisada que acerta dá um novo pulo. Tenshin Enbu fica para a etapa de arremessos. Em aberto:
+Tenshokyaku D (só 1 de 3 acertos, o lançamento do KOF é baixo demais), Hyakuretsu Kyaku (mecanismo novo),
+↘D (remedir) e o choque de magias no Ensaio._
