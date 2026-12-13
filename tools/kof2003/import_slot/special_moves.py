@@ -42,6 +42,7 @@ SCRIPT_REDIRECT = AREA               # replaces the table read of $02A5B2
 COMMAND_DISPATCH = AREA + 0x40       # a registered import's own command lists
 SCRIPT_ROOTS = AREA + 0x100          # 64 longs: special-move root by fighter ID; 0 = the stock table
 CANCEL_REDIRECT = SCRIPT_ROOTS + 4 * 64   # replaces the 37-entry table read of $03C6D6
+AIR_JUMP_WORD = 0x24                 # root word: state of the row that needs a diagonal jump (0 = none)
 RUN_STATES = CANCEL_REDIRECT + 0x100 # 64 words: per-ID run-only command state ($023); 0 = none
 AREA_END = RUN_STATES + 2 * 64
 REDIRECT_SITE = 0x02A5B6             # `lea $07DC28.l,a0` (6 bytes) inside $02A5B2
@@ -77,7 +78,8 @@ RECORD = 12
 SPECIAL_BODY_KINDS = {1: 0x01, 2: 0x02, 3: 0x03, 4: 0x04}   # SVC and stock bodies both use 3/4 then 1/2
 AIR_BODY_KINDS = {1: compiler.BOX_KIND_HURT_AIR, 2: compiler.BOX_KIND_HURT_AIR,
                   3: compiler.BOX_KIND_HURT_AIR, 4: compiler.BOX_KIND_HURT_AIR}
-SVC_ATTACK_KINDS = (12, 13, 14, 16, 17, 24, 27)  # SVC normal/cmd (12-14, 16-17), dive/proj (24), flame/kd (27)
+# SVC normal/cmd (12-14, 16-17), dive/proj (24), flame/kd (27), Chun-Li's hop kick (30) and Tenshokyaku (39, 41)
+SVC_ATTACK_KINDS = (12, 13, 14, 16, 17, 24, 27, 30, 39, 41)
 SVC_PROJECTILE_ATTACK_KIND = 24      # the SVC projectile's attack box
 SVC_PROJECTILE_CLASH_KIND = 58       # its projectile box
 # Action IDs for special bodies, projectiles, effects and command attacks in the fighter's own step directory.
@@ -161,6 +163,7 @@ class StockSpecials:
     forms: Optional[records_of.RecordForms] = None   # the stock record forms (special_records)
     multi_hit_kind: Optional[int] = None         # box kind of the non-final hits of stock multi-window actions
     fire_class: int = 0                          # burn class (+$50 bits 3-5) of Kyo's attack steps (red fire)
+    special_hit: Optional[AttackProps] = None    # the ordinary ground special's hit: no knockdown, no projectile
 
 
 def _first_action(program, fighter, kind, variant):
@@ -254,6 +257,39 @@ def stock_hit_rules(program: bytes) -> Tuple[int, int]:
     if not kinds or not classes:
         raise ValueError('the stock program has no multi-hit actions or no burning attack steps')
     return _mode(kinds.elements(), 'stock multi-hit box kind'), _mode(classes.elements(), 'stock burn class')
+
+
+STOCK_SPECIAL_STATES = range(0x080, 0x0C0)
+
+
+def _special_hit(program, rising_kind, projectile_kind):
+    """The hit most stock special states open with, leaving out the rising kind and the projectile kind: the
+    properties are each table's most common byte over the states that use that box kind (plan v2)."""
+    found = []
+    for fighter in compiler.STOCK_FIGHTER_IDS:
+        table = _long(program, 0x0704A2 + 4 * fighter)
+        for state in STOCK_SPECIAL_STATES:
+            try:
+                stub = ss.state_stub(program, _long(program, table + 4 * state))
+                if not stub or stub[1] != ss.KIND_MOVE:
+                    continue
+                action, _ = _first_action(program, fighter, stub[1], stub[0])
+                if action is None:
+                    continue
+                kind, index = _attack_boxes(program, fighter, action)[0]
+            except (ValueError, IndexError, KeyError):
+                continue
+            if kind not in (rising_kind, projectile_kind):
+                found.append((fighter, kind, index))
+    kind = Counter(box_kind for _, box_kind, _ in found).most_common(1)[0][0]    # plurality: 27 of 150 states
+    rows = [(fighter, index) for fighter, box_kind, index in found if box_kind == kind]
+    props = {address: _mode((program[address + 64 * f + i] for f, i in rows), f'table ${address:05X}')
+             for address, _ in tables.TABLES
+             if address not in (normal_attacks.DAMAGE, normal_attacks.ALT_DAMAGE)}
+    offset = _mode((program[normal_attacks.ALT_DAMAGE + 64 * f + i] - program[normal_attacks.DAMAGE + 64 * f + i]
+                    for f, i in rows), 'special hit damage offset')
+    wide = _mode((program[tables.WIDE_TABLE + tables.WIDE_ROW_SIZE * f + i] for f, i in rows), 'special hit wide byte')
+    return AttackProps(props, offset, wide, kind)
 
 
 def stock_specials(program: bytes) -> StockSpecials:
@@ -352,7 +388,8 @@ def stock_specials(program: bytes) -> StockSpecials:
                          command_sweep=command_sweep, air_command=air_command,
                          whiff_sound=whiff_sound, land_flags=land_flags,
                          program=program, forms=records_of.stock_forms(program),
-                         multi_hit_kind=multi_hit_kind, fire_class=fire_class)
+                         multi_hit_kind=multi_hit_kind, fire_class=fire_class,
+                         special_hit=_special_hit(program, rising.box_kind, kind))
 
 
 # --- compiling a fighter's specials ----------------------------------------------------------------------
@@ -395,6 +432,9 @@ def _generated_records(stock, rows, donor_keys):
                                                                   air_height=height)))
                 elif motion == 'run' and special.command_attack:
                     run_commands.append((0, records_of.run_record(forms, strength.button, strength.state)))
+                elif motion == 'button' and special.command_attack and special.aerial and special.chain_from is None:
+                    run_commands.append((0, records_of.air_button_record(forms, strength.button, strength.state,
+                                                                         height)))
     return sorted(motions, key=lambda item: item[0]), commands + run_commands
 
 
@@ -456,17 +496,34 @@ def _encoded(steps):
     return b''.join(S.encode_step(step) for step in steps)
 
 
-def body_action(fighter, special, strength, stock, *, start_sound, spawn_sound, action):
+def _body_projectile_kinds(animation):
+    """The projectile attack and clash boxes that an SVC body animation carries itself (SVC's weak Kikoken keeps
+    its hit and clash boxes on Chun-Li's own animation; the drawn ball is a separate object without boxes)."""
+    return {box.kind for step in animation.steps if not step.is_frame and step.box
+            for box in (step.box,)} & {SVC_PROJECTILE_ATTACK_KIND, SVC_PROJECTILE_CLASH_KIND}
+
+
+def body_action(fighter, special, strength, stock, *, start_sound, spawn_sound, action, attack_index=None):
     animation = fighter.animations[strength.svc_animation]
     frames = [step for step in animation.steps if step.is_frame]
     event = [index for index, step in enumerate(frames) if step.flags and step.flags[1] & 0x80]
     if special.projectile is not None and len(event) != 1:
         raise ValueError(f'{special.name}: SVC animation ${strength.svc_animation:03X} does not mark one spawn frame')
+    kinds = dict(SPECIAL_BODY_KINDS)
+    carried = _body_projectile_kinds(animation)
+    if SVC_PROJECTILE_ATTACK_KIND in carried:
+        kinds[SVC_PROJECTILE_ATTACK_KIND] = stock.projectile_kind
+    if SVC_PROJECTILE_CLASH_KIND in carried:
+        kinds[SVC_PROJECTILE_CLASH_KIND] = stock.clash_kind
     script = compiler.compile_animation_to_step_script(animation, fighter, action, sound_map={},
-                                                       stop_motion=True, box_kinds=SPECIAL_BODY_KINDS)
+                                                       stop_motion=True, box_kinds=kinds)
     steps = _decoded(script)
     for index, step in enumerate(steps):
         step['flags'] = stock.event_flags if event and index == event[0] else stock.body_flags
+        if attack_index is not None:
+            for slot, box in step['boxes'].items():
+                if box[0] == stock.projectile_kind:
+                    step['boxes'][slot] = box[:1] + bytes([attack_index]) + box[2:]
     if start_sound is not None:
         steps[0]['sound'] = start_sound
     if spawn_sound is not None and event:
@@ -483,12 +540,19 @@ def _tall_box(box, origin, height):
     return box[:3] + ((centre - origin) // 2).to_bytes(1, 'big', signed=True) + box[4:5] + bytes([half])
 
 
+def projectile_spawn(strength, projectile):
+    """(frame, px in front, px above the floor) where this strength's projectile appears."""
+    return strength.projectile_spawn or (projectile.spawn_frame, projectile.offset_x, projectile.offset_y)
+
+
 def projectile_action(fighter, strength, stock, index, projectile, *, action, attack_kind=None,
                       sound_0=None):
     animation = fighter.animations[strength.projectile_animation]
     atk_kind = attack_kind if attack_kind is not None else stock.projectile_kind
     kinds = {SVC_PROJECTILE_ATTACK_KIND: atk_kind, 27: atk_kind, SVC_PROJECTILE_CLASH_KIND: stock.clash_kind}
-    if projectile.follow_owner:
+    stationary = not projectile.follow_owner and not strength.projectile_speed
+    if projectile.follow_owner or stationary:
+        # An attached flame, or a ball that does not travel (the weak Kikoken): played once, no velocity.
         step_cmds = None
         loop = False
     else:
@@ -497,7 +561,7 @@ def projectile_action(fighter, strength, stock, index, projectile, *, action, at
         loop = True
     script = compiler.compile_animation_to_step_script(
         animation, fighter, action, loop=loop, box_kinds=kinds,
-        stop_motion=projectile.follow_owner, step_commands=step_cmds)
+        stop_motion=projectile.follow_owner or stationary, step_commands=step_cmds)
     steps = _decoded(script)
     flags = bytearray(stock.projectile_flags)
     if projectile.burn:
@@ -508,7 +572,8 @@ def projectile_action(fighter, strength, stock, index, projectile, *, action, at
             if box[0] == atk_kind:
                 step['boxes'][slot] = box[:1] + bytes([index]) + box[2:]
             elif box[0] == stock.clash_kind and projectile.clash_height:
-                step['boxes'][slot] = _tall_box(box, projectile.offset_y, projectile.clash_height)
+                step['boxes'][slot] = _tall_box(box, projectile_spawn(strength, projectile)[2],
+                                                projectile.clash_height)
     if sound_0 is not None:
         steps[0]['sound'] = sound_0
         steps[0]['control_b'] |= 0x80
@@ -646,6 +711,18 @@ def _vanish_action(fighter, anim_id, stock, *, action):
     return _encoded(steps)
 
 
+def trim_ticks(script, ticks):
+    """The same step script cut to its first `ticks` ticks (the last step shortened to fit)."""
+    steps, used = [], 0
+    for step in _decoded(script):
+        if used >= ticks:
+            break
+        step['duration'] = min(step['duration'], ticks - used)
+        used += step['duration']
+        steps.append(step)
+    return _encoded(steps)
+
+
 def _arc_cmd(vx_16_16: int, vy_16_16: int, gravity_16_16: int) -> Tuple[int, bytes]:
     """CMD_JUMP_ARC_X setting both vx and vy (even when vx == 0) plus gravity."""
     vx = round(vx_16_16 / 256)
@@ -701,20 +778,19 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
 
         if special.projectile is not None:
             proj = special.projectile
-            values = {normal_attacks.svc_damage(svc_program, table, strength.svc_attack_index)
-                      for strength in special.strengths}
-            if len(values) != 1:
-                raise ValueError(f'{special.name}: strengths with different SVC damage need their own index')
             proj_props = stock.rising if proj.knockdown else None
-            proj_index = alloc_attack(special.strengths[0].svc_attack_index, proj_props)
             vanish = None
-            if proj.vanish_animation is not None:
+            # A vanish borrowed from another SVC table is compiled by the borrowed-animation step (plan v2 step 5);
+            # until then such a projectile is deleted at once.
+            if proj.vanish_animation is not None and proj.vanish_table is None:
                 vanish = next(free)
                 actions[vanish] = _vanish_action(fighter, proj.vanish_animation, stock, action=vanish)
             start_snd = route_opt(special.start_sound_row, 'start')
             spawn_snd = route_opt(special.spawn_sound_row, 'spawn')
             extra_spawn_snd = route_opt(special.extra_spawn_sound_row, 'spawn-sfx')
             for strength in special.strengths:
+                _, spawn_x, spawn_y = projectile_spawn(strength, proj)
+                proj_index = alloc_attack(strength.svc_attack_index, proj_props)
                 flying = len(projectile_scripts)
                 projectile = next(free)
                 atk_kind = proj_props.box_kind if proj_props is not None else stock.projectile_kind
@@ -759,7 +835,7 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     commands = [
                         ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0)),
                         ss.command(action=hold, wait=stock.event_wait),
-                        ss.command(spawn=((stock.spawn_flags << 8) | flying, proj.offset_x, proj.offset_y),
+                        ss.command(spawn=((stock.spawn_flags << 8) | flying, spawn_x, spawn_y),
                                    wait=spawn_wait),
                         ss.command(action=recovery, wait=(ss.WAIT_STEP, 0)),
                         ss.command(end=0),
@@ -768,17 +844,19 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     body = next(free)
                     actions[body] = body_action(
                         fighter, special, strength, stock, action=body,
-                        start_sound=start_snd, spawn_sound=spawn_snd)
+                        start_sound=start_snd, spawn_sound=spawn_snd, attack_index=proj_index)
+                    # A travelling ball lives until contact; a stationary one until its animation ends or contact.
+                    lifetime = 0 if not strength.projectile_speed else 0xFF
                     projectile_scripts.append([ss.command(action=projectile, on_hit=flying + 1, on_guard=flying + 1,
-                                                          on_struck=flying + 1, wait=(ss.WAIT_STEP, 0xFF)),
+                                                          on_struck=flying + 1, wait=(ss.WAIT_STEP, lifetime)),
                                                ss.command(end=0xFFFF)])
                     projectile_scripts.append([ss.command(action=vanish, wait=(ss.WAIT_STEP, 0)), ss.command(end=0xFFFF)]
                                               if vanish is not None else [ss.command(end=0xFFFF)])
                     # KOF moves the object on the frame that places it; SVC draws it at offset_x first.
-                    x = proj.offset_x - round(strength.projectile_speed / 0x10000)
+                    x = spawn_x - round((strength.projectile_speed or 0) / 0x10000)
                     commands = [
                         ss.command(action=body, extra_bits=stock.first_bits, wait=stock.event_wait),
-                        ss.command(spawn=((stock.spawn_flags << 8) | flying, x, proj.offset_y),
+                        ss.command(spawn=((stock.spawn_flags << 8) | flying, x, spawn_y),
                                    wait=(ss.WAIT_STEP, 0)),
                         ss.command(end=0),
                     ]
@@ -835,10 +913,36 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             props = (stock.command_sweep if (is_kd and special.low and special.command_attack)
                      else stock.rising if is_kd
                      else stock.air_command if (special.aerial and special.command_attack)
+                     else stock.special_hit if not (special.command_attack or special.aerial)
                      else stock.command_low if special.low
                      else stock.command)
             atk_index = alloc_attack(strength.svc_attack_index, props)
-            if strength.slide is not None:
+            if strength.spin is not None:
+                # Spinning Bird Kick: startup, then the spin issued once per cycle (the speed is set again on each
+                # cycle; SVC plays the spawn sound on every second one), then the recovery.
+                vx, cycles = strength.spin
+                startup = next(free)
+                actions[startup] = _step_action(
+                    fighter, strength.svc_animation, stock, action=startup, stop_motion=True, sound_0=s_start)
+                spin_sound = route_opt(special.spawn_sound_row, 'spin')
+                spin_actions = []
+                for sound in ((spin_sound, None) if cycles > 1 and spin_sound is not None else (spin_sound,)):
+                    act = next(free)
+                    actions[act] = _step_action(
+                        fighter, strength.hold_animation, stock, action=act,
+                        attack_kind=props.box_kind, attack_index=atk_index, stop_motion=False, sound_0=sound,
+                        step_commands={0: (compiler.CMD_VELOCITY_SET,
+                                           compiler.struct_pack_velocity(round(vx / 256), 0))})
+                    spin_actions.append(act)
+                recovery = next(free)
+                actions[recovery] = _step_action(
+                    fighter, strength.recovery_animation, stock, action=recovery, stop_motion=True)
+                commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
+                for cycle in range(cycles):
+                    sounded = cycle % 2 == 0 or len(spin_actions) == 1
+                    commands.append(ss.command(action=spin_actions[0 if sounded else 1], wait=(ss.WAIT_STEP, 0)))
+                commands += [ss.command(action=recovery, wait=(ss.WAIT_STEP, 0)), ss.command(end=0)]
+            elif strength.slide is not None:
                 # Three-phase ground slide (startup -> decelerating slide -> recovery -> crouch idle).
                 startup = next(free)
                 snd0 = s_start if (strength.start_sound_row or special.start_sound_row) else stock.whiff_sound
@@ -893,19 +997,27 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                 # Multi-phase rising special (Somersault Kick), hopping command attack (Knee Bazooka), or air dive
                 startup = next(free)
                 body_kinds = AIR_BODY_KINDS if special.aerial else SPECIAL_BODY_KINDS
+                has_effect = strength.effect_animation is not None
+                # Tenshokyaku: SVC turns the rise into the fall at the apex, and its startup already carries the
+                # attack box. A rise with no effect to wait for is cut to the ticks the arc takes to reach the apex.
+                apex = strength.fall_animation is not None and not has_effect
                 actions[startup] = _step_action(
                     fighter, strength.svc_animation, stock, action=startup,
-                    stop_motion=True, sound_0=s_start, sound_1=s_extra, body_kinds=body_kinds)
+                    stop_motion=True, sound_0=s_start, sound_1=s_extra, body_kinds=body_kinds,
+                    **(dict(attack_kind=props.box_kind, attack_index=atk_index) if apex else {}))
                 rise = next(free)
                 arc = strength.arc
                 rise_snd = stock.whiff_sound if (special.command_attack and not (strength.start_sound_row or special.start_sound_row)) else None
-                has_effect = strength.effect_animation is not None
+                if not has_effect and special.spawn_sound_row:
+                    rise_snd = route_opt(special.spawn_sound_row, 'rise')
                 actions[rise] = _step_action(
                     fighter, strength.rise_animation, stock, action=rise,
                     attack_kind=props.box_kind, attack_index=atk_index,
                     stop_motion=False, step_commands={0: _arc_cmd(arc.vx, arc.vy, arc.gravity)},
                     sound_0=rise_snd, mark_event=has_effect,
                     hold_end=(strength.fall_animation is None), body_kinds=body_kinds)
+                if apex:
+                    actions[rise] = trim_ticks(actions[rise], arc.vy // arc.gravity)
                 commands = [ss.command(action=startup, extra_bits=stock.first_bits, wait=(ss.WAIT_STEP, 0))]
                 if has_effect:
                     eff_variant = len(effect_scripts)
@@ -918,7 +1030,7 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
                     commands.append(ss.command(action=rise, wait=stock.event_wait))
                     commands.append(ss.command(spawn_effect=(eff_variant, 0, 0), wait=(ss.WAIT_STEP, 0)))
                 else:
-                    commands.append(ss.command(action=rise, wait=(ss.WAIT_LAND, 0)))
+                    commands.append(ss.command(action=rise, wait=(ss.WAIT_STEP, 0) if apex else (ss.WAIT_LAND, 0)))
                 if strength.fall_animation is not None:
                     fall = next(free)
                     fall_cmds = {0: _arc_cmd(0, 0, arc.gravity)} if arc.stop_vx_at_apex else None
@@ -961,8 +1073,13 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
         for address in effect_stubs:
             blob += address.to_bytes(4, 'big')
     root = base + len(blob)
-    kinds = 9
+    kinds = 10                   # nine script kinds, then the word at AIR_JUMP_WORD (the 10th long)
     blob += bytes(4 * kinds)
+    jumpers = [special for special in rows if special.aerial_jump]
+    if len(jumpers) > 1:
+        raise ValueError('only one row per fighter can need a diagonal jump')
+    if jumpers:
+        blob[root - base + AIR_JUMP_WORD:root - base + AIR_JUMP_WORD + 2] = jumpers[0].strengths[0].state.to_bytes(2, 'big')
     encoded_moves = [b''.join(c.encode() for c in script) for script in move_scripts]
     encoded_projectiles = [b''.join(c.encode() for c in script) for script in projectile_scripts]
     encoded_effects = [b''.join(c.encode() for c in script) for script in effect_scripts]
@@ -1078,7 +1195,28 @@ def _cancel_redirect_code(stock_insn: bytes) -> bytes:
         + bytes([0x67, len(run_cmp) + len(run_tail)])      # beq.s not_run
         + run_cmp + run_tail
     )
-    own = run_gate + not_run + refuse + allow
+    # Air-jump gate (root word AIR_JUMP_WORD): the one command that needs a diagonal jump (Youshi Ken) is refused
+    # unless the current state is a forward/back air state ($0C $0D $0F $10 $12 $13 $15 $16: $0C + n, n % 3 != 2).
+    # On entry a0 = SCRIPT_ROOTS and d3 = 4 * slot; neither is changed.
+    gate_refuse = refuse
+    gate_checks = (
+        bytes.fromhex('342c0020')                          # move.w $20(a4),d2 (current state)
+        + bytes.fromhex('0442000c')                        # subi.w #$0C,d2
+        + bytes.fromhex('0c42000a')                        # cmpi.w #$0A,d2
+        + bytes([0x62, 4 + 2 + 4 + 2 + 2])                 # bhi.s gate_refuse (past divu/swap/cmpi/beq/bra)
+        + bytes.fromhex('84fc0003')                        # divu.w #3,d2
+        + bytes.fromhex('4842')                            # swap d2 (remainder)
+        + bytes.fromhex('0c420002')                        # cmpi.w #2,d2
+        + bytes([0x67, 2])                                 # beq.s gate_refuse
+        + bytes([0x60, len(gate_refuse)])                  # bra.s on (allowed)
+    )
+    air_jump_gate = (
+        bytes.fromhex('22703000')                          # movea.l (a0,d3.w),a1 (the fighter's root)
+        + bytes.fromhex('b069') + AIR_JUMP_WORD.to_bytes(2, 'big')    # cmp.w AIR_JUMP_WORD(a1),d0
+        + bytes([0x66, len(gate_checks) + len(gate_refuse)])   # bne.s on
+        + gate_checks + gate_refuse
+    )
+    own = air_jump_gate + run_gate + not_run + refuse + allow
     return (
         bytes.fromhex('162c001fd643d643')                  # move.b $1f(a4),d3; lsl.w #2,d3
         + b'\x41\xf9' + SCRIPT_ROOTS.to_bytes(4, 'big')    # lea SCRIPT_ROOTS,a0

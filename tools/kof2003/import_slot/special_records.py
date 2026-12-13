@@ -182,6 +182,14 @@ def run_record(forms: RecordForms, buttons: str, state: int) -> bytes:
     return _finish(forms.command + bytes([0xF0, button_mask(buttons), 0x00, 0x00]), state)
 
 
+def air_button_record(forms: RecordForms, buttons: str, state: int, air_height: int) -> bytes:
+    """An aerial command attack on a bare button (Youshi Ken's C): the run record's trick on the air form, so
+    +4 = $F0 masks every direction bit and any direction matches; CANCEL_REDIRECT gates which air states enter."""
+    if forms.air_command[0] & 0x30 != 0x10:
+        raise ValueError(f'unexpected stock air command form header {forms.air_command.hex()}')
+    return _finish(forms.air_command + bytes([0xF0, button_mask(buttons), 0x00, air_height]), state)
+
+
 def _finish(first_eight: bytes, state: int) -> bytes:
     """+8/+9 are zero in every stock one-button record; +10/+11 hold the state."""
     return first_eight + bytes(2) + state.to_bytes(2, 'big')

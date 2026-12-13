@@ -264,3 +264,28 @@ def test_a_donor_move_and_a_generated_move_share_one_directory(stock):
             row('yoga-fire', 'quarter-circle-forward', specials.Strength('a', 0x081, 0, 40)))
     states = {special_moves.record_state(r) for r in directory_lists(special_moves.command_directory(reference, rows))[0]}
     assert states == {0x080, 0x081}
+
+
+def test_an_air_button_record_accepts_any_direction_and_enters_its_state(stock):
+    program, forms = stock
+    record = sr.air_button_record(forms, 'c', 0x07D, 0x30)
+    assert record[:4] == forms.air_command
+    assert record[4:8] == bytes([0xF0, sr.button_mask('c'), 0x00, 0x30])
+    assert record[10:12] == (0x07D).to_bytes(2, 'big')
+    import dataclasses
+    odd = dataclasses.replace(forms, air_command=bytes([0x00]) + forms.air_command[1:])
+    with pytest.raises(ValueError, match='air command form'):
+        sr.air_button_record(odd, 'c', 0x07D, 0x30)
+
+
+def test_the_directory_puts_the_air_button_record_on_the_air_lists_but_not_a_chained_row(stock):
+    program, forms = stock
+    reference = special_moves.stock_specials(program)
+    parent = row('youshi', 'button', specials.Strength('c', 0x07D, 0, 32, cancel_from_frame=2),
+                 command_attack=True, aerial=True, air_height=0x30)
+    child = row('youshi-stomp', 'button', specials.Strength('c', 0x088, 0, 22), command_attack=True,
+                aerial=True, air_height=0x30, chain_from='youshi')
+    states = {int.from_bytes(record[10:12], 'big')
+              for records in directory_lists(special_moves.command_directory(reference, (parent, child)))
+              for record in records}
+    assert 0x07D in states and 0x088 not in states

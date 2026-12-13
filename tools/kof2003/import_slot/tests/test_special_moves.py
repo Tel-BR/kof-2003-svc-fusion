@@ -528,3 +528,124 @@ def test_the_air_teleport_fall_clears_the_attack_started_byte_so_jump_attacks_ar
     assert len(stub) == 52
     # andi.l #$ffbffeff,$d4(a4) is followed by clr.b $d6(a4)
     assert bytes.fromhex('02acffbffeff00d4' '422c00d6') in stub
+
+
+# --- Chun-Li's rows (plan v2 step 2) ---------------------------------------------------------------------
+
+@pytest.fixture(scope='module')
+def chunli_compiled():
+    if not (SVC_PROGRAM.exists() and STOCK_PROGRAM.exists()):
+        pytest.skip('requires the private SVC and KOF 2003 programs')
+    import chunli_round
+    import svc_extract
+    program = svc_extract.load_svc_rom(SVC_PROGRAM)
+    fighter = svc_extract.extract_fighter(program, chunli_round.SVC_TABLE)
+    stock = special_moves.stock_specials(STOCK_PROGRAM.read_bytes())
+    rows = {row for special in chunli_round.SPECIALS
+            for row in (special.start_sound_row, special.spawn_sound_row, special.extra_start_sound_row,
+                        special.extra_spawn_sound_row) if row}
+    words = {row: 0xE100 + index for index, row in enumerate(sorted(rows))}
+
+    def compile_rows(names):
+        chosen = tuple(special for special in chunli_round.SPECIALS if special.name in names)
+        return chosen, special_moves.compile_specials(
+            fighter, program, chosen, stock, base=BASE, table=chunli_round.SVC_TABLE,
+            free_actions=special_moves.FREE_ACTIONS, sound_words=words)
+    return stock, compile_rows
+
+
+def test_each_kikoken_strength_has_its_own_attack_index_spawn_point_and_lifetime(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    rows, result = compile_rows({'kikoken'})
+    kikoken = rows[0]
+    weak, strong = kikoken.strengths
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)
+    for strength, script in zip(kikoken.strengths, moves):
+        _, x, y = script[1].params[ss.SPAWN]
+        _, spawn_x, spawn_y = strength.projectile_spawn
+        assert (x, y) == (spawn_x - round((strength.projectile_speed or 0) / 0x10000), spawn_y)
+    assert moves[0][1].params[ss.SPAWN][1:] == (0, 0) and moves[1][1].params[ss.SPAWN][1:] == (35, 68)
+    # Two SVC attack indices ($20, $21): two damage slots, unless SVC gives them the same damage.
+    assert len(result.attacks) >= 1
+    projectiles = scripts_of(result.blob, result.root, ss.KIND_PROJECTILE, 4)
+    # A ball that does not travel ends with its animation or on contact; a travelling one only on contact.
+    assert projectiles[0][0].wait == (ss.WAIT_STEP, 0)
+    assert projectiles[2][0].wait == (ss.WAIT_STEP, 0xFF)
+    assert weak.projectile_speed == 0 and strong.projectile_speed == 5 * specials_one()
+
+
+def specials_one():
+    import specials
+    return specials.ONE_PIXEL
+
+
+def action_ticks(script):
+    return sum(step['duration'] for step in special_moves._decoded(script))
+
+
+def test_tenshokyaku_rises_only_to_the_apex_hits_from_its_startup_and_plays_the_rise_sound(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    rows, result = compile_rows({'tenshokyaku'})
+    tensho = rows[0]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)
+    for strength, script, ticks in zip(tensho.strengths, moves, (19, 22)):
+        startup, rise, fall, land, end = script
+        assert [c.wait for c in (startup, rise, fall, land)] == [(ss.WAIT_STEP, 0), (ss.WAIT_STEP, 0),
+                                                                 (ss.WAIT_LAND, 0), (ss.WAIT_STEP, 0)]
+        assert strength.arc.vy // strength.arc.gravity == ticks
+        rise_action = result.actions[rise.params[ss.ACTION][0]]
+        assert action_ticks(rise_action) == ticks
+        first = special_moves._decoded(rise_action)[0]
+        assert first['sound'] is not None                       # spawn_sound_row on the rise's first step
+        startup_steps = special_moves._decoded(result.actions[startup.params[ss.ACTION][0]])
+        kinds = {box[0] for step in startup_steps for box in step['boxes'].values()}
+        assert stock.rising.box_kind in kinds                   # the knockdown attack box is already out
+
+
+def test_the_stock_program_yields_the_ordinary_special_hit_kind(chunli_compiled):
+    stock, _ = chunli_compiled
+    assert stock.special_hit.box_kind == 0x34
+    assert stock.special_hit.box_kind not in (stock.rising.box_kind, stock.projectile_kind)
+
+
+def test_the_spinning_bird_issues_its_spin_once_per_cycle_with_the_sound_on_every_second_one(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    rows, result = compile_rows({'spinning-bird-kick'})
+    bird = rows[0]
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)
+    for strength, script in zip(bird.strengths, moves):
+        cycles = strength.spin[1]
+        startup, *spins, recovery, end = script
+        assert len(spins) == cycles
+        assert all(c.wait == (ss.WAIT_STEP, 0) for c in script[:-1])
+        sounded = [special_moves._decoded(result.actions[c.params[ss.ACTION][0]])[0]['sound'] is not None
+                   for c in spins]
+        assert sounded == [cycle % 2 == 0 for cycle in range(cycles)]
+        spin = special_moves._decoded(result.actions[spins[0].params[ss.ACTION][0]])
+        assert {box[0] for step in spin for box in step['boxes'].values()} >= {stock.special_hit.box_kind}
+        assert end.end_state == 0
+
+
+def test_the_hop_kick_hops_on_its_arc_plays_the_rise_sound_and_lands(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    rows, result = compile_rows({'hop-kick'})
+    for script in scripts_of(result.blob, result.root, ss.KIND_MOVE, 2):
+        startup, rise, land, end = script
+        assert rise.wait == (ss.WAIT_LAND, 0) and land.wait == (ss.WAIT_STEP, 0)
+        assert special_moves._decoded(result.actions[rise.params[ss.ACTION][0]])[0]['sound'] is not None
+
+
+def test_the_root_names_the_row_that_needs_a_diagonal_jump_and_other_fighters_name_none(chunli_compiled, compiled):
+    _, compile_rows = chunli_compiled
+    _, result = compile_rows({'youshi-ken'})
+    assert long(result.blob, result.root - BASE + special_moves.AIR_JUMP_WORD) >> 16 == 0x07D
+    _, guile = compiled
+    assert long(guile.blob, guile.root - BASE + special_moves.AIR_JUMP_WORD) >> 16 == 0
+
+
+def test_the_cancel_redirect_stays_under_its_256_bytes_and_gates_the_air_jump_before_the_run_gate():
+    code = special_moves._cancel_redirect_code(bytes(6))
+    assert len(code) < 256
+    gate = bytes.fromhex('22703000b069') + special_moves.AIR_JUMP_WORD.to_bytes(2, 'big')
+    run_gate = bytes.fromhex('e24b41f9')
+    assert 0 < code.index(gate) < code.index(run_gate)
