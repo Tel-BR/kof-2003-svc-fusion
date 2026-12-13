@@ -649,3 +649,60 @@ def test_the_cancel_redirect_stays_under_its_256_bytes_and_gates_the_air_jump_be
     gate = bytes.fromhex('22703000b069') + special_moves.AIR_JUMP_WORD.to_bytes(2, 'big')
     run_gate = bytes.fromhex('e24b41f9')
     assert 0 < code.index(gate) < code.index(run_gate)
+
+
+def test_youshi_ken_opens_a_cancel_list_from_frame_2_and_the_stomp_lives_only_in_that_list(chunli_compiled):
+    stock, compile_rows = chunli_compiled
+    rows, result = compile_rows({'youshi-ken', 'youshi-ken-stomp'})
+    directory = result.commands
+    cancel_sub, count = int.from_bytes(directory[2:4], 'big'), int.from_bytes(directory[4:6], 'big')
+    assert count == 1 and cancel_sub > 0
+    at = cancel_sub + int.from_bytes(directory[cancel_sub:cancel_sub + 2], 'big')
+    cancel_states = []
+    while directory[at:at + 4] != b'\xff' * 4:
+        cancel_states.append(int.from_bytes(directory[at + 10:at + 12], 'big'))
+        at += 12
+    assert cancel_states == [0x088]
+    main_states = {int.from_bytes(record[10:12], 'big') for records in directory_of(directory) for record in records}
+    assert 0x07D in main_states and 0x088 not in main_states
+    # The parent's move carries the list index; its steps allow the cancel from frame 2 on.
+    moves = scripts_of(result.blob, result.root, ss.KIND_MOVE, 2)
+    parent = moves[0]
+    assert parent[0].params[ss.CANCEL_INDEX] == (0,)
+    assert ss.CANCEL_INDEX not in moves[1][0].params
+    steps = special_moves._decoded(result.actions[parent[0].params[ss.ACTION][0]])
+    assert [step['flags'][2] & 7 for step in steps[:2]] == [0, 0] and all(step['flags'][2] & 7 == 7 for step in steps[2:])
+    # The chained stomp carries no sound of its own.
+    stomp = special_moves._decoded(result.actions[moves[1][0].params[ss.ACTION][0]])
+    assert stomp[0]['sound'] is None
+
+
+def directory_of(data):
+    main = int.from_bytes(data[0:2], 'big')
+    lists = []
+    for posture in range(special_moves.POSTURES):
+        at = main + int.from_bytes(data[main + 2 * posture:main + 2 * posture + 2], 'big')
+        records = []
+        while data[at:at + 4] != b'\xff' * 4:
+            records.append(bytes(data[at:at + 12]))
+            at += 12
+        lists.append(records)
+    return lists
+
+
+def test_the_stomp_bounces_only_on_a_hit_through_a_stub_that_borrows_the_forward_jump(chunli_compiled):
+    _, compile_rows = chunli_compiled
+    rows, result = compile_rows({'yousou-kyaku'})
+    bounce = rows[0].bounce
+    stomp = scripts_of(result.blob, result.root, ss.KIND_MOVE, 1)[0][0]
+    assert stomp.params[ss.ON_HIT] == (bounce.state,)
+    assert ss.ON_GUARD not in stomp.params and stomp.wait == (ss.WAIT_LAND, 0)
+    at = result.handlers[bounce.state] - BASE
+    stub = result.blob[at:at + len(ss.air_fall_stub(0))]
+    assert bytes.fromhex('397c') + bounce.jump_state.to_bytes(2, 'big') + bytes.fromhex('0020') in stub
+    assert bounce.state in result.handlers
+
+
+def test_the_neutral_air_fall_stub_keeps_the_neutral_jump_by_default():
+    assert bytes.fromhex('397c000b0020') in ss.air_fall_stub(0x123)
+    assert bytes.fromhex('397c000c0020') in ss.air_fall_stub(0x123, 0x00C)

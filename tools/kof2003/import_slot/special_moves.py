@@ -438,6 +438,15 @@ def _generated_records(stock, rows, donor_keys):
     return sorted(motions, key=lambda item: item[0]), commands + run_commands
 
 
+def cancel_parents(rows):
+    """Names of the rows whose cancel list holds chained rows, in order; the position is the cancel-list index."""
+    parents = []
+    for special in rows:
+        if special.chain_from is not None and special.chain_from not in parents:
+            parents.append(special.chain_from)
+    return parents
+
+
 def command_directory(stock: StockSpecials, rows) -> bytes:
     """Own command lists: +0 main subtable offset, +2 cancel subtable offset (0 = none), +4 cancel
     count, then the main subtable (one offset per posture, from the subtable) and the lists."""
@@ -472,6 +481,25 @@ def command_directory(stock: StockSpecials, rows) -> bytes:
         data[sub + 2 * posture:sub + 2 * posture + 2] = unique[body].to_bytes(2, 'big')
     if all(body == b'\xff' * 4 for body in lists):
         raise ValueError('no declared special has a stock command record')
+    parents = cancel_parents(rows)
+    if parents:
+        # Cancel lists (+2 subtable, +4 count): list i holds the records of the rows that chain from parent i.
+        # They are read only while a move that opened the list is running (its CANCEL_INDEX), never from idle.
+        cancel_sub = len(data)
+        data += bytes(2 * len(parents))
+        for index, parent in enumerate(parents):
+            records = b''
+            for special in rows:
+                if special.chain_from == parent:
+                    if special.motion != 'button':
+                        raise ValueError(f'{special.name}: only a bare-button row can be chained')
+                    for strength in special.strengths:
+                        records += records_of.air_button_record(stock.forms, strength.button, strength.state,
+                                                                special.air_height)
+            data[cancel_sub + 2 * index:cancel_sub + 2 * index + 2] = (len(data) - cancel_sub).to_bytes(2, 'big')
+            data += records + b'\xff' * 4
+        data[2:4] = cancel_sub.to_bytes(2, 'big')
+        data[4:6] = len(parents).to_bytes(2, 'big')
     return bytes(data)
 
 
@@ -584,7 +612,7 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
                  stop_motion=True, step_commands=None, sound_0=None, sound_1=None,
                  sound_map=None, mark_event=False, hold_end=False, flags=None, low=False,
                  body_kinds=SPECIAL_BODY_KINDS, preserve_special_cancel=False,
-                 final_hit_extra_half_width=0):
+                 final_hit_extra_half_width=0, cancel_from_frame=None):
     """Compile one SVC animation into a KOF 2003 special/command-attack step script."""
     animation = fighter.animations[anim_id]
     frames = [step for step in animation.steps if step.is_frame]
@@ -638,6 +666,8 @@ def _step_action(fighter, anim_id, stock, *, action, attack_kind=None, attack_in
         svc_f1 = frames[index].flags[1] if index < len(frames) and frames[index].flags else 0
         if preserve_special_cancel and (svc_f1 & 0x04):
             step_flags[2] = (step_flags[2] & 0xF0) | 0x07
+        if cancel_from_frame is not None and index >= cancel_from_frame:
+            step_flags[2] = (step_flags[2] & 0xF0) | 0x07     # the chained row's cancel window (ADR 0003 flag)
         step['flags'] = bytes(step_flags)
         if (attack_kind is not None and svc_f0 & compiler.SVC_FRAME_SINGLE_HIT
                 and first_attack is not None and index >= first_attack):
@@ -754,6 +784,7 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
     run_state = None
     air_fall_action = None
     air_fall_state = None
+    bounce_stubs = []
 
     def alloc_attack(svc_attack_index: int, props: Optional[AttackProps]) -> int:
         dmg = normal_attacks.adapted_damage(normal_attacks.svc_damage(svc_program, table, svc_attack_index),
@@ -965,12 +996,32 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
             elif special.aerial and strength.rise_animation is None:
                 # Aerial command attack preserving the current jump arc (Dhalsim air back+A/B/C/D).
                 body = next(free)
-                snd0 = s_start if (strength.start_sound_row or special.start_sound_row) else stock.whiff_sound
+                snd0 = s_start if (strength.start_sound_row or special.start_sound_row) else (
+                    None if special.chain_from else stock.whiff_sound)
                 actions[body] = _step_action(
                     fighter, strength.svc_animation, stock, action=body,
                     attack_kind=props.box_kind, attack_index=atk_index,
-                    stop_motion=False, sound_0=snd0, hold_end=True, body_kinds=AIR_BODY_KINDS)
-                commands = [ss.command(action=body, extra_bits=stock.first_bits, wait=(ss.WAIT_LAND, 0))]
+                    stop_motion=False, sound_0=snd0, hold_end=True, body_kinds=AIR_BODY_KINDS,
+                    cancel_from_frame=strength.cancel_from_frame)
+                first_bits, first_params = stock.first_bits, None
+                if strength.cancel_from_frame is not None and special.name in cancel_parents(rows):
+                    # This move opens a cancel list: the chained row's record is read from list `index`.
+                    first_bits |= 1 << ss.CANCEL_INDEX
+                    first_params = {ss.CANCEL_INDEX: (cancel_parents(rows).index(special.name),)}
+                on_hit = None
+                if special.bounce is not None:
+                    # A landed stomp bounces off the head: the hit sets the bounce state, which plays the bounce
+                    # action on the jump the declaration names (a guard or a miss leaves the normal fall).
+                    bounce = special.bounce
+                    bounce_action = next(free)
+                    actions[bounce_action] = _step_action(
+                        fighter, bounce.animation, stock, action=bounce_action, stop_motion=False,
+                        step_commands={0: _arc_cmd(bounce.arc.vx, bounce.arc.vy, bounce.arc.gravity)},
+                        hold_end=True, body_kinds=AIR_BODY_KINDS)
+                    bounce_stubs.append((bounce.state, bounce_action, bounce.jump_state))
+                    on_hit = bounce.state
+                commands = [ss.command(action=body, extra_bits=first_bits, extra_params=first_params,
+                                       on_hit=on_hit, wait=(ss.WAIT_LAND, 0))]
                 if strength.land_animation is not None:
                     land = next(free)
                     actions[land] = _step_action(
@@ -1057,6 +1108,9 @@ def compile_specials(fighter, svc_program, rows, stock: StockSpecials, *, base, 
     if air_fall_state is not None:
         move_stubs[air_fall_state] = base + len(blob)
         blob += ss.air_fall_stub(air_fall_action)
+    for state, action, jump_state in bounce_stubs:
+        move_stubs[state] = base + len(blob)
+        blob += ss.air_fall_stub(action, jump_state)
     projectile_stubs = []
     for variant in range(len(projectile_scripts)):
         projectile_stubs.append(base + len(blob))
