@@ -543,3 +543,22 @@ python -m pytest -q 'match/tests/test_route_f_trio_runtime.py::test_ko_down_does
 Capture the Windows fault context if the crash recurs. Resolve the crash before the stage's `Resolution` and the supers specification. Ticket 04 remains open for damage scaling.
 
 _PT-BR: O aceite do dono para as diferenças de jogo continua registrado. O ticket volta à fase de raciocínio alto pela ADR 0012. A bateria original registrou uma violação de acesso do executável (`0xC0000005`) no chute forte de longe da Chun-Li. Três execuções isoladas e quatro rodadas completas passaram no mesmo candidato. A causa do travamento segue em aberto e bloqueia o fechamento técnico. No DOWN do Guile, o desvio de um quadro se repetiu e já constava no ticket 01. Com o mesmo programa, as 10.066 escritas de áudio bateram com e sem o pacote. A suíte terminou com 1.133 aprovados, 6 falhas preexistentes e 53 pulados. Sonic Boom passou em 28/28 e Yoga Fire em 22/28, com as mesmas seis falhas da referência anterior. A bateria padrão do Kikoken parou antes dos casos por falta de um controle de meia-lua. Uma execução exploratória com o controle de quarto de círculo deu 14/28. Os quatro choques contra o Kyo passaram na bateria de especiais. O comando acima guarda os logs nativos do teste que travou._
+
+### 2026-12-19 — Route F crash replay and fault capture (codex)
+
+**VERIFIED RUNTIME.** The full Chun-Li ground-normal test passed three times on `chunli-v12`, with 24 native processes each time. The preserved-log harness passed once without the debugger and once with only `far-d-mixed` under the debugger. The original pytest entry point passed directly in 51.45 seconds. The focused stress loop used the original far-D inputs, Route F pack, WAV capture, probe and trace settings, and eight workers. It passed 96/96 without the debugger in 159.1 seconds, with zero access violations and zero other failures. Two initial focused replays under the debugger also passed. The player SHA-256 for these runs was `bece676ed7c74c181980b27e3acec0cd8173c0abece654959abd6d3b0e79a18e`.
+
+From the same `tools/kof2003` working directory and with `$stage` and `PYTHONPATH` set as above:
+
+```powershell
+$diag = Join-Path $stage 'approval/diag-8aa5e4f6'
+$candidate = Join-Path $stage 'chunli-v12'
+python (Join-Path $diag 'stress_far_d.py') $candidate --runs 96 --jobs 8
+python (Join-Path $diag 'rerun_ground.py') $candidate --capture
+```
+
+The first command reports `0xC0000005` separately from other failures and keeps failing replays. The second preserves the normal test's output and writes `far-d-mixed/native/fault.json` and `fault.dmp` in its printed private directory if that process raises an unhandled access violation. A harmless synthetic Windows exception verified both the report and the minidump. The debugger changes process timing, so retain the undebugged replay as a control.
+
+The original crash remains confirmed. The new runs did not reproduce it, and there is no fault context for that run. The diagnosis remains at reproduction, with no root cause or fix established. Resume from a real failing replay or a fault capture. The technical closure stays open.
+
+_PT-BR: O teste completo dos normais da Chun-Li passou em mais três rodadas de 24 processos nativos, uma delas com o depurador só no `far-d-mixed`. O chute isolado passou 96/96 vezes em 159,1 segundos, com oito processos em paralelo e sem depurador. Duas repetições iniciais sob o depurador também passaram. O primeiro comando guarda os replays que falharem. O segundo pode guardar o endereço da exceção e um minidump se a violação de acesso voltar. Uma falha sintética do Windows validou a captura. O travamento original está confirmado, mas a reprodução e a causa seguem em aberto. O fechamento técnico continua pendente._
