@@ -3,7 +3,7 @@ id: "03"
 title: "Audit tracked files for code copied from the PolyForm port"
 label: wayfinder:task
 mode: AFK
-status: open
+status: closed
 assignee:
 blocked_by: []
 research:
@@ -80,3 +80,13 @@ Não são cópia:
 - **Toolkit:** nenhum caminho versionado contém `neogeorecomp`, Musashi, z80 ou ymfm.
 
 Limites: o método é textual. Não pega uma reescrita que siga a estrutura do port linha a linha com outras palavras. Só o port no commit fixado foi comparado, não a raiz do repositório do Samurai Shodown, o toolkit neogeorecomp, o recomp do Metal Slug 5 nem o MAME. Arquivos binários não foram varridos. O `AGENTS.md` ainda diz que o arquivo `LICENSE` será adicionado; ele existe desde o commit que o incluiu.
+
+## Resolution
+
+### English
+
+Closed 2026-12-20 on the owner's go-ahead. Both items from the findings were removed: the `write_file` helper in `test_grown_loader.c` was renamed and rewritten (`put_bytes`, a different buffer size and a truncation check), and the port's two descriptor comments were dropped from `test_graphics_size.py`. The audit had missed the same comment in `tools/kof2003/growth/tests/test_added_space_patch.py`; it was dropped too. The 26 tests of the two growth test files pass, and the new helper was compiled and exercised on its own. `AGENTS.md` now points to the `LICENSE` file instead of saying it is still to be added. No further decision is pending.
+
+### Português (Brasil)
+
+Fechado em 20/12/2026 com o aval do dono. Os dois itens dos achados foram removidos: a função auxiliar `write_file` de `test_grown_loader.c` foi renomeada e reescrita (`put_bytes`, com outro tamanho de buffer e checagem de truncamento), e os dois comentários do descritor do port saíram de `test_graphics_size.py`. A auditoria tinha deixado passar o mesmo comentário em `tools/kof2003/growth/tests/test_added_space_patch.py`; ele também saiu. Os 26 testes dos dois arquivos de crescimento passam, e a nova função foi compilada e exercitada isoladamente. O `AGENTS.md` agora aponta para o arquivo `LICENSE` em vez de dizer que ele ainda será adicionado. Nenhuma decisão pendente.

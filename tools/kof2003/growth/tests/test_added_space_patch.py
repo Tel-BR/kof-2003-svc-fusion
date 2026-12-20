@@ -13,7 +13,7 @@ from growth.graphics_size import MIB_64, MIB_128, read_size
 DESCRIPTOR = (
     b"const ng_game_t k_demo = {\n"
     b"    .prom_size = 0x900000,\n"
-    b"    .crom_size = 0x4000000,          /* 64 MB after pairing */\n"
+    b"    .crom_size = 0x4000000,\n"
     b"    .crom_pairs = {\n"
     b"        {\"a.c1\", \"a.c2\"},\n"
     b"        {\"b.c3\", \"b.c4\"},\n"

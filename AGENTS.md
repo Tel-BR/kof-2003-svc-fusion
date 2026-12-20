@@ -27,7 +27,7 @@ disassembly e imagens não.
 ## Third-party code
 
 The owner chose PolyForm Noncommercial 1.0.0 for the project's own code (2026-12-08;
-the `LICENSE` file is still to be added). Reading and studying third-party code
+see the `LICENSE` file). Reading and studying third-party code
 (MAME, FBNeo, the recomp projects) is fine; copying it into this repository is not.
 Third-party projects that need to be run locally are cloned outside the repository
 or under `private/`.
@@ -35,7 +35,7 @@ or under `private/`.
 ### Código de terceiros
 
 O dono escolheu a PolyForm Noncommercial 1.0.0 para o código próprio do projeto
-(08/12/2026; o arquivo `LICENSE` ainda será adicionado). Ler e estudar código de
+(08/12/2026; veja o arquivo `LICENSE`). Ler e estudar código de
 terceiros (MAME, FBNeo, os projetos de recomp) é livre; copiar para este repositório
 não. Projetos de terceiros que precisem rodar localmente são clonados fora do
 repositório ou dentro de `private/`.

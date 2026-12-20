@@ -26,13 +26,14 @@ static int s_failures;
 /* File name of pair i; ab is 'a' or 'b'. */
 static void pair_name(char out[32], int i, char ab) { snprintf(out, 32, "syn-c%d-%c.bin", i, ab); }
 
-static int write_file(const char *dir, const char *name, const uint8_t *data, size_t n) {
-    char path[1024];
-    snprintf(path, sizeof path, "%s/%s", dir, name);
-    FILE *f = fopen(path, "wb");
-    if (!f) return 0;
-    int ok = fwrite(data, 1, n, f) == n;
-    return fclose(f) == 0 && ok;
+/* Writes len bytes to folder/leaf; returns 1 on success, 0 on any failure. */
+static int put_bytes(const char *folder, const char *leaf, const uint8_t *buf, size_t len) {
+    char full[512];
+    if (snprintf(full, sizeof full, "%s/%s", folder, leaf) >= (int)sizeof full) return 0;
+    FILE *out = fopen(full, "wb");
+    if (!out) return 0;
+    size_t wrote = fwrite(buf, 1, len, out);
+    return fclose(out) == 0 && wrote == len;
 }
 
 /* Pair i: file A is a pattern of 0x11 + i, file B of 0x22 + i, except where a
@@ -47,7 +48,7 @@ static int make_pair(const char *dir, int i, const uint8_t *a_head, const uint8_
     memset(b, 0x22 + i, PAIR_FILE_BYTES);
     if (a_head) memcpy(a, a_head, head);
     if (b_head) memcpy(b, b_head, head);
-    int ok = write_file(dir, na, a, PAIR_FILE_BYTES) && write_file(dir, nb, b, PAIR_FILE_BYTES);
+    int ok = put_bytes(dir, na, a, PAIR_FILE_BYTES) && put_bytes(dir, nb, b, PAIR_FILE_BYTES);
     free(a); free(b);
     return ok;
 }
