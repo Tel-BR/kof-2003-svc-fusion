@@ -1,0 +1,158 @@
+THIRD-PARTY NOTICES / AVISOS DE TERCEIROS
+=========================================
+
+This project's own code is licensed under the PolyForm Noncommercial License
+1.0.0 (see LICENSE). It is source-available for noncommercial use, not open
+source. It is an independent fan project, not affiliated with or endorsed by
+SNK or Capcom. All trademarks belong to their respective owners.
+
+O código próprio deste projeto usa a PolyForm Noncommercial License 1.0.0
+(veja LICENSE). É código disponível para uso não comercial, não código aberto.
+É um projeto independente de fãs, sem vínculo ou endosso da SNK ou da Capcom.
+As marcas pertencem aos respectivos proprietários.
+
+This file is not legal advice. Entries marked PENDING cannot be completed until
+the piece exists in the repository or in the release archive.
+Este arquivo não é aconselhamento jurídico. Entradas PENDENTES só podem ser
+completadas quando a peça existir no repositório ou no arquivo do release.
+
+
+1. Pieces the project redistributes or will redistribute
+   Peças que o projeto redistribui ou vai redistribuir
+-------------------------------------------------------------------------------
+
+1.1 MAME decryption algorithms / Algoritmos de decifragem do MAME
+    License / Licença: BSD-3-Clause
+    Status: PENDING (PENDENTE). The project's own reimplementation of the
+    decryption of the user's SVC dump is not in the repository yet
+    (first-release ticket 05). No MAME code is copied: the project writes its
+    own code from MAME's published algorithms and credits them.
+    A reimplementação própria da decifragem do dump SVC do usuário ainda não
+    está no repositório (ticket 05 do primeiro release). Nenhum código do MAME
+    é copiado.
+
+    Source of the algorithms / Origem dos algoritmos: MAME mame0289, files
+    src/mame/neogeo/prot_pvc.cpp, prot_cmc.cpp and prot_pcm2.cpp
+    (https://github.com/mamedev/mame).
+    Copyright holders recorded by the project's research / titulares
+    registrados pela pesquisa do projeto: S. Smith, David Haywood,
+    Fabio Priuli.
+
+    When the code lands, the copyright line below must be checked against the
+    headers of those three files, and the full notice must be repeated in the
+    header of every file that implements the algorithms. Do not use "MAME" in
+    the name of the project or of any tool (trademark).
+    Quando o código entrar, a linha de copyright abaixo deve ser conferida com
+    os cabeçalhos desses três arquivos, e o aviso completo deve ser repetido no
+    cabeçalho de cada arquivo que implementa os algoritmos.
+
+    Notice text / Texto do aviso (BSD 3-Clause):
+
+      Copyright (c) S. Smith, David Haywood, Fabio Priuli
+      All rights reserved.
+
+      Redistribution and use in source and binary forms, with or without
+      modification, are permitted provided that the following conditions are
+      met:
+
+      1. Redistributions of source code must retain the above copyright
+         notice, this list of conditions and the following disclaimer.
+      2. Redistributions in binary form must reproduce the above copyright
+         notice, this list of conditions and the following disclaimer in the
+         documentation and/or other materials provided with the distribution.
+      3. Neither the name of the copyright holder nor the names of its
+         contributors may be used to endorse or promote products derived from
+         this software without specific prior written permission.
+
+      THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+      "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+      LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+      PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+      HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+      SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+      TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+      PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+      LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+      NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+      SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+1.2 Embeddable Python 3.11.9 / Python embarcável 3.11.9
+    License / Licença: Python Software Foundation License Version 2
+    (https://docs.python.org/3.11/license.html)
+    Status: PENDING (PENDENTE). The local preparer zip, which will carry
+    python-3.11.9-embed-amd64.zip, is not built yet. Before this entry is
+    completed, list the zip to see which incorporated-software licenses it
+    carries (OpenSSL, expat, libffi, zlib and others), then add the PSF
+    license text, the copyright line of that exact version, and the notices
+    of those licenses here and in the zip, next to Python.
+    O zip do preparador local, que levará o python-3.11.9-embed-amd64.zip,
+    ainda não foi montado. Antes de completar esta entrada, liste o zip para
+    ver quais licenças de software incorporado ele traz, e então inclua aqui e
+    no zip, junto ao Python, o texto da licença PSF, a linha de copyright da
+    versão exata e os avisos dessas licenças.
+
+1.3 MUGEN run poses / Poses de corrida do MUGEN
+    Status: PENDING (PENDENTE). The poses are not in the repository yet.
+    Os poses ainda não estão no repositório.
+    Authors credited / Autores creditados:
+      - Guile: Thedge and SailorMaRs1030
+      - Chun-Li: RYO2005
+    The owner decided on 2026-12-09 that the poses ship with credit to these
+    authors and assumes the risk of not having their permission. The packages'
+    read-me files state no redistribution terms. A credits file beside the
+    poses will record their provenance as established by first-release
+    ticket 06.
+    O dono decidiu em 09/12/2026 que os poses entram com crédito a estes
+    autores e assume o risco de não ter a permissão deles. Os read-me dos
+    pacotes não declaram termos de redistribuição. Um arquivo de créditos ao
+    lado dos poses registrará a procedência, conforme o ticket 06.
+
+
+2. Pieces downloaded on the user's machine, not redistributed
+   Peças baixadas na máquina do usuário, não redistribuídas
+-------------------------------------------------------------------------------
+
+The project neither contains nor mirrors these. The local preparer downloads
+them from their publishers at pinned versions and checks their SHA-256. No
+notice is required while they are only downloaded; they are listed here for
+transparency. Each keeps its own license, which the user receives from the
+publisher with the download. If the project ever mirrors, caches or ships one
+of them, the notice duties of its license apply and this file must be updated.
+
+O projeto não contém nem espelha estas peças. O preparador local as baixa dos
+publicadores em versões fixadas e confere o SHA-256. Nenhum aviso é exigido
+enquanto forem apenas baixadas; elas aparecem aqui por transparência. Cada uma
+mantém a sua licença, que o usuário recebe do publicador junto com o download.
+
+  - The King of Fighters 2003 static recompilation (omegakatana92), v0.1.0.
+    License: PolyForm Noncommercial 1.0.0, with its own Required Notice.
+    Using or distributing the port and modifications of it remains subject to
+    its terms. The adapted toolkit's repository root (Samurai Shodown
+    recompilation) is also PolyForm Noncommercial; nothing outside
+    neogeorecomp/ may be copied into this project.
+    https://github.com/omegakatana92/The-King-of-Fighters-2003
+  - neogeorecomp toolkit (sp00nznet; adapted copy at pinned commit c745e972...
+    of omegakatana92/Samurai-Shodown-Recomp): MIT, including its bundled
+    Musashi (MIT), z80 (MIT) and ymfm (BSD-3-Clause).
+    https://github.com/sp00nznet/neogeorecomp
+  - SDL2 2.32.10: zlib license. https://www.libsdl.org/
+  - Clang/LLVM (llvm-mingw 20260616, LLVM 22.1.8): Apache License 2.0 with LLVM
+    Exceptions. The runtime licenses brought by the llvm-mingw distribution are
+    not established yet.
+  - CMake 3.31.12: BSD-3-Clause. https://cmake.org/
+  - Ninja 1.13.2: Apache License 2.0. https://ninja-build.org/
+
+
+3. What is not established / O que não está estabelecido
+-------------------------------------------------------------------------------
+
+- The licenses incorporated in the embeddable Python zip.
+- The runtime licenses of the llvm-mingw distribution.
+- The contents of the port's release zip beyond its documentation, and the
+  terms of its Visual C++ runtime DLLs.
+- Whether a clean reimplementation of MAME's algorithms is a derived work (the
+  project credits MAME either way).
+- The licensing status of material generated from the user's own dumps.
+- Whether anyone besides the owner holds copyright in the project's code, and
+  the result of the audit for code copied from the PolyForm port (first-release
+  ticket 03, still open).

@@ -10,9 +10,23 @@ The first milestone uses KOF 2003 as the base game and imports SVC-exclusive fig
 
 - A modifiable Windows build of an existing KOF 2003 port was prepared locally. A 6,000-frame MVS control reported zero state divergences and zero interpreter fallback.
 - Guile, Dhalsim and Chun-Li are installed in the local test build (the Rehearsal), each in its own slot, with selection screen entries, intros and idle stances. Basic combat is still in progress: aerial attacks, throws, received grabs, guarding and the last-fighter KO are open tickets.
-- There is no release ready for players. The first public release will be a local preparer, not a game download: you point it at your own cartridge and BIOS dumps and the result stays on your machine. It waits for basic combat to close. See the [first-release assessment](docs/release/first-release-assessment.md).
+- There is no release ready for players yet. The first public release will be a local preparer, not a game download: you point it at your own cartridge and BIOS dumps and the result stays on your machine. See the [release plan](#release-plan) below and the [first-release assessment](docs/release/first-release-assessment.md).
 
 Read the [first import specification](docs/specs/first-svc-character-import/spec.md), [implementation tickets](docs/specs/first-svc-character-import/issues/), and [long-term Versus map](docs/wayfinder/versus-fusion/map.md). The [Windows build guide](docs/specs/first-svc-character-import/native-mvs-windows.md) documents the local reference build.
+
+## Release plan
+
+Releases come in steps, so each one can be tested and give feedback before the next:
+
+| Step | What it is | Condition |
+| --- | --- | --- |
+| **v0.1.0-preview** | Technical pre-release. The Special Operations trio (Guile, Dhalsim, Chun-Li) playable in a fixed 3-on-3 fight. | Basic combat closed (see the open tickets above). |
+| **v0.2** | The Shoto fighters. | v0.1.0-preview out and its feedback handled. |
+| **Official release** | The first release that is no longer marked as a preview. | Only after another person reproduces the build from scratch by following this README, using only their own dumps. |
+
+## How it is distributed
+
+This repository distributes only the project's own tools, patches, documentation and the local preparer. It never distributes ROMs, BIOS files, patched program images, generated game code, extracted assets or built executables. Each person supplies their own cartridge and BIOS dumps (only the dumps whose hashes the project has validated are accepted), and the preparer builds the result on their own machine. The first release targets Windows only. The decision is recorded in [ADR 0011](docs/adr/0011-first-release-is-a-local-preparer-for-windows.md).
 
 ## Projects used
 
@@ -32,11 +46,11 @@ The existing KOF 2003 port and its adapted toolkit are separate third-party proj
 
 ## License and affiliation
 
-The owner chose PolyForm Noncommercial 1.0.0 for this project's own code. The `LICENSE` file and the third-party notices will be added before the first release. Third-party code stays outside this repository.
+This project's own code is source-available for noncommercial use under the PolyForm Noncommercial License 1.0.0. That is not an open source license: commercial use is not permitted. See [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES). Third-party code stays outside this repository.
 
-Using or distributing the KOF 2003 port and modifications of it remains subject to that port's PolyForm Noncommercial terms, including its noncommercial-use and notice requirements. The license for this repository's own contributions is PolyForm Noncommercial 1.0.0 (file pending). Check the licenses and notices for each separately obtained dependency. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Port license status](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
+Using or distributing the KOF 2003 port and modifications of it remains subject to that port's PolyForm Noncommercial terms, including its noncommercial-use and notice requirements. The license for this repository's own contributions is PolyForm Noncommercial 1.0.0. Check the licenses and notices for each separately obtained dependency. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Port license status](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 
-This independent fan project is not affiliated with or endorsed by SNK or Capcom. All trademarks belong to their respective owners.
+This independent fan project is not affiliated with or endorsed by SNK or Capcom, is not sold, and is for noncommercial use only. All trademarks belong to their respective owners.
 
 ---
 
@@ -50,9 +64,23 @@ O primeiro marco usa o KOF 2003 como jogo base e importa lutadores exclusivos do
 
 - Um build Windows modificável de um port existente de KOF 2003 foi preparado localmente. Um controle MVS de 6.000 quadros registrou zero divergências de estado e zero retornos ao interpretador.
 - Guile, Dhalsim e Chun-Li estão instalados no build local de teste (o Ensaio), cada um no seu slot, com entradas na seleção, intros e poses paradas. O combate básico ainda está em andamento: ataques aéreos, arremessos, agarrões recebidos, defesa e o KO do último lutador são tickets abertos.
-- Ainda não há uma versão disponível para jogadores. O primeiro release público será um preparador local, não um download do jogo: você aponta os seus próprios dumps de cartucho e BIOS e o resultado fica na sua máquina. Ele espera o combate básico fechar. Veja a [avaliação do primeiro release](docs/release/first-release-assessment.md).
+- Ainda não há uma versão disponível para jogadores. O primeiro release público será um preparador local, não um download do jogo: você aponta os seus próprios dumps de cartucho e BIOS e o resultado fica na sua máquina. Veja o [plano de releases](#plano-de-releases) abaixo e a [avaliação do primeiro release](docs/release/first-release-assessment.md).
 
 Consulte a [especificação da primeira importação](docs/specs/first-svc-character-import/spec.md), os [tickets de implementação](docs/specs/first-svc-character-import/issues/) e o [mapa do Versus](docs/wayfinder/versus-fusion/map.md). O [guia de build Windows](docs/specs/first-svc-character-import/native-mvs-windows.md) documenta a preparação local.
+
+## Plano de releases
+
+Os releases saem em degraus, para que cada um receba testes e feedback antes do seguinte:
+
+| Degrau | O que é | Condição |
+| --- | --- | --- |
+| **v0.1.0-preview** | Pré-release técnico. O trio Special Operations (Guile, Dhalsim, Chun-Li) jogável numa luta fixa 3x3. | Combate básico fechado (veja os tickets abertos acima). |
+| **v0.2** | Os Shotos. | v0.1.0-preview publicado e o feedback tratado. |
+| **Release oficial** | O primeiro release que deixa de ser marcado como preview. | Só depois que outra pessoa reproduzir o build do zero seguindo este README, usando apenas os próprios dumps. |
+
+## Como é distribuído
+
+Este repositório distribui só as ferramentas, os patches, a documentação e o preparador local do projeto. Nunca distribui ROMs, BIOS, imagens de programa modificadas, código gerado dos jogos, recursos extraídos nem executáveis compilados. Cada pessoa fornece os próprios dumps de cartucho e BIOS (só são aceitos os dumps cujos hashes o projeto validou), e o preparador gera o resultado na máquina dela. O primeiro release é só para Windows. A decisão está registrada na [ADR 0011](docs/adr/0011-first-release-is-a-local-preparer-for-windows.md).
 
 ## Projetos utilizados
 
@@ -72,8 +100,8 @@ O port existente de KOF 2003 e seu toolkit adaptado são projetos de terceiros s
 
 ## Licença e vínculo
 
-O dono escolheu a PolyForm Noncommercial 1.0.0 para o código próprio deste projeto. O arquivo `LICENSE` e os avisos de terceiros serão adicionados antes do primeiro release. Código de terceiros fica fora deste repositório.
+O código próprio deste projeto é de código disponível para uso não comercial, sob a PolyForm Noncommercial License 1.0.0. Isso não é uma licença de código aberto: o uso comercial não é permitido. Veja [`LICENSE`](LICENSE) e [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES). Código de terceiros fica fora deste repositório.
 
-O uso e a distribuição do port de KOF 2003 e de modificações dele continuam sujeitos aos termos PolyForm Noncommercial do próprio port, incluindo as condições de uso não comercial e de avisos. A licença das contribuições próprias deste repositório é a PolyForm Noncommercial 1.0.0 (arquivo pendente). Confira as licenças e os avisos de cada dependência obtida separadamente. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Licença do port](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
+O uso e a distribuição do port de KOF 2003 e de modificações dele continuam sujeitos aos termos PolyForm Noncommercial do próprio port, incluindo as condições de uso não comercial e de avisos. A licença das contribuições próprias deste repositório é a PolyForm Noncommercial 1.0.0. Confira as licenças e os avisos de cada dependência obtida separadamente. [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Licença do port](https://github.com/omegakatana92/The-King-of-Fighters-2003/blob/v0.1.0/LICENSE-STATUS.md)
 
-Este é um projeto independente de fãs, sem vínculo ou endosso da SNK ou da Capcom. As marcas pertencem aos respectivos proprietários.
+Este é um projeto independente de fãs, sem vínculo ou endosso da SNK ou da Capcom, não é vendido e é só para uso não comercial. As marcas pertencem aos respectivos proprietários.
